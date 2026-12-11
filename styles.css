@@ -915,3 +915,31 @@ body { text-rendering: optimizeLegibility; }
 .soap-form .soap-letter { transition: transform .3s var(--ease-spring); }
 .soap-form .soap-field:focus-within .soap-letter { transform: rotate(-8deg) scale(1.12); }
 @media (prefers-reduced-motion: reduce) { .soap-form .soap-field:focus-within .soap-letter { transform: none; } }
+
+/* ---------- แก้ UI: คอลัมน์ฟอร์มบนมือถือไม่ถูกเนื้อหาดันให้กว้างเกินจอ + ปุ่มปิด toast กดง่ายขึ้น ---------- */
+.log-form { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) { .log-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.log-form > div, .tech-panel, .tech-head, .drp-detail { min-width: 0; }
+.toast button { min-width: 32px; min-height: 32px; display: inline-grid; place-items: center; margin: -.35rem -.45rem -.35rem 0; border-radius: .6rem; }
+.toast button:hover { background: rgba(255, 255, 255, .12); opacity: 1; }
+/* ป้ายช่องที่มีไอคอน/ป้ายประกอบ (เช่น S/O/A/P, ชื่อยา + HAD) ต้องเป็น flex เพื่อให้มีระยะห่าง (.field-label ตั้ง display:block ทับคลาส flex) */
+.field-label.flex { display: flex; }
+/* Dashboard: ตัวเลือกช่วงเวลา 4 ปุ่มไม่ถูกตัดบนจอใหญ่ */
+#dPeriodType .seg-btn { flex: 1 1 auto; padding-left: .7rem; padding-right: .7rem; }
+@media (min-width: 1024px) { .card:has(> #dPeriodType) { grid-template-columns: minmax(20rem, 1.35fr) repeat(3, minmax(0, 1fr)); } }
+/* มือถือ: Preset ด่วนเลื่อนแนวนอน 2 แถว (ไม่กินพื้นที่ทั้งหน้าจอ) */
+@media (max-width: 639px) {
+  .log-form [id$="-presets"] {
+    display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: max-content; gap: .5rem;
+    overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none;
+    margin: 0 -1rem; padding: .15rem 1rem .35rem; mask-image: linear-gradient(90deg, transparent 0, #000 .9rem, #000 calc(100% - 1.6rem), transparent);
+  }
+  .log-form [id$="-presets"]::-webkit-scrollbar { display: none; }
+  .log-form [id$="-presets"] > .chip { scroll-snap-align: start; }
+}
+/* แท็บเล็ต (640–1023px): ใช้ชื่อแท็บแบบสั้นให้ครบ 6 แท็บในแถวเดียว ไม่ต้องเลื่อนหา Dashboard/ตั้งค่า */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .tab-btn { padding: .5rem .8rem; }
+  .tab-btn .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tab-btn .tab-short { display: inline; }
+}

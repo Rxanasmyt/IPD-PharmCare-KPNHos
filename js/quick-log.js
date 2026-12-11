@@ -109,7 +109,7 @@ export function createLogForm(root, opts = {}) {
       <section class="card card-pad space-y-2" aria-labelledby="${p}-preset-title">
         <div class="flex items-center justify-between gap-2">
           <h3 id="${p}-preset-title" class="section-title"><span class="sec-ico" aria-hidden="true">⚡</span>Preset ด่วน</h3>
-          <span class="section-hint">แตะเพื่อเติมชิป/ผลลัพธ์อัตโนมัติ</span>
+          <span class="section-hint"><span class="hidden sm:inline">แตะเพื่อเติมชิป/ผลลัพธ์อัตโนมัติ</span><span class="sm:hidden">ปัดซ้าย–ขวาดูเพิ่ม →</span></span>
         </div>
         <div id="${p}-presets" class="flex flex-wrap gap-2"></div>
         <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
@@ -192,8 +192,8 @@ export function createLogForm(root, opts = {}) {
           <div id="${p}-sev" class="seg seg-wrap seg-sev w-full grid grid-cols-1 sm:grid-cols-3"></div>
         </div>
         <div class="switch-row rounded-xl bg-amber-50/60 border border-amber-100 px-3 py-1">
-          <label for="${p}-hl" class="text-sm font-semibold text-amber-900 cursor-pointer">⭐ ปักหมุดเป็นเคสผลงานเด่นของฝ่าย</label>
-          <button id="${p}-hl" type="button" role="switch" class="switch" aria-checked="false"></button>
+          <label id="${p}-hl-label" for="${p}-hl" class="text-sm font-semibold text-amber-900 cursor-pointer">⭐ ปักหมุดเป็นเคสผลงานเด่นของฝ่าย</label>
+          <button id="${p}-hl" type="button" role="switch" class="switch" aria-checked="false" aria-labelledby="${p}-hl-label"></button>
         </div>
       </section>
     </div>

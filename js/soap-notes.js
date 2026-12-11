@@ -410,7 +410,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
     const an = normalizeAn(f.an.value);
     const seq = ++prevSeq;
     if (!AN_RE.test(an)) { f.prev.innerHTML = ""; return; }
-    const [soaps, logs] = await Promise.all([fetchSoapByAn(an), fetchLogsByAn(an).catch(() => [])]);
+    const [soaps, logs] = await Promise.all([fetchSoapByAn(an).catch(() => []), fetchLogsByAn(an).catch(() => [])]);
     const list = soaps.filter((n) => n.id !== note?.id);
     if (seq !== prevSeq) return;
     const alerts = adrAlertHtml(adrAlerts(logs), { compact: true });

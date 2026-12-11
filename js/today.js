@@ -57,7 +57,11 @@ export function onSessionStart() {
   subscribeAdrLogs();
 }
 export function onResync() { subscribeSoapRecent(); subscribeAdrLogs(); }
-export function onSessionEnd() { if (el.body) el.body.innerHTML = ""; updateBadge(); }
+export function onSessionEnd() {
+  if (el.body) el.body.innerHTML = "";
+  const b = document.getElementById("tabTodayCount");
+  if (b) { b.textContent = "0"; b.hidden = true; }
+}
 export function onShow() { render(); }
 
 /* ---------- ข้อมูล ---------- */

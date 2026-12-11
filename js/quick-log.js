@@ -21,7 +21,7 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, adrAlerts,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, adrAlerts, drugMatches,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { createLog, fetchLogsByAn } from "./data-service.js";
@@ -34,9 +34,9 @@ import {
 let ctx = {};
 let form = null;          // controller ของฟอร์ม Tab 1
 let lookupSeq = 0;
-let draftOffer = null;
+let draftOffer = null;    // ฉบับร่างที่ยังรอผู้ใช้เลือก กู้คืน/ทิ้ง (ระหว่างนี้หยุดบันทึกร่างทับ)
 let currentAlerts = [];   // ประวัติแพ้ยา/ADR ของ AN ที่กำลังกรอก
-let warnedDrug = "";    // ฉบับร่างที่ยังรอผู้ใช้เลือก กู้คืน/ทิ้ง (ระหว่างนี้หยุดบันทึกร่างทับ)
+let warnedDrug = "";      // ยาที่แจ้งเตือนแพ้ไปแล้ว (เตือนครั้งเดียวต่อยา)
 
 /* =====================================================================
  * createLogForm — ตัวสร้างฟอร์มที่ใช้ร่วมกัน (Tab 1 + Edit modal)
@@ -777,8 +777,19 @@ export function onShow() {
 export function onProfileChanged() { form?.renderMasterOptions(); }
 
 /** เติม AN/Ward จากบันทึกเดิม (ใช้ "บันทึกปัญหาเพิ่มของ AN นี้" จาก History/AN Thread) */
-export function prefillFromLog(log) {
+export async function prefillFromLog(log) {
   if (!form || !log) return;
+  // ฟอร์มมีข้อมูลที่ยังไม่บันทึกของ AN อื่น → ถามก่อนล้าง
+  const cur = form.read();
+  if (isMeaningfulDraft(cur) && normalizeAn(cur.an) !== normalizeAn(log.an)) {
+    ctx.switchTab?.("log");
+    const ok = await confirmDialog({
+      title: "ล้างแบบบันทึกที่กรอกค้างไว้?",
+      message: `แบบบันทึกของ AN ${cur.an || "-"} ยังไม่ได้บันทึก\nต้องการล้างเพื่อเริ่มบันทึก AN ${log.an} หรือไม่?`,
+      confirmText: "ล้างและเริ่มใหม่", danger: true,
+    });
+    if (!ok) return;
+  }
   form.reset({ keepContext: false });
   form.el.an.value = log.an ?? "";
   if (log.ward && isWardAllowed(log.ward)) { form.el.ward.dataset.pending = log.ward; form.renderMasterOptions(); }
@@ -795,9 +806,9 @@ function checkAllergyDrug() {
   if (!box || !currentAlerts.length) return;
   const drug = normalizeDrugName(form.el.drug.value);
   box.innerHTML = adrAlertHtml(currentAlerts, { highlightDrug: drug });
-  const hit = drug && currentAlerts.find((a) => a.drug.toLowerCase() === drug.toLowerCase());
-  if (hit && warnedDrug !== drug.toLowerCase()) {
-    warnedDrug = drug.toLowerCase();
+  const hit = drug && currentAlerts.find((a) => drugMatches(a.drug, drug));
+  if (hit && warnedDrug !== hit.drug.toLowerCase()) {
+    warnedDrug = hit.drug.toLowerCase();
     toast(`⚠️ ผู้ป่วยเคยแพ้/เกิด ADR จาก ${hit.drug} — ตรวจสอบก่อนบันทึก`, "error", { duration: 6000 });
   }
 }

@@ -3,7 +3,7 @@
  * segmented pills, skeletons, input clear (✕)
  * ===================================================================== */
 
-import { escapeHtml } from "./utils.js";
+import { escapeHtml, drugMatches } from "./utils.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -253,10 +253,10 @@ export function emptyState(icon, title, hint = "") {
 /** alerts จาก adrAlerts(); highlightDrug = ชื่อยาที่กำลังบันทึก (ถ้าตรงกับยาที่แพ้ จะเน้นเป็นพิเศษ) */
 export function adrAlertHtml(alerts, { highlightDrug = "", compact = false } = {}) {
   if (!alerts?.length) return "";
-  const hl = String(highlightDrug || "").trim().toLowerCase();
-  const hit = hl && alerts.some((a) => a.drug.toLowerCase() === hl);
+  const hl = String(highlightDrug || "").trim();
+  const hit = hl && alerts.some((a) => drugMatches(a.drug, hl));
   const items = alerts.map((a) => {
-    const same = hl && a.drug.toLowerCase() === hl;
+    const same = hl && drugMatches(a.drug, hl);
     const meta = [a.kind ? a.kind.replace(/ \(.*\)$/, "") : "ADR", a.reaction, a.level ? `Naranjo ${a.score} = ${a.level.th}` : "", a.date ? `ล่าสุด ${a.date.split("-").reverse().join("/")}` : ""].filter(Boolean);
     return `<li class="${same ? "is-hit" : ""}"><b>💊 ${escapeHtml(a.drug)}</b> <span>${escapeHtml(meta.join(" • "))}</span></li>`;
   }).join("");

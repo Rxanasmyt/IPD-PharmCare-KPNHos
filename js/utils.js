@@ -360,10 +360,22 @@ export function adrAlerts(logs) {
     if (!prev) map.set(key, { ...rec, count: 1 });
     else {
       const newer = rec.date >= prev.date;
-      map.set(key, { ...(newer ? { ...prev, ...Object.fromEntries(Object.entries(rec).filter(([, v]) => v !== "" && v !== null)) } : prev), count: prev.count + 1 });
+      const merged = newer ? { ...prev, ...Object.fromEntries(Object.entries(rec).filter(([k, v]) => k !== "isAllergy" && v !== "" && v !== null)) } : prev;
+      map.set(key, { ...merged, isAllergy: /Allergy/.test(merged.kind ?? ""), count: prev.count + 1 });
     }
   }
   return [...map.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+/** ชื่อยาตรงกับยาที่เคยแพ้หรือไม่ (ไม่สนตัวพิมพ์/ช่องว่าง; ชื่อบางส่วน ≥ 4 ตัวอักษร เช่น "Amoxicillin" ↔ "Amoxicillin/Clavulanate") */
+export function drugMatches(a, b) {
+  const n = (x) => str(x).toLowerCase().replace(/\s+/g, " ").trim();
+  const x = n(a), y = n(b);
+  if (!x || !y || x === "-" || y === "-") return false;
+  if (x === y) return true;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  if (s.length < 4) return false;
+  // ต้องตรงทั้งคำ (กัน "Ceft" ตรงกับ "Ceftriaxone" ขณะกำลังพิมพ์)
+  return new RegExp(`(^|[^a-z0-9])${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(l);
 }
 /** ข้อความสั้นของ 1 รายการแพ้ยา */
 export function adrAlertText(a) {

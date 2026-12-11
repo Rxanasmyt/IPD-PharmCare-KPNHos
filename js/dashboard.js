@@ -28,7 +28,7 @@ let dirty = true;
 let lastStats = null;
 
 /* สีตาม dataviz reference palette (ลำดับคงที่ ไม่วนซ้ำ) */
-const SERIES = ["#0E8E88", "#F08A64", "#0284C7", "#F59E0B", "#8B5CF6", "#16A34A", "#E11D48", "#64748B"];
+const SERIES = ["#0E8E88", "#F08A64", "#0284C7", "#F59E0B", "#8B5CF6", "#16A34A", "#E11D48", "#64748B", "#0891B2", "#A16207"];
 /* สีสถานะ (สงวนไว้สำหรับผลลัพธ์เท่านั้น) */
 const STATUS_COLORS = { Accepted: "#15803d", Modified: "#0369a1", Rejected: "#e11d48", Pending: "#f59e0b" };
 const INK = "#334155", INK_MUTED = "#64748b", GRID = "rgba(148,163,184,.18)";

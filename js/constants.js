@@ -61,6 +61,9 @@ export const DRP_CATEGORIES = Object.freeze([
   { value: "ลืมสั่งยา / สั่งยาซ้ำซ้อน (Omission / Duplication)", key: "OMISSION", short: "Omission / Duplication" },
   { value: "วิถีการให้ยา / รูปแบบยา / ระยะเวลาไม่เหมาะสม", key: "ROUTE", short: "Route / Form / Duration" },
   { value: "ขาดยาที่จำเป็น / ไม่มีข้อบ่งใช้", key: "INDICATION", short: "Untreated / No indication" },
+  { value: "เลือกยาไม่เหมาะสม / ข้อห้ามใช้ (Drug selection)", key: "SELECTION", short: "Drug selection" },
+  { value: "ขาดการติดตามผลการรักษา / ระดับยา (Monitoring / TDM)", key: "MONITOR", short: "Monitoring / TDM" },
+  { value: "ผู้ป่วยไม่ใช้ยาตามสั่ง / ใช้ยาไม่ถูกวิธี (Adherence)", key: "ADHERENCE", short: "Adherence" },
 ]);
 export const DRP = Object.freeze(Object.fromEntries(DRP_CATEGORIES.map((t) => [t.key, t.value])));
 
@@ -114,6 +117,7 @@ export const DRP_DETAIL_FORMS = Object.freeze({
     fields: [
       { id: "ordered", type: "text", label: "ขนาดยาที่สั่ง", placeholder: "เช่น 1 g IV q8h", max: 120 },
       { id: "recommended", type: "text", label: "ขนาดยาที่แนะนำ", placeholder: "เช่น 1 g IV q12h", max: 120 },
+      { id: "basis", type: "text", label: "ค่าที่ใช้ประเมิน", placeholder: "เช่น CrCl 25 mL/min, BW 50 kg, Vanco trough 25", max: 120 },
       { id: "causes", type: "chips", label: "สาเหตุ", options: DOSE_CAUSES },
     ],
   },
@@ -122,6 +126,7 @@ export const DRP_DETAIL_FORMS = Object.freeze({
     fields: [
       { id: "ordered", type: "text", label: "ขนาดยาที่สั่ง", placeholder: "เช่น 500 mg PO bid", max: 120 },
       { id: "recommended", type: "text", label: "ขนาดยาที่แนะนำ", placeholder: "เช่น 1 g PO bid", max: 120 },
+      { id: "basis", type: "text", label: "ค่าที่ใช้ประเมิน", placeholder: "เช่น CrCl 25 mL/min, BW 50 kg, Vanco trough 25", max: 120 },
       { id: "causes", type: "chips", label: "สาเหตุ", options: DOSE_CAUSES },
     ],
   },
@@ -143,6 +148,8 @@ export const DRP_DETAIL_FORMS = Object.freeze({
       { id: "seriousness", type: "seg", label: "ความรุนแรง", options: ["ไม่รุนแรง", "ปานกลาง", "รุนแรง (Serious)"] },
       { id: "naranjo", type: "naranjo", label: "Naranjo's Algorithm" },
       { id: "actions", type: "chips", label: "การดำเนินการ", options: ["หยุดยาที่สงสัย", "ให้ยารักษาอาการ", "ออกบัตรแพ้ยา", "บันทึกประวัติแพ้ยาในระบบ รพ.", "รายงาน ADR (HPVC)"] },
+      { id: "alternative", type: "text", label: "ยาที่แนะนำให้ใช้แทน", placeholder: "เช่น Clindamycin", max: 120, drugList: true },
+      { id: "adrOutcome", type: "seg", label: "ผลของ ADR", options: ["หายเป็นปกติ", "ดีขึ้น", "ยังมีอาการ", "ยังไม่ทราบ"] },
     ],
   },
   OMISSION: {
@@ -150,6 +157,7 @@ export const DRP_DETAIL_FORMS = Object.freeze({
     fields: [
       { id: "kind", type: "seg", label: "ประเภท", options: ["ลืมสั่งยาเดิม (Omission)", "สั่งยาซ้ำซ้อน (Duplication)"] },
       { id: "relatedDrug", type: "text", label: "ยาที่ขาด / ยาที่ซ้ำซ้อน", placeholder: "เช่น Amlodipine 5 mg (ยาเดิม)", max: 200, drugList: true },
+      { id: "recommended", type: "text", label: "ข้อเสนอแนะ", placeholder: "เช่น สั่ง Amlodipine 5 mg OD ต่อ / หยุด Omeprazole ที่ซ้ำ", max: 200 },
     ],
   },
   ROUTE: {
@@ -168,6 +176,30 @@ export const DRP_DETAIL_FORMS = Object.freeze({
       { id: "recommended", type: "text", label: "ข้อเสนอแนะ", placeholder: "เช่น เริ่ม Enoxaparin 40 mg SC OD", max: 200 },
     ],
   },
+  SELECTION: {
+    title: "รายละเอียดการเลือกยาไม่เหมาะสม",
+    fields: [
+      { id: "reasons", type: "chips", label: "เหตุผล", options: ["ข้อห้ามใช้กับโรค/ภาวะของผู้ป่วย (Drug-disease)", "ยาไม่ครอบคลุมเชื้อ / ไม่ตรงผลเพาะเชื้อ", "เชื้อดื้อยา / ควรลดระดับยา (De-escalation)", "มียาที่ได้ผลหรือปลอดภัยกว่า", "ไม่เหมาะในหญิงตั้งครรภ์/ให้นมบุตร", "ไม่เหมาะกับผู้สูงอายุ (Beers criteria)", "อื่น ๆ"] },
+      { id: "evidence", type: "text", label: "ข้อมูลประกอบ", placeholder: "เช่น H/C: E. coli ESBL, eGFR 20", max: 200 },
+      { id: "recommended", type: "text", label: "ยาที่แนะนำ", placeholder: "เช่น Meropenem 1 g IV q12h", max: 120, drugList: true },
+    ],
+  },
+  MONITOR: {
+    title: "รายละเอียดการติดตามผลการรักษา / TDM",
+    fields: [
+      { id: "items", type: "chips", label: "สิ่งที่ต้องติดตาม", options: ["ระดับยาในเลือด (TDM)", "INR / การแข็งตัวของเลือด", "การทำงานของไต (SCr/eGFR)", "การทำงานของตับ", "เกลือแร่ (K/Na/Mg)", "ระดับน้ำตาลในเลือด", "CBC", "ผลเพาะเชื้อ", "สัญญาณชีพ/อาการทางคลินิก"] },
+      { id: "detail", type: "text", label: "รายละเอียดที่แนะนำ", placeholder: "เช่น เจาะ Vanco trough ก่อนเข็มที่ 4", max: 200 },
+      { id: "result", type: "text", label: "ผลที่ได้ / แผนต่อไป", placeholder: "เช่น trough 18 mcg/mL → คงขนาดเดิม", max: 200 },
+    ],
+  },
+  ADHERENCE: {
+    title: "รายละเอียดการใช้ยาของผู้ป่วย",
+    fields: [
+      { id: "causes", type: "chips", label: "ปัญหาที่พบ", options: ["ไม่ได้ใช้ยาเดิมก่อนมา รพ.", "ใช้ยาไม่ตรงขนาด/เวลา", "เทคนิคการใช้ยาไม่ถูกต้อง (พ่น/ฉีด/อม)", "ไม่เข้าใจวิธีใช้ยา", "หยุดยาเองเพราะอาการข้างเคียง", "ปัญหาค่าใช้จ่าย/การเข้าถึงยา", "ผู้ดูแลจัดยาไม่ถูกต้อง"] },
+      { id: "relatedDrug", type: "text", label: "ยาที่เกี่ยวข้อง", placeholder: "เช่น Seretide Accuhaler", max: 200, drugList: true },
+      { id: "plan", type: "chips", label: "การแก้ไข", options: ["สอนวิธีใช้ยา + ให้สาธิตกลับ", "ทำฉลาก/ตารางการใช้ยา", "ปรับแบบแผนการใช้ยาให้ง่ายขึ้น", "ให้ความรู้ญาติ/ผู้ดูแล", "ส่งต่อติดตามที่บ้าน/รพ.สต."] },
+    ],
+  },
 });
 
 export const INTERVENTIONS = Object.freeze([
@@ -176,6 +208,14 @@ export const INTERVENTIONS = Object.freeze([
   { value: "ประสานพยาบาลเรื่องวิธีบริหารยา/เวลาให้ยา", key: "NURSE", short: "ประสานพยาบาล" },
   { value: "ประเมิน ADR / Naranjo Algorithm", key: "NARANJO", short: "ประเมิน ADR" },
   { value: "ให้คำปรึกษา/สอนเทคนิคการใช้ยาผู้ป่วย", key: "COUNSEL", short: "ให้คำปรึกษาผู้ป่วย" },
+  { value: "เสนอหยุดยา", key: "STOP", short: "หยุดยา" },
+  { value: "เสนอเริ่มยา / เพิ่มยา", key: "START", short: "เริ่ม/เพิ่มยา" },
+  { value: "เสนอเปลี่ยนยา", key: "SWITCH", short: "เปลี่ยนยา" },
+  { value: "เสนอปรับขนาดยา / ความถี่", key: "DOSE_ADJ", short: "ปรับขนาด/ความถี่" },
+  { value: "เสนอเปลี่ยนยาฉีดเป็นยากิน (IV → PO)", key: "IVPO", short: "IV → PO" },
+  { value: "แนะนำส่งตรวจแล็บ / วัดระดับยา (TDM)", key: "LAB", short: "ส่งตรวจแล็บ/TDM" },
+  { value: "ทบทวนยาเดิมของผู้ป่วย (Med Rec)", key: "MEDREC", short: "Med Rec" },
+  { value: "ให้ข้อมูลยาแก่แพทย์/พยาบาล", key: "DRUG_INFO", short: "ให้ข้อมูลยา" },
 ]);
 export const INT = Object.freeze(Object.fromEntries(INTERVENTIONS.map((t) => [t.key, t.value])));
 
@@ -211,13 +251,16 @@ export const SUGGESTED_INTERVENTIONS = Object.freeze({
   [RISK.INSULIN]: [INT.NURSE, INT.COUNSEL],
   [RISK.DISCHARGE]: [INT.COUNSEL],
   // DRP
-  [DRP.OVERDOSE]: [INT.DOSE_CALC, INT.CONSULT_MD],
-  [DRP.SUBDOSE]: [INT.DOSE_CALC, INT.CONSULT_MD],
-  [DRP.DDI]: [INT.CONSULT_MD],
-  [DRP.ADR]: [INT.NARANJO, INT.CONSULT_MD],
-  [DRP.OMISSION]: [INT.CONSULT_MD],
-  [DRP.ROUTE]: [INT.NURSE, INT.CONSULT_MD],
-  [DRP.INDICATION]: [INT.CONSULT_MD],
+  [DRP.OVERDOSE]: [INT.DOSE_CALC, INT.CONSULT_MD, INT.DOSE_ADJ],
+  [DRP.SUBDOSE]: [INT.DOSE_CALC, INT.CONSULT_MD, INT.DOSE_ADJ],
+  [DRP.DDI]: [INT.CONSULT_MD, INT.SWITCH, INT.LAB],
+  [DRP.ADR]: [INT.NARANJO, INT.CONSULT_MD, INT.STOP],
+  [DRP.OMISSION]: [INT.CONSULT_MD, INT.MEDREC, INT.START],
+  [DRP.ROUTE]: [INT.NURSE, INT.CONSULT_MD, INT.IVPO],
+  [DRP.INDICATION]: [INT.CONSULT_MD, INT.START, INT.STOP],
+  [DRP.SELECTION]: [INT.CONSULT_MD, INT.SWITCH],
+  [DRP.MONITOR]: [INT.LAB, INT.CONSULT_MD],
+  [DRP.ADHERENCE]: [INT.COUNSEL, INT.MEDREC],
 });
 
 /** Preset ทางคลินิกแบบแตะครั้งเดียว — เติมชิป/ค่า/ผลลัพธ์ให้ทันที */
@@ -234,7 +277,7 @@ export const CLINICAL_PRESETS = Object.freeze([
   },
   {
     id: "ams", icon: "🦠", label: "AMS ปรับยาปฏิชีวนะ",
-    risks: [RISK.AMS], drps: [DRP.ROUTE], interventions: [INT.CONSULT_MD],
+    risks: [RISK.AMS], drps: [DRP.SELECTION], interventions: [INT.CONSULT_MD, INT.SWITCH],
     outcome: "Accepted", severity: 2, values: "", note: "ทบทวนข้อบ่งใช้/ระยะเวลา ATB (IV→PO / De-escalation)",
   },
   {

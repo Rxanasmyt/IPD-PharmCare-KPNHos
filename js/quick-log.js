@@ -6,6 +6,8 @@
  *  - ไฮไลต์การจัดการที่ "แนะนำ" ตามแท็กความเสี่ยง/DRP ที่เลือก
  *  - ปุ่มบันทึก 2 แบบ + ล็อกกันกดซ้ำ + modal สรุปพร้อมคัดลอก 2 รูปแบบ
  *  - export createLogForm() ใช้ซ้ำในหน้าต่างแก้ไขเคส (history-handover.js)
+ *  - ฉบับร่างอัตโนมัติ, เตือนบันทึกซ้ำ (AN + ยา + วันเดียวกัน), ยาที่ใช้บ่อย/Preset ส่วนตัว,
+ *    ปุ่ม "ใช้ข้อมูลเดิม" จากรายการล่าสุดของ AN
  * ===================================================================== */
 
 import {
@@ -18,15 +20,20 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr,
+  outcomeMeta, mapFirebaseError, arr, str,
 } from "./utils.js";
-import { $, $$, toast, openModal, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading } from "./ui.js";
+import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading } from "./ui.js";
 import { createLog, fetchLogsByAn } from "./data-service.js";
 import { getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
+import {
+  loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
+  loadMyPresets, saveMyPresets, MAX_MY_PRESETS,
+} from "./prefs.js";
 
 let ctx = {};
 let form = null;          // controller ของฟอร์ม Tab 1
 let lookupSeq = 0;
+let draftOffer = null;    // ฉบับร่างที่ยังรอผู้ใช้เลือก กู้คืน/ทิ้ง (ระหว่างนี้หยุดบันทึกร่างทับ)
 
 /* =====================================================================
  * createLogForm — ตัวสร้างฟอร์มที่ใช้ร่วมกัน (Tab 1 + Edit modal)
@@ -93,6 +100,12 @@ export function createLogForm(root, opts = {}) {
           <span class="section-hint">แตะเพื่อเติมชิป/ผลลัพธ์อัตโนมัติ</span>
         </div>
         <div id="${p}-presets" class="flex flex-wrap gap-2"></div>
+        <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+          <span class="text-xs font-semibold text-slate-500">⭐ Preset ของฉัน:</span>
+          <div id="${p}-mypresets" class="contents"></div>
+          <button type="button" id="${p}-mypreset-save" class="snippet-chip">＋ บันทึกการเลือกตอนนี้เป็น Preset</button>
+          <button type="button" id="${p}-mypreset-manage" class="snippet-chip" hidden>⚙️ จัดการ</button>
+        </div>
       </section>` : ""}
 
       <!-- ยา & ความเสี่ยง -->
@@ -105,6 +118,7 @@ export function createLogForm(root, opts = {}) {
             <button type="button" id="${p}-drug-clear" class="input-clear" aria-label="ล้างชื่อยา" hidden>✕</button>
           </div>
           <datalist id="${p}-drug-list"></datalist>
+          ${presets ? `<div id="${p}-fav" class="flex flex-wrap items-center gap-1.5 mt-2"></div>` : ""}
         </div>
         <div>
           <span class="field-label">แท็กความเสี่ยง / บริบท <span class="font-normal text-slate-400">(เลือกได้หลายข้อ)</span></span>
@@ -168,6 +182,8 @@ export function createLogForm(root, opts = {}) {
     drugList: $(`#${p}-drug-list`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), int: $(`#${p}-int`, root),
     values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root),
     outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hl: $(`#${p}-hl`, root),
+    fav: $(`#${p}-fav`, root), myPresets: $(`#${p}-mypresets`, root),
+    myPresetSave: $(`#${p}-mypreset-save`, root), myPresetManage: $(`#${p}-mypreset-manage`, root),
   };
 
   /* ---------- renderers ---------- */
@@ -197,7 +213,24 @@ export function createLogForm(root, opts = {}) {
     el.drugList.innerHTML = state.masterData.drugs.map((d) => `<option value="${escapeHtml(d.name)}"${d.isHad ? ' label="⚠️ HAD"' : ""}></option>`).join("");
     el.pharmList.innerHTML = (ctx.pharmacistOptions?.() ?? state.masterData.pharmacists).map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
     updateHad();
+    renderFavorites();
   }
+
+  /* ---------- ยาที่ใช้บ่อยของฉัน ---------- */
+  function renderFavorites() {
+    if (!el.fav) return;
+    const list = topDrugs(8);
+    el.fav.innerHTML = list.length
+      ? `<span class="text-xs font-semibold text-slate-500">ใช้บ่อย:</span>` + list.map((n) => `<button type="button" class="snippet-chip" data-fav="${escapeHtml(n)}">${drugMeta(n)?.isHad ? "⚠️ " : "💊 "}${escapeHtml(n)}</button>`).join("")
+      : "";
+  }
+  el.fav?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fav]");
+    if (!b) return;
+    el.drug.value = b.dataset.fav;
+    el.drug.dispatchEvent(new Event("input", { bubbles: true }));
+    el.drug.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   function drugMeta(name) {
     const n = normalizeDrugName(name).toLowerCase();
     return n ? state.masterData.drugs.find((d) => d.name.toLowerCase() === n) : null;
@@ -247,10 +280,95 @@ export function createLogForm(root, opts = {}) {
     if (pr.severity) { model.severityLevel = pr.severity; setSegmentedValue(el.sev, pr.severity); }
     if (pr.values && !el.values.value.includes(pr.values.replace(" ...", ""))) el.values.value = el.values.value.trim() ? `${el.values.value.trim()}, ${pr.values}` : pr.values;
     if (pr.note && !el.note.value.includes(pr.note)) el.note.value = el.note.value.trim() ? `${el.note.value.trim()} ${pr.note}` : pr.note;
+    if (pr.drug && !el.drug.value.trim()) {
+      el.drug.value = pr.drug;
+      el.drug.dispatchEvent(new Event("input", { bubbles: true }));
+      el.drug.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     renderRisk(); renderDrp(); renderInt();
     clearInvalid(el.drp); clearInvalid(el.int);
     if (!el.drug.value.trim()) el.drug.focus({ preventScroll: false });
   }
+
+  /* ---------- Preset ส่วนตัว (เก็บในเครื่อง แยกตามผู้ใช้) ---------- */
+  function renderMyPresets() {
+    if (!el.myPresets) return;
+    const list = loadMyPresets();
+    el.myPresets.innerHTML = list.length
+      ? list.map((pr) => `<button type="button" class="chip" data-mypreset="${escapeHtml(pr.id)}"><span aria-hidden="true">⭐</span>${escapeHtml(pr.label)}</button>`).join("")
+      : `<span class="text-xs text-slate-400">ยังไม่มี — เลือกชิปที่ใช้บ่อยแล้วกดบันทึก</span>`;
+    el.myPresetManage.hidden = !list.length;
+  }
+  el.myPresets?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mypreset]");
+    if (!b) return;
+    const pr = loadMyPresets().find((x) => x.id === b.dataset.mypreset);
+    if (!pr) return;
+    applyPreset(pr);
+    b.classList.add("is-active");
+    setTimeout(() => b.classList.remove("is-active"), 450);
+    toast(`ใช้ Preset: ${pr.label}`, "success", { duration: 1600 });
+  });
+  el.myPresetSave?.addEventListener("click", () => {
+    const v = read();
+    if (!v.drpCategories.length && !v.interventions.length && !v.riskTags.length) {
+      toast("เลือกแท็กความเสี่ยง / DRP / การจัดการ ที่ต้องการเก็บก่อน แล้วกดบันทึก Preset", "warn");
+      return;
+    }
+    const list = loadMyPresets();
+    if (list.length >= MAX_MY_PRESETS) { toast(`มี Preset ครบ ${MAX_MY_PRESETS} รายการแล้ว — ลบอันที่ไม่ใช้ก่อน (⚙️ จัดการ)`, "warn"); return; }
+    const m = openModal({
+      title: "⭐ บันทึกเป็น Preset ของฉัน",
+      size: "narrow",
+      body: `
+        <div class="space-y-3">
+          <div><label class="field-label" for="mpName">ชื่อ Preset<span class="req">*</span></label><input id="mpName" type="text" class="field" maxlength="30" placeholder="เช่น Vanco ปรับตามไต" autocomplete="off" /></div>
+          <p class="text-xs text-slate-600 leading-relaxed">จะเก็บ: ${escapeHtml([...v.riskTags, ...v.drpCategories, ...v.interventions].join(", ") || "-")} • ที่มา ${escapeHtml(v.detectionSource)} • ผล ${escapeHtml(v.outcomeStatus)} • ความรุนแรง ${v.severityLevel}</p>
+          ${v.drugName ? `<label class="flex items-center gap-2 text-sm"><input id="mpDrug" type="checkbox" class="w-5 h-5 accent-emerald-600" checked /> รวมชื่อยา <b>${escapeHtml(v.drugName)}</b></label>` : ""}
+          ${v.clinicalNote ? `<label class="flex items-center gap-2 text-sm"><input id="mpNote" type="checkbox" class="w-5 h-5 accent-emerald-600" /> รวมข้อความรายละเอียด (ใช้เป็นแม่แบบ)</label>` : ""}
+          <p class="text-xs text-slate-500">Preset ส่วนตัวเก็บในเครื่องนี้ (ไม่รวมค่าทางคลินิกของผู้ป่วย)</p>
+        </div>`,
+      footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="mpSave">บันทึก Preset</button>`,
+    });
+    const name = m.body.querySelector("#mpName");
+    setTimeout(() => name.focus(), 50);
+    const save = () => {
+      const label = normalizeText(name.value, 30);
+      if (!label) { toast("กรุณาตั้งชื่อ Preset", "warn"); name.focus(); return; }
+      const pr = {
+        id: `my-${Date.now().toString(36)}`,
+        label,
+        risks: v.riskTags, drps: v.drpCategories, interventions: v.interventions,
+        source: v.detectionSource, outcome: v.outcomeStatus, severity: v.severityLevel,
+        drug: m.body.querySelector("#mpDrug")?.checked ? v.drugName : "",
+        note: m.body.querySelector("#mpNote")?.checked ? v.clinicalNote : "",
+      };
+      saveMyPresets([...loadMyPresets(), pr]);
+      renderMyPresets();
+      m.close();
+      toast(`บันทึก Preset “${label}” แล้ว`, "success");
+    };
+    m.footer.querySelector("#mpSave").addEventListener("click", save);
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save(); } });
+  });
+  el.myPresetManage?.addEventListener("click", () => {
+    const m = openModal({ title: "⚙️ จัดการ Preset ของฉัน", size: "narrow", body: `<ul id="mpList" class="divide-y divide-slate-100"></ul>`, footer: `<button type="button" class="btn btn-ghost" data-close>ปิด</button>` });
+    const ul = m.body.querySelector("#mpList");
+    const draw = () => {
+      const list = loadMyPresets();
+      ul.innerHTML = list.length
+        ? list.map((pr) => `<li class="flex items-center justify-between gap-2 py-2"><span class="min-w-0"><b class="text-sm">⭐ ${escapeHtml(pr.label)}</b><span class="block text-xs text-slate-500 truncate">${escapeHtml([pr.drug, ...arr(pr.drps), ...arr(pr.interventions)].filter(Boolean).join(", "))}</span></span><button type="button" class="btn btn-ghost btn-sm text-rose-600" data-del="${escapeHtml(pr.id)}">🗑 ลบ</button></li>`).join("")
+        : `<li class="py-3 text-sm text-slate-500">ไม่มี Preset ส่วนตัว</li>`;
+    };
+    ul.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-del]");
+      if (!b) return;
+      saveMyPresets(loadMyPresets().filter((x) => x.id !== b.dataset.del));
+      draw();
+      renderMyPresets();
+    });
+    draw();
+  });
 
   /* ---------- events ---------- */
   bindClearButton(el.an, el.anClear, () => { el.anBanner.innerHTML = ""; });
@@ -334,14 +452,25 @@ export function createLogForm(root, opts = {}) {
     if (!keepContext) el.anBanner.innerHTML = "";
     [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int].forEach(clearInvalid);
   }
+  /** เติมบางส่วน (ยา/แท็ก/DRP/การจัดการ/ที่มา) โดยไม่แตะวันที่ AN Ward เภสัชกร */
+  function patch(v = {}) {
+    if (v.drugName !== undefined) el.drug.value = v.drugName;
+    if (v.riskTags) model.riskTags = new Set(arr(v.riskTags));
+    if (v.drpCategories) model.drpCategories = new Set(arr(v.drpCategories));
+    if (v.interventions) model.interventions = new Set(arr(v.interventions));
+    if (v.detectionSource) { model.detectionSource = v.detectionSource; renderSource(); }
+    renderRisk(); renderDrp(); renderInt();
+    [el.drug, el.drp, el.int].forEach(clearInvalid);
+    el.drug.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   function renderAll() {
-    renderMasterOptions(); renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); updateHad();
+    renderMasterOptions(); renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); updateHad(); renderMyPresets();
   }
 
   renderAll();
   if (opts.initial) setValues(opts.initial);
 
-  return { el, model, read, validate, reset, setValues, renderMasterOptions, editingId, anLookup };
+  return { el, model, read, validate, reset, setValues, patch, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup };
 }
 
 /* =====================================================================
@@ -358,6 +487,7 @@ export function init(appCtx) {
       </div>
       <button type="button" id="qlResetBtn" class="btn btn-ghost btn-sm">↺ ล้างฟอร์ม</button>
     </div>
+    <div id="qlDraftBanner" aria-live="polite"></div>
     <form id="quickLogForm" novalidate autocomplete="off">
       <div id="quickLogFields"></div>
       <div class="action-bar mt-4 grid grid-cols-2 gap-2">
@@ -376,13 +506,70 @@ export function init(appCtx) {
   });
   fEl.ward.addEventListener("change", () => { if (fEl.ward.value) setLastWard(fEl.ward.value); });
 
+  // ฉบับร่างอัตโนมัติ: ทุกการพิมพ์/แตะชิปในฟอร์ม → บันทึกร่างในเครื่อง (หน่วง 500ms)
+  const fields = document.getElementById("quickLogFields");
+  ["input", "change", "click"].forEach((t) => fields.addEventListener(t, () => persistDraft()));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persistDraft.flush(); });
+  window.addEventListener("pagehide", () => persistDraft.flush());
+
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
   document.getElementById("qlSubmitNext").addEventListener("click", () => submit("next"));
-  document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
+  document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); writeDraftNow(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
 
   on("master", () => form?.renderMasterOptions());
+  on("logs", () => form?.renderFavorites());
   on("profile", () => { form?.renderMasterOptions(); applyDefaults({ onlyEmpty: true }); });
   ctx.prefillQuickLog = prefillFromLog;
+}
+
+/* ---------- ฉบับร่างอัตโนมัติ ---------- */
+let draftTimer = null;
+function writeDraftNow() {
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  if (!form || !state.user || draftOffer) return; // มีร่างเดิมรอเลือก → ไม่เขียนทับ
+  const v = form.read();
+  if (isMeaningfulDraft(v)) saveDraft(v);
+  else clearDraft();
+}
+function persistDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(writeDraftNow, 500);
+}
+persistDraft.flush = () => { if (draftTimer) writeDraftNow(); };
+persistDraft.cancel = () => { clearTimeout(draftTimer); draftTimer = null; };
+
+function renderDraftOffer() {
+  const box = document.getElementById("qlDraftBanner");
+  if (!box) return;
+  if (!draftOffer) { box.innerHTML = ""; return; }
+  const d = draftOffer;
+  const when = d.savedAt ? new Date(d.savedAt).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-";
+  box.innerHTML = `
+    <div class="mb-3 rounded-2xl border border-sky-200 bg-sky-50 p-3 anim-in" role="status">
+      <p class="text-sm font-bold text-sky-900">📝 มีฉบับร่างที่ยังไม่ได้บันทึก (${escapeHtml(when)})</p>
+      <p class="text-sm text-sky-900/90 mt-0.5">AN ${escapeHtml(d.an || "-")} • ${escapeHtml(d.drugName || "-")}${arr(d.drpCategories).length ? ` — ${escapeHtml(arr(d.drpCategories).join(", "))}` : ""}</p>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary btn-sm" data-act="restore">↩️ กู้คืนฉบับร่าง</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="discard">ทิ้งฉบับร่าง</button>
+      </div>
+    </div>`;
+  box.querySelector('[data-act="restore"]').addEventListener("click", () => {
+    const d2 = draftOffer;
+    draftOffer = null;
+    renderDraftOffer();
+    form.setValues(d2);
+    if (d2.ward && !form.el.ward.value) toast(`Ward “${d2.ward}” ในฉบับร่างไม่อยู่ในรายการที่คุณมีสิทธิ์ — กรุณาเลือกใหม่`, "warn");
+    writeDraftNow();
+    toast("กู้คืนฉบับร่างแล้ว — ตรวจสอบแล้วกดบันทึก", "success");
+  });
+  box.querySelector('[data-act="discard"]').addEventListener("click", () => {
+    draftOffer = null;
+    clearDraft();
+    renderDraftOffer();
+    writeDraftNow(); // เก็บสิ่งที่อาจกรอกไว้ระหว่างนี้เป็นร่างใหม่
+    toast("ทิ้งฉบับร่างแล้ว", "info", { duration: 1200 });
+  });
 }
 
 function applyDefaults({ onlyEmpty = false } = {}) {
@@ -400,13 +587,19 @@ function applyDefaults({ onlyEmpty = false } = {}) {
 
 export function onSessionStart() {
   if (!form) return;
+  const d = loadDraft();
+  draftOffer = isMeaningfulDraft(d) ? d : null; // อ่านก่อน setValues({}) ซึ่งจะทำให้ร่างถูกล้าง
   form.setValues({});
   applyDefaults();
+  renderDraftOffer();
 }
 export function onSessionEnd() {
   lookupSeq++;
   if (!form) return;
+  draftOffer = null;
   form.setValues({});
+  persistDraft.cancel();
+  renderDraftOffer();
   form.el.anBanner.innerHTML = "";
   unlock("quicklog");
   setButtonLoading(document.getElementById("qlSubmitPrimary"), false);
@@ -463,10 +656,25 @@ async function lookupAn() {
       </div>
       <div class="mt-2 flex flex-wrap gap-2">
         <button type="button" class="btn btn-amber btn-sm" data-act="thread">🧵 ดูประวัติเคสนี้ (AN Thread)</button>
+        ${latest.drugName ? `<button type="button" class="btn btn-ghost btn-sm" data-act="copy">📋 ใช้ข้อมูลเดิม: ${escapeHtml(latest.drugName)}${latest.drpCategories.length ? " + DRP" : ""}</button>` : ""}
         ${latest.ward && !form.el.ward.value && isWardAllowed(latest.ward) ? `<button type="button" class="btn btn-ghost btn-sm" data-act="ward">ใช้ Ward เดิม: ${escapeHtml(latest.ward)}</button>` : ""}
       </div>
     </div>`;
   banner.querySelector('[data-act="thread"]')?.addEventListener("click", () => ctx.openAnThread?.(an));
+  banner.querySelector('[data-act="copy"]')?.addEventListener("click", () => {
+    form.patch({
+      drugName: latest.drugName,
+      riskTags: latest.riskTags,
+      drpCategories: latest.drpCategories,
+      interventions: latest.interventions,
+      detectionSource: latest.detectionSource,
+    });
+    if (latest.ward && !form.el.ward.value && isWardAllowed(latest.ward)) {
+      form.el.ward.dataset.pending = latest.ward;
+      form.renderMasterOptions();
+    }
+    toast("คัดลอกยา แท็ก DRP และการจัดการจากรายการล่าสุดแล้ว — ตรวจผลลัพธ์/ความรุนแรงก่อนบันทึก", "success", { duration: 3500 });
+  });
   banner.querySelector('[data-act="ward"]')?.addEventListener("click", (e) => {
     form.el.ward.dataset.pending = latest.ward;
     form.renderMasterOptions();
@@ -492,15 +700,31 @@ async function submit(mode) {
     }
     const payload = form.read();
     if (!isWardAllowed(payload.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
-    setButtonLoading(btn, true);
+    setButtonLoading(btn, true, "กำลังตรวจสอบ…");
     (btn === primary ? next : primary).disabled = true;
+    const dups = await findSameDayDuplicates(payload);
+    if (dups.length) {
+      const lines = dups.slice(0, 3).map((l) => `• ${l.pharmacistName || "-"} — ${l.drpCategories.join(", ") || "-"} (${outcomeMeta(l.outcomeStatus).short})`).join("\n");
+      const ok = await confirmDialog({
+        title: "⚠️ อาจเป็นการบันทึกซ้ำ",
+        message: `AN ${payload.an} • ${payload.drugName}\nวันที่ ${formatServiceDate(payload.serviceDate)} มีบันทึกแล้ว ${dups.length} รายการ:\n${lines}${dups.length > 3 ? "\n…" : ""}\n\nถ้าเป็นปัญหาคนละเรื่อง กด “บันทึกเพิ่ม” ได้เลย`,
+        confirmText: "บันทึกเพิ่ม",
+        cancelText: "ยกเลิก (ไม่บันทึก)",
+      });
+      if (!ok) return;
+    }
+    setButtonLoading(btn, false);
+    setButtonLoading(btn, true);
     const res = await createLog(payload);
     setLastWard(payload.ward);
+    recordDrugUse(payload.drugName);
     if (mode === "primary") {
       form.reset({ keepContext: false });
+      clearDraft();
       openSummaryModal(payload, res);
     } else {
       form.reset({ keepContext: true });
+      clearDraft();
       toast(res.status === "local" ? "บันทึกในเครื่องแล้ว (รอซิงค์) — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย" : "บันทึกแล้ว — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย", res.status === "local" ? "warn" : "success");
       form.el.an.dispatchEvent(new Event("input"));
       setTimeout(() => form.el.drug.focus(), 50);
@@ -513,6 +737,14 @@ async function submit(mode) {
     next.disabled = false;
     unlock("quicklog");
   }
+}
+
+/** บันทึกของ AN เดียวกัน ยาเดียวกัน วันที่ให้บริการเดียวกัน (ใครบันทึกก็ได้) */
+async function findSameDayDuplicates(payload) {
+  let logs = [];
+  try { logs = await fetchLogsByAn(payload.an); } catch { logs = state.logs.filter((l) => l.an === payload.an); }
+  const drug = payload.drugName.toLowerCase();
+  return logs.filter((l) => l.serviceDate === payload.serviceDate && str(l.drugName).toLowerCase() === drug);
 }
 
 /** Modal สรุปหลังบันทึก พร้อม toggle 2 รูปแบบ + คัดลอก */

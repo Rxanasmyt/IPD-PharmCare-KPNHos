@@ -1,0 +1,250 @@
+/* =====================================================================
+ * js/ui.js — UI primitives: toast, modal, confirm, chip groups,
+ * segmented pills, skeletons, input clear (✕)
+ * ===================================================================== */
+
+import { escapeHtml } from "./utils.js";
+
+export const $ = (sel, root = document) => root.querySelector(sel);
+export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+/* ---------- Toast ---------- */
+const TOAST_ICONS = { success: "✓", error: "⚠", warn: "!", info: "ℹ" };
+let lastToast = { msg: "", at: 0 };
+export function toast(message, type = "info", { duration } = {}) {
+  const container = document.getElementById("toastContainer");
+  if (!container) return;
+  const now = Date.now();
+  if (lastToast.msg === message && now - lastToast.at < 1200) return; // กันซ้ำรัว ๆ
+  lastToast = { msg: message, at: now };
+  const el = document.createElement("div");
+  el.className = `toast toast-${type}`;
+  el.setAttribute("role", type === "error" ? "alert" : "status");
+  el.innerHTML = `<span aria-hidden="true" class="font-bold">${TOAST_ICONS[type] ?? "ℹ"}</span><span class="flex-1">${escapeHtml(message)}</span><button type="button" aria-label="ปิดการแจ้งเตือน">✕</button>`;
+  const remove = () => {
+    if (!el.isConnected) return;
+    el.classList.add("leaving");
+    setTimeout(() => el.remove(), 160);
+  };
+  el.querySelector("button").addEventListener("click", remove);
+  container.appendChild(el);
+  while (container.children.length > 4) container.firstElementChild.remove();
+  setTimeout(remove, duration ?? (type === "error" ? 6000 : 3200));
+}
+
+/* ---------- Modal ---------- */
+const modalStack = [];
+function focusables(root) {
+  return $$('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', root)
+    .filter((el) => el.offsetParent !== null || el === document.activeElement);
+}
+/**
+ * openModal({ title, body: string|Node, footer?: string|Node, size?: "wide"|"narrow", onClose?, dismissible? })
+ * คืน { root, body, footer, close }
+ */
+export function openModal({ title = "", subtitle = "", body = "", footer = "", size = "", onClose, dismissible = true } = {}) {
+  const root = document.createElement("div");
+  root.className = "modal-root";
+  const titleId = `mt_${Math.random().toString(36).slice(2, 8)}`;
+  root.innerHTML = `
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel ${size}" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
+      <div class="modal-head">
+        <div class="min-w-0">
+          <h2 id="${titleId}" class="text-base sm:text-lg font-bold text-slate-900 truncate">${escapeHtml(title)}</h2>
+          ${subtitle ? `<p class="text-xs text-slate-500 mt-0.5">${escapeHtml(subtitle)}</p>` : ""}
+        </div>
+        ${dismissible ? `<button type="button" class="btn btn-ghost btn-icon shrink-0" data-close aria-label="ปิด">✕</button>` : ""}
+      </div>
+      <div class="modal-body"></div>
+      <div class="modal-foot" hidden></div>
+    </div>`;
+  const bodyEl = root.querySelector(".modal-body");
+  const footEl = root.querySelector(".modal-foot");
+  typeof body === "string" ? (bodyEl.innerHTML = body) : body && bodyEl.appendChild(body);
+  if (footer) {
+    footEl.hidden = false;
+    typeof footer === "string" ? (footEl.innerHTML = footer) : footEl.appendChild(footer);
+  }
+  const previouslyFocused = document.activeElement;
+  let closed = false;
+  const close = (reason) => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener("keydown", onKey, true);
+    const i = modalStack.indexOf(api);
+    if (i >= 0) modalStack.splice(i, 1);
+    root.remove();
+    if (!modalStack.length) document.body.style.overflow = "";
+    try { previouslyFocused?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
+    try { onClose?.(reason); } catch (err) { console.error(err); }
+  };
+  const onKey = (e) => {
+    if (modalStack[modalStack.length - 1] !== api) return;
+    if (e.key === "Escape" && dismissible) { e.preventDefault(); close("escape"); }
+    if (e.key === "Tab") {
+      const f = focusables(root);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  };
+  root.addEventListener("click", (e) => {
+    if (dismissible && e.target.closest("[data-close]")) close("dismiss");
+  });
+  document.addEventListener("keydown", onKey, true);
+  const api = { root, body: bodyEl, footer: footEl, close, get closed() { return closed; } };
+  modalStack.push(api);
+  document.body.appendChild(root);
+  document.body.style.overflow = "hidden";
+  requestAnimationFrame(() => {
+    const target = root.querySelector("[autofocus]") || focusables(bodyEl)[0] || root.querySelector(".modal-head [data-close]");
+    try { target?.focus({ preventScroll: true }); } catch { /* ignore */ }
+  });
+  return api;
+}
+export function closeAllModals() {
+  [...modalStack].reverse().forEach((m) => m.close("teardown"));
+}
+
+/** confirmDialog → Promise<boolean> */
+export function confirmDialog({ title = "ยืนยันการทำรายการ", message = "", confirmText = "ยืนยัน", cancelText = "ยกเลิก", danger = false } = {}) {
+  return new Promise((resolve) => {
+    let result = false;
+    const footer = document.createElement("div");
+    footer.className = "flex flex-wrap gap-2 justify-end w-full";
+    footer.innerHTML = `<button type="button" class="btn btn-ghost" data-act="cancel">${escapeHtml(cancelText)}</button>
+      <button type="button" class="btn ${danger ? "btn-danger" : "btn-primary"}" data-act="ok">${escapeHtml(confirmText)}</button>`;
+    const m = openModal({
+      title, size: "narrow",
+      body: `<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(message)}</p>`,
+      footer, onClose: () => resolve(result),
+    });
+    footer.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (!act) return;
+      result = act === "ok";
+      m.close(act);
+    });
+  });
+}
+
+/* ---------- Chip groups ---------- */
+/**
+ * renderChipGroup(container, options, selected, cfg)
+ *  options: [{ value, label?, icon? }]
+ *  selected: Set<string>
+ *  cfg: { multi=true, variant: "risk"|"drp"|"int"|"", suggested: Set, onChange(selectedSet), sortSuggestedFirst }
+ */
+export function renderChipGroup(container, options, selected, cfg = {}) {
+  if (!container) return;
+  const { multi = true, variant = "", suggested = new Set(), onChange, sortSuggestedFirst = false } = cfg;
+  container._chipCfg = { multi, onChange, selected };
+  let list = [...options];
+  if (sortSuggestedFirst && suggested.size) {
+    list.sort((a, b) => Number(suggested.has(b.value)) - Number(suggested.has(a.value)));
+  }
+  container.innerHTML = list
+    .map((o) => {
+      const on = selected.has(o.value);
+      const sug = suggested.has(o.value);
+      return `<button type="button" class="chip ${variant ? "chip-" + variant : ""} ${sug ? "chip-suggested" : ""}" data-value="${escapeHtml(o.value)}" aria-pressed="${on}">
+        ${o.icon ? `<span aria-hidden="true">${escapeHtml(o.icon)}</span>` : ""}<span>${escapeHtml(o.label ?? o.value)}</span></button>`;
+    })
+    .join("");
+  if (!container._chipBound) {
+    container._chipBound = true;
+    container.addEventListener("click", (e) => {
+      const btn = e.target.closest(".chip[data-value]");
+      if (!btn || !container.contains(btn)) return;
+      const c = container._chipCfg;
+      const v = btn.dataset.value;
+      if (c.multi) {
+        c.selected.has(v) ? c.selected.delete(v) : c.selected.add(v);
+        btn.setAttribute("aria-pressed", String(c.selected.has(v)));
+      } else {
+        const was = c.selected.has(v);
+        c.selected.clear();
+        if (!was) c.selected.add(v);
+        $$(".chip[data-value]", container).forEach((b) => b.setAttribute("aria-pressed", String(c.selected.has(b.dataset.value))));
+      }
+      c.onChange?.(c.selected);
+    });
+  }
+}
+
+/* ---------- Segmented pills ---------- */
+/** renderSegmented(container, options[{value,label}], value, onChange) */
+export function renderSegmented(container, options, value, onChange) {
+  if (!container) return;
+  container._segOnChange = onChange;
+  container.setAttribute("role", "group");
+  container.innerHTML = options
+    .map((o) => `<button type="button" class="seg-btn" data-value="${escapeHtml(String(o.value))}" aria-pressed="${String(o.value) === String(value)}">${escapeHtml(o.label)}</button>`)
+    .join("");
+  if (!container._segBound) {
+    container._segBound = true;
+    container.addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn[data-value]");
+      if (!btn || !container.contains(btn)) return;
+      $$(".seg-btn", container).forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      container._segOnChange?.(btn.dataset.value);
+    });
+  }
+}
+export function setSegmentedValue(container, value) {
+  $$(".seg-btn", container).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === String(value))));
+}
+
+/* ---------- Input clear (✕) ---------- */
+/** ผูกปุ่ม ✕ ให้ input (แสดงเมื่อมีข้อความ) */
+export function bindClearButton(input, button, onClear) {
+  if (!input || !button) return;
+  const sync = () => { button.hidden = !input.value; };
+  input.addEventListener("input", sync);
+  button.addEventListener("click", () => {
+    input.value = "";
+    sync();
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    onClear?.();
+    input.focus();
+  });
+  sync();
+  return sync;
+}
+
+/* ---------- Skeleton ---------- */
+export function skeletonCards(n = 3) {
+  return Array.from({ length: n }, () => `
+    <div class="card card-pad space-y-3" aria-hidden="true">
+      <div class="flex gap-2"><div class="skeleton h-5 w-28"></div><div class="skeleton h-5 w-20"></div><div class="skeleton h-5 w-16 ml-auto"></div></div>
+      <div class="skeleton h-4 w-3/4"></div>
+      <div class="flex gap-2"><div class="skeleton h-6 w-24"></div><div class="skeleton h-6 w-32"></div></div>
+      <div class="skeleton h-4 w-1/2"></div>
+    </div>`).join("");
+}
+
+/** ตั้งสถานะ loading บนปุ่ม (คืนฟังก์ชันคืนค่าเดิม) */
+export function setButtonLoading(btn, loading, text = "กำลังบันทึก…") {
+  if (!btn) return;
+  if (loading) {
+    if (!btn.dataset.idleHtml) btn.dataset.idleHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>${escapeHtml(text)}</span>`;
+  } else {
+    btn.disabled = false;
+    btn.removeAttribute("aria-busy");
+    if (btn.dataset.idleHtml) { btn.innerHTML = btn.dataset.idleHtml; delete btn.dataset.idleHtml; }
+  }
+}
+
+/** HTML ของ badge ผลลัพธ์/ระดับ */
+export function emptyState(icon, title, hint = "") {
+  return `<div class="card card-pad text-center py-10 anim-in">
+    <div class="text-4xl mb-2" aria-hidden="true">${icon}</div>
+    <p class="font-semibold text-slate-700">${escapeHtml(title)}</p>
+    ${hint ? `<p class="text-sm text-slate-500 mt-1">${escapeHtml(hint)}</p>` : ""}
+  </div>`;
+}

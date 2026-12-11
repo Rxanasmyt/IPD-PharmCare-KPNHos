@@ -1,0 +1,131 @@
+/* =====================================================================
+ * sw.js — Service Worker ของ IPD PharmCare Log
+ *  - Precache app shell ด้วย relative path (ใช้ได้ทั้ง root และ subdirectory เช่น GitHub Pages)
+ *  - เปลี่ยน CACHE_VERSION ทุกครั้งที่ deploy เวอร์ชันใหม่ → cache เก่าถูกลบตอน activate
+ *  - ไม่แตะ request ที่ไม่ใช่ GET และไม่แตะ Firebase Auth / Firestore / googleapis
+ *    (ข้อมูลออฟไลน์ของ Firestore ใช้ IndexedDB cache ของ SDK เอง)
+ * ===================================================================== */
+const CACHE_VERSION = "ipd-pharmcare-v1.0.0";
+const SHELL_CACHE = `${CACHE_VERSION}-shell`;
+const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
+
+const APP_SHELL = [
+  "./",
+  "./index.html",
+  "./manifest.webmanifest",
+  "./styles.css",
+  "./css/tailwind.css",
+  "./vendor/chart.umd.min.js",
+  "./js/app.js",
+  "./js/firebase.js",
+  "./js/constants.js",
+  "./js/utils.js",
+  "./js/state.js",
+  "./js/ui.js",
+  "./js/data-service.js",
+  "./js/auth-rbac.js",
+  "./js/quick-log.js",
+  "./js/history-handover.js",
+  "./js/dashboard.js",
+  "./js/settings-admin.js",
+  "./icons/favicon.svg",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/icon-maskable-512.png",
+  "./icons/apple-touch-icon.png",
+];
+
+// CDN ที่อนุญาตให้ cache (ไฟล์ versioned / ฟอนต์) — ห้ามใส่ googleapis ของ Auth/Firestore
+const CDN_RULES = [
+  { test: (u) => u.hostname === "www.gstatic.com" && u.pathname.startsWith("/firebasejs/"), strategy: "cache-first" },
+  { test: (u) => u.hostname === "fonts.googleapis.com", strategy: "stale-while-revalidate" },
+  { test: (u) => u.hostname === "fonts.gstatic.com", strategy: "cache-first" },
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(SHELL_CACHE).then((cache) =>
+      // cache: "reload" → ข้าม HTTP cache ให้ได้ไฟล์ใหม่จริงตอนติดตั้งเวอร์ชันใหม่
+      Promise.all(APP_SHELL.map((url) =>
+        fetch(new Request(url, { cache: "reload" }))
+          .then((res) => { if (res.ok) return cache.put(url, res); throw new Error(`${url} → ${res.status}`); })
+      ))
+    )
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("ipd-pharmcare-") && !k.startsWith(CACHE_VERSION)).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;                 // ไม่ยุ่งกับ POST/PUT/DELETE
+  const url = new URL(req.url);
+  if (url.protocol !== "http:" && url.protocol !== "https:") return;
+
+  if (url.origin === self.location.origin) {
+    if (url.pathname.includes("/__/")) return;      // Firebase Hosting reserved (auth handler, init.js)
+    if (req.mode === "navigate") {
+      event.respondWith(networkFirstNavigation(req));
+      return;
+    }
+    event.respondWith(staleWhileRevalidate(req, SHELL_CACHE));
+    return;
+  }
+  const rule = CDN_RULES.find((r) => r.test(url));
+  if (!rule) return;                                // googleapis (Auth/Firestore) และอื่น ๆ → ปล่อยผ่าน
+  event.respondWith(rule.strategy === "cache-first" ? cacheFirst(req) : staleWhileRevalidate(req, RUNTIME_CACHE));
+});
+
+async function networkFirstNavigation(req) {
+  try {
+    const res = await fetch(req);
+    if (res.ok) {
+      const cache = await caches.open(SHELL_CACHE);
+      cache.put("./index.html", res.clone());
+    }
+    return res;
+  } catch {
+    const cache = await caches.open(SHELL_CACHE);
+    return (await cache.match("./index.html")) || (await cache.match("./")) || Response.error();
+  }
+}
+
+async function staleWhileRevalidate(req, cacheName) {
+  const cache = await caches.open(cacheName);
+  const cached = await cache.match(req, { ignoreSearch: cacheName === SHELL_CACHE });
+  const network = fetch(req)
+    .then((res) => {
+      if (res && (res.ok || res.type === "opaque")) cache.put(req, res.clone());
+      return res;
+    })
+    .catch(() => null);
+  if (cached) {
+    network.catch(() => {});
+    return cached;
+  }
+  const res = await network;
+  return res || Response.error();
+}
+
+async function cacheFirst(req) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  const cached = await cache.match(req);
+  if (cached) return cached;
+  try {
+    const res = await fetch(req);
+    if (res && (res.ok || res.type === "opaque")) cache.put(req, res.clone());
+    return res;
+  } catch {
+    return Response.error();
+  }
+}

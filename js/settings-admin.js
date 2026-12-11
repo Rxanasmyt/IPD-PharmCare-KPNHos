@@ -1,0 +1,499 @@
+/* =====================================================================
+ * js/settings-admin.js — Tab 4: ตั้งค่าข้อมูลมาตรฐาน & จัดการบัญชี/สิทธิ์
+ *  - โปรไฟล์ของฉัน (แก้ชื่อได้เฉพาะ fullName)
+ *  - Master data: wards / pharmacists / drugs (isHad) → ipd_pharm_settings/master_data
+ *  - Seed Default Master Data (เติมเฉพาะฟิลด์ที่ว่าง ไม่เขียนทับ)
+ *  - Admin: จัดการผู้ใช้ ipd_pharm_users (role/status/permissions/allowedWards),
+ *    เพิ่มผู้ใช้ (ด้วย uid หรือคำเชิญด้วยอีเมล), ส่งอีเมลรีเซ็ตรหัสผ่าน, คู่มือสร้างบัญชีใน Firebase Console
+ *  - ข้อมูลวินิจฉัยระบบ + PWA
+ * ===================================================================== */
+
+import { DEFAULT_PERMISSIONS } from "./constants.js";
+import { state, on, lock, unlock, isDemo, activeListenerKeys } from "./state.js";
+import { escapeHtml, normalizeEmail, normalizeText, mapFirebaseError, copyTextWithFeedback, uniq, str } from "./utils.js";
+import { fb, isFirebaseConfigured, formatFirestoreDate, FIREBASE_SDK_VERSION } from "./firebase.js";
+import { $, $$, toast, openModal, confirmDialog, renderSegmented, renderChipGroup, setButtonLoading, bindClearButton } from "./ui.js";
+import { saveMasterData, seedMasterData, saveUserProfile, deleteUserDoc, updateOwnName } from "./data-service.js";
+import { isAdmin, canManageMaster, sendReset } from "./auth-rbac.js";
+
+let ctx = {};
+let el = {};
+let masterTab = "wards";
+let drugQuery = "";
+
+const APP_VERSION = "1.0.0";
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function init(appCtx) {
+  ctx = appCtx;
+  const panel = document.getElementById("tab-settings");
+  panel.innerHTML = `
+    <div class="mb-3">
+      <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">ตั้งค่าข้อมูลมาตรฐาน & จัดการบัญชี/สิทธิ์</h2>
+      <p class="text-sm text-slate-500">ข้อมูลมาตรฐานใช้ร่วมกันทั้งฝ่าย • การจัดการผู้ใช้สำหรับผู้ดูแลระบบ (Admin)</p>
+    </div>
+    <div class="grid gap-3 lg:grid-cols-3 items-start">
+      <div class="space-y-3 lg:col-span-2">
+        <section class="card card-pad space-y-3" aria-labelledby="sMasterTitle">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="sMasterTitle" class="section-title">🗂️ ข้อมูลมาตรฐาน (Master Data)</h3>
+            <button type="button" id="sSeed" class="btn btn-soft btn-sm" hidden>🌱 Seed Default Master Data</button>
+          </div>
+          <p id="sMasterReadonly" class="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-2" hidden>🔒 ดูได้อย่างเดียว — เฉพาะผู้ดูแลระบบ (Admin) ที่แก้ไขข้อมูลมาตรฐานได้</p>
+          <div id="sMasterSeg" class="seg"></div>
+          <div id="sMasterBody"></div>
+        </section>
+
+        <section id="sUsersSection" class="card card-pad space-y-3" aria-labelledby="sUsersTitle" hidden>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="sUsersTitle" class="section-title">👥 จัดการบัญชีผู้ใช้ & สิทธิ์ <span class="badge badge-accepted">Admin</span></h3>
+            <div class="flex gap-2">
+              <button type="button" id="sGuide" class="btn btn-ghost btn-sm">📘 วิธีสร้างบัญชีใน Firebase</button>
+              <button type="button" id="sAddUser" class="btn btn-primary btn-sm">➕ เพิ่มผู้ใช้</button>
+            </div>
+          </div>
+          <div id="sUsersList" class="grid gap-2"></div>
+        </section>
+      </div>
+
+      <div class="space-y-3">
+        <section class="card card-pad space-y-3" aria-labelledby="sMeTitle">
+          <h3 id="sMeTitle" class="section-title">🙋 โปรไฟล์ของฉัน</h3>
+          <div id="sMe"></div>
+        </section>
+        <section class="card card-pad space-y-2" aria-labelledby="sSysTitle">
+          <h3 id="sSysTitle" class="section-title">🛠️ ระบบ & ข้อมูลวินิจฉัย</h3>
+          <div id="sSys" class="text-sm space-y-2"></div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="sInstall" class="btn btn-ghost btn-sm">📲 วิธีติดตั้งแอป</button>
+            <button type="button" id="sDiagCopy" class="btn btn-ghost btn-sm">📋 คัดลอกข้อมูลวินิจฉัย</button>
+            <button type="button" id="sDiagClear" class="btn btn-ghost btn-sm">🧹 ล้าง</button>
+          </div>
+          <div id="sDiag" class="max-h-64 overflow-auto space-y-1.5"></div>
+        </section>
+      </div>
+    </div>`;
+  el = {
+    seed: $("#sSeed"), readonly: $("#sMasterReadonly"), seg: $("#sMasterSeg"), masterBody: $("#sMasterBody"),
+    usersSection: $("#sUsersSection"), usersList: $("#sUsersList"), addUser: $("#sAddUser"), guide: $("#sGuide"),
+    me: $("#sMe"), sys: $("#sSys"), diag: $("#sDiag"),
+  };
+  renderSegmented(el.seg, [{ value: "wards", label: "🏥 หอผู้ป่วย" }, { value: "pharmacists", label: "👤 เภสัชกร" }, { value: "drugs", label: "💊 ยา" }], masterTab, (v) => { masterTab = v; drugQuery = ""; renderMaster(); });
+  el.seed.addEventListener("click", doSeed);
+  el.addUser.addEventListener("click", () => openUserModal(null));
+  el.guide.addEventListener("click", showFirebaseGuide);
+  $("#sInstall").addEventListener("click", () => ctx.showInstallGuide?.());
+  $("#sDiagCopy").addEventListener("click", (e) => copyTextWithFeedback(diagnosticText(), e.currentTarget, toast, "คัดลอกข้อมูลวินิจฉัยแล้ว"));
+  $("#sDiagClear").addEventListener("click", () => { state.diagnostics.length = 0; renderDiag(); });
+  el.usersList.addEventListener("click", onUsersClick);
+  el.masterBody.addEventListener("click", onMasterClick); // ผูกครั้งเดียว (event delegation)
+
+  on("master", () => { if (state.activeTab === "settings") renderMaster(); });
+  on("users", () => { if (state.activeTab === "settings") renderUsers(); });
+  on("profile", () => { if (state.activeTab === "settings") renderAll(); });
+  on("diagnostics", () => { if (state.activeTab === "settings") renderDiag(); });
+  on("sync", () => { if (state.activeTab === "settings") renderSys(); });
+}
+
+export function onSessionStart() { masterTab = "wards"; drugQuery = ""; }
+export function onSessionEnd() {
+  if (el.usersList) el.usersList.innerHTML = "";
+  if (el.masterBody) el.masterBody.innerHTML = "";
+  unlock("master"); unlock("user"); unlock("seed");
+}
+export function onShow() { renderAll(); }
+export function onProfileChanged() { if (state.activeTab === "settings") renderAll(); }
+
+function renderAll() {
+  renderSegmented(el.seg, [{ value: "wards", label: "🏥 หอผู้ป่วย" }, { value: "pharmacists", label: "👤 เภสัชกร" }, { value: "drugs", label: "💊 ยา" }], masterTab, (v) => { masterTab = v; drugQuery = ""; renderMaster(); });
+  renderMaster();
+  renderUsers();
+  renderMe();
+  renderSys();
+  renderDiag();
+}
+
+/* =====================================================================
+ * Master data
+ * ===================================================================== */
+function renderMaster() {
+  const editable = canManageMaster();
+  el.seed.hidden = !editable;
+  el.readonly.hidden = editable;
+  const m = state.masterData;
+  if (!state.masterLoaded) { el.masterBody.innerHTML = `<div class="skeleton h-24 w-full"></div>`; return; }
+  const addRow = (placeholder, extra = "") => editable ? `
+    <form class="flex gap-2" data-add-form>
+      <label class="sr-only" for="sAddInput">${escapeHtml(placeholder)}</label>
+      <input id="sAddInput" class="field flex-1" placeholder="${escapeHtml(placeholder)}" maxlength="120" autocomplete="off" />
+      ${extra}
+      <button type="submit" class="btn btn-primary shrink-0">เพิ่ม</button>
+    </form>` : "";
+
+  if (masterTab === "drugs") {
+    const q = drugQuery.toLowerCase();
+    const list = m.drugs.filter((d) => !q || d.name.toLowerCase().includes(q));
+    el.masterBody.innerHTML = `
+      ${addRow("เพิ่มชื่อยา เช่น Meropenem 1 g inj.", `<label class="flex items-center gap-1.5 text-sm font-semibold text-rose-700 whitespace-nowrap px-1 min-h-[44px]"><input type="checkbox" id="sAddHad" class="w-5 h-5 accent-rose-600" /> HAD</label>`)}
+      <div class="input-clear-wrap mt-2">
+        <label class="sr-only" for="sDrugSearch">ค้นหายา</label>
+        <input id="sDrugSearch" type="search" class="field" placeholder="🔎 ค้นหายาในรายการ (${m.drugs.length})" value="${escapeHtml(drugQuery)}" autocomplete="off" />
+        <button type="button" id="sDrugSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>✕</button>
+      </div>
+      <p class="text-xs text-slate-500 mt-2 tabular-nums">ทั้งหมด ${m.drugs.length} รายการ • HAD ${m.drugs.filter((d) => d.isHad).length} รายการ</p>
+      <ul class="divide-y divide-slate-100 mt-1 max-h-[28rem] overflow-auto" id="sDrugList">
+        ${list.map((d) => `
+          <li class="flex items-center gap-2 py-1.5" data-drug="${escapeHtml(d.name.toLowerCase())}">
+            <span class="flex-1 min-w-0 truncate">${escapeHtml(d.name)}</span>
+            ${editable ? `<label class="flex items-center gap-2 text-xs font-semibold ${d.isHad ? "text-rose-700" : "text-slate-400"}"><span>HAD</span><button type="button" role="switch" class="switch" aria-checked="${d.isHad}" data-had="${escapeHtml(d.name)}" aria-label="สลับ HAD ของ ${escapeHtml(d.name)}"></button></label>
+              <button type="button" class="btn btn-ghost btn-icon !w-10 !h-10 !min-h-[40px] text-rose-600" data-remove="${escapeHtml(d.name)}" aria-label="ลบ ${escapeHtml(d.name)}">✕</button>`
+            : d.isHad ? `<span class="badge badge-had">HAD</span>` : ""}
+          </li>`).join("") || `<li class="py-4 text-sm text-slate-500 text-center">${m.drugs.length ? "ไม่พบยาที่ค้นหา" : "ยังไม่มีรายการยา — กด Seed Default Master Data"}</li>`}
+      </ul>`;
+    const search = $("#sDrugSearch");
+    const clear = $("#sDrugSearchClear");
+    const filterList = () => {
+      drugQuery = search.value;
+      const qq = drugQuery.toLowerCase().trim();
+      $$("#sDrugList li[data-drug]", el.masterBody).forEach((li) => {
+        li.hidden = !!qq && !li.dataset.drug.includes(qq);
+      });
+    };
+    search.addEventListener("input", filterList);
+    bindClearButton(search, clear, filterList);
+  } else {
+    const key = masterTab;
+    const items = m[key];
+    el.masterBody.innerHTML = `
+      ${addRow(key === "wards" ? "เพิ่มชื่อหอผู้ป่วย" : "เพิ่มชื่อเภสัชกร เช่น ภญ.สมหญิง ใจดี")}
+      <div class="flex flex-wrap gap-2 mt-3">
+        ${items.map((w) => `<span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white pl-3 ${editable ? "pr-1" : "pr-3"} py-1 text-sm min-h-[40px]">${escapeHtml(w)}${editable ? `<button type="button" class="w-8 h-8 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50" data-remove="${escapeHtml(w)}" aria-label="ลบ ${escapeHtml(w)}">✕</button>` : ""}</span>`).join("") || `<p class="text-sm text-slate-500">ยังไม่มีข้อมูล${editable ? " — เพิ่มด้านบน หรือกด Seed Default Master Data" : ""}</p>`}
+      </div>`;
+  }
+  if (!editable) return;
+  el.masterBody.querySelector("[data-add-form]")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = $("#sAddInput");
+    const value = normalizeText(input.value, 120);
+    if (!value) { input.focus(); return; }
+    const isHad = $("#sAddHad")?.checked === true;
+    addMasterItem(value, isHad).then((ok) => { if (ok) { input.value = ""; input.focus(); } });
+  });
+}
+
+function onMasterClick(e) {
+  if (!canManageMaster()) return;
+  const rm = e.target.closest("[data-remove]");
+  const had = e.target.closest("[data-had]");
+  if (rm) removeMasterItem(rm.dataset.remove);
+  else if (had) toggleHad(had.dataset.had);
+}
+
+async function persistMaster(next, okMsg) {
+  if (!canManageMaster()) { toast("เฉพาะผู้ดูแลระบบที่แก้ไขข้อมูลมาตรฐานได้", "error"); return false; }
+  if (!lock("master")) return false;
+  try {
+    const res = await saveMasterData(next);
+    toast(res.status === "local" ? `${okMsg} (รอซิงค์)` : okMsg, res.status === "local" ? "warn" : "success", { duration: 1800 });
+    return true;
+  } catch (err) {
+    toast(mapFirebaseError(err, "บันทึกข้อมูลมาตรฐานไม่สำเร็จ"), "error");
+    return false;
+  } finally {
+    unlock("master");
+  }
+}
+async function addMasterItem(value, isHad) {
+  const m = structuredClone(state.masterData);
+  if (masterTab === "drugs") {
+    if (m.drugs.some((d) => d.name.toLowerCase() === value.toLowerCase())) { toast("มียานี้ในรายการแล้ว", "warn"); return false; }
+    m.drugs.push({ name: value, isHad });
+    m.drugs.sort((a, b) => a.name.localeCompare(b.name));
+  } else {
+    if (m[masterTab].some((x) => x.toLowerCase() === value.toLowerCase())) { toast("มีรายการนี้แล้ว", "warn"); return false; }
+    m[masterTab].push(value);
+  }
+  return persistMaster(m, `เพิ่ม “${value}” แล้ว`);
+}
+async function removeMasterItem(value) {
+  const ok = await confirmDialog({ title: "ลบรายการ?", message: `ลบ “${value}” ออกจากข้อมูลมาตรฐาน\n(บันทึกเดิมที่ใช้ค่านี้จะไม่ถูกแก้ไข)`, confirmText: "ลบ", danger: true });
+  if (!ok) return;
+  const m = structuredClone(state.masterData);
+  if (masterTab === "drugs") m.drugs = m.drugs.filter((d) => d.name !== value);
+  else m[masterTab] = m[masterTab].filter((x) => x !== value);
+  persistMaster(m, `ลบ “${value}” แล้ว`);
+}
+function toggleHad(name) {
+  const m = structuredClone(state.masterData);
+  const d = m.drugs.find((x) => x.name === name);
+  if (!d) return;
+  d.isHad = !d.isHad;
+  persistMaster(m, `${name}: ${d.isHad ? "ตั้งเป็น HAD" : "ยกเลิก HAD"}`);
+}
+async function doSeed() {
+  if (!canManageMaster()) return;
+  const ok = await confirmDialog({
+    title: "Seed Default Master Data?",
+    message: "ระบบจะเติมรายการหอผู้ป่วย/ยาพื้นฐานของโรงพยาบาลชุมชน (รวมยา HAD) เฉพาะหมวดที่ยังว่างเท่านั้น\nรายการที่มีอยู่แล้วจะไม่ถูกเขียนทับ",
+    confirmText: "Seed ข้อมูล",
+  });
+  if (!ok || !lock("seed")) return;
+  setButtonLoading(el.seed, true, "กำลัง Seed…");
+  try {
+    const { seeded } = await seedMasterData();
+    const names = { wards: "หอผู้ป่วย", drugs: "รายการยา", pharmacists: "เภสัชกร" };
+    toast(seeded.length ? `Seed สำเร็จ: ${seeded.map((s) => names[s]).join(", ")}` : "ข้อมูลมาตรฐานมีครบแล้ว — ไม่มีการเขียนทับ", seeded.length ? "success" : "info");
+  } catch (err) {
+    toast(mapFirebaseError(err, "Seed ไม่สำเร็จ (ต้องออนไลน์)"), "error");
+  } finally {
+    setButtonLoading(el.seed, false);
+    unlock("seed");
+  }
+}
+
+/* =====================================================================
+ * Users (Admin)
+ * ===================================================================== */
+function renderUsers() {
+  const admin = isAdmin();
+  el.usersSection.hidden = !admin;
+  if (!admin) { el.usersList.innerHTML = ""; return; }
+  if (!state.usersLoaded) { el.usersList.innerHTML = `<div class="skeleton h-16 w-full"></div><div class="skeleton h-16 w-full"></div>`; return; }
+  if (!state.users.length) { el.usersList.innerHTML = `<p class="text-sm text-slate-500">ยังไม่มีผู้ใช้</p>`; return; }
+  const me = state.user?.uid;
+  el.usersList.innerHTML = state.users.map((u) => {
+    const statusBadge = u.status === "active" ? "badge-accepted" : u.status === "suspended" ? "badge-rejected" : "badge-pending";
+    const perms = [u.permissions.canEditOthers && "แก้ไขของผู้อื่น", u.permissions.canDeleteLogs && "ลบบันทึก", u.permissions.canExportData && "Export"].filter(Boolean);
+    return `
+    <div class="rounded-2xl border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center gap-2 ${u.status !== "active" ? "bg-slate-50" : ""}">
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-bold">${escapeHtml(u.fullName || "-")}</span>
+          ${u.id === me ? `<span class="badge badge-modified">คุณ</span>` : ""}
+          <span class="badge ${u.role === "admin" ? "badge-accepted" : "badge-sev1"}">${u.role === "admin" ? "Admin" : "Pharmacist"}</span>
+          <span class="badge ${statusBadge}">${escapeHtml(u.status)}</span>
+          ${u._invite ? `<span class="badge badge-sync" title="ผู้ใช้ยังไม่เคยเข้าสู่ระบบ — uid จะถูกผูกอัตโนมัติเมื่อเข้าสู่ระบบครั้งแรก">✉️ รอผูก uid</span>` : ""}
+        </div>
+        <p class="text-xs text-slate-500 break-all">${escapeHtml(u.email || "-")}${u.uid ? ` • uid: <code>${escapeHtml(u.uid.slice(0, 10))}…</code>` : ""}</p>
+        <p class="text-xs text-slate-500">สิทธิ์ย่อย: ${perms.length ? escapeHtml(perms.join(", ")) : "-"} • วอร์ด: ${u.allowedWards.length ? escapeHtml(u.allowedWards.join(", ")) : "ทุกวอร์ด"}</p>
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" class="btn btn-ghost btn-sm" data-user-act="edit" data-id="${escapeHtml(u.id)}">✏️ แก้ไข</button>
+        ${u.email ? `<button type="button" class="btn btn-ghost btn-sm" data-user-act="reset" data-id="${escapeHtml(u.id)}" title="ส่งอีเมลตั้งรหัสผ่านใหม่">🔑 รีเซ็ตรหัส</button>` : ""}
+        ${u.id !== me ? (u.status === "active"
+          ? `<button type="button" class="btn btn-danger btn-sm" data-user-act="suspend" data-id="${escapeHtml(u.id)}">⛔ ระงับ</button>`
+          : `<button type="button" class="btn btn-soft btn-sm" data-user-act="activate" data-id="${escapeHtml(u.id)}">✓ เปิดใช้งาน</button>`) : ""}
+        ${u._invite ? `<button type="button" class="btn btn-danger btn-sm" data-user-act="delete" data-id="${escapeHtml(u.id)}" aria-label="ลบคำเชิญ">🗑️</button>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+async function onUsersClick(e) {
+  const btn = e.target.closest("[data-user-act]");
+  if (!btn || !isAdmin()) return;
+  const u = state.users.find((x) => x.id === btn.dataset.id);
+  if (!u) return;
+  const act = btn.dataset.userAct;
+  if (act === "edit") return openUserModal(u);
+  if (act === "reset") {
+    const ok = await confirmDialog({ title: "ส่งอีเมลรีเซ็ตรหัสผ่าน?", message: `ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่\n${u.email}`, confirmText: "ส่งอีเมล" });
+    if (!ok) return;
+    if (isDemo()) { toast(`(Demo) จำลองการส่งอีเมลรีเซ็ตไปที่ ${u.email}`, "info"); return; }
+    try { await sendReset(u.email); toast(`ส่งอีเมลรีเซ็ตรหัสผ่านไปที่ ${u.email} แล้ว`, "success"); }
+    catch (err) { toast(mapFirebaseError(err, "ส่งอีเมลไม่สำเร็จ (ต้องมีบัญชีใน Firebase Authentication ก่อน)"), "error"); }
+    return;
+  }
+  if (act === "suspend" || act === "activate") {
+    const next = act === "suspend" ? "suspended" : "active";
+    const ok = await confirmDialog({
+      title: next === "suspended" ? "ระงับการใช้งานบัญชี?" : "เปิดใช้งานบัญชี?",
+      message: next === "suspended" ? `${u.fullName} (${u.email}) จะถูกออกจากระบบอัตโนมัติและเข้าใช้งานไม่ได้` : `${u.fullName} (${u.email}) จะเข้าใช้งานได้ทันที`,
+      confirmText: next === "suspended" ? "ระงับ" : "เปิดใช้งาน", danger: next === "suspended",
+    });
+    if (!ok) return;
+    return saveUser(u.id, { ...u, status: next }, false, `${next === "suspended" ? "ระงับ" : "เปิดใช้งาน"} ${u.fullName} แล้ว`);
+  }
+  if (act === "delete") {
+    const ok = await confirmDialog({ title: "ลบคำเชิญ?", message: `ลบคำเชิญของ ${u.email}`, confirmText: "ลบ", danger: true });
+    if (!ok) return;
+    try { await deleteUserDoc(u.id); toast("ลบคำเชิญแล้ว", "success"); } catch (err) { toast(mapFirebaseError(err), "error"); }
+  }
+}
+
+async function saveUser(docId, data, isNew, okMsg) {
+  if (!lock("user")) return false;
+  try {
+    const res = await saveUserProfile(docId, data, { isNew });
+    toast(res.status === "local" ? `${okMsg} (รอซิงค์)` : okMsg, res.status === "local" ? "warn" : "success");
+    return true;
+  } catch (err) {
+    toast(err?.code === "already-exists" ? "มีโปรไฟล์ของผู้ใช้นี้อยู่แล้ว" : mapFirebaseError(err, "บันทึกผู้ใช้ไม่สำเร็จ"), "error");
+    return false;
+  } finally {
+    unlock("user");
+  }
+}
+
+function openUserModal(user) {
+  const isNew = !user;
+  const self = !!user && user.id === state.user?.uid;
+  const u = user ?? { email: "", fullName: "", uid: "", role: "pharmacist", status: "active", permissions: { ...DEFAULT_PERMISSIONS }, allowedWards: [] };
+  const model = { role: u.role, status: u.status, perms: { ...u.permissions }, wards: new Set(u.allowedWards) };
+  const body = document.createElement("div");
+  body.className = "space-y-4";
+  body.innerHTML = `
+    ${isNew ? `<div class="rounded-xl bg-sky-50 border border-sky-200 p-3 text-xs text-sky-900 leading-relaxed">
+      ขั้นตอน: (1) สร้างบัญชี Email/Password ใน <b>Firebase Console → Authentication → Users → Add user</b> (2) เพิ่มโปรไฟล์ที่นี่ — ใส่ <b>uid</b> ถ้ามี หรือเว้นว่างเพื่อสร้าง “คำเชิญด้วยอีเมล” ระบบจะผูก uid อัตโนมัติเมื่อผู้ใช้เข้าสู่ระบบครั้งแรก
+    </div>` : ""}
+    <div class="grid sm:grid-cols-2 gap-3">
+      <div>
+        <label class="field-label" for="uEmail">อีเมล<span class="req">*</span></label>
+        <input id="uEmail" type="email" class="field" value="${escapeHtml(u.email)}" ${isNew ? "" : "disabled"} autocomplete="off" />
+      </div>
+      <div>
+        <label class="field-label" for="uName">ชื่อ-สกุล (แสดงผล)<span class="req">*</span></label>
+        <input id="uName" type="text" class="field" value="${escapeHtml(u.fullName)}" maxlength="120" autocomplete="off" />
+      </div>
+      ${isNew ? `<div class="sm:col-span-2">
+        <label class="field-label" for="uUid">Firebase UID <span class="font-normal text-slate-400">(ไม่บังคับ — คัดลอกจาก Firebase Console)</span></label>
+        <input id="uUid" type="text" class="field font-mono text-sm" maxlength="128" autocomplete="off" spellcheck="false" placeholder="เว้นว่าง = สร้างคำเชิญด้วยอีเมล" />
+      </div>` : ""}
+    </div>
+    ${self ? `<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2">ป้องกันการล็อกตัวเองออก: ไม่สามารถเปลี่ยนบทบาท/สถานะ/สิทธิ์ของบัญชีตัวเองได้</p>` : ""}
+    <div class="${self ? "opacity-50 pointer-events-none" : ""} space-y-4">
+      <div><span class="field-label">บทบาท (role)</span><div id="uRole" class="seg"></div></div>
+      <div><span class="field-label">สถานะ (status)</span><div id="uStatus" class="seg"></div></div>
+      <div>
+        <span class="field-label">สิทธิ์ย่อย (permissions) <span class="font-normal text-slate-400">— Admin มีทุกสิทธิ์อยู่แล้ว</span></span>
+        <div class="rounded-xl border border-slate-200 divide-y divide-slate-100">
+          ${[["canEditOthers", "แก้ไขบันทึกของเภสัชกรคนอื่น"], ["canDeleteLogs", "ลบบันทึกของผู้อื่น"], ["canExportData", "Export CSV / สำรองข้อมูล JSON"]].map(([k, label]) => `
+            <div class="switch-row px-3"><span class="text-sm">${label} <code class="text-xs text-slate-400">${k}</code></span><button type="button" role="switch" class="switch" data-perm="${k}" aria-checked="${!!model.perms[k]}" aria-label="${label}"></button></div>`).join("")}
+        </div>
+      </div>
+      <div>
+        <span class="field-label">วอร์ดที่บันทึกได้ (allowedWards) <span class="font-normal text-slate-400">— ไม่เลือก = ทุกวอร์ด (ดูประวัติได้ทุกวอร์ดเสมอ)</span></span>
+        <div id="uWards" class="flex flex-wrap gap-2"></div>
+      </div>
+    </div>`;
+  const m = openModal({
+    title: isNew ? "เพิ่มผู้ใช้ใหม่" : `แก้ไขผู้ใช้: ${u.fullName || u.email}`,
+    size: "wide", body,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="uSave">💾 บันทึก</button>`,
+  });
+  renderSegmented(body.querySelector("#uRole"), [{ value: "pharmacist", label: "Pharmacist" }, { value: "admin", label: "Admin" }], model.role, (v) => { model.role = v; });
+  renderSegmented(body.querySelector("#uStatus"), [{ value: "active", label: "active" }, { value: "suspended", label: "suspended" }, ...(model.status === "pending" ? [{ value: "pending", label: "pending (รออนุมัติ)" }] : [])], model.status, (v) => { model.status = v; });
+  body.addEventListener("click", (e) => {
+    const sw = e.target.closest("[data-perm]");
+    if (!sw) return;
+    const k = sw.dataset.perm;
+    model.perms[k] = !model.perms[k];
+    sw.setAttribute("aria-checked", String(model.perms[k]));
+  });
+  const wardOptions = uniq([...state.masterData.wards, ...u.allowedWards]).map((w) => ({ value: w }));
+  renderChipGroup(body.querySelector("#uWards"), wardOptions, model.wards, { multi: true });
+  if (!wardOptions.length) body.querySelector("#uWards").innerHTML = `<p class="text-xs text-slate-500">ยังไม่มีรายการหอผู้ป่วยในข้อมูลมาตรฐาน</p>`;
+
+  m.footer.querySelector("#uSave").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const email = normalizeEmail(body.querySelector("#uEmail").value);
+    const fullName = normalizeText(body.querySelector("#uName").value, 120);
+    const uid = isNew ? str(body.querySelector("#uUid").value).trim() : u.uid;
+    if (!EMAIL_RE.test(email)) { toast("รูปแบบอีเมลไม่ถูกต้อง", "warn"); return; }
+    if (!fullName) { toast("กรุณากรอกชื่อ-สกุล", "warn"); return; }
+    if (isNew && uid && !/^[A-Za-z0-9_-]{6,128}$/.test(uid)) { toast("รูปแบบ UID ไม่ถูกต้อง", "warn"); return; }
+    if (isNew && state.users.some((x) => x.email === email)) { toast("มีผู้ใช้ที่ใช้อีเมลนี้อยู่แล้ว", "warn"); return; }
+    const data = self
+      ? { ...u, fullName }
+      : { uid, email, fullName, role: model.role, status: model.status, permissions: model.perms, allowedWards: [...model.wards] };
+    const docId = isNew ? (uid || email) : u.id;
+    setButtonLoading(btn, true);
+    const ok = await saveUser(docId, data, isNew, isNew ? `เพิ่ม ${fullName} แล้ว${uid ? "" : " (คำเชิญรอผูก uid)"}` : `บันทึกข้อมูล ${fullName} แล้ว`);
+    setButtonLoading(btn, false);
+    if (ok) m.close();
+  });
+}
+
+function showFirebaseGuide() {
+  openModal({
+    title: "📘 สร้างบัญชีผู้ใช้ใน Firebase Authentication",
+    size: "wide",
+    body: `
+      <ol class="list-decimal pl-5 space-y-2 text-sm text-slate-700 leading-relaxed">
+        <li>เปิด <b>Firebase Console</b> → เลือกโปรเจกต์ → <b>Build → Authentication</b></li>
+        <li>แท็บ <b>Sign-in method</b> → เปิด <b>Email/Password</b> (ครั้งแรกครั้งเดียว)</li>
+        <li>แท็บ <b>Users</b> → <b>Add user</b> → ใส่อีเมลและรหัสผ่านชั่วคราว → <b>Add user</b></li>
+        <li>คัดลอก <b>User UID</b> ของบัญชีที่สร้าง (ไม่บังคับ)</li>
+        <li>กลับมาที่หน้านี้ → <b>➕ เพิ่มผู้ใช้</b> → ใส่อีเมล ชื่อ และ UID (ถ้ามี) → กำหนดบทบาท/สิทธิ์/วอร์ด → บันทึก
+          <ul class="list-disc pl-5 mt-1 text-xs text-slate-500">
+            <li>ใส่ UID → สร้างโปรไฟล์ <code>ipd_pharm_users/{uid}</code> ทันที</li>
+            <li>ไม่ใส่ UID → สร้างคำเชิญ <code>ipd_pharm_users/{อีเมล}</code> ระบบจะผูก uid ให้อัตโนมัติตอนเข้าสู่ระบบครั้งแรก</li>
+          </ul>
+        </li>
+        <li>แจ้งผู้ใช้ให้เข้าสู่ระบบ แล้วกด <b>🔑 รีเซ็ตรหัส</b> เพื่อให้ผู้ใช้ตั้งรหัสผ่านเอง (แนะนำ)</li>
+        <li>ผู้ใช้ที่ล็อกอินโดยยังไม่มีโปรไฟล์/คำเชิญ จะได้สถานะ <b>pending</b> (ไม่มีสิทธิ์ใด ๆ) — Admin กด <b>✓ เปิดใช้งาน</b> เพื่ออนุมัติ</li>
+        <li>ต้องการปิดบัญชีถาวร: ระงับ (suspended) ที่นี่ และ Disable ใน Firebase Console</li>
+      </ol>
+      <p class="mt-3 text-xs text-slate-500">อย่าลืมเพิ่มโดเมนที่ใช้ host แอปใน <b>Authentication → Settings → Authorized domains</b> (เช่น <code>yourname.github.io</code>)</p>`,
+  });
+}
+
+/* =====================================================================
+ * Me / System / Diagnostics
+ * ===================================================================== */
+function renderMe() {
+  const p = state.profile ?? {};
+  const perms = p.role === "admin" ? ["ทุกสิทธิ์ (Admin)"] : [p.permissions?.canEditOthers && "แก้ไขของผู้อื่น", p.permissions?.canDeleteLogs && "ลบบันทึก", p.permissions?.canExportData && "Export"].filter(Boolean);
+  el.me.innerHTML = `
+    <form id="sMeForm" class="space-y-2">
+      <label class="field-label" for="sMeName">ชื่อที่แสดง</label>
+      <div class="flex gap-2">
+        <input id="sMeName" class="field flex-1" value="${escapeHtml(p.fullName ?? "")}" maxlength="120" autocomplete="name" />
+        <button type="submit" class="btn btn-primary shrink-0">บันทึก</button>
+      </div>
+    </form>
+    <dl class="grid grid-cols-3 gap-y-1.5 text-sm mt-3">
+      <dt class="text-slate-500">อีเมล</dt><dd class="col-span-2 break-all">${escapeHtml(p.email || state.user?.email || "-")}</dd>
+      <dt class="text-slate-500">บทบาท</dt><dd class="col-span-2">${p.role === "admin" ? "Admin" : "Pharmacist"}</dd>
+      <dt class="text-slate-500">สิทธิ์ย่อย</dt><dd class="col-span-2">${escapeHtml(perms.join(", ") || "-")}</dd>
+      <dt class="text-slate-500">วอร์ด</dt><dd class="col-span-2">${escapeHtml(p.allowedWards?.length ? p.allowedWards.join(", ") : "ทุกวอร์ด")}</dd>
+    </dl>`;
+  $("#sMeForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = normalizeText($("#sMeName").value, 120);
+    if (!name) { toast("กรุณากรอกชื่อ", "warn"); return; }
+    if (name === p.fullName) return;
+    if (!lock("me")) return;
+    try { const res = await updateOwnName(name); toast(res.status === "local" ? "บันทึกชื่อแล้ว (รอซิงค์)" : "บันทึกชื่อแล้ว", "success"); }
+    catch (err) { toast(mapFirebaseError(err), "error"); }
+    finally { unlock("me"); }
+  });
+}
+function renderSys() {
+  if (!el.sys) return;
+  el.sys.innerHTML = `
+    <dl class="grid grid-cols-2 gap-y-1 text-xs">
+      <dt class="text-slate-500">เวอร์ชันแอป</dt><dd class="tabular-nums">${APP_VERSION}</dd>
+      <dt class="text-slate-500">โหมด</dt><dd>${isDemo() ? "🧪 Demo" : state.mode === "firebase" ? "Firebase" : "-"}</dd>
+      <dt class="text-slate-500">firebaseConfig</dt><dd>${isFirebaseConfigured() ? "✅ ตั้งค่าแล้ว" : "⚠️ ยังเป็นค่าตัวอย่าง"}</dd>
+      <dt class="text-slate-500">Firebase SDK</dt><dd class="tabular-nums">v${FIREBASE_SDK_VERSION} ${fb.ready ? "✅" : "–"}</dd>
+      <dt class="text-slate-500">Offline cache</dt><dd>${fb.cacheMode}</dd>
+      <dt class="text-slate-500">เครือข่าย</dt><dd>${state.network.online ? "ออนไลน์" : "ออฟไลน์"}</dd>
+      <dt class="text-slate-500">Listener ที่ทำงาน</dt><dd class="break-all">${escapeHtml(activeListenerKeys().join(", ") || "-")}</dd>
+      <dt class="text-slate-500">Service Worker</dt><dd>${"serviceWorker" in navigator && navigator.serviceWorker.controller ? "✅ ทำงาน" : "–"}</dd>
+    </dl>`;
+}
+function renderDiag() {
+  if (!el.diag) return;
+  el.diag.innerHTML = state.diagnostics.length
+    ? state.diagnostics.map((d) => `<div class="rounded-lg bg-slate-50 border border-slate-200 p-2 text-xs"><p class="font-semibold text-slate-700 tabular-nums">${escapeHtml(new Date(d.at).toLocaleTimeString("th-TH"))} • ${escapeHtml(d.source)} ${d.code ? `<code class="text-rose-700">${escapeHtml(d.code)}</code>` : ""}</p><p class="text-slate-600 break-words">${escapeHtml(d.message)}</p></div>`).join("")
+    : `<p class="text-xs text-slate-500">ไม่มีข้อผิดพลาดที่บันทึกไว้ ✓</p>`;
+}
+function diagnosticText() {
+  return [
+    `IPD PharmCare v${APP_VERSION} • ${new Date().toISOString()}`,
+    `mode=${state.mode} online=${state.network.online} cache=${fb.cacheMode} sdk=${FIREBASE_SDK_VERSION} configured=${isFirebaseConfigured()}`,
+    `UA=${navigator.userAgent}`,
+    ...state.diagnostics.map((d) => `[${d.at}] ${d.source} ${d.code} ${d.message}`),
+  ].join("\n");
+}

@@ -1,0 +1,240 @@
+/* =====================================================================
+ * js/constants.js — ค่าคงที่ทางคลินิก: แท็กความเสี่ยง, DRP, การจัดการ,
+ * ผลลัพธ์, ระดับความรุนแรง, Preset, Snippet และข้อมูลมาตรฐานเริ่มต้น
+ * ===================================================================== */
+
+export const COLLECTIONS = Object.freeze({
+  LOGS: "ipd_pharm_care_logs",
+  USERS: "ipd_pharm_users",
+  SETTINGS: "ipd_pharm_settings",
+});
+export const MASTER_DOC_ID = "master_data";
+
+/**
+ * อีเมลผู้ดูแลระบบเริ่มต้น (ตัวพิมพ์เล็กทั้งหมด)
+ * ⚠️ ต้องตรงกับฟังก์ชัน initialAdminEmails() ใน firestore.rules ด้วย
+ * ผู้ใช้ที่อีเมลอยู่ในรายการนี้ ล็อกอินครั้งแรกจะได้โปรไฟล์ role = "admin" อัตโนมัติ
+ */
+export const INITIAL_ADMIN_EMAILS = Object.freeze([
+  "pharmacist.admin@example.go.th", // 🔧 เปลี่ยนเป็นอีเมลผู้ดูแลจริงของฝ่าย (และแก้ใน firestore.rules ให้ตรงกัน)
+]);
+
+export const HISTORY_PAGE_SIZE = 150;
+
+export const DETECTION_SOURCES = Object.freeze([
+  { value: "Proactive", label: "เภสัชกรทบทวน/เดินวอร์ดพบเอง (Proactive)", short: "Proactive" },
+  { value: "Consult", label: "แพทย์/พยาบาลปรึกษา (Consult)", short: "Consult" },
+  { value: "MedRec", label: "พบต่อเนื่องจาก Med Rec", short: "Med Rec" },
+]);
+
+// แท็กความเสี่ยง/บริบท (key = ค่าที่บันทึกลง Firestore)
+export const RISK_TAGS = Object.freeze([
+  { value: "HAD ยาเสี่ยงสูง", key: "HAD", icon: "⚠️" },
+  { value: "Renal Dose ปรับตามไต", key: "RENAL", icon: "🫘" },
+  { value: "AMS / ยาปฏิชีวนะ", key: "AMS", icon: "🦠" },
+  { value: "Narrow Therapeutic Index", key: "NTI", icon: "🎯" },
+  { value: "ผู้สูงอายุ (Geriatric)", key: "GERI", icon: "👴" },
+  { value: "ตั้งครรภ์/ให้นมบุตร", key: "PREG", icon: "🤰" },
+  { value: "Warfarin / ยาต้านการแข็งตัวของเลือด", key: "WARFARIN", icon: "🩸" },
+  { value: "ส่งต่อ รพ.แม่ข่าย (Refer)", key: "REFER", icon: "🚑" },
+  { value: "ADR / อาการไม่พึงประสงค์", key: "ADR", icon: "🩺" },
+  { value: "Insulin / ยาฉีด", key: "INSULIN", icon: "💉" },
+  { value: "เตรียมจำหน่าย / ส่งต่อ (Discharge)", key: "DISCHARGE", icon: "📦" },
+]);
+export const RISK = Object.freeze(Object.fromEntries(RISK_TAGS.map((t) => [t.key, t.value])));
+
+export const DRP_CATEGORIES = Object.freeze([
+  { value: "ขนาดยาสูงเกินไป (Overdose)", key: "OVERDOSE", short: "Overdose" },
+  { value: "ขนาดยาต่ำเกินไป (Subtherapeutic dose)", key: "SUBDOSE", short: "Subtherapeutic" },
+  { value: "ปฏิกิริยาระหว่างยา (Drug Interaction)", key: "DDI", short: "Drug Interaction" },
+  { value: "อาการไม่พึงประสงค์ / แพ้ยา (ADR / Allergy)", key: "ADR", short: "ADR / Allergy" },
+  { value: "ลืมสั่งยา / สั่งยาซ้ำซ้อน (Omission / Duplication)", key: "OMISSION", short: "Omission / Duplication" },
+  { value: "วิถีการให้ยา / รูปแบบยา / ระยะเวลาไม่เหมาะสม", key: "ROUTE", short: "Route / Form / Duration" },
+  { value: "ขาดยาที่จำเป็น / ไม่มีข้อบ่งใช้", key: "INDICATION", short: "Untreated / No indication" },
+]);
+export const DRP = Object.freeze(Object.fromEntries(DRP_CATEGORIES.map((t) => [t.key, t.value])));
+
+export const INTERVENTIONS = Object.freeze([
+  { value: "ปรึกษาแพทย์ปรับเปลี่ยนคำสั่งยา", key: "CONSULT_MD", short: "ปรึกษาแพทย์" },
+  { value: "คำนวณปรับขนาดยาตามค่าไต/ตับ (CrCl/eGFR)", key: "DOSE_CALC", short: "ปรับขนาดตามไต/ตับ" },
+  { value: "ประสานพยาบาลเรื่องวิธีบริหารยา/เวลาให้ยา", key: "NURSE", short: "ประสานพยาบาล" },
+  { value: "ประเมิน ADR / Naranjo Algorithm", key: "NARANJO", short: "ประเมิน ADR" },
+  { value: "ให้คำปรึกษา/สอนเทคนิคการใช้ยาผู้ป่วย", key: "COUNSEL", short: "ให้คำปรึกษาผู้ป่วย" },
+]);
+export const INT = Object.freeze(Object.fromEntries(INTERVENTIONS.map((t) => [t.key, t.value])));
+
+export const OUTCOMES = Object.freeze([
+  { value: "Accepted", label: "ยอมรับทันที (Accepted)", short: "Accepted", th: "ยอมรับ", badge: "badge-accepted" },
+  { value: "Modified", label: "ยอมรับบางส่วน (Modified)", short: "Modified", th: "ยอมรับบางส่วน", badge: "badge-modified" },
+  { value: "Rejected", label: "ไม่ยอมรับ (Rejected)", short: "Rejected", th: "ไม่ยอมรับ", badge: "badge-rejected" },
+  { value: "Pending", label: "รอติดตามผล (Pending)", short: "Pending", th: "รอติดตามผล", badge: "badge-pending" },
+]);
+export const OUTCOME_VALUES = OUTCOMES.map((o) => o.value);
+
+export const SEVERITY_LEVELS = Object.freeze([
+  { value: 1, label: "ระดับ 1: ทั่วไป", short: "ระดับ 1", badge: "badge-sev1" },
+  { value: 2, label: "ระดับ 2: ป้องกันผลข้างเคียง", short: "ระดับ 2", badge: "badge-sev2" },
+  { value: 3, label: "ระดับ 3: ป้องกันอันตรายรุนแรง", short: "ระดับ 3", badge: "badge-sev3" },
+]);
+
+/**
+ * การจัดการที่มักใช้คู่กับแท็กความเสี่ยง/DRP (ใช้ไฮไลต์ "แนะนำ" บนชิป)
+ * key ของแท็ก → value ของ intervention
+ */
+export const SUGGESTED_INTERVENTIONS = Object.freeze({
+  // risk
+  [RISK.HAD]: [INT.CONSULT_MD, INT.NURSE],
+  [RISK.RENAL]: [INT.DOSE_CALC, INT.CONSULT_MD],
+  [RISK.AMS]: [INT.CONSULT_MD, INT.DOSE_CALC],
+  [RISK.NTI]: [INT.DOSE_CALC, INT.CONSULT_MD],
+  [RISK.GERI]: [INT.DOSE_CALC, INT.COUNSEL],
+  [RISK.PREG]: [INT.CONSULT_MD],
+  [RISK.WARFARIN]: [INT.CONSULT_MD, INT.COUNSEL],
+  [RISK.REFER]: [INT.CONSULT_MD],
+  [RISK.ADR]: [INT.NARANJO, INT.CONSULT_MD],
+  [RISK.INSULIN]: [INT.NURSE, INT.COUNSEL],
+  [RISK.DISCHARGE]: [INT.COUNSEL],
+  // DRP
+  [DRP.OVERDOSE]: [INT.DOSE_CALC, INT.CONSULT_MD],
+  [DRP.SUBDOSE]: [INT.DOSE_CALC, INT.CONSULT_MD],
+  [DRP.DDI]: [INT.CONSULT_MD],
+  [DRP.ADR]: [INT.NARANJO, INT.CONSULT_MD],
+  [DRP.OMISSION]: [INT.CONSULT_MD],
+  [DRP.ROUTE]: [INT.NURSE, INT.CONSULT_MD],
+  [DRP.INDICATION]: [INT.CONSULT_MD],
+});
+
+/** Preset ทางคลินิกแบบแตะครั้งเดียว — เติมชิป/ค่า/ผลลัพธ์ให้ทันที */
+export const CLINICAL_PRESETS = Object.freeze([
+  {
+    id: "renal", icon: "🫘", label: "Renal Dose ปรับตามไต",
+    risks: [RISK.RENAL], drps: [DRP.OVERDOSE], interventions: [INT.DOSE_CALC, INT.CONSULT_MD],
+    outcome: "Accepted", severity: 2, values: "CrCl ... ml/min", note: "ขอปรับขนาดยาตาม CrCl",
+  },
+  {
+    id: "warfarin", icon: "🩸", label: "Warfarin / INR สูง",
+    risks: [RISK.WARFARIN, RISK.NTI, RISK.HAD], drps: [DRP.OVERDOSE], interventions: [INT.CONSULT_MD],
+    outcome: "Accepted", severity: 3, values: "INR ...", note: "แจ้งแพทย์ INR สูง เสนอหยุด/ลดขนาดยา",
+  },
+  {
+    id: "ams", icon: "🦠", label: "AMS ปรับยาปฏิชีวนะ",
+    risks: [RISK.AMS], drps: [DRP.ROUTE], interventions: [INT.CONSULT_MD],
+    outcome: "Accepted", severity: 2, values: "", note: "ทบทวนข้อบ่งใช้/ระยะเวลา ATB (IV→PO / De-escalation)",
+  },
+  {
+    id: "adr", icon: "🩺", label: "ADR / แพ้ยา",
+    risks: [RISK.ADR], drps: [DRP.ADR], interventions: [INT.NARANJO, INT.CONSULT_MD],
+    outcome: "Accepted", severity: 2, values: "", note: "ประเมิน Naranjo ... คะแนน",
+  },
+  {
+    id: "insulin", icon: "💉", label: "Insulin / ยาฉีด",
+    risks: [RISK.INSULIN, RISK.HAD], drps: [DRP.ROUTE], interventions: [INT.NURSE],
+    outcome: "Accepted", severity: 2, values: "DTX ... mg/dL", note: "ประสานพยาบาลปรับเวลาให้ยา",
+  },
+  {
+    id: "medrec", icon: "📋", label: "Med Rec ลืมสั่งยาเดิม",
+    source: "MedRec", risks: [], drps: [DRP.OMISSION], interventions: [INT.CONSULT_MD],
+    outcome: "Accepted", severity: 2, values: "", note: "ยาเดิมผู้ป่วยไม่ได้ถูกสั่งต่อ",
+  },
+  {
+    id: "ddi", icon: "🔗", label: "Drug Interaction",
+    risks: [], drps: [DRP.DDI], interventions: [INT.CONSULT_MD],
+    outcome: "Accepted", severity: 2, values: "", note: "",
+  },
+  {
+    id: "discharge", icon: "📦", label: "เตรียมจำหน่าย + สอนใช้ยา",
+    risks: [RISK.DISCHARGE], drps: [], interventions: [INT.COUNSEL],
+    outcome: "Accepted", severity: 1, values: "", note: "ให้คำปรึกษาก่อนกลับบ้าน",
+  },
+  {
+    id: "pending-md", icon: "⏳", label: "แจ้งแพทย์ รอคำสั่ง",
+    risks: [], drps: [], interventions: [INT.CONSULT_MD],
+    outcome: "Pending", severity: 2, values: "", note: "แจ้งแพทย์แล้ว รอคำสั่ง",
+  },
+]);
+
+/** Snippet สั้น ๆ — "..." คือจุดที่เคอร์เซอร์จะถูกเลือกให้พิมพ์ค่าแทน */
+export const VALUE_SNIPPETS = Object.freeze([
+  "CrCl ... ml/min", "eGFR ... ml/min/1.73m²", "SCr ... mg/dL", "INR ...",
+  "น้ำหนัก ... kg", "อายุ ... ปี", "K ... mEq/L", "DTX ... mg/dL", "Vanco trough ... mcg/mL",
+]);
+export const NOTE_SNIPPETS = Object.freeze([
+  "ขอปรับขนาดยาตาม CrCl", "แจ้งแพทย์แล้ว รอคำสั่ง", "ประสานพยาบาลปรับเวลาให้ยา",
+  "ติดตาม INR ซ้ำ", "เฝ้าระวังอาการไม่พึงประสงค์", "เสนอเปลี่ยน IV → PO", "หยุดยาซ้ำซ้อน",
+]);
+
+/** ชิปตัวกรองด่วนในหน้า History */
+export const HISTORY_QUICK_FILTERS = Object.freeze([
+  { id: "all", label: "ทั้งหมด" },
+  { id: "pending", label: "⏳ รอติดตามผล (Pending)", withCount: true },
+  { id: "highlight", label: "⭐ เคสเด่น" },
+  { id: "HAD", label: "⚠️ HAD", risk: RISK.HAD },
+  { id: "AMS", label: "🦠 AMS", risk: RISK.AMS },
+  { id: "WARFARIN", label: "🩸 Warfarin", risk: RISK.WARFARIN },
+  { id: "REFER", label: "🚑 ส่งต่อ รพ.แม่ข่าย", risk: RISK.REFER },
+  { id: "ADR", label: "🩺 ADR", risk: RISK.ADR },
+  { id: "INSULIN", label: "💉 Insulin", risk: RISK.INSULIN },
+  { id: "DISCHARGE", label: "📦 เตรียมจำหน่าย/ส่งต่อ", risk: RISK.DISCHARGE },
+]);
+
+/** ข้อมูลมาตรฐานเริ่มต้น (Seed) — โรงพยาบาลชุมชน */
+export const DEFAULT_MASTER_DATA = Object.freeze({
+  wards: ["อายุรกรรมชาย", "อายุรกรรมหญิง", "ศัลยกรรม", "กุมารเวชกรรม", "สูติกรรม/หลังคลอด", "พิเศษรวม", "ห้องพิเศษ", "ICU/ห้องสังเกตอาการ"],
+  pharmacists: [],
+  drugs: [
+    { name: "Warfarin", isHad: true },
+    { name: "Enoxaparin", isHad: true },
+    { name: "Heparin", isHad: true },
+    { name: "Insulin RI (Regular)", isHad: true },
+    { name: "Insulin NPH", isHad: true },
+    { name: "Potassium chloride inj.", isHad: true },
+    { name: "Magnesium sulfate inj.", isHad: true },
+    { name: "Digoxin", isHad: true },
+    { name: "Morphine inj.", isHad: true },
+    { name: "Fentanyl inj.", isHad: true },
+    { name: "Phenytoin", isHad: true },
+    { name: "Theophylline", isHad: true },
+    { name: "Dopamine", isHad: true },
+    { name: "Norepinephrine", isHad: true },
+    { name: "Adrenaline (Epinephrine)", isHad: true },
+    { name: "Ceftriaxone", isHad: false },
+    { name: "Cefazolin", isHad: false },
+    { name: "Ceftazidime", isHad: false },
+    { name: "Amoxicillin/Clavulanate", isHad: false },
+    { name: "Ampicillin", isHad: false },
+    { name: "Gentamicin", isHad: false },
+    { name: "Amikacin", isHad: false },
+    { name: "Vancomycin", isHad: false },
+    { name: "Meropenem", isHad: false },
+    { name: "Piperacillin/Tazobactam", isHad: false },
+    { name: "Metronidazole", isHad: false },
+    { name: "Clindamycin", isHad: false },
+    { name: "Ciprofloxacin", isHad: false },
+    { name: "Levofloxacin", isHad: false },
+    { name: "Azithromycin", isHad: false },
+    { name: "Doxycycline", isHad: false },
+    { name: "Co-trimoxazole", isHad: false },
+    { name: "Metformin", isHad: false },
+    { name: "Glipizide", isHad: false },
+    { name: "Enalapril", isHad: false },
+    { name: "Amlodipine", isHad: false },
+    { name: "Furosemide", isHad: false },
+    { name: "Spironolactone", isHad: false },
+    { name: "Simvastatin", isHad: false },
+    { name: "Aspirin", isHad: false },
+    { name: "Clopidogrel", isHad: false },
+    { name: "Omeprazole", isHad: false },
+    { name: "Paracetamol", isHad: false },
+    { name: "Tramadol", isHad: false },
+    { name: "Allopurinol", isHad: false },
+    { name: "Colchicine", isHad: false },
+    { name: "Gabapentin", isHad: false },
+    { name: "Ranitidine", isHad: false },
+    { name: "Salbutamol nebule", isHad: false },
+    { name: "Prednisolone", isHad: false },
+    { name: "Dexamethasone", isHad: false },
+  ],
+});
+
+/** ค่า Default สิทธิ์ย่อย */
+export const DEFAULT_PERMISSIONS = Object.freeze({ canEditOthers: false, canDeleteLogs: false, canExportData: false });

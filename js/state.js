@@ -221,6 +221,9 @@ export function buildDemoDataset() {
     { drug: "Simvastatin", risks: [], drps: [DRP.DDI], ints: [INT.CONSULT_MD], values: "", note: "ใช้ร่วมกับ Clarithromycin", sev: 2 },
     { drug: "Salbutamol nebule", risks: [RISK.DISCHARGE], drps: [], ints: [INT.COUNSEL], values: "", note: "สอนการใช้ MDI + spacer ก่อนกลับบ้าน", sev: 1 },
     { drug: "Gentamicin", risks: [RISK.AMS, RISK.RENAL, RISK.PREG], drps: [DRP.OVERDOSE], ints: [INT.DOSE_CALC], values: "CrCl 45 ml/min", note: "", sev: 2 },
+    { drug: "Ceftazidime", risks: [RISK.AMS], drps: [DRP.SELECTION], ints: [INT.CONSULT_MD, INT.SWITCH], values: "H/C: E. coli ESBL", note: "เชื้อดื้อยา เสนอเปลี่ยนเป็น Meropenem", sev: 3 },
+    { drug: "Vancomycin", risks: [RISK.AMS, RISK.NTI], drps: [DRP.MONITOR], ints: [INT.LAB], values: "", note: "ยังไม่ได้เจาะ trough เสนอเจาะก่อนเข็มที่ 4", sev: 2 },
+    { drug: "Seretide Accuhaler", risks: [RISK.DISCHARGE], drps: [DRP.ADHERENCE], ints: [INT.COUNSEL, INT.MEDREC], values: "", note: "เทคนิคการสูดยาไม่ถูกต้อง สอนและให้สาธิตกลับ", sev: 1 },
   ];
   const outcomes = ["Accepted", "Accepted", "Accepted", "Accepted", "Modified", "Modified", "Rejected", "Pending", "Pending"];
   const sources = ["Proactive", "Proactive", "Consult", "MedRec"];

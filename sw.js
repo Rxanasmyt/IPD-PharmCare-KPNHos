@@ -12,6 +12,7 @@ const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const APP_SHELL = [
   "./",
   "./index.html",
+  "./manual.html",
   "./manifest.webmanifest",
   "./styles.css",
   "./css/tailwind.css",
@@ -88,16 +89,18 @@ self.addEventListener("fetch", (event) => {
 });
 
 async function networkFirstNavigation(req) {
+  // หน้าคู่มือเก็บแยกจากหน้าแอป (ไม่ให้ทับ index.html ใน cache)
+  const page = new URL(req.url).pathname.endsWith("/manual.html") ? "./manual.html" : "./index.html";
   try {
     const res = await fetch(req);
     if (res.ok) {
       const cache = await caches.open(SHELL_CACHE);
-      cache.put("./index.html", res.clone());
+      cache.put(page, res.clone());
     }
     return res;
   } catch {
     const cache = await caches.open(SHELL_CACHE);
-    return (await cache.match("./index.html")) || (await cache.match("./")) || Response.error();
+    return (await cache.match(page)) || (await cache.match("./index.html")) || (await cache.match("./")) || Response.error();
   }
 }
 

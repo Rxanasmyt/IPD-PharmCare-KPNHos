@@ -25,6 +25,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # ใช้ประวัติ git สร้าง "มีอะไรใหม่" ในคู่มือ
 
       - uses: actions/setup-node@v4
         with:
@@ -45,9 +47,10 @@ jobs:
       - name: Prepare site
         run: |
           mkdir _site
-          cp -r index.html styles.css sw.js manifest.webmanifest css js icons vendor _site/
+          cp -r index.html manual.html styles.css sw.js manifest.webmanifest css js icons vendor _site/
           touch _site/.nojekyll
           ./scripts/stamp-version.sh _site "${{ steps.ver.outputs.version }}"
+          node scripts/build-changelog.mjs "${{ steps.ver.outputs.version }}" > _site/changelog.json
 
       - uses: actions/configure-pages@v5
 

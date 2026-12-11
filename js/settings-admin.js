@@ -68,6 +68,7 @@ export function init(appCtx) {
           <h3 id="sSysTitle" class="section-title">🛠️ ระบบ & ข้อมูลวินิจฉัย</h3>
           <div id="sSys" class="text-sm space-y-2"></div>
           <div class="flex flex-wrap gap-2">
+            <a href="./manual.html" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">📘 คู่มือการใช้งาน</a>
             <button type="button" id="sInstall" class="btn btn-ghost btn-sm">📲 วิธีติดตั้งแอป</button>
             <button type="button" id="sDiagCopy" class="btn btn-ghost btn-sm">📋 คัดลอกข้อมูลวินิจฉัย</button>
             <button type="button" id="sDiagClear" class="btn btn-ghost btn-sm">🧹 ล้าง</button>

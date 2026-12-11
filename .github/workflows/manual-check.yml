@@ -1,0 +1,32 @@
+# เตือนให้อัปเดตคู่มือ (manual.html) เมื่อ PR แก้ฟังก์ชันของแอป แต่ไม่ได้แก้คู่มือ
+# เป็นคำเตือนเท่านั้น ไม่บล็อกการ merge (งานแก้บั๊ก/สไตล์เล็ก ๆ อาจไม่ต้องแก้คู่มือ)
+name: Manual reminder
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check manual.html is updated with app changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          CHANGED=$(git diff --name-only "$BASE...$HEAD")
+          APP=$(echo "$CHANGED" | grep -E '^(js/|index\.html$)' || true)
+          if [ -n "$APP" ] && ! echo "$CHANGED" | grep -qx 'manual.html'; then
+            echo "::warning title=ยังไม่ได้อัปเดตคู่มือ::PR นี้แก้ไฟล์ของแอป แต่ไม่ได้แก้ manual.html — ถ้ามีการเพิ่ม/เปลี่ยนฟังก์ชันที่ผู้ใช้เห็น กรุณาอัปเดตคู่มือด้วย"
+            echo "### ⚠️ ยังไม่ได้อัปเดตคู่มือ (manual.html)" >> "$GITHUB_STEP_SUMMARY"
+            echo "$APP" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "✅ คู่มือสอดคล้องกับการเปลี่ยนแปลง" >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -15,7 +15,7 @@ import {
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading } from "./ui.js";
-import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread } from "./data-service.js";
+import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
 import { createLogForm } from "./quick-log.js";
 
@@ -80,7 +80,7 @@ export function init(appCtx) {
   };
 
   renderSegmented(el.scope, [{ value: "all", label: "👥 เคสทั้งหมดในฝ่าย" }, { value: "mine", label: "🙋 เฉพาะเคสของฉัน" }], filters.scope, (v) => { filters.scope = v; resetDisplay(); render(); });
-  const debouncedSearch = debounce(() => { filters.search = el.search.value.trim().toLowerCase(); resetDisplay(); render(); }, 200);
+  const debouncedSearch = debounce(() => { filters.search = el.search.value.trim().toLowerCase(); resetDisplay(); render(); fetchAnRemote(); }, 200);
   el.search.addEventListener("input", debouncedSearch);
   bindClearButton(el.search, el.searchClear, () => { debouncedSearch.cancel(); filters.search = ""; resetDisplay(); render(); });
   el.pharm.addEventListener("change", () => { filters.pharmacist = el.pharm.value; resetDisplay(); render(); });
@@ -105,7 +105,8 @@ export function init(appCtx) {
   el.exportBtn.addEventListener("click", exportCsv);
   el.list.addEventListener("click", onListClick);
 
-  on("logs", () => { setButtonLoading(el.loadMore, false); if (state.activeTab === "history") render(); else markDirty(); });
+  on("logs", () => { setButtonLoading(el.loadMore, false); if (anRemote.an) fetchAnRemote(true); if (state.activeTab === "history") render(); else markDirty(); });
+  on("pending-logs", () => { if (state.activeTab === "history") render(); else markDirty(); });
   on("master", () => renderFilterOptions());
   on("profile", () => { if (state.activeTab === "history") render(); });
 }
@@ -123,6 +124,7 @@ export function onSessionStart() {
 }
 export function onSessionEnd() {
   lastFiltered = [];
+  anRemote = { an: "", logs: [] };
   if (el.list) el.list.innerHTML = "";
   unlock("edit"); unlock("delete");
 }
@@ -155,13 +157,47 @@ function renderFilterOptions() {
   if (el.ward.value !== filters.ward) filters.ward = "";
 }
 
-function applyFilters(list) {
+/* ---------- แหล่งข้อมูลนอกหน้า "ล่าสุด" ----------
+ * - เคส Pending ทั้งหมด (state.pendingLogs) → ตัวกรอง/ตัวนับ "รอติดตามผล" ครบแม้เคสเก่ากว่ารายการที่โหลด
+ * - ค้นหาด้วย AN → ดึงทุกบันทึกของ AN นั้นจากฐานข้อมูล (ข้อมูลย้อนหลังทั้งหมด)
+ */
+let anRemote = { an: "", logs: [] };
+let anFetchSeq = 0;
+const anQuery = () => { const an = normalizeAn(filters.search); return /^(?=.*\d)[0-9A-Z./-]{4,}$/.test(an) ? an : ""; };
+async function fetchAnRemote(force = false) {
+  const an = anQuery();
+  if (!an) { if (anRemote.an) { anRemote = { an: "", logs: [] }; } return; }
+  if (an === anRemote.an && !force) return;
+  if (an !== anRemote.an) anRemote = { an, logs: [] };
+  const seq = ++anFetchSeq;
+  try {
+    const logs = await fetchLogsByAn(an);
+    if (seq !== anFetchSeq || anRemote.an !== an) return;
+    anRemote.logs = logs;
+    if (state.activeTab === "history") render(); else markDirty();
+  } catch { /* ใช้ข้อมูลที่โหลดไว้ */ }
+}
+function mergeLogs(...lists) {
+  const seen = new Set();
+  const out = [];
+  for (const list of lists) for (const l of list) if (!seen.has(l.id)) { seen.add(l.id); out.push(l); }
+  return out.sort((a, b) => (b._createdMs ?? 0) - (a._createdMs ?? 0));
+}
+function sourceLists({ withPending }) {
+  const extra = [];
+  if (withPending && !filters.month) extra.push(state.pendingLogs);
+  if (anRemote.an && anRemote.an === anQuery()) extra.push(anRemote.logs);
+  return extra.length ? mergeLogs(state.logs, ...extra) : state.logs;
+}
+
+function applyFilters(list, { ignoreQuick = false } = {}) {
   const uid = state.user?.uid;
   const me = getActivePharmacist();
   const q = filters.search;
   const qAn = normalizeAn(q).toLowerCase();
-  const quick = HISTORY_QUICK_FILTERS.find((f) => f.id === filters.quick);
+  const quick = ignoreQuick ? null : HISTORY_QUICK_FILTERS.find((f) => f.id === filters.quick);
   return list.filter((l) => {
+    if (filters.month && !str(l.serviceDate).startsWith(filters.month)) return false;
     if (filters.scope === "mine" && !(l.recordedByUid === uid || (me && l.pharmacistName === me))) return false;
     if (filters.pharmacist && l.pharmacistName !== filters.pharmacist) return false;
     if (filters.ward && l.ward !== filters.ward) return false;
@@ -179,7 +215,7 @@ function applyFilters(list) {
 }
 
 function renderQuickChips(baseList) {
-  const pendingCount = baseList.filter((l) => l.outcomeStatus === "Pending").length;
+  const pendingCount = applyFilters(baseList, { ignoreQuick: true }).filter((l) => l.outcomeStatus === "Pending").length;
   el.quick.innerHTML = HISTORY_QUICK_FILTERS.map((f) => {
     const active = filters.quick === f.id;
     return `<button type="button" class="chip chip-filter" data-quick="${f.id}" aria-pressed="${active}">${escapeHtml(f.label)}${f.withCount ? `<span class="count tabular-nums">${pendingCount}</span>` : ""}</button>`;
@@ -199,12 +235,14 @@ function render() {
     renderQuickChips([]);
     return;
   }
-  renderQuickChips(state.logs);
-  const filtered = applyFilters(state.logs);
+  renderQuickChips(sourceLists({ withPending: true }));
+  const filtered = applyFilters(sourceLists({ withPending: filters.quick === "pending" }));
   lastFiltered = filtered;
   const shown = filtered.slice(0, displayLimit);
   el.count.textContent = `แสดง ${shown.length.toLocaleString("th-TH")} จาก ${filtered.length.toLocaleString("th-TH")} รายการ${isFilterActive() ? " (กรองแล้ว)" : ""}`;
-  el.sourceNote.textContent = filters.month ? `ข้อมูลทั้งเดือน ${filters.month}` : `${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด`;
+  el.sourceNote.textContent = (filters.month ? `ข้อมูลทั้งเดือน ${filters.month}` : `${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด`)
+    + (!filters.month && filters.quick === "pending" ? " + เคส Pending ทั้งหมด" : "")
+    + (anRemote.an && anRemote.an === anQuery() ? ` + ประวัติทั้งหมดของ AN ${anRemote.an}` : "");
   if (!filtered.length) {
     el.list.innerHTML = state.logs.length
       ? emptyState("🔍", "ไม่พบรายการตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วยคำอื่น")

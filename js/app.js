@@ -154,6 +154,18 @@ function setupNetwork() {
   };
   window.addEventListener("online", update);
   window.addEventListener("offline", update);
+  on("network", renderLoginMeta);
+  renderLoginMeta();
+}
+/** หน้าเข้าสู่ระบบ: สถานะออนไลน์ + เลขเวอร์ชัน */
+function renderLoginMeta() {
+  const online = navigator.onLine;
+  const dot = $("#loginNetDot");
+  if (dot) dot.classList.toggle("is-off", !online);
+  const txt = $("#loginNetText");
+  if (txt) txt.textContent = online ? "ออนไลน์" : "ออฟไลน์";
+  const v = Settings.getAppVersion();
+  ["#loginVersion", "#loginVersionFoot"].forEach((sel) => { const el = $(sel); if (el) el.textContent = v; });
 }
 function fmtTime(d) {
   try { return d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }); } catch { return ""; }

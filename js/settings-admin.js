@@ -23,6 +23,8 @@ let masterTab = "wards";
 let drugQuery = "";
 
 const APP_VERSION = "1.0.0";
+/** เลขเวอร์ชันที่ประทับตอน deploy — ใช้แสดงในหน้าเข้าสู่ระบบด้วย */
+export const getAppVersion = () => APP_VERSION;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function init(appCtx) {

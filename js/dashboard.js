@@ -431,7 +431,7 @@ function renderBody() {
     </div>
 
     <!-- Charts -->
-    <div class="grid lg:grid-cols-2 gap-3 mb-3">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
       <div class="card card-pad">
         <h3 class="section-title mb-2">DRP & Intervention ตามหอผู้ป่วย</h3>
         <div class="chart-box"><canvas id="chWard" role="img" aria-label="กราฟแท่งจำนวน DRP และ Intervention แยกตามหอผู้ป่วย"></canvas></div>
@@ -454,7 +454,7 @@ function renderBody() {
     ${insightsHtml(s.insights)}
 
     <!-- Workload table + Top drugs -->
-    <div class="grid lg:grid-cols-2 gap-3 mb-3">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
       <div class="card card-pad overflow-x-auto">
         <h3 class="section-title mb-2">👥 สรุปภาระงานรายเภสัชกร</h3>
         <table class="w-full text-sm">

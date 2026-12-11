@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>IPD PharmCare Log</title>
-  <meta name="description" content="IPD PharmCare Log — บันทึกการบริบาลทางเภสัชกรรมผู้ป่วยใน & ติดตามปัญหาจากการใช้ยา (DRP) สำหรับฝ่ายเภสัชกรรม โรงพยาบาลชุมชน" />
+  <title>WardRx · บันทึกการบริบาลเภสัชกรรมผู้ป่วยใน</title>
+  <meta name="description" content="WardRx · ระบบบันทึกการบริบาลเภสัชกรรมผู้ป่วยใน รพ.กรงปินัง — บันทึกการบริบาลทางเภสัชกรรม & ติดตามปัญหาจากการใช้ยา (DRP)" />
   <meta name="theme-color" content="#0E7C78" />
   <meta name="color-scheme" content="light" />
 
@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="IPD PharmCare" />
+  <meta name="apple-mobile-web-app-title" content="WardRx" />
 
   <!-- Fonts: IBM Plex Sans Thai + Plus Jakarta Sans (แอป) + Sora / Bai Jamjuree (หน้าเข้าสู่ระบบ) — ออฟไลน์จะใช้ฟอนต์ระบบแทนอัตโนมัติ -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -43,7 +43,7 @@
   <!-- ================= Boot ================= -->
   <div id="bootScreen" class="min-h-screen flex flex-col items-center justify-center gap-4 text-slate-500">
     <img src="./icons/favicon.svg" alt="" width="64" height="64" class="w-16 h-16 rounded-2xl shadow-lift" />
-    <div class="flex items-center gap-2 text-sm"><span class="spinner text-brand-700"></span> กำลังเริ่มระบบ IPD PharmCare…</div>
+    <div class="flex items-center gap-2 text-sm"><span class="spinner text-brand-700"></span> กำลังเริ่มระบบ WardRx…</div>
     <noscript><p class="text-rose-600 font-semibold">กรุณาเปิดใช้งาน JavaScript</p></noscript>
   </div>
 
@@ -174,11 +174,11 @@
               <span class="lx-orbit-dot" style="transform: translate(-50%,-50%) rotate(120deg) translateX(61px);"></span>
               <span class="lx-orbit-dot" style="transform: translate(-50%,-50%) rotate(240deg) translateX(61px);"></span>
             </div>
-            <img src="./icons/favicon.svg" width="88" height="88" alt="IPD PharmCare Log" class="lx-icon-img" />
+            <img src="./icons/favicon.svg" width="88" height="88" alt="WardRx" class="lx-icon-img" />
           </div>
           <h1 class="lx-brand-name"><span class="lx-shine">Krongpinang</span><span class="lx-brand-sub">Hospital</span></h1>
-          <div class="lx-brand-tag"><span class="lx-tag-1">IPD PharmCare</span><span class="lx-tag-2">Log</span></div>
-          <div class="lx-subline">บันทึกการบริบาลทางเภสัชกรรมผู้ป่วยใน & DRP Tracking</div>
+          <div class="lx-brand-tag"><span class="lx-tag-1">WardRx</span><span class="lx-tag-2">IPD PharmCare</span></div>
+          <div class="lx-subline">ระบบบันทึกการบริบาลเภสัชกรรมผู้ป่วยใน รพ.กรงปินัง</div>
           <button id="loginDemoBtn" type="button" class="lx-pill"><span aria-hidden="true">🧪</span> ทดลองใช้ Demo Mode <span aria-hidden="true" class="lx-pill-arrow">›</span></button>
         </div>
 
@@ -289,7 +289,7 @@
           <img src="./icons/favicon.svg" alt="" width="36" height="36" class="app-logo w-9 h-9 rounded-xl shrink-0" />
           <div class="min-w-0 mr-auto">
             <div class="flex items-center gap-2">
-              <span class="app-brand-name truncate">IPD PharmCare</span>
+              <span class="app-brand-name truncate">WardRx</span>
               <span id="demoBadge" class="badge badge-demo" hidden>DEMO</span>
             </div>
             <button id="syncStatus" type="button" class="flex items-center gap-1.5 text-xs text-slate-500 min-h-[24px] bg-transparent border-0 p-0 cursor-pointer" aria-live="polite" title="สถานะการเชื่อมต่อ/ซิงค์">

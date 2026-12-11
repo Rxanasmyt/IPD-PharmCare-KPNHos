@@ -257,7 +257,7 @@ const joinList = (list, sep = ", ") => (arr(list).length ? arr(list).join(sep) :
 export function formatGeneralLogText(log) {
   const l = log ?? {};
   return [
-    `[IPD PharmCare] AN: ${dash(l.an)}`,
+    `[WardRx] AN: ${dash(l.an)}`,
     `Ward: ${dash(l.ward)}`,
     `ปัญหา: ${joinList(l.drpCategories)} (ยา: ${dash(l.drugName)})`,
     `การจัดการ: ${joinList(l.interventions)}`,
@@ -290,7 +290,7 @@ export function formatHandoverLogText(log) {
   const sev = severityMeta(l.severityLevel);
   const fu = followUpPoints(l);
   const lines = [
-    `📋 สรุปส่งต่อ/ปรึกษาทีม — IPD PharmCare`,
+    `📋 สรุปส่งต่อ/ปรึกษาทีม — WardRx`,
     `วันที่: ${formatServiceDate(l.serviceDate)} | AN: ${dash(l.an)} | Ward: ${dash(l.ward)}`,
     `เภสัชกร: ${dash(l.pharmacistName)} | ที่มา: ${sourceMeta(l.detectionSource).short}`,
     `ยา: ${dash(l.drugName)}`,

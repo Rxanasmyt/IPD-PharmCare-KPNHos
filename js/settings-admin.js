@@ -546,7 +546,7 @@ function renderDiag() {
 }
 function diagnosticText() {
   return [
-    `IPD PharmCare v${APP_VERSION} • ${new Date().toISOString()}`,
+    `WardRx v${APP_VERSION} • ${new Date().toISOString()}`,
     `mode=${state.mode} online=${state.network.online} cache=${fb.cacheMode} sdk=${FIREBASE_SDK_VERSION} configured=${isFirebaseConfigured()}`,
     `UA=${navigator.userAgent}`,
     ...state.diagnostics.map((d) => `[${d.at}] ${d.source} ${d.code} ${d.message}`),

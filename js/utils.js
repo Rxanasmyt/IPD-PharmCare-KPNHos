@@ -6,6 +6,7 @@
 import {
   DETECTION_SOURCES, OUTCOMES, SEVERITY_LEVELS, RISK, USERNAME_EMAIL_DOMAIN,
   DRP_CATEGORIES, DRP_DETAIL_FORMS, NARANJO_QUESTIONS, naranjoScore, naranjoLevel,
+  TECH_DEVICES, MAX_TECH_CHECKS, techScore,
 } from "./constants.js";
 
 /* ---------- ความปลอดภัย (XSS) ---------- */
@@ -335,6 +336,49 @@ export function formatDrpDetailLines(log) {
   return lines;
 }
 
+/* ---------- เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ ---------- */
+const TECH_BY_KEY = Object.fromEntries(TECH_DEVICES.map((d) => [d.key, d]));
+export const techDevice = (key) => TECH_BY_KEY[key] ?? null;
+/**
+ * ทำความสะอาด techChecks → [{ device, product?, pre[], post[], preCorrect, postCorrect, steps }]
+ * ตัดอุปกรณ์ที่ไม่รู้จัก/ซ้ำ และรายการที่ยังไม่ได้ประเมินเลยออก
+ */
+export function cleanTechChecks(raw) {
+  const out = [];
+  const seen = new Set();
+  for (const c of arr(raw)) {
+    if (!c || typeof c !== "object" || out.length >= MAX_TECH_CHECKS) continue;
+    const dev = TECH_BY_KEY[c.device];
+    if (!dev || seen.has(dev.key)) continue;
+    const n = dev.steps.length;
+    const norm = (list) => Array.from({ length: n }, (_, i) => (["Y", "N"].includes(arr(list)[i]) ? arr(list)[i] : ""));
+    const pre = norm(c.pre), post = norm(c.post);
+    const sp = techScore(pre, n), so = techScore(post, n);
+    if (!sp.assessed && !so.assessed) continue;
+    seen.add(dev.key);
+    const rec = { device: dev.key };
+    const product = str(c.product).replace(/\s+/g, " ").trim().slice(0, 120);
+    if (product) rec.product = product;
+    Object.assign(rec, { pre, post, preCorrect: sp.correct, postCorrect: so.correct, steps: n });
+    out.push(rec);
+  }
+  return out;
+}
+const scoreText = (s) => (s.assessed ? `${s.correct}/${s.total}${s.assessed < s.total ? ` (ประเมิน ${s.assessed} ข้อ)` : ""}` : "-");
+/** ข้อความสรุปผลประเมินเทคนิค (1 บรรทัดต่ออุปกรณ์) */
+export function formatTechCheckLines(log) {
+  return cleanTechChecks(log?.techChecks).map((c) => {
+    const dev = TECH_BY_KEY[c.device];
+    const pre = techScore(c.pre, c.steps), post = techScore(c.post, c.steps);
+    const wrong = c.pre.map((a, i) => (a === "N" ? i + 1 : 0)).filter(Boolean);
+    const stillWrong = c.post.map((a, i) => (a === "N" ? i + 1 : 0)).filter(Boolean);
+    const parts = [`ก่อนสอน ${scoreText(pre)}`, `หลังสอน ${scoreText(post)}`];
+    if (wrong.length) parts.push(`ข้อที่ทำไม่ถูก (ก่อนสอน): ${wrong.join(", ")}`);
+    if (stillWrong.length) parts.push(`ยังไม่ถูก (หลังสอน): ${stillWrong.join(", ")}`);
+    return `ประเมินเทคนิค ${dev.label}${c.product ? ` (${c.product})` : ""} — ${parts.join(" • ")}`;
+  });
+}
+
 /**
  * ประวัติแพ้ยา/ADR ของผู้ป่วย จากบันทึกที่เลือก DRP "ADR / แพ้ยา" หรือกรอกแบบฟอร์ม ADR
  * รวมตามชื่อยา (เก็บรายการล่าสุด) → [{ drug, kind, reaction, score, level, date, count, isAllergy }]
@@ -392,6 +436,7 @@ export function formatGeneralLogText(log) {
     `การจัดการ: ${joinList(l.interventions)}`,
     `ค่าอ้างอิง: ${dash(l.clinicalValues)}`,
     ...formatDrpDetailLines(l),
+    ...formatTechCheckLines(l),
     `รายละเอียด: ${dash(str(l.clinicalNote).replace(/\s*\n\s*/g, " "))}`,
     `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label}`,
   ].join(" | ");
@@ -411,6 +456,11 @@ function followUpPoints(l) {
   if (risks.includes(RISK.HAD)) points.push("ตรวจสอบการบริหารยา HAD ตามแนวทาง");
   if (risks.includes(RISK.DISCHARGE)) points.push("ทบทวนยากลับบ้าน / ให้คำปรึกษาก่อนจำหน่าย");
   if (risks.includes(RISK.REFER)) points.push("ส่งข้อมูลยาให้ รพ.แม่ข่ายครบถ้วน");
+  if (risks.includes(RISK.TECH)) points.push(cleanTechChecks(l.techChecks).some((c) => c.post.includes("N")) ? "ประเมินเทคนิคการใช้ยาซ้ำ (ยังมีขั้นตอนที่ทำไม่ถูก)" : "ประเมินเทคนิคการใช้ยาซ้ำก่อนจำหน่าย");
+  if (risks.includes(RISK.PEDS)) points.push("ตรวจสอบขนาดยาตามน้ำหนัก (mg/kg) ทุกครั้งที่เปลี่ยนคำสั่ง");
+  if (risks.includes(RISK.HEPATIC)) points.push("ติดตามการทำงานของตับ / ปรับยาที่ผ่านตับ");
+  if (risks.includes(RISK.POLY)) points.push("ทบทวนความจำเป็นของยาทุกรายการ (Deprescribing)");
+  if (risks.includes(RISK.NG)) points.push("ตรวจสอบยาที่ห้ามบด / วิธีให้ยาทางสายยาง");
   return points;
 }
 
@@ -428,6 +478,7 @@ export function formatHandoverLogText(log) {
     `ค่าทางคลินิก: ${dash(l.clinicalValues)}`,
     `ปัญหา (DRP): ${joinList(l.drpCategories)}`,
     ...formatDrpDetailLines(l).map((t) => `  • ${t}`),
+    ...formatTechCheckLines(l).map((t) => `  • ${t}`),
     `การจัดการ: ${joinList(l.interventions)}`,
     `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label} | ${sev.label}${l.isHighlight ? " | ⭐ เคสเด่น" : ""}`,
   ];

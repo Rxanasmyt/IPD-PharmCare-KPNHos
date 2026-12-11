@@ -148,7 +148,8 @@ npx http-server -p 8080 -c-1 .
   - แก้ไขเต็มรูปแบบได้เมื่อเป็น Admin, เจ้าของบันทึก หรือมี `canEditOthers` และห้ามเปลี่ยน `recordedByUid` / `createdAt`
   - อัปเดตเคส Pending แบบแตะเดียว: ผู้ใช้ active ทุกคนเปลี่ยนได้เฉพาะ `outcomeStatus` เป็น Accepted/Modified/Rejected
   - ลบได้เมื่อเป็น Admin, เจ้าของบันทึก หรือมี `canDeleteLogs`
-  - `drpDetails` (แบบฟอร์มตามประเภท DRP เช่น Naranjo) เป็น map ไม่เกิน 10 ประเภท
+  - `drpDetails` (แบบฟอร์มตามประเภท DRP เช่น Naranjo) เป็น map ไม่เกิน 15 ประเภท
+  - `techChecks` (เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ ก่อน/หลังสอน) เป็น list ไม่เกิน 4 อุปกรณ์
 - **`ipd_pharm_soap_notes`** (SOAP Note)
   - ผู้ใช้ active อ่านได้ทั้งหมด · สร้างได้ด้วยเงื่อนไขเดียวกับบันทึก DRP (เจ้าของ, `serverTimestamp()`, วอร์ดที่มีสิทธิ์, ตรวจ schema: S/O/A/P ≤ 3,000 ตัวอักษร)
   - แก้ไขได้เมื่อเป็น Admin, เจ้าของ หรือมี `canEditOthers` (ห้ามเปลี่ยน `an` / `recordedByUid` / `createdAt`) · ลบได้เมื่อเป็น Admin, เจ้าของ หรือมี `canDeleteLogs`

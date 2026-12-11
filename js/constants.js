@@ -50,6 +50,11 @@ export const RISK_TAGS = Object.freeze([
   { value: "ADR / อาการไม่พึงประสงค์", key: "ADR", icon: "🩺" },
   { value: "Insulin / ยาฉีด", key: "INSULIN", icon: "💉" },
   { value: "เตรียมจำหน่าย / ส่งต่อ (Discharge)", key: "DISCHARGE", icon: "📦" },
+  { value: "ยาเทคนิคพิเศษ (ยาสูดพ่น / ปากกาฉีด)", key: "TECH", icon: "🫁" },
+  { value: "เด็ก (Pediatric)", key: "PEDS", icon: "👶" },
+  { value: "ตับบกพร่อง (Hepatic impairment)", key: "HEPATIC", icon: "🟤" },
+  { value: "ใช้ยาหลายขนาน (Polypharmacy ≥ 5 รายการ)", key: "POLY", icon: "💊" },
+  { value: "กลืนลำบาก / ให้ยาทางสายยาง (NG)", key: "NG", icon: "🥄" },
 ]);
 export const RISK = Object.freeze(Object.fromEntries(RISK_TAGS.map((t) => [t.key, t.value])));
 
@@ -64,6 +69,7 @@ export const DRP_CATEGORIES = Object.freeze([
   { value: "เลือกยาไม่เหมาะสม / ข้อห้ามใช้ (Drug selection)", key: "SELECTION", short: "Drug selection" },
   { value: "ขาดการติดตามผลการรักษา / ระดับยา (Monitoring / TDM)", key: "MONITOR", short: "Monitoring / TDM" },
   { value: "ผู้ป่วยไม่ใช้ยาตามสั่ง / ใช้ยาไม่ถูกวิธี (Adherence)", key: "ADHERENCE", short: "Adherence" },
+  { value: "ความคลาดเคลื่อนทางยา (Medication error)", key: "MEDERROR", short: "Medication error" },
 ]);
 export const DRP = Object.freeze(Object.fromEntries(DRP_CATEGORIES.map((t) => [t.key, t.value])));
 
@@ -200,7 +206,201 @@ export const DRP_DETAIL_FORMS = Object.freeze({
       { id: "plan", type: "chips", label: "การแก้ไข", options: ["สอนวิธีใช้ยา + ให้สาธิตกลับ", "ทำฉลาก/ตารางการใช้ยา", "ปรับแบบแผนการใช้ยาให้ง่ายขึ้น", "ให้ความรู้ญาติ/ผู้ดูแล", "ส่งต่อติดตามที่บ้าน/รพ.สต."] },
     ],
   },
+  MEDERROR: {
+    title: "รายละเอียดความคลาดเคลื่อนทางยา (Medication error)",
+    fields: [
+      { id: "stage", type: "seg", label: "ขั้นตอนที่เกิด", options: ["สั่งใช้ยา (Prescribing)", "คัดลอกคำสั่ง (Transcribing)", "จ่ายยา (Dispensing)", "บริหารยา (Administration)"] },
+      { id: "types", type: "chips", label: "ลักษณะความคลาดเคลื่อน", options: ["ผิดผู้ป่วย", "ผิดชนิดยา", "ผิดขนาด/ความแรง", "ผิดวิถีทาง", "ผิดเวลา/ความถี่", "ผิดรูปแบบยา", "ให้ยาซ้ำ", "ไม่ได้ให้ยา", "ยาหมดอายุ/เสื่อมสภาพ", "ให้ยาที่ผู้ป่วยแพ้"] },
+      { id: "ncc", type: "seg", label: "ระดับความรุนแรง (NCC MERP)", options: ["A: มีเหตุการณ์ที่อาจทำให้เกิด", "B: เกิดแต่ไม่ถึงผู้ป่วย", "C: ถึงผู้ป่วย ไม่เกิดอันตราย", "D: ถึงผู้ป่วย ต้องเฝ้าระวัง", "E: อันตรายชั่วคราว ต้องรักษา", "F: อันตรายชั่วคราว นอน รพ.นานขึ้น", "G: อันตรายถาวร", "H: ต้องช่วยชีวิต", "I: เสียชีวิต"] },
+      { id: "event", type: "text", label: "เหตุการณ์ที่พบ", placeholder: "เช่น จ่าย Glipizide แทน Glibenclamide", max: 200 },
+      { id: "prevention", type: "text", label: "การแก้ไข / ป้องกัน", placeholder: "เช่น แยกชั้นวางยาชื่อคล้าย (LASA)", max: 200 },
+    ],
+  },
 });
+
+/* =====================================================================
+ * เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ (บันทึกใน techChecks[])
+ *  แต่ละขั้นตอนบันทึกผล "ก่อนสอน" และ "หลังสอน": Y = ทำถูก, N = ทำไม่ถูก/ไม่ได้ทำ, "" = ไม่ได้ประเมิน
+ *  ⚠️ ห้ามสลับลำดับ/ลบขั้นตอนเดิม (ผลที่บันทึกอ้างอิงตามลำดับข้อ) — เพิ่มได้ต่อท้ายเท่านั้น
+ * ===================================================================== */
+export const MAX_TECH_CHECKS = 4;
+export const TECH_DEVICES = Object.freeze([
+  {
+    key: "PMDI", group: "inhaler", icon: "🫁", label: "MDI (ไม่ใช้ spacer)", hint: "เช่น Berodual, Salbutamol MDI, Seretide Evohaler",
+    steps: [
+      "เปิดฝาครอบ ตรวจว่าปากกระบอกสะอาด ไม่มีสิ่งอุดตัน",
+      "เขย่าหลอดยาแรง ๆ 4–5 ครั้ง ก่อนพ่นทุกครั้ง",
+      "ถือหลอดยาตั้งตรง (ก้นหลอดอยู่ด้านบน)",
+      "หายใจออกให้สุด โดยไม่เป่าเข้าหลอดยา",
+      "อมปากกระบอกให้สนิท ริมฝีปากปิดรอบ",
+      "กดพ่น 1 ครั้ง พร้อมกับหายใจเข้าทางปากช้า ๆ ลึก ๆ",
+      "กลั้นหายใจ 5–10 วินาที (นานที่สุดเท่าที่ทำได้)",
+      "หายใจออกช้า ๆ — ถ้าต้องพ่นซ้ำ รอ 30–60 วินาที แล้วเขย่าใหม่",
+      "ยาที่มีสเตียรอยด์: บ้วนปาก/กลั้วคอหลังใช้ยา",
+      "ปิดฝาครอบ รู้วิธีดูจำนวนยาที่เหลือ/วันหมดอายุ",
+    ],
+  },
+  {
+    key: "PMDI_SPACER", group: "inhaler", icon: "🫧", label: "MDI + Spacer", hint: "เช่น Berodual + Aerochamber / Volumatic",
+    steps: [
+      "เปิดฝาครอบ เขย่าหลอดยา 4–5 ครั้ง",
+      "ต่อหลอดยาเข้ากับ spacer ให้แน่น ตั้งตรง",
+      "หายใจออกให้สุด",
+      "อมปากของ spacer ให้สนิท (หรือครอบหน้ากากให้แนบหน้า)",
+      "กดพ่นยา 1 ครั้งลงใน spacer",
+      "หายใจเข้าช้า ๆ ลึก ๆ แล้วกลั้น 5–10 วินาที (หรือหายใจปกติ 4–6 ครั้งถ้าใช้หน้ากาก)",
+      "พ่นครั้งละ 1 puff — ครั้งต่อไปเขย่าใหม่และรอ 30–60 วินาที",
+      "ยาที่มีสเตียรอยด์: บ้วนปาก/กลั้วคอหลังใช้ยา",
+      "ล้าง spacer ด้วยน้ำสบู่สัปดาห์ละครั้ง ผึ่งให้แห้งโดยไม่เช็ด",
+    ],
+  },
+  {
+    key: "ACCUHALER", group: "inhaler", icon: "💿", label: "Accuhaler (Diskus)", hint: "เช่น Seretide Accuhaler",
+    steps: [
+      "ถือเครื่องในแนวนอน ดันที่จับนิ้วโป้งเพื่อเปิดฝาจนสุด",
+      "เลื่อนคันโยกจนสุด ได้ยินเสียง “คลิก” 1 ครั้ง (ห้ามเลื่อนซ้ำ)",
+      "หายใจออกให้สุด โดยหันออกจากเครื่อง (ห้ามเป่าเข้าเครื่อง)",
+      "อมปากทางสูดให้สนิท ถือเครื่องในแนวนอน",
+      "สูดหายใจเข้าทางปาก เร็ว แรง และลึก",
+      "กลั้นหายใจ 10 วินาที (นานที่สุดเท่าที่ทำได้)",
+      "ปิดฝาจนได้ยินเสียงคลิก (คันโยกกลับที่เดิม)",
+      "บ้วนปาก/กลั้วคอหลังใช้ยา",
+      "อ่านตัวเลขบอกจำนวนยาที่เหลือได้ (ตัวเลขสีแดง = ใกล้หมด)",
+    ],
+  },
+  {
+    key: "TURBUHALER", group: "inhaler", icon: "🌀", label: "Turbuhaler", hint: "เช่น Symbicort, Pulmicort Turbuhaler",
+    steps: [
+      "หมุนเปิดฝาครอบออก",
+      "ถือหลอดตั้งตรง ฐานหมุนอยู่ด้านล่าง",
+      "หมุนฐานไปทางหนึ่งจนสุด แล้วหมุนกลับจนได้ยินเสียง “คลิก”",
+      "หายใจออกให้สุด โดยหันออกจากหลอดยา (ห้ามเป่าเข้า)",
+      "อมปากหลอดให้สนิท ไม่ปิดช่องลมด้วยมือ",
+      "สูดหายใจเข้าทางปาก เร็ว แรง และลึก",
+      "กลั้นหายใจ 5–10 วินาที แล้วหายใจออกห่างจากหลอดยา",
+      "ปิดฝา และบ้วนปาก/กลั้วคอหลังใช้ยา",
+      "ตรวจช่องแสดงจำนวนยาที่เหลือได้ (เลข 0 / สีแดง = หมด)",
+    ],
+  },
+  {
+    key: "ELLIPTA", group: "inhaler", icon: "🟦", label: "Ellipta (เช่น Anoro, Trelegy)", hint: "Anoro / Trelegy / Relvar Ellipta — ยาผงชนิดสูด (DPI)",
+    steps: [
+      "เลื่อนฝาเปิดลงจนสุด ได้ยินเสียง “คลิก” (ตัวนับยาลดลง 1)",
+      "ไม่เขย่า และไม่เปิด–ปิดฝาโดยไม่สูดยา (ยาจะเสียไป 1 โดส)",
+      "หายใจออกให้สุด โดยหันออกจากเครื่อง",
+      "อมปากทางสูดให้สนิท นิ้วไม่ปิดช่องลม",
+      "สูดหายใจเข้ายาว สม่ำเสมอ และลึก",
+      "กลั้นหายใจ 3–4 วินาที (หรือนานที่สุดเท่าที่ทำได้)",
+      "หายใจออกช้า ๆ แล้วเลื่อนฝาปิด",
+      "ใช้วันละ 1 ครั้งเวลาเดิมทุกวัน (ยาที่มีสเตียรอยด์ให้บ้วนปาก)",
+    ],
+  },
+  {
+    key: "CAPSULE_DPI", group: "inhaler", icon: "💊", label: "Breezhaler / HandiHaler (แคปซูล)", hint: "เช่น Onbrez, Ultibro, Spiriva HandiHaler",
+    steps: [
+      "เปิดฝาและปากทางสูดของเครื่อง",
+      "แกะแคปซูลจากแผงทันทีก่อนใช้ ใส่ในช่อง (ห้ามกลืนแคปซูล)",
+      "ปิดปากทางสูดจนได้ยินเสียง “คลิก”",
+      "กดปุ่มเจาะแคปซูล 1 ครั้งแล้วปล่อย",
+      "หายใจออกให้สุด โดยหันออกจากเครื่อง",
+      "อมปากทางสูดให้สนิท สูดเข้าเร็วและลึก (ได้ยินแคปซูลสั่น)",
+      "กลั้นหายใจ 5–10 วินาที",
+      "เปิดดูแคปซูล — ถ้ายังมีผงยาเหลือ ให้สูดซ้ำ",
+      "ทิ้งแคปซูลที่ใช้แล้ว ปิดฝาเครื่อง",
+    ],
+  },
+  {
+    key: "RESPIMAT", group: "inhaler", icon: "🌫️", label: "Respimat", hint: "เช่น Spiriva Respimat",
+    steps: [
+      "ปิดฝาไว้ ถือตั้งตรง หมุนฐานใส ½ รอบตามลูกศรจนได้ยินเสียง “คลิก”",
+      "เปิดฝาจนสุด",
+      "หายใจออกให้สุด โดยหันออกจากเครื่อง",
+      "อมปากทางสูดให้สนิท ไม่ปิดช่องลม",
+      "กดปุ่มปล่อยยา พร้อมหายใจเข้าช้า ๆ ลึก ๆ",
+      "กลั้นหายใจ 10 วินาที (นานที่สุดเท่าที่ทำได้)",
+      "ปิดฝา — ใช้ 2 puff ต่อครั้งตามสั่ง (ทำซ้ำข้อ 1–6)",
+    ],
+  },
+  {
+    key: "INSULIN_PEN", group: "inject", icon: "🖊️", label: "อินซูลินปากกา", hint: "เช่น Mixtard / NovoRapid / Lantus pen",
+    steps: [
+      "ล้างมือ ตรวจชื่อ/ชนิดอินซูลิน และวันหมดอายุ",
+      "อินซูลินชนิดขุ่น: คลึง/พลิกปากกา 10–20 ครั้ง จนยาเป็นเนื้อเดียวกัน",
+      "เช็ดจุกยางด้วยแอลกอฮอล์ แล้วติดเข็มใหม่",
+      "ทดสอบเข็ม (prime) 2 ยูนิต จนเห็นหยดยาที่ปลายเข็ม",
+      "หมุนตั้งขนาดยาได้ถูกต้องตามสั่ง",
+      "เลือกตำแหน่งฉีดเหมาะสม (หน้าท้องห่างสะดือ 2 นิ้ว/ต้นขา/ต้นแขน) และหมุนเวียนตำแหน่ง",
+      "เช็ดผิวด้วยแอลกอฮอล์ รอให้แห้ง",
+      "แทงเข็มตั้งฉาก (ผู้ป่วยผอมให้จับผิวยกขึ้น) กดปุ่มฉีดจนสุด",
+      "ค้างเข็มไว้อย่างน้อย 10 วินาที ก่อนถอนเข็ม",
+      "ถอดเข็มทิ้งในภาชนะทิ้งของมีคม แล้วปิดฝาปากกา",
+      "เก็บรักษาถูกต้อง: ด้ามที่ใช้อยู่เก็บอุณหภูมิห้อง ≤ 28 วัน / ด้ามใหม่เก็บตู้เย็น 2–8 °C ห้ามแช่แข็ง",
+      "บอกอาการน้ำตาลต่ำ และวิธีแก้ไขเบื้องต้นได้",
+    ],
+  },
+  {
+    key: "INSULIN_VIAL", group: "inject", icon: "💉", label: "อินซูลินขวด + ไซริงค์", hint: "เช่น RI / NPH / Mixtard แบบขวด",
+    steps: [
+      "ล้างมือ ตรวจชนิดอินซูลิน วันหมดอายุ และวันเปิดขวด (ใช้ได้ 28 วันหลังเปิด)",
+      "ใช้ไซริงค์อินซูลิน U-100 ให้ตรงกับความเข้มข้นของยา",
+      "อินซูลินชนิดขุ่น: คลึงขวดระหว่างฝ่ามือ (ไม่เขย่าแรง)",
+      "เช็ดจุกยางด้วยแอลกอฮอล์",
+      "ดูดอากาศเท่าขนาดยา แล้วดันเข้าขวด",
+      "ดูดยาให้ได้ขนาดถูกต้อง และไล่ฟองอากาศออก",
+      "ผสม 2 ชนิด: ดูดชนิดใส (RI) ก่อนชนิดขุ่น (NPH)",
+      "เลือก/หมุนเวียนตำแหน่งฉีด และเช็ดผิวด้วยแอลกอฮอล์",
+      "จับผิวยกขึ้น แทงเข็ม 45–90° แล้วฉีดยาจนหมด",
+      "ค้างเข็ม 5–10 วินาที ถอนเข็ม ไม่คลึงตำแหน่งฉีด",
+      "ทิ้งไซริงค์ในภาชนะทิ้งของมีคม",
+      "เก็บรักษาถูกต้อง และบอกอาการน้ำตาลต่ำ/วิธีแก้ไขได้",
+    ],
+  },
+  {
+    key: "ENOXAPARIN", group: "inject", icon: "🩸", label: "Enoxaparin (ไซริงค์พร้อมฉีด)", hint: "ยาฉีดใต้ผิวหนังแบบบรรจุในไซริงค์",
+    steps: [
+      "ล้างมือ ตรวจชื่อยา ขนาด และวันหมดอายุ",
+      "นอนหงาย เลือกตำแหน่งหน้าท้องห่างสะดือ ≥ 5 ซม. สลับซ้าย–ขวา",
+      "เช็ดผิวด้วยแอลกอฮอล์ รอให้แห้ง",
+      "ไม่ไล่ฟองอากาศในไซริงค์ก่อนฉีด",
+      "จับผิวหนังยกขึ้นค้างไว้ตลอด แทงเข็มตั้งฉากจนสุดเข็ม",
+      "ดันยาช้า ๆ จนหมด",
+      "ถอนเข็มออกก่อน แล้วจึงปล่อยผิวหนัง",
+      "ไม่คลึง/นวดตำแหน่งฉีด",
+      "ทิ้งในภาชนะของมีคม และสังเกตจ้ำเลือด/เลือดออกผิดปกติ",
+    ],
+  },
+]);
+export const TECH_DEVICE_GROUPS = Object.freeze([
+  { key: "inhaler", label: "ยาสูดพ่น / สูดผง" },
+  { key: "inject", label: "ยาฉีดด้วยตนเอง" },
+]);
+/** เดาอุปกรณ์จากชื่อยา (ใช้แนะนำในฟอร์ม) → key หรือ "" */
+const TECH_GUESS = [
+  [/ellipta|anoro|trelegy|relvar|incruse/i, "ELLIPTA"],
+  [/accuhaler|diskus/i, "ACCUHALER"],
+  [/turbuhaler|symbicort|bricanyl\s*turbo/i, "TURBUHALER"],
+  [/respimat/i, "RESPIMAT"],
+  [/breezhaler|handihaler|onbrez|ultibro|seebri/i, "CAPSULE_DPI"],
+  [/spacer|aerochamber|volumatic/i, "PMDI_SPACER"],
+  [/\bmdi\b|evohaler|inhaler|berodual|ventolin/i, "PMDI"],
+  [/enoxaparin|clexane/i, "ENOXAPARIN"],
+  [/\bpen\b|penfill|flexpen|flextouch|solostar|kwikpen/i, "INSULIN_PEN"],
+  [/insulin|mixtard|actrapid|insulatard|humulin/i, "INSULIN_VIAL"],
+];
+export function guessTechDevice(drugName) {
+  const n = String(drugName ?? "");
+  if (!n.trim()) return "";
+  return TECH_GUESS.find(([re]) => re.test(n))?.[1] ?? "";
+}
+/** คะแนนเช็กลิสต์ →{ correct, assessed, total, pct } (pct = null ถ้ายังไม่ประเมิน) */
+export function techScore(answers, total) {
+  const list = Array.isArray(answers) ? answers : [];
+  let correct = 0, assessed = 0;
+  for (let i = 0; i < total; i++) {
+    if (list[i] === "Y") { correct++; assessed++; } else if (list[i] === "N") assessed++;
+  }
+  return { correct, assessed, total, pct: assessed ? Math.round((correct / assessed) * 100) : null };
+}
 
 export const INTERVENTIONS = Object.freeze([
   { value: "ปรึกษาแพทย์ปรับเปลี่ยนคำสั่งยา", key: "CONSULT_MD", short: "ปรึกษาแพทย์" },
@@ -216,6 +416,9 @@ export const INTERVENTIONS = Object.freeze([
   { value: "แนะนำส่งตรวจแล็บ / วัดระดับยา (TDM)", key: "LAB", short: "ส่งตรวจแล็บ/TDM" },
   { value: "ทบทวนยาเดิมของผู้ป่วย (Med Rec)", key: "MEDREC", short: "Med Rec" },
   { value: "ให้ข้อมูลยาแก่แพทย์/พยาบาล", key: "DRUG_INFO", short: "ให้ข้อมูลยา" },
+  { value: "ประเมิน/สอนเทคนิคการใช้ยาพิเศษ + ให้สาธิตกลับ", key: "TECH_TEACH", short: "สอนเทคนิคยาพิเศษ" },
+  { value: "รายงานความคลาดเคลื่อนทางยา / ความเสี่ยง", key: "ME_REPORT", short: "รายงาน ME" },
+  { value: "ติดตามผล / ประเมินซ้ำ", key: "FOLLOW", short: "ติดตามซ้ำ" },
 ]);
 export const INT = Object.freeze(Object.fromEntries(INTERVENTIONS.map((t) => [t.key, t.value])));
 
@@ -250,6 +453,11 @@ export const SUGGESTED_INTERVENTIONS = Object.freeze({
   [RISK.ADR]: [INT.NARANJO, INT.CONSULT_MD],
   [RISK.INSULIN]: [INT.NURSE, INT.COUNSEL],
   [RISK.DISCHARGE]: [INT.COUNSEL],
+  [RISK.TECH]: [INT.TECH_TEACH, INT.FOLLOW],
+  [RISK.PEDS]: [INT.DOSE_CALC, INT.CONSULT_MD],
+  [RISK.HEPATIC]: [INT.DOSE_CALC, INT.CONSULT_MD],
+  [RISK.POLY]: [INT.MEDREC, INT.STOP],
+  [RISK.NG]: [INT.NURSE, INT.SWITCH],
   // DRP
   [DRP.OVERDOSE]: [INT.DOSE_CALC, INT.CONSULT_MD, INT.DOSE_ADJ],
   [DRP.SUBDOSE]: [INT.DOSE_CALC, INT.CONSULT_MD, INT.DOSE_ADJ],
@@ -260,7 +468,8 @@ export const SUGGESTED_INTERVENTIONS = Object.freeze({
   [DRP.INDICATION]: [INT.CONSULT_MD, INT.START, INT.STOP],
   [DRP.SELECTION]: [INT.CONSULT_MD, INT.SWITCH],
   [DRP.MONITOR]: [INT.LAB, INT.CONSULT_MD],
-  [DRP.ADHERENCE]: [INT.COUNSEL, INT.MEDREC],
+  [DRP.ADHERENCE]: [INT.COUNSEL, INT.MEDREC, INT.TECH_TEACH],
+  [DRP.MEDERROR]: [INT.ME_REPORT, INT.CONSULT_MD, INT.NURSE],
 });
 
 /** Preset ทางคลินิกแบบแตะครั้งเดียว — เติมชิป/ค่า/ผลลัพธ์ให้ทันที */
@@ -306,6 +515,36 @@ export const CLINICAL_PRESETS = Object.freeze([
     outcome: "Accepted", severity: 1, values: "", note: "ให้คำปรึกษาก่อนกลับบ้าน",
   },
   {
+    id: "inhaler", icon: "🫁", label: "ยาสูดพ่น ประเมินเทคนิค",
+    risks: [RISK.TECH], drps: [], interventions: [INT.TECH_TEACH],
+    outcome: "Accepted", severity: 1, values: "", note: "ประเมินและสอนเทคนิคการใช้ยาสูดพ่น", tech: "inhaler",
+  },
+  {
+    id: "insulin-pen", icon: "🖊️", label: "สอนฉีดอินซูลิน",
+    risks: [RISK.TECH, RISK.INSULIN], drps: [], interventions: [INT.TECH_TEACH],
+    outcome: "Accepted", severity: 1, values: "DTX ... mg/dL", note: "ประเมินและสอนเทคนิคการฉีดอินซูลิน", tech: "INSULIN_PEN",
+  },
+  {
+    id: "tdm", icon: "🧪", label: "TDM / ติดตามระดับยา",
+    risks: [RISK.NTI], drps: [DRP.MONITOR], interventions: [INT.LAB, INT.DOSE_ADJ],
+    outcome: "Accepted", severity: 2, values: "Vanco trough ... mcg/mL", note: "",
+  },
+  {
+    id: "ivpo", icon: "🔁", label: "IV → PO",
+    risks: [RISK.AMS], drps: [DRP.ROUTE], interventions: [INT.IVPO, INT.CONSULT_MD],
+    outcome: "Accepted", severity: 1, values: "", note: "อาการคงที่ กินได้ เสนอเปลี่ยนยาฉีดเป็นยากิน",
+  },
+  {
+    id: "ng", icon: "🥄", label: "ยาทางสายยาง / ห้ามบด",
+    risks: [RISK.NG], drps: [DRP.ROUTE], interventions: [INT.NURSE, INT.SWITCH],
+    outcome: "Accepted", severity: 2, values: "", note: "ยาห้ามบด เสนอเปลี่ยนรูปแบบยาที่ให้ทางสายยางได้",
+  },
+  {
+    id: "mederror", icon: "🚨", label: "Medication error",
+    risks: [], drps: [DRP.MEDERROR], interventions: [INT.ME_REPORT, INT.CONSULT_MD],
+    outcome: "Accepted", severity: 2, values: "", note: "",
+  },
+  {
     id: "pending-md", icon: "⏳", label: "แจ้งแพทย์ รอคำสั่ง",
     risks: [], drps: [], interventions: [INT.CONSULT_MD],
     outcome: "Pending", severity: 2, values: "", note: "แจ้งแพทย์แล้ว รอคำสั่ง",
@@ -340,6 +579,7 @@ export const HISTORY_QUICK_FILTERS = Object.freeze([
   { id: "ADR", label: "🩺 ADR", risk: RISK.ADR },
   { id: "INSULIN", label: "💉 Insulin", risk: RISK.INSULIN },
   { id: "DISCHARGE", label: "📦 เตรียมจำหน่าย/ส่งต่อ", risk: RISK.DISCHARGE },
+  { id: "TECH", label: "🫁 ยาเทคนิคพิเศษ", risk: RISK.TECH },
 ]);
 
 /** ข้อมูลมาตรฐานเริ่มต้น (Seed) — โรงพยาบาลชุมชน */

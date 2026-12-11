@@ -12,7 +12,7 @@ import { COLLECTIONS, MASTER_DOC_ID, DEFAULT_MASTER_DATA, HISTORY_PAGE_SIZE, DEF
 import {
   state, emit, on, registerListener, unregisterListener, isDemo, demoStore, logDiagnostic,
 } from "./state.js";
-import { arr, str, bool, obj, settleWithin, normalizeEmail, uniq, shortId, getPeriodRange, cleanDrpDetails } from "./utils.js";
+import { arr, str, bool, obj, settleWithin, normalizeEmail, uniq, shortId, getPeriodRange, cleanDrpDetails, cleanTechChecks } from "./utils.js";
 import { toDateSafe } from "./firebase.js";
 
 const WRITE_ACK_TIMEOUT = 2500;
@@ -36,6 +36,7 @@ export function normalizeLog(id, data = {}, pending = false) {
     clinicalValues: str(d.clinicalValues),
     clinicalNote: str(d.clinicalNote),
     drpDetails: cleanDrpDetails(d.drpDetails),
+    techChecks: cleanTechChecks(d.techChecks),
     outcomeStatus: str(d.outcomeStatus) || "Pending",
     severityLevel: [1, 2, 3].includes(Number(d.severityLevel)) ? Number(d.severityLevel) : 1,
     isHighlight: bool(d.isHighlight),
@@ -295,9 +296,10 @@ function actorInfo() {
  */
 export async function createLog(input) {
   const actor = actorInfo();
-  // ไม่ส่ง drpDetails ว่าง (บันทึกได้แม้ฐานข้อมูลยังใช้ rules รุ่นก่อน)
-  const { drpDetails, ...rest } = input;
-  const payload = drpDetails && Object.keys(drpDetails).length ? input : rest;
+  // ไม่ส่ง drpDetails / techChecks ว่าง (บันทึกได้แม้ฐานข้อมูลยังใช้ rules รุ่นก่อน)
+  const payload = { ...input };
+  if (!Object.keys(payload.drpDetails ?? {}).length) delete payload.drpDetails;
+  if (!arr(payload.techChecks).length) delete payload.techChecks;
   const audit = (id) => writeAudit("logs", id, payload.an, "create");
   if (isDemo()) {
     const now = new Date();
@@ -660,6 +662,7 @@ function restoreRecord(kind, raw) {
     if (!rest.drugName || !["Proactive", "Consult", "MedRec"].includes(rest.detectionSource)) return null;
     if (!["Accepted", "Modified", "Rejected", "Pending"].includes(rest.outcomeStatus)) return null;
     if (!Object.keys(rest.drpDetails ?? {}).length) delete rest.drpDetails;
+    if (!rest.techChecks.length) delete rest.techChecks;
   } else if (rest.followUpDate && !RESTORE_DATE_RE.test(rest.followUpDate)) return null;
   const c = toDateSafe(createdAt) ?? new Date(`${rest.serviceDate}T12:00:00`);
   const u = toDateSafe(updatedAt) ?? c;

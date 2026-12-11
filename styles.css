@@ -788,3 +788,130 @@ body { text-rendering: optimizeLegibility; }
 
 /* ---------- Idle logout ---------- */
 .idle-count { font-size: 2.2rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #be123c; text-align: center; }
+
+/* =====================================================================
+ * Design v4 — แบบฟอร์มบันทึก (บันทึกการบริบาล / แก้ไขเคส / SOAP)
+ *  การ์ดที่กำลังกรอกเรืองแสง, ไอคอนหัวการ์ดเป็นไทล์ (กลายเป็น ✓ เมื่อกรอกครบ),
+ *  ชิปไล่สี + เด้ง, ป้ายช่องเปลี่ยนสีตามโฟกัส, เช็กลิสต์ยาเทคนิคพิเศษ
+ * ===================================================================== */
+.log-form, .soap-form { --sec: var(--c-primary); }
+.log-form > div > .card, .soap-form .card { transition: border-color .25s ease-out, box-shadow .3s var(--ease-snappy), transform .3s var(--ease-snappy); }
+.log-form > div > .card::before, .soap-form .card::before {
+  content: ""; position: absolute; left: 1.1rem; right: 1.1rem; top: -1px; height: 3px; border-radius: 0 0 999px 999px;
+  background: linear-gradient(90deg, var(--sec), color-mix(in srgb, var(--sec) 25%, #fff)); opacity: 0; transform: scaleX(.4);
+  transition: opacity .25s ease-out, transform .45s var(--ease-out-expo);
+}
+.log-form > div > .card:focus-within, .soap-form .card:focus-within {
+  border-color: color-mix(in srgb, var(--sec) 35%, #fff);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--sec) 9%, transparent), 0 18px 36px -26px color-mix(in srgb, var(--sec) 70%, transparent);
+}
+.log-form > div > .card:focus-within::before, .soap-form .card:focus-within::before { opacity: 1; transform: none; }
+.log-form [data-sec="ctx"] { --sec: #0284C7; }
+.log-form [data-sec="drug"] { --sec: #B45309; }
+.log-form [data-sec="tech"] { --sec: #7C3AED; }
+.log-form [data-sec="drp"] { --sec: #BE123C; }
+.log-form [data-sec="out"] { --sec: #15803D; }
+
+/* ไอคอนหัวการ์ดเป็นไทล์สี — กรอกครบแล้วมีเครื่องหมาย ✓ มุมขวาล่าง */
+.sec-ico {
+  position: relative; display: inline-grid; place-items: center; width: 2rem; height: 2rem; flex: none; border-radius: .7rem; font-size: 1rem; line-height: 1;
+  background: linear-gradient(145deg, #fff, color-mix(in srgb, var(--sec, var(--c-primary)) 14%, #fff));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sec, var(--c-primary)) 20%, transparent), 0 6px 14px -10px var(--sec, var(--c-primary));
+  transition: transform .35s var(--ease-spring);
+}
+.card:focus-within .sec-ico { transform: rotate(-6deg) scale(1.06); }
+.sec-ico::after {
+  content: "✓"; position: absolute; right: -.3rem; bottom: -.3rem; width: 1rem; height: 1rem; border-radius: 999px; display: grid; place-items: center;
+  font-size: .62rem; font-weight: 800; color: #fff; background: var(--c-ok); box-shadow: 0 0 0 2px #fff; transform: scale(0); transition: transform .3s var(--ease-spring);
+}
+.is-done .sec-ico::after { transform: scale(1); }
+
+/* ป้ายช่อง: ฟอนต์ display + เปลี่ยนสีเมื่อกำลังกรอกช่องนั้น */
+.log-form .field-label, .soap-form .field-label { font-family: var(--font-display); font-weight: 600; letter-spacing: .005em; transition: color .15s ease-out; }
+.log-form div:focus-within > .field-label, .soap-form div:focus-within > .field-label { color: color-mix(in srgb, var(--sec) 80%, #0f172a); }
+.log-form .field:focus, .soap-form .field:focus { border-color: color-mix(in srgb, var(--sec) 60%, #fff); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sec) 14%, transparent); background: #fff; }
+.log-form textarea.field, .soap-form textarea.field { field-sizing: content; min-height: 4.75rem; max-height: 18rem; line-height: 1.55; resize: vertical; }
+.log-form .field[aria-invalid="true"] { animation: fieldShake .32s ease-in-out; }
+@keyframes fieldShake { 0%, 100% { transform: none; } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+/* ชิป: ไล่สีเมื่อเลือก ยกตัวเล็กน้อยเมื่อชี้ */
+.log-form .chip { box-shadow: 0 1px 2px rgba(15, 23, 42, .05); }
+@media (hover: hover) { .log-form .chip:hover:not([aria-pressed="true"]) { transform: translateY(-1px); box-shadow: 0 6px 14px -10px rgba(14, 124, 120, .7); } }
+.log-form .chip[aria-pressed="true"] { background-image: linear-gradient(135deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0) 55%); }
+.log-form .chip-risk[aria-pressed="true"] { background-color: #b45309; }
+.log-form .chip-drp[aria-pressed="true"] { background-color: #be123c; }
+.chip-tech[aria-pressed="true"] { background: #6d28d9; border-color: #6d28d9; box-shadow: 0 0 0 3px rgba(124, 58, 237, .18); }
+.log-form [data-preset] { background: linear-gradient(180deg, #fff, #f7fbfb); }
+.log-form [data-preset].is-active { background: var(--c-primary); }
+.log-form .seg-btn { transition: background-color .2s var(--ease-snappy), color .15s ease-out, box-shadow .2s ease-out, transform .15s var(--ease-snappy); }
+.log-form .seg-btn[aria-pressed="true"] { animation: chipPop .22s var(--ease-spring); }
+.snippet-tech { border-style: solid; border-color: #c4b5fd; background: #f5f3ff; color: #5b21b6; font-weight: 600; animation: fadeSlideIn .25s var(--ease-snappy) both; }
+.snippet-tech:hover { background: #ede9fe; border-color: #a78bfa; color: #4c1d95; }
+
+/* ---------- เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ ---------- */
+.tech-card { background-image: linear-gradient(180deg, #faf8ff, #fff 140px); }
+.tech-panel { border: 1px solid #ddd6fe; border-radius: 1.05rem; background: #fff; padding: .8rem; display: grid; gap: .7rem; animation: fadeSlideIn .28s var(--ease-snappy) both; box-shadow: 0 10px 24px -22px rgba(91, 33, 182, .8); }
+.tech-head { display: flex; align-items: center; gap: .65rem; }
+.tech-ico { width: 2.5rem; height: 2.5rem; flex: none; border-radius: .85rem; display: grid; place-items: center; font-size: 1.25rem; background: linear-gradient(145deg, #f5f3ff, #ede9fe); box-shadow: inset 0 0 0 1px #ddd6fe; }
+.tech-title { font-family: var(--font-display); font-weight: 700; color: #3b0764; line-height: 1.25; }
+.tech-hint { font-size: .76rem; color: #7c6f99; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tech-x { width: 2.25rem; height: 2.25rem; min-height: 2.25rem; flex: none; border-radius: .75rem; border: 1px solid #ede9fe; background: #fff; color: #8b7fb0; cursor: pointer; transition: background-color .15s, color .15s; }
+.tech-x:hover { background: #fef2f2; color: #be123c; border-color: #fecdd3; }
+.tech-summary { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.tech-ring {
+  --c: #f59e0b; position: relative; width: 3.1rem; height: 3.1rem; border-radius: 999px; display: inline-flex; align-items: baseline; justify-content: center; padding-top: .95rem; flex: none;
+  background: conic-gradient(var(--c) calc(var(--pct, 0) * 1%), #ede9fe 0); transition: --pct .4s;
+}
+.tech-ring::before { content: ""; position: absolute; inset: 4px; border-radius: inherit; background: #fff; }
+.tech-ring > * { position: relative; }
+.tech-ring b { font-family: var(--font-display); font-size: .95rem; color: #1e1b4b; }
+.tech-ring small { font-size: .62rem; color: #8b7fb0; }
+.tech-ring.tone-post { --c: #0e8e88; }
+.tech-ring.is-empty b { color: #a8a2c0; }
+.tech-ring-label { display: grid; font-size: .76rem; font-weight: 700; color: #4c1d95; line-height: 1.2; }
+.tech-ring-label small { font-weight: 500; color: #7c6f99; font-size: .68rem; }
+.tech-arrow { color: #a78bfa; font-weight: 800; }
+.tech-bulk { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tech-steps { display: grid; gap: .3rem; counter-reset: none; }
+.tech-steps-head, .tech-step { display: grid; grid-template-columns: 1.7rem 1fr 3.4rem 3.4rem; gap: .5rem; align-items: center; }
+.tech-steps-head { font-size: .68rem; font-weight: 700; color: #7c6f99; padding: 0 .45rem; }
+.tech-col { text-align: center; }
+.tech-step { padding: .4rem .45rem; border-radius: .8rem; transition: background-color .2s ease-out; }
+.tech-step:nth-child(even) { background: #faf8ff; }
+.tech-step:hover { background: #f5f3ff; }
+.tech-no { width: 1.55rem; height: 1.55rem; border-radius: .55rem; display: grid; place-items: center; font-size: .72rem; font-weight: 800; color: #5b21b6; background: #ede9fe; }
+.tech-text { font-size: .86rem; color: #1e293b; line-height: 1.45; }
+.tech-tg {
+  height: 2.5rem; min-height: 2.5rem; border-radius: .8rem; border: 1.5px dashed #cbd5e1; background: #fff; color: #94a3b8; font-size: .74rem; font-weight: 700; cursor: pointer;
+  transition: background-color .18s ease-out, border-color .18s ease-out, color .18s ease-out, box-shadow .2s ease-out;
+}
+.tech-tg:hover { border-color: #a78bfa; color: #6d28d9; }
+.tech-tg[data-state="Y"] { border: 1.5px solid #15803d; background: #15803d; color: #fff; font-size: 1.05rem; box-shadow: 0 6px 14px -8px rgba(21, 128, 61, .8); }
+.tech-tg[data-state="N"] { border: 1.5px solid #e11d48; background: #fff1f2; color: #be123c; font-size: 1.05rem; }
+.tech-tg.is-bump { animation: chipPop .24s var(--ease-spring); }
+@media (max-width: 639px) {
+  .tech-steps-head, .tech-step { grid-template-columns: 1.55rem 1fr 3rem 3rem; gap: .4rem; }
+  .tech-text { font-size: .82rem; }
+}
+.tech-kpi { border: 1px solid #ede9fe; border-radius: .9rem; padding: .6rem .8rem; background: linear-gradient(180deg, #faf8ff, #fff); }
+.tech-kpi p:last-child { font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; }
+.tech-kpi-pre { color: #b45309; }
+.tech-kpi-post { color: var(--c-primary-2); }
+.tech-mini { position: relative; }
+.tech-mini > span { position: absolute; left: 0; top: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .log-form .field[aria-invalid="true"], .tech-panel, .tech-tg.is-bump, .log-form .seg-btn[aria-pressed="true"], .snippet-tech { animation: none !important; }
+  .card:focus-within .sec-ico { transform: none; }
+}
+@media print { .tech-bulk, .tech-x, .tech-steps-head { display: none !important; } }
+/* SOAP: แต่ละช่อง S/O/A/P เป็นแผงสีอ่อนตามตัวอักษร เรืองแสงเมื่อกำลังพิมพ์ */
+.soap-form .soap-field { --sec: var(--c-primary); padding: .7rem .8rem .75rem; border-radius: 1rem; border: 1px solid #edf2f3; background: linear-gradient(180deg, color-mix(in srgb, var(--sec) 4%, #fff), #fff); transition: border-color .2s ease-out, box-shadow .25s var(--ease-snappy); }
+.soap-form .soap-field:has(.soap-s) { --sec: #0284c7; }
+.soap-form .soap-field:has(.soap-o) { --sec: #0e8e88; }
+.soap-form .soap-field:has(.soap-a) { --sec: #d97706; }
+.soap-form .soap-field:has(.soap-p) { --sec: #7c3aed; }
+.soap-form .soap-field:focus-within { border-color: color-mix(in srgb, var(--sec) 40%, #fff); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sec) 10%, transparent); }
+.soap-form .soap-letter { transition: transform .3s var(--ease-spring); }
+.soap-form .soap-field:focus-within .soap-letter { transform: rotate(-8deg) scale(1.12); }
+@media (prefers-reduced-motion: reduce) { .soap-form .soap-field:focus-within .soap-letter { transform: none; } }

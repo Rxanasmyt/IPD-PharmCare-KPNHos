@@ -2,7 +2,7 @@
  * audit-view.js — หน้าต่าง "ประวัติการแก้ไข" ของบันทึก DRP / SOAP Note
  * ===================================================================== */
 import { openModal, toast } from "./ui.js";
-import { escapeHtml, mapFirebaseError } from "./utils.js";
+import { escapeHtml, mapFirebaseError, formatTechCheckLines } from "./utils.js";
 import { fetchAudit } from "./data-service.js";
 
 const ACTION_LABEL = {
@@ -15,13 +15,14 @@ const FIELD_LABEL = {
   serviceDate: "วันที่ให้บริการ", an: "AN", ward: "หอผู้ป่วย", pharmacistName: "เภสัชกร",
   detectionSource: "แหล่งที่พบ", drugName: "ยา", riskTags: "กลุ่มยาเสี่ยง", drpCategories: "ประเภท DRP",
   interventions: "Intervention", clinicalValues: "ค่าทางคลินิก", clinicalNote: "บันทึกทางคลินิก",
-  drpDetails: "รายละเอียด DRP", outcomeStatus: "ผลลัพธ์", severityLevel: "ระดับความรุนแรง", isHighlight: "เคสเด่น",
+  drpDetails: "รายละเอียด DRP", techChecks: "ประเมินเทคนิคการใช้ยา", outcomeStatus: "ผลลัพธ์", severityLevel: "ระดับความรุนแรง", isHighlight: "เคสเด่น",
   problem: "ปัญหา", subjective: "S", objective: "O", assessment: "A", plan: "P", followUpDate: "วันนัดติดตาม",
 };
 
-function fmtVal(v) {
+function fmtVal(v, key = "") {
   if (v === null || v === undefined || v === "") return "—";
-  if (Array.isArray(v)) return v.length ? v.join(", ") : "—";
+  if (key === "techChecks") return formatTechCheckLines({ techChecks: v }).join(" | ") || "—";
+  if (Array.isArray(v)) return v.length ? v.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : "—";
   if (typeof v === "boolean") return v ? "ใช่" : "ไม่ใช่";
   if (typeof v === "object") {
     const s = JSON.stringify(v);
@@ -37,12 +38,12 @@ function entryHtml(a) {
   const changes = Object.entries(a.changes ?? {});
   const rows = changes.map(([k, c]) => `
     <li class="text-xs leading-relaxed"><span class="font-semibold text-slate-700">${escapeHtml(FIELD_LABEL[k] ?? k)}:</span>
-      <span class="text-rose-700 line-through decoration-rose-300">${escapeHtml(clip(fmtVal(c?.from)))}</span>
+      <span class="text-rose-700 line-through decoration-rose-300">${escapeHtml(clip(fmtVal(c?.from, k)))}</span>
       <span class="text-slate-400">→</span>
-      <span class="text-emerald-700">${escapeHtml(clip(fmtVal(c?.to)))}</span></li>`).join("");
+      <span class="text-emerald-700">${escapeHtml(clip(fmtVal(c?.to, k)))}</span></li>`).join("");
   const snap = a.action === "delete" && a.snapshot && Object.keys(a.snapshot).length
     ? `<details class="mt-1"><summary class="text-xs text-slate-500 cursor-pointer">ข้อมูลก่อนลบ</summary>
-        <ul class="mt-1 space-y-0.5">${Object.entries(a.snapshot).map(([k, v]) => `<li class="text-xs"><span class="font-semibold">${escapeHtml(FIELD_LABEL[k] ?? k)}:</span> ${escapeHtml(clip(fmtVal(v)))}</li>`).join("")}</ul></details>`
+        <ul class="mt-1 space-y-0.5">${Object.entries(a.snapshot).map(([k, v]) => `<li class="text-xs"><span class="font-semibold">${escapeHtml(FIELD_LABEL[k] ?? k)}:</span> ${escapeHtml(clip(fmtVal(v, k)))}</li>`).join("")}</ul></details>`
     : "";
   return `<li class="audit-item">
     <div class="flex flex-wrap items-center gap-2">

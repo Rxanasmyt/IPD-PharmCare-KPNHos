@@ -13,7 +13,8 @@
 import {
   DETECTION_SOURCES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, SEVERITY_LEVELS,
   SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, VALUE_SNIPPETS, NOTE_SNIPPETS, RISK, INT,
-  DRP_DETAIL_FORMS, NARANJO_QUESTIONS, NARANJO_ANSWERS, naranjoScore, naranjoLevel,
+  DRP_DETAIL_FORMS, NARANJO_QUESTIONS, NARANJO_ANSWERS, naranjoScore, naranjoLevel, DRP,
+  TECH_DEVICES, TECH_DEVICE_GROUPS, MAX_TECH_CHECKS, techScore, guessTechDevice,
 } from "./constants.js";
 import {
   state, on, lock, unlock, getActivePharmacist, getLastWard, setLastWard, isDemo,
@@ -21,7 +22,7 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, adrAlerts, drugMatches,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { createLog, fetchLogsByAn } from "./data-service.js";
@@ -58,14 +59,15 @@ export function createLogForm(root, opts = {}) {
     severityLevel: 1,
     isHighlight: false,
     drpDetails: {},          // แบบฟอร์มรายละเอียดตาม DRP (เก็บไว้แม้ยกเลิกชิป เผื่อเลือกกลับ)
+    techChecks: [],          // เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ [{ device, product, pre[], post[] }]
   };
 
   root.innerHTML = `
-  <div class="grid gap-3 lg:gap-4 lg:grid-cols-2 items-start">
+  <div class="log-form grid gap-3 lg:gap-4 lg:grid-cols-2 items-start">
     <div class="space-y-3 lg:space-y-4">
       <!-- ข้อมูลผู้ป่วย & บริบท -->
-      <section class="card card-pad space-y-3" aria-labelledby="${p}-ctx-title">
-        <h3 id="${p}-ctx-title" class="section-title">🏥 ผู้ป่วย & บริบท</h3>
+      <section class="card card-pad space-y-3" data-sec="ctx" aria-labelledby="${p}-ctx-title">
+        <h3 id="${p}-ctx-title" class="section-title"><span class="sec-ico" aria-hidden="true">🏥</span>ผู้ป่วย & บริบท</h3>
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="field-label" for="${p}-date">วันที่ให้บริการ<span class="req">*</span></label>
@@ -100,7 +102,7 @@ export function createLogForm(root, opts = {}) {
       ${presets ? `
       <section class="card card-pad space-y-2" aria-labelledby="${p}-preset-title">
         <div class="flex items-center justify-between gap-2">
-          <h3 id="${p}-preset-title" class="section-title">⚡ Preset ด่วน</h3>
+          <h3 id="${p}-preset-title" class="section-title"><span class="sec-ico" aria-hidden="true">⚡</span>Preset ด่วน</h3>
           <span class="section-hint">แตะเพื่อเติมชิป/ผลลัพธ์อัตโนมัติ</span>
         </div>
         <div id="${p}-presets" class="flex flex-wrap gap-2"></div>
@@ -113,8 +115,8 @@ export function createLogForm(root, opts = {}) {
       </section>` : ""}
 
       <!-- ยา & ความเสี่ยง -->
-      <section class="card card-pad space-y-3" aria-labelledby="${p}-drug-title">
-        <h3 id="${p}-drug-title" class="section-title">💊 ยา & ความเสี่ยง</h3>
+      <section class="card card-pad space-y-3" data-sec="drug" aria-labelledby="${p}-drug-title">
+        <h3 id="${p}-drug-title" class="section-title"><span class="sec-ico" aria-hidden="true">💊</span>ยา & ความเสี่ยง</h3>
         <div>
           <label class="field-label flex items-center gap-2" for="${p}-drug">ชื่อยา<span class="req">*</span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
           <div class="input-clear-wrap">
@@ -123,20 +125,31 @@ export function createLogForm(root, opts = {}) {
           </div>
           <datalist id="${p}-drug-list"></datalist>
           ${presets ? `<div id="${p}-fav" class="flex flex-wrap items-center gap-1.5 mt-2"></div>` : ""}
+          <div id="${p}-techsug" class="flex flex-wrap gap-1.5 mt-2" hidden></div>
         </div>
         <div>
           <span class="field-label">แท็กความเสี่ยง / บริบท <span class="font-normal text-slate-400">(เลือกได้หลายข้อ)</span></span>
           <div id="${p}-risk" class="flex flex-wrap gap-2"></div>
         </div>
       </section>
+
+      <!-- ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ (แสดงเมื่อเลือกแท็ก "ยาเทคนิคพิเศษ") -->
+      <section id="${p}-tech" class="card card-pad space-y-3 tech-card" data-sec="tech" aria-labelledby="${p}-tech-title" hidden>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="${p}-tech-title" class="section-title"><span class="sec-ico" aria-hidden="true">🫁</span>ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
+          <span class="section-hint">เลือกอุปกรณ์ แล้วแตะ ก่อน/หลังสอน: ว่าง → ✓ → ✗</span>
+        </div>
+        <div id="${p}-tech-pick" class="space-y-2"></div>
+        <div id="${p}-tech-list" class="space-y-3" aria-live="polite"></div>
+      </section>
     </div>
 
     <div class="space-y-3 lg:space-y-4">
       <!-- DRP & Intervention -->
-      <section class="card card-pad space-y-3" aria-labelledby="${p}-drp-title">
-        <h3 id="${p}-drp-title" class="section-title">🧩 ปัญหา DRP & การจัดการ</h3>
+      <section class="card card-pad space-y-3" data-sec="drp" aria-labelledby="${p}-drp-title">
+        <h3 id="${p}-drp-title" class="section-title"><span class="sec-ico" aria-hidden="true">🧩</span>ปัญหา DRP & การจัดการ</h3>
         <div>
-          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span></span>
+          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าเป็นการประเมินเทคนิคการใช้ยาอย่างเดียว</span></span>
           <div id="${p}-drp" class="flex flex-wrap gap-2"></div>
         </div>
         <div id="${p}-drpdet" class="space-y-3" aria-live="polite"></div>
@@ -148,7 +161,7 @@ export function createLogForm(root, opts = {}) {
 
       <!-- ค่าทางคลินิก -->
       <section class="card card-pad space-y-3" aria-labelledby="${p}-val-title">
-        <h3 id="${p}-val-title" class="section-title">🔬 ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
+        <h3 id="${p}-val-title" class="section-title"><span class="sec-ico" aria-hidden="true">🔬</span>ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
         <div>
           <label class="field-label" for="${p}-values">ค่าอ้างอิง (CrCl / eGFR, INR, น้ำหนัก / อายุ)</label>
           <input id="${p}-values" type="text" class="field tabular-nums" maxlength="300" placeholder="เช่น CrCl 28 ml/min, INR 3.8" autocomplete="off" />
@@ -162,8 +175,8 @@ export function createLogForm(root, opts = {}) {
       </section>
 
       <!-- ผลลัพธ์ -->
-      <section class="card card-pad space-y-3" aria-labelledby="${p}-out-title">
-        <h3 id="${p}-out-title" class="section-title">✅ ผลลัพธ์ & ความรุนแรง</h3>
+      <section class="card card-pad space-y-3" data-sec="out" aria-labelledby="${p}-out-title">
+        <h3 id="${p}-out-title" class="section-title"><span class="sec-ico" aria-hidden="true">✅</span>ผลลัพธ์ & ความรุนแรง</h3>
         <div>
           <span class="field-label">ผลการตอบรับ<span class="req">*</span></span>
           <div id="${p}-outcome" class="seg seg-wrap seg-outcome w-full grid grid-cols-2 sm:grid-cols-4"></div>
@@ -188,6 +201,7 @@ export function createLogForm(root, opts = {}) {
     values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root),
     outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hl: $(`#${p}-hl`, root),
     fav: $(`#${p}-fav`, root), myPresets: $(`#${p}-mypresets`, root),
+    tech: $(`#${p}-tech`, root), techPick: $(`#${p}-tech-pick`, root), techList: $(`#${p}-tech-list`, root), techSug: $(`#${p}-techsug`, root),
     myPresetSave: $(`#${p}-mypreset-save`, root), myPresetManage: $(`#${p}-mypreset-manage`, root),
   };
 
@@ -197,7 +211,7 @@ export function createLogForm(root, opts = {}) {
     for (const t of [...model.riskTags, ...model.drpCategories]) (SUGGESTED_INTERVENTIONS[t] ?? []).forEach((v) => s.add(v));
     return s;
   };
-  const renderRisk = () => renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", onChange: renderInt });
+  const renderRisk = () => renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", onChange: () => { renderInt(); renderTech(); } });
   const renderDrp = () => { renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); renderDetails(); } }); renderDetails(); };
 
   /* ---------- แบบฟอร์มรายละเอียดตาม DRP (Naranjo สำหรับ ADR) ---------- */
@@ -296,6 +310,177 @@ export function createLogForm(root, opts = {}) {
       b.setAttribute("aria-pressed", String(set.has(o)));
     }
   });
+  /* ---------- เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ ---------- */
+  const TECH_BY_KEY = Object.fromEntries(TECH_DEVICES.map((d) => [d.key, d]));
+  const techStash = {};      // ผลของอุปกรณ์ที่ถูกเอาออก (เลือกกลับแล้วได้ค่าเดิม)
+  let techAutoDrp = false;   // เพิ่ม DRP Adherence อัตโนมัติไปแล้วในรอบนี้ (ไม่เพิ่มซ้ำถ้าผู้ใช้เอาออกเอง)
+  const techRec = (key) => model.techChecks.find((c) => c.device === key);
+  const techVisible = () => model.riskTags.has(RISK.TECH) || model.techChecks.length > 0;
+  function techSummaryHtml(c) {
+    const dev = TECH_BY_KEY[c.device];
+    const n = dev.steps.length;
+    const ring = (label, list, tone) => {
+      const s = techScore(list, n);
+      const pct = s.assessed ? Math.round((s.correct / n) * 100) : 0;
+      return `<span class="tech-ring tone-${tone}${s.assessed ? "" : " is-empty"}" style="--pct:${pct}"><b class="tabular-nums">${s.assessed ? s.correct : "–"}</b><small>/${n}</small></span>
+        <span class="tech-ring-label">${label}${s.assessed && s.assessed < n ? `<small>ประเมิน ${s.assessed} ข้อ</small>` : s.assessed && s.correct === n ? "<small>ถูกทุกข้อ 🎉</small>" : ""}</span>`;
+    };
+    return `${ring("ก่อนสอน", c.pre, "pre")}<span class="tech-arrow" aria-hidden="true">→</span>${ring("หลังสอน", c.post, "post")}`;
+  }
+  const tgLabel = (phase, v) => (v === "Y" ? "✓" : v === "N" ? "✗" : phase === "pre" ? "ก่อน" : "หลัง");
+  function techPanelHtml(c) {
+    const dev = TECH_BY_KEY[c.device];
+    const id = `${p}-tp-${dev.key}`;
+    return `<div class="tech-panel" data-tpanel="${dev.key}">
+      <div class="tech-head">
+        <span class="tech-ico" aria-hidden="true">${dev.icon}</span>
+        <div class="min-w-0 flex-1"><p class="tech-title">${escapeHtml(dev.label)}</p><p class="tech-hint">${escapeHtml(dev.hint)}</p></div>
+        <button type="button" class="tech-x" data-tremove="${dev.key}" aria-label="เอา ${escapeHtml(dev.label)} ออก">✕</button>
+      </div>
+      <div class="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div><label class="sr-only" for="${id}-prod">ชื่อยา/ผลิตภัณฑ์</label>
+          <input id="${id}-prod" type="text" class="field" data-tproduct="${dev.key}" list="${p}-drug-list" maxlength="120" autocomplete="off" placeholder="ชื่อยา/ผลิตภัณฑ์ (ไม่บังคับ) เช่น ${escapeHtml(dev.hint.replace(/^เช่น\s*/, "").split(/[,/]/)[0].trim())}" value="${escapeHtml(c.product ?? "")}" /></div>
+        <div class="tech-summary" data-tsum="${dev.key}">${techSummaryHtml(c)}</div>
+      </div>
+      <div class="tech-bulk">
+        <button type="button" class="snippet-chip" data-tall="pre" data-tdev="${dev.key}">✓ ก่อนสอน ถูกทุกข้อ</button>
+        <button type="button" class="snippet-chip" data-tall="post" data-tdev="${dev.key}">✓ หลังสอน ถูกทุกข้อ</button>
+        <button type="button" class="snippet-chip" data-tclear="${dev.key}">↺ ล้าง</button>
+      </div>
+      <ol class="tech-steps" aria-label="ขั้นตอน ${escapeHtml(dev.label)}">
+        <li class="tech-steps-head" aria-hidden="true"><span></span><span>ขั้นตอน</span><span class="tech-col">ก่อนสอน</span><span class="tech-col">หลังสอน</span></li>
+        ${dev.steps.map((st, i) => `<li class="tech-step" data-tstep="${i}">
+          <span class="tech-no tabular-nums">${i + 1}</span><span class="tech-text">${escapeHtml(st)}</span>
+          ${["pre", "post"].map((ph) => { const v = arr(c[ph])[i] ?? ""; return `<button type="button" class="tech-tg" data-tdev="${dev.key}" data-tphase="${ph}" data-ti="${i}" data-state="${v}" aria-label="ข้อ ${i + 1} ${ph === "pre" ? "ก่อนสอน" : "หลังสอน"}: ${v === "Y" ? "ทำถูก" : v === "N" ? "ทำไม่ถูก" : "ยังไม่ประเมิน"}">${tgLabel(ph, v)}</button>`; }).join("")}
+        </li>`).join("")}
+      </ol>
+    </div>`;
+  }
+  function renderTechPick() {
+    const guess = guessTechDevice(el.drug.value);
+    const on = new Set(model.techChecks.map((c) => c.device));
+    el.techPick.innerHTML = TECH_DEVICE_GROUPS.map((g) => `
+      <div><span class="field-label">${escapeHtml(g.label)}</span>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="${escapeHtml(g.label)}">${TECH_DEVICES.filter((d) => d.group === g.key).map((d) =>
+          `<button type="button" class="chip chip-sm chip-tech ${guess === d.key && !on.has(d.key) ? "chip-suggested" : ""}" data-tpick="${d.key}" aria-pressed="${on.has(d.key)}"><span aria-hidden="true">${d.icon}</span>${escapeHtml(d.label)}</button>`).join("")}</div>
+      </div>`).join("");
+  }
+  function renderTech() {
+    const show = techVisible();
+    const wasHidden = el.tech.hidden;
+    el.tech.hidden = !show;
+    renderTechSuggest();
+    if (!show) return;
+    renderTechPick();
+    el.techList.innerHTML = model.techChecks.length
+      ? model.techChecks.map(techPanelHtml).join("")
+      : `<p class="text-sm text-slate-500 px-1">เลือกอุปกรณ์ด้านบนเพื่อเปิดเช็กลิสต์ (สูงสุด ${MAX_TECH_CHECKS} อุปกรณ์ต่อบันทึก)</p>`;
+    if (wasHidden) el.tech.classList.add("anim-in");
+  }
+  /** แนะนำให้ประเมินเทคนิคเมื่อชื่อยาเป็นยาสูดพ่น/ปากกาฉีด */
+  function renderTechSuggest() {
+    if (!el.techSug) return;
+    const key = guessTechDevice(el.drug.value);
+    const dev = TECH_BY_KEY[key];
+    const show = !!dev && !techRec(key);
+    el.techSug.hidden = !show;
+    el.techSug.innerHTML = show ? `<button type="button" class="snippet-chip snippet-tech" data-tsug="${key}">🫁 ประเมินเทคนิค ${escapeHtml(dev.label)}</button>` : "";
+  }
+  function addTechDevice(key, { scroll = false } = {}) {
+    const dev = TECH_BY_KEY[key];
+    if (!dev || techRec(key)) return;
+    if (model.techChecks.length >= MAX_TECH_CHECKS) { toast(`ประเมินได้สูงสุด ${MAX_TECH_CHECKS} อุปกรณ์ต่อบันทึก`, "warn"); return; }
+    const drugGuess = guessTechDevice(el.drug.value) === key ? normalizeDrugName(el.drug.value) : "";
+    model.techChecks.push(techStash[key] ?? { device: key, product: drugGuess, pre: [], post: [] });
+    delete techStash[key];
+    if (!model.riskTags.has(RISK.TECH)) { model.riskTags.add(RISK.TECH); renderRisk(); }
+    renderTech(); renderInt();
+    if (scroll) setTimeout(() => el.techList.querySelector(`[data-tpanel="${key}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  }
+  function refreshTechPanel(key) {
+    const c = techRec(key);
+    const panel = el.techList.querySelector(`[data-tpanel="${key}"]`);
+    if (!c || !panel) return;
+    panel.querySelector(`[data-tsum="${key}"]`).innerHTML = techSummaryHtml(c);
+    $$(".tech-tg", panel).forEach((b) => {
+      const v = arr(c[b.dataset.tphase])[Number(b.dataset.ti)] ?? "";
+      b.dataset.state = v;
+      b.textContent = tgLabel(b.dataset.tphase, v);
+      b.setAttribute("aria-label", `ข้อ ${Number(b.dataset.ti) + 1} ${b.dataset.tphase === "pre" ? "ก่อนสอน" : "หลังสอน"}: ${v === "Y" ? "ทำถูก" : v === "N" ? "ทำไม่ถูก" : "ยังไม่ประเมิน"}`);
+    });
+  }
+  /** ประเมินแล้ว → เลือกการจัดการ "สอนเทคนิค" / ก่อนสอนทำไม่ถูก → เพิ่ม DRP การใช้ยาของผู้ป่วย (ครั้งเดียว) */
+  function techAuto() {
+    const assessed = model.techChecks.some((c) => [...arr(c.pre), ...arr(c.post)].some((v) => v === "Y" || v === "N"));
+    let changed = false;
+    if (assessed && !model.interventions.has(INT.TECH_TEACH)) { model.interventions.add(INT.TECH_TEACH); changed = true; clearInvalid(el.int); }
+    const wrong = model.techChecks.some((c) => arr(c.pre).includes("N"));
+    if (wrong && !techAutoDrp) {
+      techAutoDrp = true;
+      if (!model.drpCategories.has(DRP.ADHERENCE)) {
+        model.drpCategories.add(DRP.ADHERENCE);
+        const rec = detRec("ADHERENCE");
+        rec.causes = [...new Set([...arr(rec.causes), "เทคนิคการใช้ยาไม่ถูกต้อง (พ่น/ฉีด/อม)"])];
+        rec.plan = [...new Set([...arr(rec.plan), "สอนวิธีใช้ยา + ให้สาธิตกลับ"])];
+        if (!rec.relatedDrug) rec.relatedDrug = model.techChecks.map((c) => c.product || TECH_BY_KEY[c.device].label).join(", ").slice(0, 200);
+        renderDrp(); clearInvalid(el.drp);
+        toast("ก่อนสอนมีขั้นตอนที่ทำไม่ถูก → เพิ่ม DRP “การใช้ยาของผู้ป่วย (Adherence)” ให้แล้ว", "info", { duration: 3200 });
+        changed = true;
+      }
+    }
+    if (changed) renderInt();
+  }
+  el.techPick.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tpick]");
+    if (!b) return;
+    const key = b.dataset.tpick;
+    if (techRec(key)) {
+      techStash[key] = techRec(key);
+      model.techChecks = model.techChecks.filter((c) => c.device !== key);
+      renderTech();
+    } else addTechDevice(key, { scroll: true });
+  });
+  el.techSug?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tsug]");
+    if (b) addTechDevice(b.dataset.tsug, { scroll: true });
+  });
+  el.techList.addEventListener("input", (e) => {
+    const t = e.target.closest("[data-tproduct]");
+    const c = t && techRec(t.dataset.tproduct);
+    if (c) c.product = t.value;
+  });
+  el.techList.addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-tremove]");
+    if (rm) {
+      const key = rm.dataset.tremove;
+      techStash[key] = techRec(key);
+      model.techChecks = model.techChecks.filter((c) => c.device !== key);
+      renderTech();
+      return;
+    }
+    const tg = e.target.closest(".tech-tg");
+    const all = e.target.closest("[data-tall]");
+    const clr = e.target.closest("[data-tclear]");
+    const key = tg?.dataset.tdev ?? all?.dataset.tdev ?? clr?.dataset.tclear;
+    const c = key && techRec(key);
+    if (!c) return;
+    const n = TECH_BY_KEY[key].steps.length;
+    const fill = (list) => Array.from({ length: n }, (_, i) => arr(list)[i] ?? "");
+    if (tg) {
+      const ph = tg.dataset.tphase, i = Number(tg.dataset.ti);
+      const list = fill(c[ph]);
+      list[i] = list[i] === "" ? "Y" : list[i] === "Y" ? "N" : "";
+      c[ph] = list;
+      tg.classList.remove("is-bump"); void tg.offsetWidth; tg.classList.add("is-bump");
+    } else if (all) {
+      c[all.dataset.tall] = fill([]).map(() => "Y");
+    } else {
+      c.pre = []; c.post = [];
+    }
+    refreshTechPanel(key);
+    techAuto();
+  });
+
   function renderInt() {
     renderChipGroup(el.int, INTERVENTIONS.map((t) => ({ value: t.value })), model.interventions, { variant: "int", suggested: suggestedSet(), sortSuggestedFirst: true, onChange: () => clearInvalid(el.int) });
   }
@@ -387,8 +572,15 @@ export function createLogForm(root, opts = {}) {
       el.drug.dispatchEvent(new Event("input", { bubbles: true }));
       el.drug.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    renderRisk(); renderDrp(); renderInt();
+    renderRisk(); renderDrp(); renderInt(); renderTech();
     clearInvalid(el.drp); clearInvalid(el.int);
+    if (pr.tech) {
+      // Preset ยาเทคนิคพิเศษ: เปิดเช็กลิสต์ของอุปกรณ์ (หรืออุปกรณ์ที่เดาจากชื่อยา) แล้วเลื่อนไปที่ส่วนประเมิน
+      const key = TECH_BY_KEY[pr.tech] ? pr.tech : TECH_BY_KEY[guessTechDevice(el.drug.value)]?.group === pr.tech ? guessTechDevice(el.drug.value) : "";
+      if (key) addTechDevice(key);
+      setTimeout(() => el.tech.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+      return;
+    }
     if (!el.drug.value.trim()) el.drug.focus({ preventScroll: false });
   }
 
@@ -477,7 +669,7 @@ export function createLogForm(root, opts = {}) {
   bindClearButton(el.drug, el.drugClear, updateHad);
   el.an.addEventListener("blur", () => { const n = normalizeAn(el.an.value); if (n !== el.an.value) el.an.value = n; });
   el.an.addEventListener("input", () => clearInvalid(el.an));
-  el.drug.addEventListener("input", () => { updateHad(); clearInvalid(el.drug); });
+  el.drug.addEventListener("input", () => { updateHad(); clearInvalid(el.drug); renderTechSuggest(); if (!el.tech.hidden) renderTechPick(); });
   el.drug.addEventListener("change", () => {
     el.drug.value = normalizeDrugName(el.drug.value);
     const meta = drugMeta(el.drug.value);
@@ -506,7 +698,8 @@ export function createLogForm(root, opts = {}) {
     if (!v.ward) { errors.push("Ward"); markInvalid(el.ward); }
     if (!v.pharmacistName) { errors.push("ชื่อเภสัชกร"); markInvalid(el.pharm); }
     if (!v.drugName) { errors.push("ชื่อยา"); markInvalid(el.drug); }
-    if (!v.drpCategories.length) { errors.push("ประเภทปัญหา DRP"); markInvalid(el.drp); }
+    // DRP ไม่บังคับเมื่อบันทึกเป็นการประเมินเทคนิคการใช้ยา (เช็กลิสต์) อย่างเดียว
+    if (!v.drpCategories.length && !v.techChecks.length) { errors.push("ประเภทปัญหา DRP (หรือประเมินเทคนิคการใช้ยา)"); markInvalid(el.drp); }
     if (!v.interventions.length) { errors.push("การจัดการ"); markInvalid(el.int); }
     const first = root.querySelector('[aria-invalid="true"]');
     return { ok: !errors.length, errors, first };
@@ -528,6 +721,7 @@ export function createLogForm(root, opts = {}) {
       clinicalValues: normalizeText(el.values.value, 300),
       clinicalNote: normalizeMultiline(el.note.value, 1500),
       drpDetails: cleanDrpDetails(model.drpDetails, ordered(model.drpCategories, DRP_CATEGORIES)),
+      techChecks: cleanTechChecks(model.techChecks),
       outcomeStatus: model.outcomeStatus,
       severityLevel: model.severityLevel,
       isHighlight: model.isHighlight,
@@ -548,6 +742,9 @@ export function createLogForm(root, opts = {}) {
     model.interventions = new Set(arr(v.interventions));
     model.drpDetails = JSON.parse(JSON.stringify(cleanDrpDetails(v.drpDetails)));
     detailsKey = "\u0000"; // บังคับวาดแบบฟอร์มรายละเอียดใหม่
+    model.techChecks = JSON.parse(JSON.stringify(cleanTechChecks(v.techChecks))).map(({ device, product, pre, post }) => ({ device, product: product ?? "", pre, post }));
+    Object.keys(techStash).forEach((k) => delete techStash[k]);
+    techAutoDrp = model.techChecks.some((c) => c.pre.includes("N"));
     model.detectionSource = v.detectionSource || "Proactive";
     model.outcomeStatus = v.outcomeStatus || "Accepted";
     model.severityLevel = [1, 2, 3].includes(Number(v.severityLevel)) ? Number(v.severityLevel) : 1;
@@ -574,8 +771,22 @@ export function createLogForm(root, opts = {}) {
     el.drug.dispatchEvent(new Event("input", { bubbles: true }));
   }
   function renderAll() {
-    renderMasterOptions(); renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); updateHad(); renderMyPresets();
+    renderMasterOptions(); renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); updateHad(); renderMyPresets(); renderTech();
+    updateSections();
   }
+  /** ไอคอนหัวการ์ดเปลี่ยนเป็น ✓ เมื่อกรอกส่วนนั้นครบ (ช่วยกวาดตาว่าเหลือส่วนไหน) */
+  function updateSections() {
+    const done = {
+      ctx: !!(el.date.value && el.an.value.trim() && el.ward.value && el.pharm.value.trim()),
+      drug: !!el.drug.value.trim(),
+      drp: (model.drpCategories.size > 0 || cleanTechChecks(model.techChecks).length > 0) && model.interventions.size > 0,
+      tech: cleanTechChecks(model.techChecks).length > 0,
+    };
+    for (const [k, ok] of Object.entries(done)) root.querySelector(`[data-sec="${k}"]`)?.classList.toggle("is-done", ok);
+  }
+  let secRaf = 0;
+  const scheduleSections = () => { cancelAnimationFrame(secRaf); secRaf = requestAnimationFrame(updateSections); };
+  ["input", "change", "click"].forEach((t) => root.addEventListener(t, scheduleSections));
 
   renderAll();
   if (opts.initial) setValues(opts.initial);
@@ -627,6 +838,20 @@ export function init(appCtx) {
   // ฉบับร่างอัตโนมัติ: ทุกการพิมพ์/แตะชิปในฟอร์ม → บันทึกร่างในเครื่อง (หน่วง 500ms)
   const fields = document.getElementById("quickLogFields");
   ["input", "change", "click"].forEach((t) => fields.addEventListener(t, () => { persistDraft(); scheduleProgress(); }));
+  // Enter ในช่องข้อความบรรทัดเดียว = ไปช่องถัดไปที่ยังว่าง (ไม่บันทึกเคสโดยไม่ตั้งใจ — บันทึกใช้ Ctrl + Enter)
+  fields.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.isComposing) return;
+    const t = e.target;
+    if (!(t instanceof HTMLInputElement) || ["checkbox", "radio", "button", "submit"].includes(t.type)) return;
+    e.preventDefault();
+    const order = [fEl.date, fEl.an, fEl.ward, fEl.pharm, fEl.drug, fEl.values, fEl.note];
+    const i = order.indexOf(t);
+    if (i < 0) return;
+    if (t === fEl.an) t.dispatchEvent(new Event("blur"));
+    if (t === fEl.drug) t.dispatchEvent(new Event("change", { bubbles: true }));
+    const next = order.slice(i + 1).find((n) => !n.value.trim()) ?? order[i + 1];
+    next?.focus();
+  });
   document.getElementById("qlProgress").addEventListener("click", focusFirstMissing);
   // Ctrl/⌘ + Enter = บันทึกเคส (เฉพาะแท็บบันทึก และไม่มีหน้าต่างซ้อนเปิดอยู่)
   document.addEventListener("keydown", (e) => {
@@ -659,7 +884,7 @@ function requiredStatus() {
     { label: "Ward", ok: !!v.ward, node: f.ward },
     { label: "เภสัชกร", ok: !!v.pharmacistName, node: f.pharm },
     { label: "ชื่อยา", ok: !!v.drugName, node: f.drug },
-    { label: "DRP", ok: v.drpCategories.length > 0, node: f.drp },
+    { label: "DRP", ok: v.drpCategories.length > 0 || v.techChecks.length > 0, node: f.drp },
     { label: "การจัดการ", ok: v.interventions.length > 0, node: f.int },
   ];
 }

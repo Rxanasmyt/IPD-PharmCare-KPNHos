@@ -20,11 +20,13 @@ import { subscribeLogs, subscribePendingLogs, subscribeMaster, subscribeUsers, u
 import * as QuickLog from "./quick-log.js";
 import * as History from "./history-handover.js";
 import * as Soap from "./soap-notes.js";
+import * as Today from "./today.js";
+import { startIdleWatch, stopIdleWatch } from "./idle-logout.js";
 import * as Dashboard from "./dashboard.js";
 import * as Settings from "./settings-admin.js";
 
-const TABS = ["log", "history", "soap", "dashboard", "settings"];
-const modules = { log: QuickLog, history: History, soap: Soap, dashboard: Dashboard, settings: Settings };
+const TABS = ["log", "today", "history", "soap", "dashboard", "settings"];
+const modules = { log: QuickLog, today: Today, history: History, soap: Soap, dashboard: Dashboard, settings: Settings };
 
 /* =====================================================================
  * 1) Global error handlers — ไม่ปล่อยให้ UI ค้างเงียบ
@@ -291,6 +293,7 @@ function initModulesOnce() {
 
 /** ล้างทุกอย่างของ session ปัจจุบัน (listener, state, modal, chart, form) */
 function teardownSession(opts = {}) {
+  stopIdleWatch();
   teardownAllListeners(opts.keepProfile ? ["profile"] : []);
   closeAllModals();
   exitPresentation();
@@ -317,6 +320,7 @@ function startSession() {
   const fromHash = location.hash.replace("#", "");
   switchTab(TABS.includes(fromHash) ? fromHash : state.activeTab || "log", { focus: false });
   renderSyncStatus();
+  startIdleWatch();
 }
 
 function onProfileChanged(profile, prev) {

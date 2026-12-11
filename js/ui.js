@@ -248,3 +248,20 @@ export function emptyState(icon, title, hint = "") {
     ${hint ? `<p class="text-sm text-slate-500 mt-1">${escapeHtml(hint)}</p>` : ""}
   </div>`;
 }
+
+/* ---------- แถบเตือนประวัติแพ้ยา / ADR ของผู้ป่วย ---------- */
+/** alerts จาก adrAlerts(); highlightDrug = ชื่อยาที่กำลังบันทึก (ถ้าตรงกับยาที่แพ้ จะเน้นเป็นพิเศษ) */
+export function adrAlertHtml(alerts, { highlightDrug = "", compact = false } = {}) {
+  if (!alerts?.length) return "";
+  const hl = String(highlightDrug || "").trim().toLowerCase();
+  const hit = hl && alerts.some((a) => a.drug.toLowerCase() === hl);
+  const items = alerts.map((a) => {
+    const same = hl && a.drug.toLowerCase() === hl;
+    const meta = [a.kind ? a.kind.replace(/ \(.*\)$/, "") : "ADR", a.reaction, a.level ? `Naranjo ${a.score} = ${a.level.th}` : "", a.date ? `ล่าสุด ${a.date.split("-").reverse().join("/")}` : ""].filter(Boolean);
+    return `<li class="${same ? "is-hit" : ""}"><b>💊 ${escapeHtml(a.drug)}</b> <span>${escapeHtml(meta.join(" • "))}</span></li>`;
+  }).join("");
+  return `<div class="adr-alert ${hit ? "is-hit" : ""} ${compact ? "is-compact" : ""}" role="alert">
+    <p class="adr-alert-title">🚫 ประวัติแพ้ยา / ADR ของผู้ป่วยรายนี้ (${alerts.length})${hit ? " — <u>ยาที่กำลังบันทึกตรงกับยาที่เคยแพ้/เกิด ADR</u>" : ""}</p>
+    <ul>${items}</ul>
+  </div>`;
+}

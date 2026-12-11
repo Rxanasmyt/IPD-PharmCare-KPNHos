@@ -308,6 +308,7 @@
         </div>
         <nav id="tabNav" class="tabbar pb-2" role="tablist" aria-label="เมนูหลัก">
           <button type="button" class="tab-btn" role="tab" id="tabbtn-log" data-tab="log" aria-controls="tab-log" aria-selected="true"><span class="tab-ico" aria-hidden="true">📝</span><span class="tab-label">บันทึกการบริบาล</span><span class="tab-short" aria-hidden="true">บันทึก</span></button>
+          <button type="button" class="tab-btn" role="tab" id="tabbtn-today" data-tab="today" aria-controls="tab-today" aria-selected="false"><span class="tab-ico" aria-hidden="true">📋</span><span class="tab-label">งานวันนี้</span><span class="tab-short" aria-hidden="true">วันนี้</span><span id="tabTodayCount" class="badge badge-pending tabular-nums" hidden>0</span></button>
           <button type="button" class="tab-btn" role="tab" id="tabbtn-history" data-tab="history" aria-controls="tab-history" aria-selected="false"><span class="tab-ico" aria-hidden="true">🗂️</span><span class="tab-label">ประวัติ & ติดตามผล</span><span class="tab-short" aria-hidden="true">ประวัติ</span><span id="tabPendingCount" class="badge badge-pending tabular-nums" hidden>0</span></button>
           <button type="button" class="tab-btn" role="tab" id="tabbtn-soap" data-tab="soap" aria-controls="tab-soap" aria-selected="false"><span class="tab-ico" aria-hidden="true">🩺</span><span class="tab-label">SOAP Note</span><span class="tab-short" aria-hidden="true">SOAP</span></button>
           <button type="button" class="tab-btn" role="tab" id="tabbtn-dashboard" data-tab="dashboard" aria-controls="tab-dashboard" aria-selected="false"><span class="tab-ico" aria-hidden="true">📊</span><span class="tab-label">Dashboard</span><span class="tab-short" aria-hidden="true">สรุปผล</span></button>
@@ -319,6 +320,8 @@
     <main id="mainContent" class="max-w-6xl mx-auto px-3 sm:px-5 py-4 sm:py-5" tabindex="-1">
       <!-- Tab 1: บันทึกการบริบาล -->
       <section id="tab-log" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-log"></section>
+      <!-- Tab: งานวันนี้ (เดินวอร์ด/ส่งเวร) -->
+      <section id="tab-today" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-today" hidden></section>
       <!-- Tab 2: ประวัติการบริบาล & ติดตามผลย้อนหลัง -->
       <section id="tab-history" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-history" hidden></section>
       <!-- Tab: SOAP Note ของเภสัชกร (ติดตามผู้ป่วยรายวัน) -->

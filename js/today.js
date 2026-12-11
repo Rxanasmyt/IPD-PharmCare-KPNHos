@@ -1,0 +1,220 @@
+/* =====================================================================
+ * js/today.js — แท็บ "งานวันนี้" สำหรับเดินวอร์ด / ส่งเวร
+ *  - รวมเคส DRP ที่รอติดตามผล (Pending ทั้งหมด) + SOAP ที่ถึงกำหนดนัดติดตาม
+ *  - จัดกลุ่มตามหอผู้ป่วย → AN พร้อมประวัติแพ้ยา/ADR ของผู้ป่วย
+ *  - อัปเดตผล Pending แตะเดียว, เขียน SOAP ติดตาม, บันทึก DRP, คัดลอก/พิมพ์รายการส่งเวร
+ *  - ข้อมูล realtime (pendingLogs, soapRecent, adrLogs)
+ * ===================================================================== */
+
+import { state, on, lock, unlock } from "./state.js";
+import { escapeHtml, formatServiceDate, getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, adrAlerts, adrAlertText, outcomeMeta, str } from "./utils.js";
+import { $, toast, emptyState } from "./ui.js";
+import { subscribeSoapRecent, subscribeAdrLogs, resolvePending } from "./data-service.js";
+import { canQuickResolve, isActive } from "./auth-rbac.js";
+import { isDue } from "./soap-notes.js";
+
+let ctx = {};
+let el = {};
+const filters = { ward: "" };
+
+export function init(appCtx) {
+  ctx = appCtx;
+  const panel = document.getElementById("tab-today");
+  panel.innerHTML = `
+    <div class="print-only mb-2"><p class="text-lg font-bold">WardRx — รายการงานวันนี้ / ส่งเวร</p></div>
+    <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
+      <div>
+        <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">งานวันนี้ — เดินวอร์ด & ส่งเวร</h2>
+        <p id="tdDate" class="text-sm text-slate-500 tabular-nums"></p>
+      </div>
+      <div class="flex flex-wrap gap-2 no-print">
+        <button type="button" id="tdCopy" class="btn btn-primary btn-sm">📋 คัดลอกรายการส่งเวร</button>
+        <button type="button" id="tdPrint" class="btn btn-ghost btn-sm">🖨️ พิมพ์</button>
+      </div>
+    </div>
+    <div class="card card-pad mb-3 flex flex-wrap items-center gap-2 no-print">
+      <label class="sr-only" for="tdWard">หอผู้ป่วย</label>
+      <select id="tdWard" class="field sm:max-w-xs"></select>
+      <div id="tdStats" class="flex flex-wrap gap-1.5"></div>
+    </div>
+    <div id="tdBody" class="grid gap-4"></div>`;
+  el = { date: $("#tdDate"), copy: $("#tdCopy"), print: $("#tdPrint"), ward: $("#tdWard"), stats: $("#tdStats"), body: $("#tdBody") };
+  el.ward.addEventListener("change", () => { filters.ward = el.ward.value; render(); });
+  el.copy.addEventListener("click", (e) => {
+    const g = groups();
+    if (!g.length) { toast("ไม่มีงานค้างให้คัดลอก", "info"); return; }
+    copyTextWithFeedback(handoverText(g), e.currentTarget, toast, "คัดลอกรายการส่งเวรแล้ว");
+  });
+  el.print.addEventListener("click", () => window.print());
+  el.body.addEventListener("click", onClick);
+  const rerender = () => { updateBadge(); if (state.activeTab === "today") render(); };
+  ["pending-logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, rerender));
+}
+
+export function onSessionStart() {
+  filters.ward = "";
+  subscribeSoapRecent();
+  subscribeAdrLogs();
+}
+export function onResync() { subscribeSoapRecent(); subscribeAdrLogs(); }
+export function onSessionEnd() { if (el.body) el.body.innerHTML = ""; updateBadge(); }
+export function onShow() { render(); }
+
+/* ---------- ข้อมูล ---------- */
+function dueSoaps() {
+  const pool = state.soapRecent;
+  // แสดงนัดล่าสุดของแต่ละ AN เท่านั้น
+  const map = new Map();
+  for (const n of pool.filter((x) => isDue(x, pool))) {
+    const prev = map.get(n.an);
+    if (!prev || n.serviceDate > prev.serviceDate) map.set(n.an, n);
+  }
+  return [...map.values()];
+}
+function groups() {
+  const pend = state.pendingLogs.filter((l) => !filters.ward || l.ward === filters.ward);
+  const due = dueSoaps().filter((n) => !filters.ward || n.ward === filters.ward);
+  const byAn = new Map();
+  const get = (an, ward) => {
+    if (!byAn.has(an)) byAn.set(an, { an, ward, pending: [], soap: null });
+    return byAn.get(an);
+  };
+  pend.forEach((l) => get(l.an, l.ward).pending.push(l));
+  due.forEach((n) => { const g = get(n.an, n.ward); g.soap = n; g.ward = g.ward || n.ward; });
+  const adrByAn = new Map();
+  state.adrLogs.forEach((l) => { if (!adrByAn.has(l.an)) adrByAn.set(l.an, []); adrByAn.get(l.an).push(l); });
+  const wards = new Map();
+  for (const g of byAn.values()) {
+    g.alerts = adrAlerts(adrByAn.get(g.an) ?? []);
+    g.pending.sort((a, b) => a.serviceDate.localeCompare(b.serviceDate));
+    g.oldest = [g.pending[0]?.serviceDate, g.soap?.followUpDate].filter(Boolean).sort()[0] ?? "";
+    const w = g.ward || "-";
+    if (!wards.has(w)) wards.set(w, []);
+    wards.get(w).push(g);
+  }
+  const order = state.masterData.wards;
+  return [...wards.entries()]
+    .map(([ward, items]) => ({ ward, items: items.sort((a, b) => a.oldest.localeCompare(b.oldest)) }))
+    .sort((a, b) => (order.indexOf(a.ward) + 1 || 999) - (order.indexOf(b.ward) + 1 || 999) || a.ward.localeCompare(b.ward, "th"));
+}
+function daysAgo(ymd) {
+  if (!ymd) return 0;
+  const t = new Date(`${getTodayLocalDateString()}T00:00:00`), d = new Date(`${ymd}T00:00:00`);
+  return Math.round((t - d) / 86400000);
+}
+function updateBadge() {
+  const b = document.getElementById("tabTodayCount");
+  if (!b) return;
+  const n = state.mode === "firebase" || state.mode === "demo" ? new Set([...state.pendingLogs.map((l) => l.an), ...dueSoaps().map((x) => x.an)]).size : 0;
+  b.textContent = String(n);
+  b.hidden = !n;
+}
+
+/* ---------- แสดงผล ---------- */
+function render() {
+  if (!el.body) return;
+  updateBadge();
+  el.date.textContent = `${formatServiceDate(getTodayLocalDateString())} • ข้อมูลอัปเดตอัตโนมัติ`;
+  const wards = [...new Set([...state.masterData.wards, ...state.pendingLogs.map((l) => l.ward), ...state.soapRecent.map((n) => n.ward)].filter(Boolean))];
+  el.ward.innerHTML = `<option value="">🏥 ทุกหอผู้ป่วย</option>` + wards.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
+  el.ward.value = wards.includes(filters.ward) ? filters.ward : "";
+  const g = groups();
+  const items = g.flatMap((x) => x.items);
+  const pendingN = items.reduce((s, x) => s + x.pending.length, 0);
+  const dueN = items.filter((x) => x.soap).length;
+  const adrN = items.filter((x) => x.alerts.length).length;
+  el.stats.innerHTML = `
+    <span class="stat-chip">👥 ผู้ป่วย <b class="tabular-nums">${items.length}</b></span>
+    <span class="stat-chip">⏳ DRP รอติดตาม <b class="tabular-nums">${pendingN}</b></span>
+    <span class="stat-chip">📅 SOAP ถึงกำหนด <b class="tabular-nums">${dueN}</b></span>
+    <span class="stat-chip ${adrN ? "is-alert" : ""}">🚫 มีประวัติแพ้ยา <b class="tabular-nums">${adrN}</b></span>`;
+  if (!items.length) {
+    el.body.innerHTML = emptyState("🎉", "ไม่มีงานค้างวันนี้", "ไม่มีเคส DRP รอติดตามผล และไม่มี SOAP ที่ถึงกำหนดนัด" + (filters.ward ? ` ใน${filters.ward}` : ""));
+    return;
+  }
+  el.body.innerHTML = g.map((w) => `
+    <section class="space-y-2">
+      <h3 class="section-title flex items-center gap-2">🏥 ${escapeHtml(w.ward)} <span class="badge badge-sev1 tabular-nums">${w.items.length} ราย</span></h3>
+      <div class="grid gap-2 lg:grid-cols-2">${w.items.map(anCard).join("")}</div>
+    </section>`).join("");
+}
+
+function anCard(g) {
+  const pend = g.pending.map((l) => {
+    const age = daysAgo(l.serviceDate);
+    return `<li class="today-item">
+      <div class="min-w-0">
+        <p class="text-sm"><b>⏳ ${escapeHtml(l.drugName)}</b> — ${escapeHtml(l.drpCategories.join(", ") || "-")}</p>
+        <p class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}${age > 0 ? ` • ค้าง ${age} วัน` : " • วันนี้"} • 👤 ${escapeHtml(l.pharmacistName)}${l.clinicalNote ? ` • ${escapeHtml(l.clinicalNote.slice(0, 80))}` : ""}</p>
+      </div>
+      ${canQuickResolve(l) ? `<div class="flex flex-wrap gap-1 no-print">
+        <button type="button" class="btn btn-sm btn-soft" data-tact="resolve" data-status="Accepted" data-id="${escapeHtml(l.id)}">✓ Accepted</button>
+        <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-tact="resolve" data-status="Modified" data-id="${escapeHtml(l.id)}">≈ Modified</button>
+        <button type="button" class="btn btn-sm btn-danger" data-tact="resolve" data-status="Rejected" data-id="${escapeHtml(l.id)}">✕</button>
+      </div>` : ""}
+    </li>`;
+  }).join("");
+  const n = g.soap;
+  const soap = n ? `<li class="today-item">
+      <div class="min-w-0">
+        <p class="text-sm"><b>📅 นัดติดตาม ${escapeHtml(formatServiceDate(n.followUpDate))}</b>${daysAgo(n.followUpDate) > 0 ? ` <span class="badge badge-pending">เลยนัด ${daysAgo(n.followUpDate)} วัน</span>` : ""}${n.problem ? ` — ${escapeHtml(n.problem)}` : ""}</p>
+        <p class="text-xs text-slate-500">จาก SOAP ${escapeHtml(formatServiceDate(n.serviceDate))} โดย ${escapeHtml(n.pharmacistName)}${n.plan ? ` • P: ${escapeHtml(n.plan.slice(0, 100))}` : ""}</p>
+      </div>
+      ${isActive() ? `<div class="no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="soap" data-an="${escapeHtml(g.an)}">📝 เขียน SOAP ติดตาม</button></div>` : ""}
+    </li>` : "";
+  return `
+  <article class="card p-3 space-y-2 today-card ${g.alerts.length ? "has-adr" : ""}">
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="an-link text-base tabular-nums" data-tact="thread" data-an="${escapeHtml(g.an)}">AN ${escapeHtml(g.an)}</button>
+      ${g.alerts.length ? `<span class="badge badge-sev3" title="${escapeHtml(g.alerts.map(adrAlertText).join("\n"))}">🚫 แพ้/ADR: ${escapeHtml(g.alerts.map((a) => a.drug).join(", "))}</span>` : ""}
+      <span class="ml-auto flex gap-1 no-print">
+        ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="drp" data-an="${escapeHtml(g.an)}" data-ward="${escapeHtml(g.ward)}" title="บันทึก DRP ของ AN นี้">💊 DRP</button>` : ""}
+        ${isActive() && !n ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="soap" data-an="${escapeHtml(g.an)}" title="เขียน SOAP ของ AN นี้">📝 SOAP</button>` : ""}
+      </span>
+    </div>
+    <ul class="space-y-1.5">${soap}${pend}</ul>
+  </article>`;
+}
+
+async function onClick(e) {
+  const btn = e.target.closest("[data-tact]");
+  if (!btn) return;
+  const act = btn.dataset.tact;
+  if (act === "thread") { ctx.openAnThread?.(btn.dataset.an); return; }
+  if (act === "drp") { ctx.prefillQuickLog?.({ an: btn.dataset.an, ward: btn.dataset.ward }); return; }
+  if (act === "soap") {
+    const prev = state.soapRecent.find((n) => n.an === btn.dataset.an);
+    const log = state.pendingLogs.find((l) => l.an === btn.dataset.an);
+    ctx.openSoapForm?.({ preset: { an: btn.dataset.an, ward: prev?.ward || log?.ward, problem: prev?.problem } });
+    return;
+  }
+  if (act === "resolve") {
+    const log = state.pendingLogs.find((l) => l.id === btn.dataset.id);
+    if (!log) return;
+    if (log._pending) { toast("รายการนี้ยังรอซิงค์ขึ้นระบบ กรุณารอสักครู่", "warn"); return; }
+    const key = `resolve:${log.id}`;
+    if (!lock(key)) return;
+    try {
+      const res = await resolvePending(log.id, btn.dataset.status, log);
+      toast(`อัปเดต AN ${log.an} เป็น ${outcomeMeta(btn.dataset.status).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
+    } catch (err) {
+      toast(mapFirebaseError(err, "อัปเดตไม่สำเร็จ"), "error");
+    } finally {
+      unlock(key);
+    }
+  }
+}
+
+/* ---------- ข้อความส่งเวร ---------- */
+function handoverText(g) {
+  const lines = [`📋 รายการส่งเวร — WardRx (${formatServiceDate(getTodayLocalDateString())})${filters.ward ? ` • ${filters.ward}` : ""}`];
+  for (const w of g) {
+    lines.push("", `🏥 ${w.ward} (${w.items.length} ราย)`);
+    for (const x of w.items) {
+      lines.push(`• AN ${x.an}${x.alerts.length ? ` 🚫 แพ้/ADR: ${x.alerts.map(adrAlertText).join("; ")}` : ""}`);
+      if (x.soap) lines.push(`   📅 นัดติดตาม ${formatServiceDate(x.soap.followUpDate)}${x.soap.problem ? ` — ${x.soap.problem}` : ""}${x.soap.plan ? ` | P: ${str(x.soap.plan).replace(/\s*\n\s*/g, " ")}` : ""}`);
+      x.pending.forEach((l) => lines.push(`   ⏳ ${l.drugName}: ${l.drpCategories.join(", ") || "-"} (${formatServiceDate(l.serviceDate)}, ${l.pharmacistName})${l.clinicalNote ? ` — ${l.clinicalNote.replace(/\s*\n\s*/g, " ")}` : ""}`));
+    }
+  }
+  return lines.join("\n");
+}

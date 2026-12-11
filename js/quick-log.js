@@ -21,9 +21,9 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, adrAlerts,
 } from "./utils.js";
-import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading } from "./ui.js";
+import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { createLog, fetchLogsByAn } from "./data-service.js";
 import { getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
 import {
@@ -34,7 +34,9 @@ import {
 let ctx = {};
 let form = null;          // controller ของฟอร์ม Tab 1
 let lookupSeq = 0;
-let draftOffer = null;    // ฉบับร่างที่ยังรอผู้ใช้เลือก กู้คืน/ทิ้ง (ระหว่างนี้หยุดบันทึกร่างทับ)
+let draftOffer = null;
+let currentAlerts = [];   // ประวัติแพ้ยา/ADR ของ AN ที่กำลังกรอก
+let warnedDrug = "";    // ฉบับร่างที่ยังรอผู้ใช้เลือก กู้คืน/ทิ้ง (ระหว่างนี้หยุดบันทึกร่างทับ)
 
 /* =====================================================================
  * createLogForm — ตัวสร้างฟอร์มที่ใช้ร่วมกัน (Tab 1 + Edit modal)
@@ -614,9 +616,12 @@ export function init(appCtx) {
   // AN lookup (debounced 220ms)
   const runLookup = debounce(() => lookupAn(), 220);
   fEl.an.addEventListener("input", () => {
+    currentAlerts = [];
     if (!normalizeAn(fEl.an.value)) { fEl.anBanner.innerHTML = ""; runLookup.cancel(); return; }
     runLookup();
   });
+  fEl.drug.addEventListener("change", checkAllergyDrug);
+  fEl.drug.addEventListener("input", debounce(checkAllergyDrug, 400));
   fEl.ward.addEventListener("change", () => { if (fEl.ward.value) setLastWard(fEl.ward.value); });
 
   // ฉบับร่างอัตโนมัติ: ทุกการพิมพ์/แตะชิปในฟอร์ม → บันทึกร่างในเครื่อง (หน่วง 500ms)
@@ -784,6 +789,19 @@ export function prefillFromLog(log) {
   toast(`พร้อมบันทึกปัญหาใหม่ของ AN ${log.an}`, "info");
 }
 
+/** ชื่อยาตรงกับยาที่ผู้ป่วยเคยแพ้/เกิด ADR → เน้นแถบเตือน + แจ้งเตือน (ครั้งเดียวต่อยา) */
+function checkAllergyDrug() {
+  const box = form?.el.anBanner.querySelector("[data-adr]");
+  if (!box || !currentAlerts.length) return;
+  const drug = normalizeDrugName(form.el.drug.value);
+  box.innerHTML = adrAlertHtml(currentAlerts, { highlightDrug: drug });
+  const hit = drug && currentAlerts.find((a) => a.drug.toLowerCase() === drug.toLowerCase());
+  if (hit && warnedDrug !== drug.toLowerCase()) {
+    warnedDrug = drug.toLowerCase();
+    toast(`⚠️ ผู้ป่วยเคยแพ้/เกิด ADR จาก ${hit.drug} — ตรวจสอบก่อนบันทึก`, "error", { duration: 6000 });
+  }
+}
+
 async function lookupAn() {
   const an = normalizeAn(form.el.an.value);
   const seq = ++lookupSeq;
@@ -793,6 +811,8 @@ async function lookupAn() {
   let logs = [];
   try { logs = await fetchLogsByAn(an); } catch (err) { logs = []; }
   if (seq !== lookupSeq || normalizeAn(form.el.an.value) !== an) return; // ผลลัพธ์เก่า
+  currentAlerts = adrAlerts(logs);
+  warnedDrug = "";
   if (!logs.length) {
     banner.innerHTML = `<p class="text-xs text-slate-500 px-1">🆕 ยังไม่มีประวัติการบริบาลของ AN นี้</p>`;
     return;
@@ -803,6 +823,7 @@ async function lookupAn() {
   const todayCount = logs.filter((l) => l.serviceDate === today).length;
   const om = outcomeMeta(latest.outcomeStatus);
   banner.innerHTML = `
+    <div data-adr>${adrAlertHtml(currentAlerts, { highlightDrug: normalizeDrugName(form.el.drug.value) })}</div>
     <div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 anim-in" role="status">
       <div class="flex items-start gap-2">
         <span aria-hidden="true" class="text-lg leading-none">⚠️</span>
@@ -817,11 +838,14 @@ async function lookupAn() {
       </div>
       <div class="mt-2 flex flex-wrap gap-2">
         <button type="button" class="btn btn-amber btn-sm" data-act="thread">🧵 ดูประวัติเคสนี้ (AN Thread)</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="soap">📝 เขียน SOAP ของ AN นี้</button>
         ${latest.drugName ? `<button type="button" class="btn btn-ghost btn-sm" data-act="copy">📋 ใช้ข้อมูลเดิม: ${escapeHtml(latest.drugName)}${latest.drpCategories.length ? " + DRP" : ""}</button>` : ""}
         ${latest.ward && !form.el.ward.value && isWardAllowed(latest.ward) ? `<button type="button" class="btn btn-ghost btn-sm" data-act="ward">ใช้ Ward เดิม: ${escapeHtml(latest.ward)}</button>` : ""}
       </div>
     </div>`;
   banner.querySelector('[data-act="thread"]')?.addEventListener("click", () => ctx.openAnThread?.(an));
+  banner.querySelector('[data-act="soap"]')?.addEventListener("click", () => ctx.openSoapForm?.({ preset: { an, ward: form.el.ward.value || latest.ward } }));
+  checkAllergyDrug();
   banner.querySelector('[data-act="copy"]')?.addEventListener("click", () => {
     form.patch({
       drugName: latest.drugName,
@@ -835,6 +859,7 @@ async function lookupAn() {
       form.renderMasterOptions();
     }
     toast("คัดลอกยา แท็ก DRP และการจัดการจากรายการล่าสุดแล้ว — ตรวจผลลัพธ์/ความรุนแรงก่อนบันทึก", "success", { duration: 3500 });
+    checkAllergyDrug();
   });
   banner.querySelector('[data-act="ward"]')?.addEventListener("click", (e) => {
     form.el.ward.dataset.pending = latest.ward;

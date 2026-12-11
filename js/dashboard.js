@@ -6,14 +6,14 @@
  *  - Top 5 ยา + สรุป AMS, ⭐ Highlight Cases, โหมดนำเสนอ, พิมพ์, JSON Backup
  * ===================================================================== */
 
-import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES } from "./constants.js";
+import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel } from "./constants.js";
 import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
 import {
   escapeHtml, getPeriodRange, getCurrentLocalMonthString, currentFiscalYear, currentFiscalQuarter, safePercent, formatPercent, fmtInt, uniq,
   copyTextWithFeedback, downloadJson, fileStamp, formatServiceDate, formatHandoverLogText, outcomeMeta, mapFirebaseError,
 } from "./utils.js";
 import { $, toast, renderSegmented, emptyState, setButtonLoading } from "./ui.js";
-import { watchRange, fetchAllLogs, fetchAllSoapNotes } from "./data-service.js";
+import { watchRange, watchSoapRange, fetchAllLogs, fetchAllSoapNotes } from "./data-service.js";
 import { canExport } from "./auth-rbac.js";
 
 let ctx = {};
@@ -21,6 +21,7 @@ let el = {};
 const charts = new Map();
 const filters = { periodType: "month", month: getCurrentLocalMonthString(), quarter: "", fyear: String(currentFiscalYear()), year: String(new Date().getFullYear()), ward: "", pharmacist: "" };
 let rangeLogs = [];
+let rangeSoaps = [];
 let rangeLoaded = false;
 let rangeKey = "";
 let dirty = true;
@@ -135,7 +136,13 @@ function subscribeRange() {
   rangeKey = key;
   rangeLoaded = false;
   rangeLogs = [];
+  rangeSoaps = [];
   renderBody();
+  watchSoapRange(r.start, r.end, (list) => {
+    rangeSoaps = list;
+    if (!rangeLoaded) return;
+    if (state.activeTab === "dashboard") renderBody(); else dirty = true;
+  });
   watchRange(r.start, r.end, (list) => {
     rangeLogs = list;
     rangeLoaded = true;
@@ -150,8 +157,10 @@ export function onSessionStart() {
 }
 export function onSessionEnd() {
   unregisterListener("dashboard");
+  unregisterListener("dashboardSoap");
   destroyAllCharts();
   rangeLogs = [];
+  rangeSoaps = [];
   rangeLoaded = false;
   rangeKey = "";
   lastStats = null;
@@ -179,6 +188,61 @@ function renderFilterOptions() {
 }
 
 /* ---------- Stats ---------- */
+/** สถิติจากแบบฟอร์ม DRP (ADR/Naranjo, DDI) และ SOAP Note */
+function computeInsights(list, soaps) {
+  const adrValue = DRP_CATEGORIES.find((d) => d.key === "ADR").value;
+  const adr = list.filter((l) => l.drpCategories.includes(adrValue));
+  const levels = { Definite: 0, Probable: 0, Possible: 0, Doubtful: 0, none: 0 };
+  const actions = new Map(DRP_DETAIL_FORMS.ADR.fields.find((f) => f.id === "actions").options.map((o) => [o, 0]));
+  let allergy = 0, adrKind = 0;
+  adr.forEach((l) => {
+    const d = l.drpDetails?.ADR;
+    if (d?.naranjo) levels[naranjoLevel(d.naranjoScore).en]++; else levels.none++;
+    (d?.actions ?? []).forEach((a) => actions.set(a, (actions.get(a) ?? 0) + 1));
+    if (/Allergy/.test(d?.kind ?? "")) allergy++; else if (d?.kind) adrKind++;
+  });
+  const ddiValue = DRP_CATEGORIES.find((d) => d.key === "DDI").value;
+  const ddi = list.filter((l) => l.drpCategories.includes(ddiValue));
+  const ddiLevels = new Map(DRP_DETAIL_FORMS.DDI.fields.find((f) => f.id === "level").options.map((o) => [o, 0]));
+  let ddiNone = 0;
+  ddi.forEach((l) => { const lv = l.drpDetails?.DDI?.level; if (lv) ddiLevels.set(lv, ddiLevels.get(lv) + 1); else ddiNone++; });
+  const soapByPharm = new Map();
+  soaps.forEach((n) => soapByPharm.set(n.pharmacistName || "ไม่ระบุ", (soapByPharm.get(n.pharmacistName || "ไม่ระบุ") ?? 0) + 1));
+  return {
+    adr: adr.length, levels, actions, allergy, adrKind,
+    ddi: ddi.length, ddiLevels, ddiNone,
+    soap: soaps.length, soapAn: new Set(soaps.map((n) => n.an)).size, soapByPharm,
+    soapFollow: soaps.filter((n) => n.followUpDate).length,
+  };
+}
+function miniBars(rows) {
+  const max = Math.max(1, ...rows.map((r) => r[1]));
+  return `<div class="space-y-1.5">${rows.map(([label, v, color]) => `
+    <div class="mini-row"><span class="mini-label">${escapeHtml(label)}</span><span class="mini-bar"><span style="width:${((v / max) * 100).toFixed(1)}%;background:${color}"></span></span><b class="tabular-nums">${fmtInt(v)}</b></div>`).join("")}</div>`;
+}
+function insightsHtml(x) {
+  return `
+    <div class="grid lg:grid-cols-3 gap-3 mb-3">
+      <div class="card card-pad">
+        <h3 class="section-title mb-1">🩺 ADR / แพ้ยา & Naranjo</h3>
+        <p class="text-xs text-slate-500 mb-2 tabular-nums">${fmtInt(x.adr)} เคส • แพ้ยา ${x.allergy} • ADR ${x.adrKind}</p>
+        ${miniBars([["ใช่แน่นอน (Definite)", x.levels.Definite, "#BE123C"], ["น่าจะใช่ (Probable)", x.levels.Probable, "#C2410C"], ["อาจจะใช่ (Possible)", x.levels.Possible, "#B45309"], ["ไม่น่าใช่ (Doubtful)", x.levels.Doubtful, "#64748B"], ["ยังไม่ประเมิน", x.levels.none, "#CBD5E1"]])}
+        <div class="flex flex-wrap gap-1.5 mt-3">${[...x.actions.entries()].map(([k, v]) => `<span class="stat-chip ${v ? "" : "is-zero"} !py-1 text-xs"><span>${escapeHtml(k)}</span><b>${v}</b></span>`).join("")}</div>
+      </div>
+      <div class="card card-pad">
+        <h3 class="section-title mb-1">🔗 ปฏิกิริยาระหว่างยา (DDI)</h3>
+        <p class="text-xs text-slate-500 mb-2 tabular-nums">${fmtInt(x.ddi)} เคส</p>
+        ${miniBars([...[...x.ddiLevels.entries()].map(([k, v], i) => [k, v, ["#BE123C", "#E11D48", "#F59E0B", "#0EA5E9"][i]]), ["ไม่ระบุระดับ", x.ddiNone, "#CBD5E1"]])}
+      </div>
+      <div class="card card-pad">
+        <h3 class="section-title mb-1">📝 SOAP Note</h3>
+        <p class="kpi-value text-slate-900 !text-3xl"><span data-count="${x.soap}">${fmtInt(x.soap)}</span> <span class="text-sm font-normal text-slate-500">ครั้ง</span></p>
+        <p class="text-xs text-slate-500 tabular-nums mb-2">ผู้ป่วย ${fmtInt(x.soapAn)} AN • มีนัดติดตาม ${fmtInt(x.soapFollow)}</p>
+        ${x.soap ? miniBars([...x.soapByPharm.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, v, "#0E8E88"])) : `<p class="text-sm text-slate-500">ยังไม่มี SOAP Note ในช่วงนี้</p>`}
+      </div>
+    </div>`;
+}
+
 function computeStats(list) {
   const count = (pred) => list.filter(pred).length;
   const hasRisk = (k) => (l) => l.riskTags.includes(k);
@@ -257,6 +321,9 @@ function kpiSummaryText(s) {
     `• HAD: ${s.had} | Renal Dose: ${s.renal} | AMS: ${s.ams} | Warfarin: ${s.warfarin}`,
     `• Refer รพ.แม่ข่าย: ${s.refer} | ADR: ${s.adr} | Insulin: ${s.insulin} | เตรียมจำหน่าย (Discharge): ${s.discharge}`,
     `• ป้องกันอันตรายรุนแรง (ระดับ 3): ${s.sev3} ครั้ง`,
+    `• ADR/แพ้ยา: ${s.insights.adr} เคส (Naranjo: Definite ${s.insights.levels.Definite}, Probable ${s.insights.levels.Probable}, Possible ${s.insights.levels.Possible}, Doubtful ${s.insights.levels.Doubtful}) | ออกบัตรแพ้ยา ${s.insights.actions.get("ออกบัตรแพ้ยา") ?? 0} | รายงาน HPVC ${s.insights.actions.get("รายงาน ADR (HPVC)") ?? 0}`,
+    `• DDI: ${s.insights.ddi} เคส (${[...s.insights.ddiLevels.entries()].map(([k, v]) => `${k} ${v}`).join(", ")})`,
+    `• SOAP Note: ${s.insights.soap} ครั้ง (ผู้ป่วย ${s.insights.soapAn} AN)`,
   ].join("\n");
 }
 
@@ -276,6 +343,8 @@ function renderBody() {
   renderFilterOptions();
   const list = rangeLogs.filter((l) => (!filters.ward || l.ward === filters.ward) && (!filters.pharmacist || l.pharmacistName === filters.pharmacist));
   const s = computeStats(list);
+  const soaps = rangeSoaps.filter((n) => (!filters.ward || n.ward === filters.ward) && (!filters.pharmacist || n.pharmacistName === filters.pharmacist));
+  s.insights = computeInsights(list, soaps);
   lastStats = s;
   destroyAllCharts();
   if (!s.total) {
@@ -341,19 +410,23 @@ function renderBody() {
       </div>
     </div>
 
+    <!-- ข้อมูลจากแบบฟอร์ม DRP & SOAP -->
+    ${insightsHtml(s.insights)}
+
     <!-- Workload table + Top drugs -->
     <div class="grid lg:grid-cols-2 gap-3 mb-3">
       <div class="card card-pad overflow-x-auto">
         <h3 class="section-title mb-2">👥 สรุปภาระงานรายเภสัชกร</h3>
         <table class="w-full text-sm">
-          <thead><tr class="text-left text-xs text-slate-500 border-b border-slate-200"><th class="py-2 pr-2">เภสัชกร</th><th class="py-2 px-2 text-right">เคส</th><th class="py-2 px-2 text-right">ยอมรับ</th><th class="py-2 px-2 text-right">Pending</th><th class="py-2 pl-2 text-right">ระดับ 3</th></tr></thead>
+          <thead><tr class="text-left text-xs text-slate-500 border-b border-slate-200"><th class="py-2 pr-2">เภสัชกร</th><th class="py-2 px-2 text-right">เคส</th><th class="py-2 px-2 text-right">ยอมรับ</th><th class="py-2 px-2 text-right">Pending</th><th class="py-2 px-2 text-right">ระดับ 3</th><th class="py-2 pl-2 text-right">SOAP</th></tr></thead>
           <tbody>${[...s.pharm.entries()].sort((a, b) => b[1].total - a[1].total).map(([name, v]) => `
             <tr class="border-b border-slate-100 last:border-0">
               <td class="py-2 pr-2 font-medium">${escapeHtml(name)}</td>
               <td class="py-2 px-2 text-right tabular-nums">${v.total}</td>
               <td class="py-2 px-2 text-right tabular-nums">${formatPercent(v.Accepted + v.Modified, v.Accepted + v.Modified + v.Rejected)}</td>
               <td class="py-2 px-2 text-right tabular-nums">${v.Pending ? `<span class="badge badge-pending">${v.Pending}</span>` : "0"}</td>
-              <td class="py-2 pl-2 text-right tabular-nums">${v.sev3}</td>
+              <td class="py-2 px-2 text-right tabular-nums">${v.sev3}</td>
+              <td class="py-2 pl-2 text-right tabular-nums">${s.insights.soapByPharm.get(name) ?? 0}</td>
             </tr>`).join("")}</tbody>
         </table>
       </div>

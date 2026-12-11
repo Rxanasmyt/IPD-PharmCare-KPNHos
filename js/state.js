@@ -32,6 +32,8 @@ export const state = {
   soapLoaded: false,
   soapMonth: "",
   soapError: null,
+  soapRecent: [],          // SOAP ย้อนหลัง 90 วัน (คำนวณนัดติดตาม)
+  adrLogs: [],             // บันทึก ADR / แพ้ยา ทั้งหมด (ประวัติแพ้ยา)
   masterData: { wards: [], pharmacists: [], drugs: [] },
   masterLoaded: false,
   users: [],               // Admin เท่านั้น
@@ -102,6 +104,8 @@ export function resetSessionState() {
   state.soapLoaded = false;
   state.soapMonth = "";
   state.soapError = null;
+  state.soapRecent = [];
+  state.adrLogs = [];
   state.masterData = { wards: [], pharmacists: [], drugs: [] };
   state.masterLoaded = false;
   state.users = [];
@@ -316,17 +320,19 @@ export function buildDemoDataset() {
 }
 
 /** ที่เก็บข้อมูล demo (in-memory) — ถูกสร้างใหม่/ทิ้งเมื่อเข้า/ออก Demo */
-export const demoStore = { logs: [], soaps: [], master: null, users: [] };
+export const demoStore = { logs: [], soaps: [], audit: [], master: null, users: [] };
 export function loadDemoStore() {
   const ds = buildDemoDataset();
   demoStore.logs = ds.logs;
   demoStore.soaps = ds.soaps;
+  demoStore.audit = [];
   demoStore.master = ds.master;
   demoStore.users = ds.users;
 }
 export function clearDemoStore() {
   demoStore.logs = [];
   demoStore.soaps = [];
+  demoStore.audit = [];
   demoStore.master = null;
   demoStore.users = [];
 }

@@ -152,13 +152,15 @@ service cloud.firestore {
       // เภสัชกรที่ active ทุกคนดูบันทึกของทุกคนได้ (ส่งเวร/ความต่อเนื่องในการดูแล)
       allow read: if isActiveUser();
 
-      allow create: if isActiveUser()
+      allow create: if (isActiveUser()
         && validLog(request.resource.data)
         && request.resource.data.recordedByUid == request.auth.uid
         && request.resource.data.updatedByUid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
-        && wardAllowed(request.resource.data.ward);
+        && wardAllowed(request.resource.data.ward))
+        // กู้คืนจากไฟล์สำรอง (admin เท่านั้น — คงผู้บันทึก/เวลาเดิมไว้)
+        || (isActiveAdmin() && validLog(request.resource.data));
 
       allow update: if isActiveUser()
         && validLog(request.resource.data)
@@ -207,13 +209,15 @@ service cloud.firestore {
     }
     match /ipd_pharm_soap_notes/{noteId} {
       allow read: if isActiveUser();
-      allow create: if isActiveUser()
+      allow create: if (isActiveUser()
         && validSoap(request.resource.data)
         && request.resource.data.recordedByUid == request.auth.uid
         && request.resource.data.updatedByUid == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
-        && wardAllowed(request.resource.data.ward);
+        && wardAllowed(request.resource.data.ward))
+        // กู้คืนจากไฟล์สำรอง (admin เท่านั้น)
+        || (isActiveAdmin() && validSoap(request.resource.data));
       allow update: if isActiveUser()
         && validSoap(request.resource.data)
         && request.resource.data.recordedByUid == resource.data.recordedByUid
@@ -226,6 +230,26 @@ service cloud.firestore {
         && (request.resource.data.ward == resource.data.ward || wardAllowed(request.resource.data.ward));
       allow delete: if isActiveAdmin()
         || (isActiveUser() && (resource.data.recordedByUid == request.auth.uid || hasPerm('canDeleteLogs')));
+    }
+
+    // =================================================================
+    // ipd_pharm_audit/{id} — ประวัติการแก้ไข (append-only: แก้/ลบไม่ได้)
+    // =================================================================
+    match /ipd_pharm_audit/{auditId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser()
+        && request.resource.data.keys().hasOnly(['col', 'targetId', 'an', 'action', 'changes', 'snapshot', 'byUid', 'byName', 'at'])
+        && request.resource.data.keys().hasAll(['col', 'targetId', 'action', 'byUid', 'at'])
+        && request.resource.data.col in ['logs', 'soap']
+        && request.resource.data.action in ['create', 'update', 'resolve', 'delete']
+        && isNonEmptyStr(request.resource.data.targetId, 128)
+        && isStr(request.resource.data.get('an', ''), 30)
+        && request.resource.data.byUid == request.auth.uid
+        && isStr(request.resource.data.get('byName', ''), 200)
+        && request.resource.data.at == request.time
+        && request.resource.data.get('changes', {}) is map
+        && request.resource.data.get('snapshot', {}) is map;
+      allow update, delete: if false;
     }
 
     // =================================================================

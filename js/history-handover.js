@@ -12,11 +12,12 @@ import { state, on, lock, unlock, getActivePharmacist, isDemo } from "./state.js
 import {
   escapeHtml, debounce, normalizeAn, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatThreadText,
   copyTextWithFeedback, outcomeMeta, severityMeta, sourceMeta, downloadCsv, fileStamp, mapFirebaseError, uniq, str,
-  formatDrpDetailLines,
+  formatDrpDetailLines, adrAlerts,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
-import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading } from "./ui.js";
+import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
+import { openAuditHistory } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
 import { createLogForm } from "./quick-log.js";
 import { mountSoapThread } from "./soap-notes.js";
@@ -279,6 +280,7 @@ function actionButtons(l, { compact = false } = {}) {
     <button type="button" class="btn btn-ghost btn-sm" data-act="copy-handover" data-id="${escapeHtml(l.id)}" title="คัดลอกรูปแบบสรุปส่งต่อ/ปรึกษาทีม">📨 ส่งต่อ</button>
     ${compact ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">🧵 AN Thread</button>`}
     ${edit ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-act="edit" data-id="${escapeHtml(l.id)}" title="แก้ไขเคส">✏️ แก้ไข</button>` : ""}
+    <button type="button" class="btn btn-ghost btn-sm no-present" data-act="audit" data-id="${escapeHtml(l.id)}" title="ประวัติการแก้ไข">🕘 ประวัติ</button>
     ${del ? `<button type="button" class="btn btn-danger btn-sm no-present" data-act="delete" data-id="${escapeHtml(l.id)}" title="ลบ" aria-label="ลบรายการ">🗑️</button>` : ""}`;
 }
 function resolveButtons(l) {
@@ -348,6 +350,7 @@ async function handleAction(btn, pool) {
     case "edit": if (log) openEdit(log); break;
     case "delete": if (log) doDelete(log); break;
     case "resolve": if (log) doResolve(log, btn.dataset.status, btn); break;
+    case "audit": if (log) openAuditHistory(log, "บันทึก DRP"); break;
     case "followup": if (log) { ctx.prefillQuickLog?.(log); } break;
     default: break;
   }
@@ -368,7 +371,7 @@ async function doResolve(log, status, btn) {
   if (!lock(key)) return;
   setButtonLoading(btn, true, "…");
   try {
-    const res = await resolvePending(log.id, status);
+    const res = await resolvePending(log.id, status, log);
     toast(`อัปเดต AN ${log.an} เป็น ${outcomeMeta(status).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
   } catch (err) {
     toast(mapFirebaseError(err, "อัปเดตสถานะไม่สำเร็จ"), "error");
@@ -389,7 +392,7 @@ async function doDelete(log) {
   if (!ok) return;
   if (!lock("delete")) return;
   try {
-    const res = await deleteLog(log.id);
+    const res = await deleteLog(log.id, log);
     toast(res.status === "local" ? "ลบในเครื่องแล้ว (รอซิงค์)" : "ลบรายการแล้ว", res.status === "local" ? "warn" : "success");
   } catch (err) {
     toast(mapFirebaseError(err, "ลบไม่สำเร็จ"), "error");
@@ -426,7 +429,7 @@ function openEdit(log) {
       }
       if (!Object.keys(changes).length) { toast("ไม่มีการเปลี่ยนแปลง", "info"); m.close(); return; }
       setButtonLoading(btn, true);
-      const res = await updateLog(log.id, changes);
+      const res = await updateLog(log.id, changes, current);
       m.close();
       toast(res.status === "local" ? "บันทึกการแก้ไขในเครื่องแล้ว (รอซิงค์)" : "บันทึกการแก้ไขแล้ว", res.status === "local" ? "warn" : "success");
     } catch (err) {
@@ -446,6 +449,7 @@ export function openAnThread(anRaw, opts = {}) {
   let logs = [];
   const body = document.createElement("div");
   body.innerHTML = `
+    <div id="thAdr" class="mb-3 empty:hidden"></div>
     <div id="thView" class="seg mb-3" role="tablist" aria-label="มุมมอง AN Thread">
       <button type="button" class="seg-btn" data-view="drp" aria-pressed="true">💊 บันทึก DRP <span id="thDrpCount" class="tabular-nums"></span></button>
       <button type="button" class="seg-btn" data-view="soap" aria-pressed="false">📝 SOAP Note <span id="thSoapCount" class="tabular-nums"></span></button>
@@ -506,6 +510,8 @@ export function openAnThread(anRaw, opts = {}) {
     if (!listEl) return;
     const cnt = body.querySelector("#thDrpCount");
     if (cnt) cnt.textContent = `(${list.length})`;
+    const adr = body.querySelector("#thAdr");
+    if (adr) adr.innerHTML = adrAlertHtml(adrAlerts(list));
     if (!list.length) {
       listEl.innerHTML = `<p class="text-sm text-slate-500">ไม่พบบันทึก DRP ของ AN นี้</p>`;
       body.querySelector("#thSummary").textContent = "";

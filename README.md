@@ -152,6 +152,8 @@ npx http-server -p 8080 -c-1 .
 - **`ipd_pharm_soap_notes`** (SOAP Note)
   - ผู้ใช้ active อ่านได้ทั้งหมด · สร้างได้ด้วยเงื่อนไขเดียวกับบันทึก DRP (เจ้าของ, `serverTimestamp()`, วอร์ดที่มีสิทธิ์, ตรวจ schema: S/O/A/P ≤ 3,000 ตัวอักษร)
   - แก้ไขได้เมื่อเป็น Admin, เจ้าของ หรือมี `canEditOthers` (ห้ามเปลี่ยน `an` / `recordedByUid` / `createdAt`) · ลบได้เมื่อเป็น Admin, เจ้าของ หรือมี `canDeleteLogs`
+- **กู้คืนจากไฟล์สำรอง**: Admin สร้างบันทึก DRP/SOAP ที่ยังไม่มีในระบบได้โดยคงผู้บันทึกและเวลาเดิม (ยังต้องผ่านการตรวจ schema)
+- **`ipd_pharm_audit`** (ประวัติการแก้ไข): ผู้ใช้ active อ่านได้ · สร้างได้เฉพาะในนามตัวเอง (`byUid == auth.uid`, `at == request.time`) · **แก้/ลบไม่ได้** (append-only)
 - **`ipd_pharm_settings/master_data`**: ผู้ใช้ active อ่านได้ เขียนได้เฉพาะ Admin
 - collection อื่นถูกปฏิเสธทั้งหมด
 
@@ -165,6 +167,18 @@ npx http-server -p 8080 -c-1 .
 1. Settings → Pages → **Source: GitHub Actions** (ตั้งครั้งเดียว)
 2. ทุกครั้งที่ merge/push เข้า `main` → workflow `.github/workflows/deploy-pages.yml` จะ build CSS, ประทับเลขเวอร์ชัน และ deploy ให้เอง (ดูสถานะที่แท็บ **Actions**)
 3. แอปอยู่ที่ `https://<user>.github.io/<repo>/` (ทุก path เป็น relative จึงใช้ใน subdirectory ได้) และต้องเพิ่ม `<user>.github.io` ใน Authorized domains
+
+**Firestore Rules (อัตโนมัติด้วย GitHub Actions — ไม่บังคับ):**
+workflow `.github/workflows/deploy-rules.yml` จะ deploy `firestore.rules` ทุกครั้งที่ไฟล์นี้เปลี่ยนใน `main` (หรือกดรันเองที่แท็บ Actions) — ถ้ายังไม่ตั้ง secret จะข้ามไปเฉย ๆ
+1. Google Cloud Console (โปรเจกต์ Firebase เดียวกัน) → IAM & Admin → **Service Accounts** → Create service account
+2. ให้ role **Firebase Rules Admin** (`roles/firebaserules.admin`) และ **Service Usage Consumer** (`roles/serviceusage.serviceUsageConsumer`)
+3. แท็บ Keys → Add key → **JSON** → ดาวน์โหลดไฟล์
+4. GitHub repo → Settings → Secrets and variables → Actions → **New repository secret** ชื่อ `FIREBASE_SERVICE_ACCOUNT` วางเนื้อหาไฟล์ JSON ทั้งหมด แล้วลบไฟล์ในเครื่องทิ้ง
+
+**สำรองข้อมูลอัตโนมัติ (Firestore Scheduled Backup — ต้องใช้แพ็กเกจ Blaze):**
+Firebase Console → Firestore Database → แท็บ **Disaster Recovery / Backups** → สร้าง backup schedule แบบ Daily (เก็บได้สูงสุด 7 วัน) หรือ Weekly (สูงสุด 14 สัปดาห์) — กู้คืนเป็นฐานข้อมูลใหม่ได้จากหน้าเดียวกัน
+หรือใช้ CLI: `gcloud firestore backups schedules create --database='(default)' --recurrence=daily --retention=7d`
+นอกจากนี้ Admin ยังส่งออก JSON (หน้าตั้งค่า → สำรองข้อมูล) และ **กู้คืนจากไฟล์ JSON** ได้ในแอป (เพิ่มเฉพาะรายการที่ยังไม่มี ไม่เขียนทับ)
 
 **Firebase Hosting:**
 ```bash

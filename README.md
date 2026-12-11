@@ -29,6 +29,7 @@ js/
   data-service.js        ชั้นข้อมูล (Firestore ↔ Demo), onSnapshot ทั้งหมด, การเขียนแบบทนออฟไลน์
   auth-rbac.js           Login, จดจำเซสชัน, รีเซ็ตรหัสผ่าน, โปรไฟล์/ผูก uid, สิทธิ์ (isAdmin, canEditLog, ...)
   quick-log.js           แท็บ 1: บันทึกการบริบาล
+  prefs.js               ค่าส่วนตัวในเครื่อง: ฉบับร่างอัตโนมัติ, ยาที่ใช้บ่อย, Preset ของฉัน
   history-handover.js    แท็บ 2: ประวัติ & ติดตามผล, AN Thread, แก้ไข/ลบ, CSV
   dashboard.js           แท็บ 3: Dashboard, กราฟ, โหมดนำเสนอ, JSON Backup
   settings-admin.js      แท็บ 4: ข้อมูลมาตรฐาน, Seed, จัดการผู้ใช้/สิทธิ์, ข้อมูลวินิจฉัย

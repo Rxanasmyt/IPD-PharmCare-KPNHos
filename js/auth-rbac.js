@@ -15,6 +15,7 @@ import { COLLECTIONS, INITIAL_ADMIN_EMAILS } from "./constants.js";
 import { state, emit, registerListener, unregisterListener, logDiagnostic, lsSet, ssSet, LS_KEYS, isDemo } from "./state.js";
 import { normalizeEmail, mapFirebaseError, str, settleWithin } from "./utils.js";
 import { normalizeUser } from "./data-service.js";
+import { clearSessionDraft } from "./prefs.js";
 
 export const LOGIN_NOTICE_KEY = "ipd_login_notice_v1";
 
@@ -284,7 +285,9 @@ export async function sendReset(email) {
  * ออกจากระบบ: teardown listeners → signOut → ล้าง Firestore cache ในเครื่อง (ป้องกันข้อมูลค้างบน PC ส่วนกลาง) → รีโหลด
  */
 export async function signOutUser({ notice = "", clearCache = true } = {}) {
+  const uidBefore = state.user?.uid || fb.auth?.currentUser?.uid;
   authEpoch++;
+  if (clearCache) clearSessionDraft(uidBefore); // ร่างบนคอมพิวเตอร์ส่วนกลางไม่ค้างหลังออกจากระบบ
   handlers.onTeardown();
   unregisterListener("profile");
   if (notice) ssSet(LOGIN_NOTICE_KEY, notice);

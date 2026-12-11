@@ -116,7 +116,7 @@ service cloud.firestore {
     function validLog(d) {
       return d.keys().hasOnly([
           'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'recordedByEmail', 'detectionSource',
-          'drugName', 'riskTags', 'drpCategories', 'interventions', 'clinicalValues', 'clinicalNote', 'drpDetails',
+          'drugName', 'riskTags', 'drpCategories', 'interventions', 'clinicalValues', 'clinicalNote', 'drpDetails', 'techChecks',
           'outcomeStatus', 'severityLevel', 'isHighlight', 'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName'])
         && d.keys().hasAll([
           'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'detectionSource', 'drugName',
@@ -133,8 +133,10 @@ service cloud.firestore {
         && isStrList(d.interventions, 20)
         && isStr(d.get('clinicalValues', ''), 300)
         && isStr(d.get('clinicalNote', ''), 1500)
-        // แบบฟอร์มรายละเอียดตาม DRP (เช่น Naranjo) — map ตามคีย์ DRP ไม่เกิน 10 ประเภท
-        && d.get('drpDetails', {}) is map && d.get('drpDetails', {}).size() <= 10
+        // แบบฟอร์มรายละเอียดตาม DRP (เช่น Naranjo) — map ตามคีย์ DRP ไม่เกิน 15 ประเภท
+        && d.get('drpDetails', {}) is map && d.get('drpDetails', {}).size() <= 15
+        // เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ — ไม่เกิน 4 อุปกรณ์ต่อบันทึก
+        && d.get('techChecks', []) is list && d.get('techChecks', []).size() <= 4
         && isStr(d.get('recordedByEmail', ''), 200)
         && isStr(d.get('updatedByName', ''), 200)
         && d.outcomeStatus in ['Accepted', 'Modified', 'Rejected', 'Pending']

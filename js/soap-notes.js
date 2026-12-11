@@ -281,7 +281,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
   const body = document.createElement("form");
   body.noValidate = true;
   body.autocomplete = "off";
-  body.className = "space-y-3";
+  body.className = "space-y-3 soap-form";
   const wards = getAllowedWards(state.masterData.wards);
   body.innerHTML = `
     <div id="soDraft"></div>

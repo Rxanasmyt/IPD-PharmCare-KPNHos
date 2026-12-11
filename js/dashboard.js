@@ -6,7 +6,7 @@
  *  - Top 5 ยา + สรุป AMS, ⭐ Highlight Cases, โหมดนำเสนอ, พิมพ์, JSON Backup
  * ===================================================================== */
 
-import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel } from "./constants.js";
+import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore } from "./constants.js";
 import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
 import {
   escapeHtml, getPeriodRange, getCurrentLocalMonthString, currentFiscalYear, currentFiscalQuarter, safePercent, formatPercent, fmtInt, uniq,
@@ -28,7 +28,7 @@ let dirty = true;
 let lastStats = null;
 
 /* สีตาม dataviz reference palette (ลำดับคงที่ ไม่วนซ้ำ) */
-const SERIES = ["#0E8E88", "#F08A64", "#0284C7", "#F59E0B", "#8B5CF6", "#16A34A", "#E11D48", "#64748B", "#0891B2", "#A16207"];
+const SERIES = ["#0E8E88", "#F08A64", "#0284C7", "#F59E0B", "#8B5CF6", "#16A34A", "#E11D48", "#64748B", "#0891B2", "#A16207", "#DB2777"];
 /* สีสถานะ (สงวนไว้สำหรับผลลัพธ์เท่านั้น) */
 const STATUS_COLORS = { Accepted: "#15803d", Modified: "#0369a1", Rejected: "#e11d48", Pending: "#f59e0b" };
 const INK = "#334155", INK_MUTED = "#64748b", GRID = "rgba(148,163,184,.18)";
@@ -213,7 +213,23 @@ function computeInsights(list, soaps) {
     ddi: ddi.length, ddiLevels, ddiNone,
     soap: soaps.length, soapAn: new Set(soaps.map((n) => n.an)).size, soapByPharm,
     soapFollow: soaps.filter((n) => n.followUpDate).length,
+    tech: techInsights(list),
   };
+}
+/** ผลประเมินเทคนิคการใช้ยาเทคนิคพิเศษ: % ผู้ป่วยที่ทำถูกทุกขั้นตอน ก่อน/หลังสอน แยกตามอุปกรณ์ */
+function techInsights(list) {
+  const byDev = new Map(TECH_DEVICES.map((d) => [d.key, { dev: d, n: 0, preAll: 0, postAll: 0, preN: 0, postN: 0 }]));
+  let n = 0, preAll = 0, postAll = 0, preN = 0, postN = 0, preSum = 0, postSum = 0;
+  const ans = new Set();
+  list.forEach((l) => (l.techChecks ?? []).forEach((c) => {
+    const r = byDev.get(c.device);
+    if (!r) return;
+    n++; r.n++; ans.add(l.an);
+    const pre = techScore(c.pre, c.steps), post = techScore(c.post, c.steps);
+    if (pre.assessed) { preN++; r.preN++; preSum += pre.correct / c.steps; if (pre.correct === c.steps) { preAll++; r.preAll++; } }
+    if (post.assessed) { postN++; r.postN++; postSum += post.correct / c.steps; if (post.correct === c.steps) { postAll++; r.postAll++; } }
+  }));
+  return { n, patients: ans.size, preAll, postAll, preN, postN, preAvg: preN ? preSum / preN : 0, postAvg: postN ? postSum / postN : 0, rows: [...byDev.values()].filter((r) => r.n) };
 }
 function miniBars(rows) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
@@ -240,7 +256,29 @@ function insightsHtml(x) {
         <p class="text-xs text-slate-500 tabular-nums mb-2">ผู้ป่วย ${fmtInt(x.soapAn)} AN • มีนัดติดตาม ${fmtInt(x.soapFollow)}</p>
         ${x.soap ? miniBars([...x.soapByPharm.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, v, "#0E8E88"])) : `<p class="text-sm text-slate-500">ยังไม่มี SOAP Note ในช่วงนี้</p>`}
       </div>
+      ${x.tech.n ? techCardHtml(x.tech) : ""}
     </div>`;
+}
+function techCardHtml(t) {
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
+  const pctTxt = (v) => (v === null ? "–" : `${v}%`);
+  const pair = (label, pre, post) => `
+    <div class="tech-kpi"><p class="text-xs text-slate-500">${label}</p>
+      <p class="tabular-nums"><span class="tech-kpi-pre">${pctTxt(pre)}</span><span class="text-slate-400 mx-1">→</span><span class="tech-kpi-post">${pctTxt(post)}</span></p></div>`;
+  return `
+      <div class="card card-pad lg:col-span-3">
+        <h3 class="section-title mb-1">🫁 ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
+        <p class="text-xs text-slate-500 mb-3 tabular-nums">ประเมิน ${fmtInt(t.n)} ครั้ง • ผู้ป่วย ${fmtInt(t.patients)} AN • ตัวเลข = ก่อนสอน → หลังสอน</p>
+        <div class="grid sm:grid-cols-2 gap-3 mb-3">
+          ${pair("ร้อยละผู้ป่วยที่ใช้ยาถูกต้องครบทุกขั้นตอน", pct(t.preAll, t.preN), pct(t.postAll, t.postN))}
+          ${pair("ร้อยละขั้นตอนที่ทำถูกต้อง (เฉลี่ย)", t.preN ? Math.round(t.preAvg * 100) : null, t.postN ? Math.round(t.postAvg * 100) : null)}
+        </div>
+        <div class="space-y-1.5">${t.rows.map((r) => `
+          <div class="mini-row"><span class="mini-label">${escapeHtml(r.dev.icon)} ${escapeHtml(r.dev.label)} <span class="text-slate-400">(${r.n})</span></span>
+            <span class="mini-bar tech-mini" title="ถูกครบทุกขั้นตอน: ก่อน ${pctTxt(pct(r.preAll, r.preN))} → หลัง ${pctTxt(pct(r.postAll, r.postN))}"><span style="width:${pct(r.postAll, r.postN) ?? 0}%;background:#0E8E88"></span><span style="width:${pct(r.preAll, r.preN) ?? 0}%;background:#F59E0B"></span></span>
+            <b class="tabular-nums">${pctTxt(pct(r.postAll, r.postN))}</b></div>`).join("")}</div>
+        <p class="text-xs text-slate-500 mt-2"><span class="inline-block w-2.5 h-2.5 rounded-full align-middle" style="background:#F59E0B"></span> ก่อนสอน &nbsp; <span class="inline-block w-2.5 h-2.5 rounded-full align-middle" style="background:#0E8E88"></span> หลังสอน (ร้อยละถูกครบทุกขั้นตอน)</p>
+      </div>`;
 }
 
 function computeStats(list) {

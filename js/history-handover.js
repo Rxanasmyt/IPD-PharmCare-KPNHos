@@ -12,7 +12,7 @@ import { state, on, lock, unlock, getActivePharmacist, isDemo } from "./state.js
 import {
   escapeHtml, debounce, normalizeAn, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatThreadText,
   copyTextWithFeedback, outcomeMeta, severityMeta, sourceMeta, downloadCsv, fileStamp, mapFirebaseError, uniq, str,
-  formatDrpDetailLines, adrAlerts,
+  formatDrpDetailLines, formatTechCheckLines, adrAlerts,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
@@ -266,8 +266,9 @@ function chipsHtml(l) {
 /** รายละเอียดตามแบบฟอร์ม DRP (เช่น Naranjo) */
 function drpDetailsHtml(l) {
   const lines = formatDrpDetailLines(l);
-  if (!lines.length) return "";
-  return `<div class="drp-detail-view">${lines.map((t) => `<p>📋 ${escapeHtml(t)}</p>`).join("")}</div>`;
+  const tech = formatTechCheckLines(l);
+  if (!lines.length && !tech.length) return "";
+  return `<div class="drp-detail-view">${lines.map((t) => `<p>📋 ${escapeHtml(t)}</p>`).join("")}${tech.map((t) => `<p>🫁 ${escapeHtml(t)}</p>`).join("")}</div>`;
 }
 function isHadDrug(name) {
   const n = str(name).toLowerCase();
@@ -570,6 +571,7 @@ function exportCsv() {
     { label: "DRP", key: "drpCategories" },
     { label: "การจัดการ", key: "interventions" },
     { label: "รายละเอียด DRP (แบบฟอร์ม)", get: (r) => formatDrpDetailLines(r).join(" | ") },
+    { label: "ประเมินเทคนิคการใช้ยา", get: (r) => formatTechCheckLines(r).join(" | ") },
     { label: "ค่าทางคลินิก", key: "clinicalValues" },
     { label: "รายละเอียด", key: "clinicalNote" },
     { label: "ผลลัพธ์", get: (r) => outcomeMeta(r.outcomeStatus).label },

@@ -224,6 +224,12 @@ export function buildDemoDataset() {
     { drug: "Ceftazidime", risks: [RISK.AMS], drps: [DRP.SELECTION], ints: [INT.CONSULT_MD, INT.SWITCH], values: "H/C: E. coli ESBL", note: "เชื้อดื้อยา เสนอเปลี่ยนเป็น Meropenem", sev: 3 },
     { drug: "Vancomycin", risks: [RISK.AMS, RISK.NTI], drps: [DRP.MONITOR], ints: [INT.LAB], values: "", note: "ยังไม่ได้เจาะ trough เสนอเจาะก่อนเข็มที่ 4", sev: 2 },
     { drug: "Seretide Accuhaler", risks: [RISK.DISCHARGE], drps: [DRP.ADHERENCE], ints: [INT.COUNSEL, INT.MEDREC], values: "", note: "เทคนิคการสูดยาไม่ถูกต้อง สอนและให้สาธิตกลับ", sev: 1 },
+    { drug: "Anoro Ellipta", risks: [RISK.TECH, RISK.GERI], drps: [DRP.ADHERENCE], ints: [INT.TECH_TEACH], values: "", note: "COPD สูดยาไม่แรงพอ สอนและให้สาธิตกลับจนถูกต้อง", sev: 1,
+      tech: [{ device: "ELLIPTA", product: "Anoro Ellipta", pre: ["Y", "N", "N", "Y", "N", "N", "Y", "Y"], post: ["Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y"] }] },
+    { drug: "Mixtard 30 FlexPen", risks: [RISK.TECH, RISK.INSULIN, RISK.HAD], drps: [DRP.ADHERENCE], ints: [INT.TECH_TEACH, INT.NURSE], values: "DTX 62 mg/dL", note: "ไม่คลึงยาก่อนฉีดและถอนเข็มเร็ว สอนการฉีดอินซูลินปากกา", sev: 2,
+      tech: [{ device: "INSULIN_PEN", product: "Mixtard 30 FlexPen", pre: ["Y", "N", "Y", "N", "Y", "Y", "Y", "Y", "N", "Y", "N", "Y"], post: ["Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y", "Y"] }] },
+    { drug: "Glipizide", risks: [RISK.GERI], drps: [DRP.MEDERROR], ints: [INT.ME_REPORT, INT.CONSULT_MD], values: "", note: "จ่ายยาชื่อคล้าย แก้ไขก่อนถึงผู้ป่วย", sev: 2,
+      details: { MEDERROR: { stage: "จ่ายยา (Dispensing)", types: ["ผิดชนิดยา"], ncc: "B: เกิดแต่ไม่ถึงผู้ป่วย", event: "จ่าย Glipizide แทน Glibenclamide", prevention: "แยกชั้นวางยาชื่อคล้าย (LASA)" } } },
   ];
   const outcomes = ["Accepted", "Accepted", "Accepted", "Accepted", "Modified", "Modified", "Rejected", "Pending", "Pending"];
   const sources = ["Proactive", "Proactive", "Consult", "MedRec"];
@@ -254,6 +260,7 @@ export function buildDemoDataset() {
       clinicalValues: sc.values,
       clinicalNote: sc.note,
       ...(sc.details ? { drpDetails: sc.details } : {}),
+      ...(sc.tech ? { techChecks: sc.tech } : {}),
       outcomeStatus: outcome,
       severityLevel: sc.sev,
       isHighlight: sc.sev === 3 && rnd() > 0.45,

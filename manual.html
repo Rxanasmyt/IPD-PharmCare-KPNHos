@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>คู่มือการใช้งาน WardRx</title>
+  <meta name="description" content="คู่มือการใช้งาน WardRx · ระบบบันทึกการบริบาลเภสัชกรรมผู้ป่วยใน รพ.กรงปินัง" />
+  <meta name="theme-color" content="#0E7C78" />
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@600;700;800&family=Bai+Jamjuree:wght@400;500;600;700&display=swap" />
+  <!--
+    คู่มือการใช้งาน (ไฟล์นี้ไฟล์เดียว)
+    - เนื้อหาแต่ละหัวข้อ = <section class="m-sec" id="..."> → สารบัญสร้างอัตโนมัติจาก <h2>/<h3>
+    - "มีอะไรใหม่" + เลขเวอร์ชัน ดึงจาก changelog.json ที่สร้างอัตโนมัติตอน deploy (scripts/build-changelog.mjs)
+    - เมื่อเพิ่ม/แก้ฟังก์ชันของแอป ให้แก้เนื้อหาหัวข้อที่เกี่ยวข้องในไฟล์นี้ใน PR เดียวกัน (ดู CLAUDE.md)
+  -->
+  <style>
+    :root {
+      --brand: #0E7C78; --brand-2: #0A6F6C; --brand-50: #E6F6F4; --brand-100: #C7ECE8; --brand-200: #A8DDD7;
+      --peach: #F5A98C; --peach-ink: #B4532F; --ink: #0f172a; --muted: #475569; --line: #e2e8f0; --bg: #f6faf9;
+      --ok: #15803D; --info: #0369A1; --bad: #BE123C; --warn: #B45309;
+      --font: "Plus Jakarta Sans", "IBM Plex Sans Thai", system-ui, sans-serif;
+      --font-display: "Sora", "Bai Jamjuree", "IBM Plex Sans Thai", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+    body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--bg); line-height: 1.75; font-size: 15.5px; -webkit-font-smoothing: antialiased; }
+    a { color: var(--brand); }
+    code, kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86em; }
+    code { background: var(--brand-50); color: var(--brand-2); padding: .1em .4em; border-radius: 6px; }
+    kbd { display: inline-block; padding: .05em .5em; border: 1px solid #cbd5e1; border-bottom-width: 2px; border-radius: 6px; background: #fff; color: var(--ink); }
+    ::selection { background: var(--brand-100); }
+
+    /* top bar */
+    .m-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: rgba(255,255,255,.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+    .m-top::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--brand), var(--peach)); }
+    .m-logo { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; }
+    .m-brand { font-family: var(--font-display); font-weight: 800; font-size: 17px; line-height: 1.1; }
+    .m-brand small { display: block; font-family: var(--font); font-weight: 500; font-size: 11.5px; color: var(--muted); }
+    .m-search { flex: 1; max-width: 420px; margin-left: auto; position: relative; }
+    .m-search input { width: 100%; padding: 9px 12px 9px 36px; border-radius: 12px; border: 1.5px solid var(--line); font: inherit; font-size: 14px; background: #fff; }
+    .m-search input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 4px rgba(14,124,120,.14); }
+    .m-search::before { content: "🔎"; position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: .7; }
+    .m-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; }
+    .m-btn:hover { border-color: var(--brand-200); background: var(--brand-50); }
+    .m-btn-primary { background: linear-gradient(135deg, var(--brand), var(--brand-2)); border-color: transparent; color: #fff; }
+    .m-btn-primary:hover { background: linear-gradient(135deg, var(--brand-2), #0A5A57); }
+
+    /* hero */
+    .m-hero { position: relative; overflow: hidden; color: #fff; padding: 44px 24px 40px; background: radial-gradient(120% 120% at 10% -10%, #3B4A5E 0%, #1F2937 50%, #0B1220 100%); }
+    .m-hero::after { content: ""; position: absolute; right: -120px; top: -120px; width: 380px; height: 380px; border-radius: 50%; background: radial-gradient(circle, rgba(20,184,166,.35), transparent 70%); }
+    .m-hero-in { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; }
+    .m-hero h1 { margin: 0; font-family: var(--font-display); font-size: clamp(28px, 5vw, 42px); line-height: 1.2; }
+    .m-hero h1 span { background: linear-gradient(90deg, #5EEAD4, #FFD3BE); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .m-hero p { margin: 10px 0 0; color: rgba(255,255,255,.82); max-width: 720px; }
+    .m-meta { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .m-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); }
+
+    /* layout */
+    .m-wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 80px; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; }
+    .m-toc { position: sticky; top: 80px; align-self: start; max-height: calc(100vh - 100px); overflow: auto; padding-right: 6px; }
+    .m-toc h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+    .m-toc ol { list-style: none; margin: 0; padding: 0; }
+    .m-toc a { display: block; padding: 6px 10px; border-radius: 10px; color: var(--muted); text-decoration: none; font-size: 14px; line-height: 1.4; border-left: 3px solid transparent; }
+    .m-toc a:hover { background: #fff; color: var(--ink); }
+    .m-toc a.is-active { background: var(--brand-50); color: var(--brand-2); font-weight: 700; border-left-color: var(--brand); }
+    .m-toc ol ol a { padding-left: 22px; font-size: 13px; }
+    .m-toc-mobile { display: none; }
+
+    /* content */
+    .m-sec { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 26px 28px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px -16px rgba(15,23,42,.12); }
+    .m-sec h2 { margin: 0 0 6px; font-family: var(--font-display); font-size: 23px; line-height: 1.35; }
+    .m-sec h3 { margin: 24px 0 6px; font-size: 17px; color: var(--brand-2); }
+    .m-sec h3:first-of-type { margin-top: 16px; }
+    .m-sec .lead { margin: 0 0 8px; color: var(--muted); }
+    .m-sec ul, .m-sec ol { padding-left: 1.4em; margin: 8px 0; }
+    .m-sec li { margin: 3px 0; }
+    .m-steps { counter-reset: s; list-style: none; padding-left: 0 !important; }
+    .m-steps > li { counter-increment: s; position: relative; padding-left: 40px; margin: 10px 0; }
+    .m-steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: #fff; background: linear-gradient(135deg, var(--brand), var(--brand-2)); }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+    th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+    th { background: #f8fafc; font-weight: 700; color: var(--muted); font-size: 13px; }
+    .tbl { overflow-x: auto; }
+    .note, .tip, .warn { border-radius: 14px; padding: 12px 14px; margin: 12px 0; font-size: 14.5px; border: 1px solid; }
+    .tip { background: var(--brand-50); border-color: var(--brand-200); }
+    .note { background: #f0f9ff; border-color: #bae6fd; }
+    .warn { background: #fff7ed; border-color: #fed7aa; }
+    .tip b:first-child, .note b:first-child, .warn b:first-child { margin-right: 4px; }
+    .badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+    .b-ok { background: #dcfce7; color: #166534; } .b-info { background: #e0f2fe; color: #075985; } .b-bad { background: #ffe4e6; color: #9f1239; } .b-warn { background: #fef3c7; color: #92400e; } .b-slate { background: #f1f5f9; color: #334155; } .b-admin { background: var(--brand-50); color: var(--brand-2); }
+    .m-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
+    .m-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: #fbfdfd; }
+    .m-card b { display: block; margin-bottom: 2px; }
+    .m-card p { margin: 0; font-size: 14px; color: var(--muted); }
+    details.faq { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 8px 0; background: #fbfdfd; }
+    details.faq summary { cursor: pointer; font-weight: 700; }
+    details.faq[open] summary { color: var(--brand-2); margin-bottom: 4px; }
+
+    /* changelog */
+    .cl-item { position: relative; padding: 4px 0 14px 26px; border-left: 2px solid var(--brand-100); margin-left: 8px; }
+    .cl-item::before { content: ""; position: absolute; left: -7px; top: 10px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--brand); }
+    .cl-item:first-child::before { background: var(--brand); box-shadow: 0 0 0 5px rgba(14,124,120,.15); }
+    .cl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+    .cl-title { font-weight: 700; }
+    .cl-date { font-size: 12.5px; color: var(--muted); }
+    .cl-item ul { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+
+    .m-empty { display: none; text-align: center; padding: 40px 10px; color: var(--muted); }
+    mark { background: #fde68a; color: inherit; border-radius: 3px; padding: 0 1px; }
+    .m-foot { text-align: center; color: var(--muted); font-size: 13px; padding: 10px 20px 40px; }
+    .hidden-by-search { display: none !important; }
+
+    @media (max-width: 900px) {
+      .m-wrap { grid-template-columns: 1fr; padding: 18px 12px 60px; gap: 0; }
+      .m-toc { display: none; }
+      .m-toc-mobile { display: block; margin-bottom: 14px; }
+      .m-toc-mobile select { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line); font: inherit; background: #fff; }
+      .m-sec { padding: 20px 16px; border-radius: 16px; }
+      .m-top { padding: 10px 12px; flex-wrap: wrap; }
+      .m-search { order: 3; max-width: none; flex-basis: 100%; }
+      .m-hide-sm { display: none; }
+      .m-top .m-btn-primary { margin-left: auto; }
+      html { scroll-padding-top: 132px; }
+    }
+    @media print {
+      .m-top, .m-toc, .m-toc-mobile, .no-print { display: none !important; }
+      body { background: #fff; font-size: 12.5px; }
+      .m-hero { color: #000; background: none; padding: 0 0 12px; }
+      .m-hero h1 span { color: var(--brand); -webkit-text-fill-color: var(--brand); }
+      .m-hero p, .m-chip { color: #333; border-color: #ccc; }
+      .m-wrap { display: block; padding: 0; }
+      .m-sec { box-shadow: none; break-inside: auto; border: 0; border-top: 1px solid #ccc; border-radius: 0; padding: 14px 0; }
+      details.faq { break-inside: avoid; }
+      details.faq > *:not(summary) { display: block; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <header class="m-top">
+    <a href="./" title="กลับไปที่แอป"><img class="m-logo" src="./icons/favicon.svg" alt="WardRx" /></a>
+    <div class="m-brand">คู่มือ WardRx<small>รพ.กรงปินัง</small></div>
+    <label class="m-search" aria-label="ค้นหาในคู่มือ"><input id="mSearch" type="search" placeholder="ค้นหาในคู่มือ เช่น Pending, Preset, ออฟไลน์" autocomplete="off" /></label>
+    <button type="button" class="m-btn m-hide-sm" onclick="window.print()">🖨️ พิมพ์</button>
+    <a class="m-btn m-btn-primary" href="./">← กลับเข้าแอป</a>
+  </header>
+
+  <div class="m-hero">
+    <div class="m-hero-in">
+      <h1>คู่มือการใช้งาน <span>WardRx</span></h1>
+      <p>ระบบบันทึกการบริบาลเภสัชกรรมผู้ป่วยใน (Inpatient Pharmaceutical Care) และติดตามปัญหาจากการใช้ยา (DRP) ของฝ่ายเภสัชกรรมและคุ้มครองผู้บริโภค โรงพยาบาลกรงปินัง</p>
+      <div class="m-meta">
+        <span class="m-chip">📦 เวอร์ชันแอป <b id="mVersion">-</b></span>
+        <span class="m-chip">🗓️ อัปเดตคู่มือล่าสุด <b id="mUpdated">-</b></span>
+        <a class="m-chip" href="#whats-new" style="color:#fff;text-decoration:none">✨ มีอะไรใหม่</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="m-wrap">
+    <nav class="m-toc" aria-label="สารบัญ"><h4>สารบัญ</h4><ol id="mToc"></ol></nav>
+
+    <main id="mMain">
+      <div class="m-toc-mobile no-print"><select id="mTocSelect" aria-label="ไปยังหัวข้อ"><option value="">📑 ไปยังหัวข้อ…</option></select></div>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="whats-new">
+        <h2>✨ มีอะไรใหม่</h2>
+        <p class="lead">รายการนี้อัปเดตอัตโนมัติทุกครั้งที่มีการปรับปรุงแอปขึ้นเว็บ (เรียงจากล่าสุด)</p>
+        <div id="mChangelog"><p class="note">ประวัติการอัปเดตจะแสดงเมื่อเปิดคู่มือจากเว็บที่ deploy แล้ว</p></div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="intro">
+        <h2>🏥 รู้จัก WardRx</h2>
+        <p>WardRx ใช้บันทึกงานบริบาลทางเภสัชกรรมผู้ป่วยในแบบ <b>เร็ว ครบ และใช้ร่วมกันทั้งฝ่าย</b> บันทึกเฉพาะเมื่อเกิดเหตุการณ์ เช่น เดินวอร์ดพบปัญหา แพทย์/พยาบาลปรึกษา ทำ Med Rec หรือติดตามผล</p>
+        <div class="m-grid">
+          <div class="m-card"><b>📝 บันทึกใน 1 นาที</b><p>แตะชิปแทนการพิมพ์ มี Preset ด่วน, ยาที่ใช้บ่อย และคัดลอกจากรายการเดิมของ AN</p></div>
+          <div class="m-card"><b>👥 ใช้ข้อมูลร่วมกัน</b><p>เภสัชกรทุกคนเห็นบันทึกของกันและกัน ใช้ส่งเวรและติดตามเคสต่อเนื่อง</p></div>
+          <div class="m-card"><b>📶 ใช้ออฟไลน์ได้</b><p>บันทึกได้แม้ไม่มีเน็ต ระบบซิงค์ให้อัตโนมัติเมื่อกลับมาออนไลน์</p></div>
+          <div class="m-card"><b>📊 Dashboard</b><p>สรุป DRP อัตราการยอมรับของแพทย์ ยา HAD/AMS พร้อมโหมดนำเสนอและพิมพ์รายงาน</p></div>
+        </div>
+        <div class="note"><b>ℹ️</b>WardRx เป็นระบบแยกเดี่ยว (Standalone) <b>ไม่เชื่อมต่อ HOSxP</b> ข้อมูลผู้ป่วยที่บันทึกคือ AN, หอผู้ป่วย และรายละเอียดทางยาเท่านั้น</div>
+        <h3>แอปมี 4 แท็บหลัก</h3>
+        <div class="tbl"><table>
+          <tr><th>แท็บ</th><th>ใช้ทำอะไร</th></tr>
+          <tr><td>📝 บันทึกการบริบาล</td><td>บันทึกเคส DRP / การจัดการ / ผลลัพธ์</td></tr>
+          <tr><td>🗂️ ประวัติ & ติดตามผล</td><td>ดูบันทึกทั้งฝ่าย ค้นหา กรอง อัปเดตเคส Pending ดู AN Thread แก้ไข/ลบ Export CSV</td></tr>
+          <tr><td>📊 Dashboard</td><td>สรุปผลงานรายเดือน/ไตรมาส/ปี กราฟ ตาราง เคสเด่น โหมดนำเสนอ</td></tr>
+          <tr><td>⚙️ ตั้งค่า & บัญชี</td><td>ข้อมูลมาตรฐาน (หอผู้ป่วย/ยา/เภสัชกร) จัดการผู้ใช้ (Admin) โปรไฟล์ และข้อมูลวินิจฉัย</td></tr>
+        </table></div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="install">
+        <h2>📲 ติดตั้งแอปบนอุปกรณ์</h2>
+        <p class="lead">WardRx เป็นเว็บแอป (PWA) เปิดผ่านเบราว์เซอร์ได้ทันที และติดตั้งเป็นไอคอนบนหน้าจอเพื่อเปิดเร็วเหมือนแอปทั่วไป</p>
+        <h3>Android (Chrome)</h3>
+        <ol class="m-steps"><li>เปิดเว็บแอปด้วย Chrome</li><li>แตะปุ่ม <b>📲 ติดตั้ง</b> ในแอป หรือเมนู <b>⋮ → ติดตั้งแอป / Add to Home screen</b></li></ol>
+        <h3>iPhone / iPad (Safari)</h3>
+        <ol class="m-steps"><li>เปิดเว็บแอปด้วย <b>Safari</b></li><li>แตะปุ่ม <b>แชร์</b> (สี่เหลี่ยมมีลูกศรขึ้น)</li><li>เลือก <b>“เพิ่มไปยังหน้าจอโฮม”</b> → เพิ่ม</li></ol>
+        <h3>คอมพิวเตอร์ Windows / macOS (Chrome หรือ Edge)</h3>
+        <ol class="m-steps"><li>คลิกไอคอน <b>ติดตั้ง (⊕)</b> ด้านขวาของแถบที่อยู่ หรือเมนู <b>⋮ → ติดตั้ง WardRx</b></li></ol>
+        <div class="warn"><b>🖥️ เครื่องส่วนกลางของโรงพยาบาล</b> ติดตั้งได้ แต่ <b>อย่าติ๊ก “จดจำการเข้าสู่ระบบ”</b> และกด <b>ออกจากระบบ</b> ทุกครั้งหลังเลิกเวร</div>
+        <div class="tip"><b>💡</b>ดูวิธีติดตั้งในแอปได้ที่เมนูบัญชี (มุมขวาบน) → <b>📲 วิธีติดตั้งแอปบนอุปกรณ์</b></div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="account">
+        <h2>🔐 บัญชีผู้ใช้ & การเข้าสู่ระบบ</h2>
+        <h3 id="signup">สมัครบัญชีเภสัชกร (ครั้งแรก)</h3>
+        <ol class="m-steps">
+          <li>หน้าเข้าสู่ระบบ กด <b>🆕 ยังไม่มีบัญชี? สมัครบัญชีเภสัชกร</b></li>
+          <li>กรอก <b>ชื่อผู้ใช้ (Username)</b> ใช้ได้เฉพาะ <code>a-z 0-9 . _ -</code> ยาว 2–40 ตัว ขึ้นต้นด้วยตัวอักษร เช่น <code>somchai</code></li>
+          <li>กรอก <b>ชื่อ-สกุล</b> (ใช้แสดงในบันทึก เช่น ภก.สมชาย ใจดี) และ <b>รหัสผ่าน</b> อย่างน้อย 6 ตัวอักษร</li>
+          <li>กด <b>สมัครบัญชี</b> — ถ้าผู้ดูแลระบบเพิ่มชื่อผู้ใช้นี้ไว้แล้ว ใช้งานได้ทันที ถ้ายังไม่ได้เพิ่ม จะขึ้นหน้า <b>“รอผู้ดูแลอนุมัติ”</b></li>
+        </ol>
+        <div class="note"><b>ℹ️</b>ขณะรออนุมัติยังเปิดดูข้อมูลไม่ได้ ให้แจ้งผู้ดูแลระบบ (Admin) เปิดใช้งานบัญชี แล้วเข้าสู่ระบบใหม่</div>
+
+        <h3 id="login">เข้าสู่ระบบ</h3>
+        <ul>
+          <li>พิมพ์ <b>ชื่อผู้ใช้</b> (ไม่ต้องพิมพ์ @…) และรหัสผ่าน แล้วกด <b>เข้าสู่ระบบ</b> ผู้ที่มีอีเมลจริงพิมพ์อีเมลเต็มได้</li>
+          <li>กด 👁 เพื่อดูรหัสผ่านที่พิมพ์</li>
+          <li><b>จดจำการเข้าสู่ระบบ</b>: ติ๊กเฉพาะ <b>อุปกรณ์ส่วนตัว</b> ถ้าไม่ติ๊ก ระบบจำเฉพาะแท็บนั้น ปิดเบราว์เซอร์แล้วต้องเข้าใหม่</li>
+          <li>มุมบนของหน้าเข้าสู่ระบบแสดงสถานะ <b>ออนไลน์/ออฟไลน์</b> และเลขเวอร์ชันแอป</li>
+        </ul>
+
+        <h3 id="password">ลืมรหัสผ่าน / เปลี่ยนรหัสผ่าน</h3>
+        <ul>
+          <li><b>เปลี่ยนรหัสผ่านเอง</b>: เมนูบัญชี (วงกลมชื่อย่อมุมขวาบน) → <b>🔒 เปลี่ยนรหัสผ่าน</b> → ใส่รหัสปัจจุบันและรหัสใหม่ 2 ครั้ง</li>
+          <li><b>ลืมรหัสผ่าน (บัญชีแบบ Username)</b>: บัญชีแบบ username ไม่มีอีเมลรับลิงก์ กรุณา<b>แจ้งผู้ดูแลระบบ</b>ให้ตั้งรหัสผ่านใหม่ (ดู <a href="#admin-reset">วิธีของ Admin</a>)</li>
+          <li><b>ลืมรหัสผ่าน (บัญชีที่มีอีเมลจริง)</b>: กรอกอีเมลในช่องชื่อผู้ใช้ แล้วกด <b>ลืมรหัสผ่าน?</b> ระบบส่งลิงก์ตั้งรหัสใหม่ทางอีเมล (ตรวจกล่องสแปมด้วย)</li>
+        </ul>
+
+        <h3 id="logout">ออกจากระบบ</h3>
+        <p>เมนูบัญชี → <b>ออกจากระบบ</b> ระบบจะล้างข้อมูลที่ cache ไว้ในเครื่องให้ด้วย ถ้ายังมีรายการ <b>รอซิงค์</b> ระบบจะเตือนก่อน — ควรรอให้ออนไลน์และซิงค์เสร็จก่อนออก ไม่เช่นนั้นรายการนั้นจะหาย</p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="screen">
+        <h2>🧭 ส่วนประกอบหน้าจอหลัก</h2>
+        <div class="tbl"><table>
+          <tr><th>ส่วน</th><th>ความหมาย</th></tr>
+          <tr><td>จุดสถานะใต้ชื่อแอป</td><td><b>ซิงค์แล้ว</b> / <b>กำลังซิงค์ n รายการ</b> / <b>ออฟไลน์ • รอซิงค์ n รายการ</b> — แตะเพื่อดูรายละเอียดการเชื่อมต่อ</td></tr>
+          <tr><td>ช่อง <b>เภสัชกร</b> (จอใหญ่)</td><td>ชื่อเภสัชกรที่ใช้งานบนเครื่องนี้ ใช้เติมช่อง “เภสัชกรผู้บันทึก” อัตโนมัติ (เปลี่ยนได้ที่เมนูบัญชีด้วย)</td></tr>
+          <tr><td>⟳</td><td>รีเฟรชและเชื่อมต่อฐานข้อมูลใหม่ ใช้เมื่อข้อมูลดูไม่อัปเดต</td></tr>
+          <tr><td>📲 ติดตั้ง</td><td>ติดตั้งแอปลงเครื่อง (แสดงเมื่อเบราว์เซอร์รองรับและยังไม่ได้ติดตั้ง)</td></tr>
+          <tr><td>วงกลมชื่อย่อ</td><td>เมนูบัญชี: ข้อมูลบัญชี เปลี่ยนเภสัชกรที่ใช้งาน เปลี่ยนรหัสผ่าน วิธีติดตั้ง คู่มือ และออกจากระบบ</td></tr>
+          <tr><td>ตัวเลขบนแท็บประวัติ</td><td>จำนวนเคส <b>Pending</b> ที่รอติดตามผล</td></tr>
+        </table></div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="log">
+        <h2>📝 บันทึกการบริบาล (Quick Log)</h2>
+        <p class="lead">ออกแบบให้บันทึก 1 เคสเสร็จในราว 1 นาที โดยแตะชิปเป็นหลัก</p>
+
+        <h3 id="log-steps">ขั้นตอนบันทึก 1 เคส</h3>
+        <ol class="m-steps">
+          <li><b>ผู้ป่วย & บริบท</b>: ตรวจวันที่ให้บริการ (ค่าเริ่มต้น = วันนี้) กรอก <b>AN</b> เลือก <b>หอผู้ป่วย</b> และ <b>ที่มาของการพบปัญหา</b> (Proactive / Consult / Med Rec)</li>
+          <li><b>ยา & ความเสี่ยง</b>: พิมพ์ชื่อยา (มีรายการให้เลือก) และแตะ <b>แท็กความเสี่ยง</b> ที่เกี่ยวข้อง (เลือกได้หลายข้อ)</li>
+          <li><b>ปัญหา DRP & การจัดการ</b>: แตะประเภท DRP และการจัดการของเภสัชกร</li>
+          <li><b>ค่าทางคลินิก & รายละเอียด</b> (ไม่บังคับ): เช่น CrCl, INR, น้ำหนัก และบันทึกสั้น ๆ</li>
+          <li><b>ผลลัพธ์ & ความรุนแรง</b>: เลือกผลการตอบรับ และระดับความรุนแรงที่ป้องกันได้</li>
+          <li>กด <b>💾 บันทึกเคส</b> หรือ <b>➕ บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม</b></li>
+        </ol>
+        <div class="tip"><b>✅ ช่องบังคับ 7 ช่อง</b>: วันที่ · AN · Ward · เภสัชกร · ชื่อยา · DRP · การจัดการ — <b>แถบความคืบหน้า</b>เหนือปุ่มบันทึกบอกว่าครบกี่ช่องและยังขาดช่องไหน <b>แตะแถบนี้</b>เพื่อกระโดดไปช่องที่ยังไม่กรอก</div>
+
+        <h3 id="log-an">ตรวจประวัติ AN อัตโนมัติ</h3>
+        <ul>
+          <li>เมื่อกรอก AN ระบบตรวจทันทีว่าเคยมีบันทึกหรือไม่ — ถ้ายังไม่มีจะขึ้น “🆕 ยังไม่มีประวัติการบริบาลของ AN นี้”</li>
+          <li>ถ้ามีแล้ว จะแสดงจำนวนรายการ (วันนี้กี่รายการ, รอติดตามกี่รายการ) และรายการล่าสุด พร้อมปุ่ม:
+            <ul>
+              <li><b>🧵 ดูประวัติเคสนี้ (AN Thread)</b> — เปิดไทม์ไลน์ของผู้ป่วยรายนี้</li>
+              <li><b>📋 ใช้ข้อมูลเดิม</b> — คัดลอกยา แท็ก DRP และการจัดการจากรายการล่าสุด (ตรวจทานก่อนบันทึก)</li>
+              <li><b>ใช้ Ward เดิม</b> — เติมหอผู้ป่วยเดิมให้</li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3 id="log-drug">ชื่อยา, ยาที่ใช้บ่อย และ HAD</h3>
+        <ul>
+          <li>พิมพ์บางส่วนของชื่อยาเพื่อค้นหาจากรายการยามาตรฐาน หรือพิมพ์ชื่อยาที่ไม่มีในรายการได้</li>
+          <li>แถว <b>ใช้บ่อย</b> แสดงยาที่คุณบันทึกบ่อยบนเครื่องนี้ แตะเพื่อเติมทันที</li>
+          <li>ยาที่ตั้งเป็น <b>⚠️ HAD</b> (High Alert Drug) จะมีป้ายเตือน</li>
+        </ul>
+
+        <h3 id="log-preset">Preset ด่วน & Preset ของฉัน</h3>
+        <p><b>⚡ Preset ด่วน</b> แตะครั้งเดียวเติมแท็ก DRP การจัดการ ผลลัพธ์ ความรุนแรง และข้อความแม่แบบให้ เช่น</p>
+        <div class="tbl"><table>
+          <tr><th>Preset</th><th>เติมให้</th></tr>
+          <tr><td>🫘 Renal Dose ปรับตามไต</td><td>Renal Dose · Overdose · ปรับขนาดตามไต + ปรึกษาแพทย์ · ระดับ 2</td></tr>
+          <tr><td>🩸 Warfarin / INR สูง</td><td>Warfarin + NTI + HAD · Overdose · ปรึกษาแพทย์ · ระดับ 3</td></tr>
+          <tr><td>🦠 AMS ปรับยาปฏิชีวนะ</td><td>AMS · Route/Duration · ปรึกษาแพทย์ (IV→PO / De-escalation)</td></tr>
+          <tr><td>🩺 ADR / แพ้ยา</td><td>ADR · ประเมิน Naranjo + ปรึกษาแพทย์</td></tr>
+          <tr><td>💉 Insulin / ยาฉีด</td><td>Insulin + HAD · ประสานพยาบาล</td></tr>
+          <tr><td>📋 Med Rec ลืมสั่งยาเดิม</td><td>ที่มา Med Rec · Omission · ปรึกษาแพทย์</td></tr>
+          <tr><td>🔗 Drug Interaction</td><td>DDI · ปรึกษาแพทย์</td></tr>
+          <tr><td>📦 เตรียมจำหน่าย + สอนใช้ยา</td><td>Discharge · ให้คำปรึกษาผู้ป่วย · ระดับ 1</td></tr>
+          <tr><td>⏳ แจ้งแพทย์ รอคำสั่ง</td><td>ปรึกษาแพทย์ · ผลลัพธ์ <b>Pending</b></td></tr>
+        </table></div>
+        <p><b>⭐ Preset ของฉัน</b> — เลือกชิปที่ใช้บ่อยแล้วกด <b>＋ บันทึกการเลือกตอนนี้เป็น Preset</b> ตั้งชื่อ (เลือกได้ว่าจะรวมชื่อยา/ข้อความรายละเอียดด้วย) เก็บได้สูงสุด 12 รายการ จัดการ/ลบได้ที่ <b>⚙️ จัดการ</b></p>
+        <div class="note"><b>ℹ️</b>Preset ของฉัน และ “ยาที่ใช้บ่อย” เก็บใน<b>เครื่องนี้</b>เท่านั้น ไม่รวมค่าทางคลินิกของผู้ป่วย</div>
+
+        <h3 id="log-chips">ชิปแนะนำ & ข้อความด่วน</h3>
+        <ul>
+          <li>ชิปการจัดการแบบ <b>เส้นประ + ป้าย “แนะนำ”</b> คือการจัดการที่มักใช้คู่กับแท็ก/DRP ที่เลือก — แตะเพื่อเลือก</li>
+          <li>ช่องค่าทางคลินิกและรายละเอียดมี <b>ข้อความด่วน</b> เช่น <code>CrCl ... ml/min</code>, <code>INR ...</code> แตะแล้วระบบเลือกตำแหน่ง “...” ให้พิมพ์ตัวเลขต่อได้ทันที</li>
+        </ul>
+
+        <h3 id="log-outcome">ผลลัพธ์ & ระดับความรุนแรง</h3>
+        <div class="tbl"><table>
+          <tr><th>ผลการตอบรับ</th><th>ใช้เมื่อ</th></tr>
+          <tr><td><span class="badge b-ok">Accepted</span> ยอมรับทันที</td><td>แพทย์/ทีมยอมรับข้อเสนอทั้งหมด</td></tr>
+          <tr><td><span class="badge b-info">Modified</span> ยอมรับบางส่วน</td><td>ยอมรับแต่ปรับจากข้อเสนอ</td></tr>
+          <tr><td><span class="badge b-bad">Rejected</span> ไม่ยอมรับ</td><td>ไม่ยอมรับข้อเสนอ</td></tr>
+          <tr><td><span class="badge b-warn">Pending</span> รอติดตามผล</td><td>แจ้งแล้ว ยังไม่ได้คำตอบ — ไปอัปเดตภายหลังที่แท็บประวัติ</td></tr>
+        </table></div>
+        <div class="tbl"><table>
+          <tr><th>ระดับความรุนแรงที่ป้องกันได้</th><th>ความหมาย</th></tr>
+          <tr><td><span class="badge b-slate">ระดับ 1</span></td><td>ทั่วไป</td></tr>
+          <tr><td><span class="badge b-warn">ระดับ 2</span></td><td>ป้องกันผลข้างเคียง</td></tr>
+          <tr><td><span class="badge b-bad">ระดับ 3</span></td><td>ป้องกันอันตรายรุนแรง (นับใน KPI “Severe Harm Prevented”)</td></tr>
+        </table></div>
+        <p>ติ๊ก <b>⭐ ปักหมุดเป็นเคสผลงานเด่นของฝ่าย</b> เพื่อให้เคสไปแสดงใน Highlight Cases ของ Dashboard</p>
+
+        <h3 id="log-save">บันทึก, คีย์ลัด และหลังบันทึก</h3>
+        <ul>
+          <li><b>💾 บันทึกเคส</b> — บันทึกแล้วล้างฟอร์มเพื่อเริ่มเคสใหม่ (คงวันที่ Ward และเภสัชกรไว้ให้)</li>
+          <li><b>➕ บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม</b> — บันทึกแล้วคง AN และที่มาของปัญหาไว้ด้วย ใช้เมื่อผู้ป่วยมีหลายปัญหา</li>
+          <li>คีย์ลัดบนคอมพิวเตอร์: <kbd>Ctrl</kbd> + <kbd>Enter</kbd> = บันทึกเคส · <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Enter</kbd> = บันทึก + ปัญหาถัดไป (Mac ใช้ <kbd>⌘</kbd>)</li>
+          <li>หลังบันทึกจะมีหน้าต่างสรุป กด <b>📋 คัดลอกข้อความ</b> ได้ 2 รูปแบบ: <b>บันทึกทั่วไป</b> และ <b>สรุปส่งต่อ/ปรึกษาทีม</b> (วางใน LINE/เวชระเบียนได้)</li>
+          <li><b>↺ ล้างฟอร์ม</b> มุมขวาบนของแท็บ ใช้เริ่มใหม่ทั้งหมด</li>
+        </ul>
+
+        <h3 id="log-dup">เตือนบันทึกซ้ำ</h3>
+        <p>ถ้ามีบันทึก <b>AN + ชื่อยา + วันเดียวกัน</b> อยู่แล้ว ระบบจะแสดงรายการเดิมให้ดูก่อน — ถ้าเป็นปัญหาคนละเรื่อง กด <b>บันทึกเพิ่ม</b> ถ้าซ้ำจริง กด <b>ยกเลิก (ไม่บันทึก)</b></p>
+
+        <h3 id="log-draft">ฉบับร่างอัตโนมัติ</h3>
+        <p>ระหว่างกรอก ระบบบันทึกฉบับร่างไว้ให้ตลอด ถ้าเผลอปิดแอป/รีเฟรช เมื่อกลับมาจะมีแถบให้ <b>↩️ กู้คืนฉบับร่าง</b> หรือ <b>ทิ้งฉบับร่าง</b> (อุปกรณ์ที่ติ๊ก “จดจำการเข้าสู่ระบบ” เก็บร่างไว้ในเครื่อง ส่วนเครื่องอื่นเก็บเฉพาะแท็บนั้น)</p>
+
+        <h3 id="log-perm">สิทธิ์หอผู้ป่วย</h3>
+        <p>ถ้า Admin จำกัดหอผู้ป่วยที่คุณบันทึกได้ หอที่ไม่มีสิทธิ์จะขึ้นว่า “(ไม่มีสิทธิ์)” และบันทึกไม่ได้ แต่ยังดูประวัติได้ทุกหอเพื่อการส่งเวร</p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="history">
+        <h2>🗂️ ประวัติ & ติดตามผล</h2>
+        <p class="lead">รวมบันทึกจากเภสัชกรทุกคนในฝ่าย ใช้ส่งเวรและติดตามผลต่อเนื่อง</p>
+        <h3 id="history-filter">ค้นหาและตัวกรอง</h3>
+        <ul>
+          <li>สลับ <b>👥 เคสทั้งหมดในฝ่าย</b> / <b>🙋 เฉพาะเคสของฉัน</b></li>
+          <li>ช่อง <b>ค้นหา</b> AN / ยา / เภสัชกร · กรองตาม <b>เภสัชกร</b>, <b>หอผู้ป่วย</b>, <b>เดือน/ปี</b> (เว้นว่าง = ล่าสุด)</li>
+          <li><b>ตัวกรองด่วน</b>: ทั้งหมด · ⏳ Pending (มีตัวเลขจำนวน) · ⭐ เคสเด่น · ⚠️ HAD · 🦠 AMS · 🩸 Warfarin · 🚑 ส่งต่อ · 🩺 ADR · 💉 Insulin · 📦 เตรียมจำหน่าย</li>
+          <li><b>✕ ล้างตัวกรองทั้งหมด</b> เมื่อต้องการกลับไปดูทั้งหมด</li>
+          <li>แสดงล่าสุดครั้งละ 150 รายการ กด <b>⬇️ โหลดข้อมูลย้อนหลังเพิ่มเติม</b> เพื่อดูเก่ากว่านั้น</li>
+        </ul>
+        <h3 id="history-pending">อัปเดตผลเคส Pending (แตะเดียว)</h3>
+        <p>การ์ดที่เป็น Pending มีแถบ <b>⏳ อัปเดตผล:</b> กด <span class="badge b-ok">✓ Accepted</span> <span class="badge b-info">≈ Modified</span> หรือ <span class="badge b-bad">✕ Rejected</span> ได้ทันที — <b>เภสัชกรทุกคน</b>อัปเดตเคส Pending ของเพื่อนได้ เพื่อให้ส่งเวรต่อได้ไม่สะดุด</p>
+        <h3 id="history-card">ปุ่มบนการ์ดแต่ละรายการ</h3>
+        <div class="tbl"><table>
+          <tr><th>ปุ่ม</th><th>ทำอะไร</th></tr>
+          <tr><td>📋 ทั่วไป</td><td>คัดลอกข้อความรูปแบบบันทึกทั่วไป</td></tr>
+          <tr><td>📨 ส่งต่อ</td><td>คัดลอกข้อความรูปแบบสรุปส่งต่อ/ปรึกษาทีม</td></tr>
+          <tr><td>🧵 AN Thread</td><td>ไทม์ไลน์ทุกบันทึกของผู้ป่วยรายนี้ จากเภสัชกรทุกคน · มีปุ่ม <b>📋 คัดลอกทั้งเคส</b> และ <b>➕ บันทึกปัญหาเพิ่มของ AN นี้</b></td></tr>
+          <tr><td>✏️ แก้ไข</td><td>แก้ไขบันทึก (ระบบเก็บว่าแก้ไขล่าสุดโดยใคร เมื่อไร)</td></tr>
+          <tr><td>🗑️</td><td>ลบรายการ (มีหน้าต่างยืนยัน)</td></tr>
+        </table></div>
+        <div class="note"><b>ℹ️ สิทธิ์แก้ไข/ลบ</b> เภสัชกรแก้ไข/ลบได้เฉพาะบันทึกของตัวเอง ยกเว้นได้รับสิทธิ์พิเศษจาก Admin · รายการที่ขึ้น <b>⏳ รอซิงค์ขึ้นระบบ</b> ยังแก้ไข/ลบไม่ได้จนกว่าจะซิงค์เสร็จ</div>
+        <h3 id="history-export">Export CSV</h3>
+        <p>กด <b>⬇️ Export CSV</b> เพื่อดาวน์โหลดรายการ<b>ตามตัวกรองที่เลือกอยู่</b> เปิดด้วย Excel ได้ (ต้องมีสิทธิ์ Export)</p>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="dashboard">
+        <h2>📊 Dashboard</h2>
+        <h3 id="dash-filter">เลือกช่วงเวลาและตัวกรอง</h3>
+        <p>เลือก <b>เดือน / ไตรมาส / ปี</b> แล้วเลือกช่วงที่ต้องการ และกรองตาม <b>หอผู้ป่วย</b> / <b>เภสัชกร</b> ได้ (ปีแสดงเป็น พ.ศ.)</p>
+        <h3 id="dash-kpi">ความหมายของตัวชี้วัด</h3>
+        <div class="tbl"><table>
+          <tr><th>ตัวชี้วัด</th><th>คำนวณจาก</th></tr>
+          <tr><td>Total Interventions</td><td>จำนวนบันทึกทั้งหมดในช่วง (พร้อมจำนวน AN และจำนวนเภสัชกร)</td></tr>
+          <tr><td>Physician Acceptance Rate</td><td>(Accepted + Modified) ÷ รายการที่มีผลตอบรับแล้ว — <b>ไม่นับ Pending</b></td></tr>
+          <tr><td>HAD & Renal Dosing</td><td>จำนวนเคสที่มีแท็ก HAD / Renal Dose</td></tr>
+          <tr><td>Severe Harm Prevented</td><td>จำนวนเคสระดับความรุนแรง 3 และสัดส่วนจากทั้งหมด</td></tr>
+        </table></div>
+        <p>ถัดมาเป็นจำนวนเคสตามแท็กสำคัญ (AMS, Warfarin, Refer, ADR, Insulin, Discharge, Pending) กราฟ DRP & Intervention ตามหอผู้ป่วย, สัดส่วนประเภท DRP, ประเภทการจัดการ, Workload รายเภสัชกร, ตารางสรุปรายเภสัชกร, Top 5 ยา, สรุป AMS และ <b>⭐ Highlight Cases</b> (เคสที่ปักหมุด)</p>
+        <h3 id="dash-actions">ปุ่มเครื่องมือ</h3>
+        <ul>
+          <li><b>📋 คัดลอกสรุปตัวเลขรายงาน</b> — ข้อความสรุปพร้อมวางในรายงาน/LINE</li>
+          <li><b>🖥️ โหมดนำเสนอ</b> — เต็มจอสำหรับประชุม กด <kbd>Esc</kbd> หรือปุ่ม <b>✕ ออกจากโหมดนำเสนอ</b> เพื่อออก</li>
+          <li><b>🖨️ พิมพ์</b> — พิมพ์/บันทึกเป็น PDF ในรูปแบบรายงาน</li>
+          <li><b>💾 สำรองข้อมูล JSON</b> — ดาวน์โหลดข้อมูลทั้งหมดเก็บไว้ (ต้องมีสิทธิ์ Export)</li>
+        </ul>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="settings">
+        <h2>⚙️ ตั้งค่า & บัญชี</h2>
+        <ul>
+          <li><b>🗂️ ข้อมูลมาตรฐาน</b> — รายการหอผู้ป่วย / เภสัชกร / ยา (และสถานะ HAD) ที่ใช้ร่วมกันทั้งฝ่าย ผู้ใช้ทั่วไปดูได้อย่างเดียว</li>
+          <li><b>🙋 โปรไฟล์ของฉัน</b> — บทบาท สิทธิ์ และหอผู้ป่วยที่บันทึกได้</li>
+          <li><b>🛠️ ระบบ & ข้อมูลวินิจฉัย</b> — เวอร์ชันแอป และบันทึกข้อผิดพลาดล่าสุด กด <b>📋 คัดลอกข้อมูลวินิจฉัย</b> ส่งให้ผู้ดูแลเมื่อพบปัญหา</li>
+        </ul>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="admin">
+        <h2>🛡️ สำหรับผู้ดูแลระบบ (Admin)</h2>
+        <h3 id="admin-roles">บทบาทและสิทธิ์</h3>
+        <div class="tbl"><table>
+          <tr><th>บทบาท / สิทธิ์</th><th>ทำได้</th></tr>
+          <tr><td><span class="badge b-admin">Admin</span></td><td>ทุกอย่าง รวมถึงจัดการผู้ใช้และข้อมูลมาตรฐาน</td></tr>
+          <tr><td><span class="badge b-slate">Pharmacist</span></td><td>บันทึก ดูประวัติทั้งฝ่าย แก้ไข/ลบบันทึกของตัวเอง อัปเดตเคส Pending ของทุกคน</td></tr>
+          <tr><td>แก้ไขบันทึกของเภสัชกรคนอื่น</td><td>สิทธิ์ย่อย <code>canEditOthers</code></td></tr>
+          <tr><td>ลบบันทึกของผู้อื่น</td><td>สิทธิ์ย่อย <code>canDeleteLogs</code></td></tr>
+          <tr><td>Export CSV / สำรองข้อมูล JSON</td><td>สิทธิ์ย่อย <code>canExportData</code></td></tr>
+          <tr><td>วอร์ดที่บันทึกได้</td><td>ไม่เลือก = ทุกวอร์ด (ดูประวัติได้ทุกวอร์ดเสมอ)</td></tr>
+        </table></div>
+        <h3 id="admin-users">เพิ่มผู้ใช้ / อนุมัติ / ระงับ</h3>
+        <ul>
+          <li><b>ผู้ใช้สมัครเอง</b>: จะขึ้นในรายการด้วยสถานะ <span class="badge b-warn">pending</span> — ตรวจชื่อแล้วกด <b>✓ เปิดใช้งาน</b></li>
+          <li><b>➕ เพิ่มผู้ใช้</b> (สร้างคำเชิญล่วงหน้า): ใส่ชื่อผู้ใช้ ชื่อ-สกุล บทบาท สิทธิ์ย่อย และวอร์ด — เมื่อเภสัชกรสมัครด้วยชื่อผู้ใช้นี้ จะใช้งานได้ทันทีพร้อมสิทธิ์ที่กำหนด (ป้าย <b>✉️ รอผูก uid</b> หายเมื่อผู้ใช้เข้าสู่ระบบครั้งแรก)</li>
+          <li><b>✏️ แก้ไข</b> บทบาท/สิทธิ์/วอร์ด · <b>⛔ ระงับ</b> บัญชี (ผู้ใช้ถูกออกจากระบบทันที) · <b>🗑️</b> ลบคำเชิญที่ยังไม่ถูกใช้</li>
+          <li>ระบบกันการล็อกตัวเองออก: Admin เปลี่ยนบทบาท/ระงับบัญชีของตัวเองไม่ได้</li>
+        </ul>
+        <h3 id="admin-reset">ตั้งรหัสผ่านใหม่ให้ผู้ใช้ที่ลืมรหัส</h3>
+        <ol class="m-steps">
+          <li>กด <b>🔑 รีเซ็ตรหัส</b> ที่ผู้ใช้นั้น เพื่อดูขั้นตอน</li>
+          <li>Firebase Console → Authentication → Users → ค้นหาอีเมล <code>username@kpnpharm.local</code> → <b>⋮ → Delete account</b></li>
+          <li><b>Add user</b> ด้วยอีเมลเดิมและรหัสผ่านใหม่</li>
+          <li>กลับมาที่แอป กด <b>🔁 ผูกบัญชีใหม่</b> แล้วแจ้งผู้ใช้ให้เข้าสู่ระบบด้วยรหัสใหม่ และเปลี่ยนรหัสเองภายหลัง</li>
+        </ol>
+        <h3 id="admin-master">ข้อมูลมาตรฐาน</h3>
+        <ul>
+          <li>เพิ่ม/ลบ หอผู้ป่วย, เภสัชกร และยา · สลับสถานะ <b>⚠️ HAD</b> ของยาได้ · ค้นหายาในรายการได้</li>
+          <li><b>🌱 Seed Default Master Data</b> — เติมรายการพื้นฐานของโรงพยาบาลชุมชน (ไม่เขียนทับรายการที่มีอยู่) ต้องออนไลน์</li>
+        </ul>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="offline">
+        <h2>📶 ออฟไลน์, การซิงค์ & การอัปเดตแอป</h2>
+        <ul>
+          <li><b>ออฟไลน์</b>: บันทึก/แก้ไขได้ตามปกติ รายการจะขึ้นป้าย <b>⏳ รอซิงค์ขึ้นระบบ</b> และซิงค์ให้อัตโนมัติเมื่อกลับมาออนไลน์</li>
+          <li>แตะจุดสถานะใต้ชื่อแอปเพื่อดูโหมด เครือข่าย แหล่งข้อมูลล่าสุด และจำนวนที่รอซิงค์ · กด <b>⟳</b> เพื่อเชื่อมต่อใหม่</li>
+          <li><b>อัปเดตแอป</b>: เมื่อมีเวอร์ชันใหม่ จะมีแถบ <b>“มีเวอร์ชันใหม่ของแอป → อัปเดตเลย”</b> กดเพื่อโหลดเวอร์ชันล่าสุด (ดูสิ่งที่เปลี่ยนได้ที่ <a href="#whats-new">มีอะไรใหม่</a>)</li>
+        </ul>
+        <div class="warn"><b>⚠️</b>อย่าออกจากระบบหรือล้างข้อมูลเบราว์เซอร์ขณะยังมีรายการรอซิงค์</div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="demo">
+        <h2>🧪 Demo Mode (สำหรับฝึกใช้งาน/นำเสนอ)</h2>
+        <ul>
+          <li>ใช้ข้อมูลตัวอย่างในหน่วยความจำเท่านั้น <b>ไม่บันทึกลงฐานข้อมูลจริง และหายเมื่อออกจาก Demo</b></li>
+          <li>ในการใช้งานจริง ปุ่ม Demo ถูกซ่อน — เปิดได้ด้วยลิงก์ที่ต่อท้าย <code>?demo</code> เช่น <code>…/IPD-PharmCare-KPNHos/?demo</code> (จำไว้เฉพาะแท็บนั้น)</li>
+          <li>ขณะอยู่ใน Demo จะมีแถบสีเหลือง “DEMO MODE” ด้านบนตลอด กด <b>🧪 ออกจาก Demo</b> เพื่อกลับ</li>
+        </ul>
+        <div class="warn"><b>⚠️</b>ห้ามบันทึกเคสจริงใน Demo Mode</div>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="faq">
+        <h2>❓ คำถามที่พบบ่อย & การแก้ปัญหา</h2>
+        <details class="faq"><summary>สมัครแล้วขึ้น “รอผู้ดูแลอนุมัติ”</summary><p>แจ้ง Admin ให้กด ✓ เปิดใช้งานบัญชีของคุณในแท็บตั้งค่า แล้วเข้าสู่ระบบใหม่</p></details>
+        <details class="faq"><summary>ลืมรหัสผ่าน</summary><p>บัญชีแบบ username ให้แจ้ง Admin ตั้งรหัสใหม่ (ดู <a href="#admin-reset">ขั้นตอน</a>) จากนั้นเปลี่ยนรหัสเองที่เมนูบัญชี → 🔒 เปลี่ยนรหัสผ่าน</p></details>
+        <details class="faq"><summary>บันทึกไม่ได้ ขึ้น “ไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้”</summary><p>บัญชีของคุณถูกจำกัดวอร์ด ให้แจ้ง Admin เพิ่มวอร์ดที่ต้องการในสิทธิ์ของคุณ</p></details>
+        <details class="faq"><summary>ข้อมูลไม่อัปเดต / ไม่เห็นบันทึกของเพื่อน</summary><p>ตรวจสถานะการเชื่อมต่อใต้ชื่อแอป กด ⟳ เพื่อเชื่อมต่อใหม่ ถ้ายังไม่ได้ลองรีเฟรชหน้า</p></details>
+        <details class="faq"><summary>ยังเห็นหน้าตาแอปแบบเก่าหลังมีการอัปเดต</summary><p>กด “อัปเดตเลย” เมื่อมีแถบแจ้งเตือน หรือปิดแอป/แท็บแล้วเปิดใหม่ ถ้าติดตั้งแอปไว้ ชื่อ/ไอคอนบนหน้าจออาจเปลี่ยนช้ากว่า (ลบแล้วติดตั้งใหม่ได้)</p></details>
+        <details class="faq"><summary>เผลอปิดแอประหว่างกรอก</summary><p>เปิดแท็บบันทึกการบริบาลอีกครั้ง แล้วกด ↩️ กู้คืนฉบับร่าง</p></details>
+        <details class="faq"><summary>บันทึกผิดคน/ผิดเคส</summary><p>ไปที่แท็บประวัติ → ✏️ แก้ไข หรือ 🗑️ ลบ (บันทึกของตัวเอง) ถ้าเป็นบันทึกของคนอื่น ให้แจ้งเจ้าของบันทึกหรือ Admin</p></details>
+        <details class="faq"><summary>พบข้อผิดพลาดของแอป</summary><p>แท็บตั้งค่า → 🛠️ ระบบ & ข้อมูลวินิจฉัย → 📋 คัดลอกข้อมูลวินิจฉัย แล้วส่งให้ผู้ดูแลระบบ</p></details>
+      </section>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="glossary">
+        <h2>📖 คำศัพท์</h2>
+        <div class="tbl"><table>
+          <tr><th>คำ</th><th>ความหมาย</th></tr>
+          <tr><td>AN</td><td>Admission Number เลขประจำการนอนโรงพยาบาลของผู้ป่วย</td></tr>
+          <tr><td>DRP</td><td>Drug-Related Problem ปัญหาที่เกี่ยวข้องกับการใช้ยา</td></tr>
+          <tr><td>Intervention</td><td>การจัดการ/ข้อเสนอของเภสัชกรต่อปัญหานั้น</td></tr>
+          <tr><td>HAD</td><td>High Alert Drug ยาที่มีความเสี่ยงสูง</td></tr>
+          <tr><td>NTI</td><td>Narrow Therapeutic Index ยาช่วงการรักษาแคบ</td></tr>
+          <tr><td>AMS</td><td>Antimicrobial Stewardship การดูแลการใช้ยาต้านจุลชีพอย่างสมเหตุผล</td></tr>
+          <tr><td>Med Rec</td><td>Medication Reconciliation การทบทวนความสอดคล้องของรายการยา</td></tr>
+          <tr><td>Naranjo</td><td>แบบประเมินความน่าจะเป็นของ ADR</td></tr>
+          <tr><td>Proactive / Consult</td><td>เภสัชกรพบเองจากการทบทวน/เดินวอร์ด / แพทย์-พยาบาลปรึกษา</td></tr>
+          <tr><td>Pending</td><td>บันทึกที่ยังรอผลตอบรับจากแพทย์/ทีม</td></tr>
+        </table></div>
+      </section>
+
+      <div id="mEmpty" class="m-empty">🔍 ไม่พบหัวข้อที่ตรงกับคำค้นหา</div>
+    </main>
+  </div>
+
+  <footer class="m-foot">จัดทำโดย ภก.อนัส มะยีแต · ฝ่ายเภสัชกรรมและคุ้มครองผู้บริโภค · โรงพยาบาลกรงปินัง</footer>
+
+  <script>
+  (function () {
+    "use strict";
+    var $ = function (s, r) { return (r || document).querySelector(s); };
+    var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+    var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+    var secs = $$(".m-sec");
+
+    // ---------- สารบัญ (สร้างจาก h2/h3 อัตโนมัติ) ----------
+    var toc = $("#mToc"), sel = $("#mTocSelect");
+    secs.forEach(function (sec) {
+      var h2 = $("h2", sec); if (!h2) return;
+      var li = document.createElement("li");
+      li.innerHTML = '<a href="#' + sec.id + '">' + esc(h2.textContent) + "</a>";
+      var subs = $$("h3[id]", sec);
+      if (subs.length) {
+        var ol = document.createElement("ol");
+        subs.forEach(function (h) { ol.insertAdjacentHTML("beforeend", '<li><a href="#' + h.id + '">' + esc(h.textContent) + "</a></li>"); });
+        li.appendChild(ol);
+      }
+      toc.appendChild(li);
+      sel.insertAdjacentHTML("beforeend", '<option value="' + sec.id + '">' + esc(h2.textContent) + "</option>");
+      subs.forEach(function (h) { sel.insertAdjacentHTML("beforeend", '<option value="' + h.id + '">　– ' + esc(h.textContent) + "</option>"); });
+    });
+    sel.addEventListener("change", function () { if (sel.value) { location.hash = sel.value; sel.value = ""; } });
+
+    // ไฮไลต์หัวข้อที่กำลังอ่าน
+    if ("IntersectionObserver" in window) {
+      var links = $$("a", toc);
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (!e.isIntersecting) return;
+          links.forEach(function (a) { a.classList.toggle("is-active", a.getAttribute("href") === "#" + e.target.id); });
+        });
+      }, { rootMargin: "-90px 0px -70% 0px" });
+      secs.forEach(function (s) { io.observe(s); });
+    }
+
+    // ---------- ค้นหา ----------
+    var search = $("#mSearch"), empty = $("#mEmpty");
+    var originals = new Map();
+    secs.forEach(function (s) { originals.set(s, s.innerHTML); });
+    var timer;
+    search.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(runSearch, 150); });
+    function runSearch() {
+      var q = search.value.trim().toLowerCase();
+      var shown = 0;
+      secs.forEach(function (s) {
+        if (s.id === "whats-new") { s.classList.toggle("hidden-by-search", !!q); return; }
+        s.innerHTML = originals.get(s);
+        if (!q) { s.classList.remove("hidden-by-search"); shown++; return; }
+        var hit = s.textContent.toLowerCase().indexOf(q) !== -1;
+        s.classList.toggle("hidden-by-search", !hit);
+        if (hit) { shown++; highlight(s, q); $$("details", s).forEach(function (d) { if (d.textContent.toLowerCase().indexOf(q) !== -1) d.open = true; }); }
+      });
+      if (!q) renderChangelog();
+      empty.style.display = shown ? "none" : "block";
+    }
+    function highlight(root, q) {
+      var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+      var nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach(function (n) {
+        var t = n.nodeValue, i = t.toLowerCase().indexOf(q);
+        if (i === -1 || !n.parentNode || n.parentNode.closest("script,style")) return;
+        var frag = document.createDocumentFragment(), last = 0;
+        while (i !== -1) {
+          frag.appendChild(document.createTextNode(t.slice(last, i)));
+          var m = document.createElement("mark"); m.textContent = t.slice(i, i + q.length); frag.appendChild(m);
+          last = i + q.length; i = t.toLowerCase().indexOf(q, last);
+        }
+        frag.appendChild(document.createTextNode(t.slice(last)));
+        n.parentNode.replaceChild(frag, n);
+      });
+    }
+
+    // ---------- มีอะไรใหม่ + เวอร์ชัน (changelog.json สร้างตอน deploy) ----------
+    var changelog = null;
+    function fmtDate(iso) {
+      try { return new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" }); } catch (e) { return iso || ""; }
+    }
+    function renderChangelog() {
+      if (!changelog) return;
+      var box = $("#mChangelog");
+      var list = changelog.entries || [];
+      if (!list.length) { box.innerHTML = '<p class="note">ยังไม่มีประวัติการอัปเดต</p>'; return; }
+      box.innerHTML = list.map(function (e, idx) {
+        var items = (e.items || []).filter(function (t) { return t && t !== e.title; });
+        return '<div class="cl-item"><div class="cl-head">' +
+          (idx === 0 && changelog.version ? '<span class="badge b-admin">v' + esc(changelog.version) + " · ล่าสุด</span>" : "") +
+          '<span class="cl-title">' + esc(e.title) + '</span><span class="cl-date">' + esc(fmtDate(e.date)) + (e.pr ? " · #" + esc(e.pr) : "") + "</span></div>" +
+          (items.length ? "<ul>" + items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" : "") + "</div>";
+      }).join("");
+      originals.set($("#whats-new"), $("#whats-new").innerHTML);
+    }
+    fetch("./changelog.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (data) {
+      if (!data) return;
+      changelog = data;
+      if (data.version) $("#mVersion").textContent = data.version;
+      if (data.generatedAt) $("#mUpdated").textContent = fmtDate(data.generatedAt);
+      renderChangelog();
+      // เนื้อหาด้านบนยาวขึ้นหลังโหลด changelog → เลื่อนไปหัวข้อใน #hash อีกครั้ง
+      if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+    }).catch(function () { /* ออฟไลน์/ยังไม่ deploy */ });
+
+    // เปิดจาก #hash ที่เป็น FAQ → เปิด details ให้
+    if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t && t.tagName === "DETAILS") t.open = true; }
+  })();
+  </script>
+</body>
+</html>

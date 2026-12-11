@@ -432,6 +432,7 @@ function openAccountModal() {
         </div>
         <button type="button" class="btn btn-ghost w-full" data-act="password">🔒 เปลี่ยนรหัสผ่าน</button>
         <button type="button" class="btn btn-ghost w-full" data-act="install">📲 วิธีติดตั้งแอปบนอุปกรณ์</button>
+        <a href="./manual.html" target="_blank" rel="noopener" class="btn btn-ghost w-full">📘 คู่มือการใช้งาน</a>
       </div>`,
     footer: `<button type="button" class="btn btn-danger w-full sm:w-auto" data-act="signout">${isDemo() ? "ออกจาก Demo Mode" : "ออกจากระบบ"}</button>`,
   });

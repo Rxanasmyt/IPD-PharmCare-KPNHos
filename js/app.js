@@ -14,8 +14,8 @@ import {
   getActivePharmacist, setActivePharmacist,
 } from "./state.js";
 import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
-import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, formatServiceDate } from "./utils.js";
-import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice } from "./auth-rbac.js";
+import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, formatServiceDate, usernameToEmail, emailToUsername, isUsernameAccount } from "./utils.js";
+import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice, changeOwnPassword } from "./auth-rbac.js";
 import { subscribeLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow } from "./data-service.js";
 import * as QuickLog from "./quick-log.js";
 import * as History from "./history-handover.js";
@@ -215,10 +215,10 @@ function bindLogin() {
     e.preventDefault();
     const btn = $("#loginSubmit");
     if (btn.disabled) return;
-    const email = normalizeEmail($("#loginEmail").value);
+    const email = usernameToEmail($("#loginEmail").value); // username → username@โดเมนภายใน
     const password = $("#loginPassword").value;
     if (!isFirebaseConfigured()) { toast("ยังไม่ได้ตั้งค่า firebaseConfig — ใช้ Demo Mode ได้", "warn"); return; }
-    if (!email || !password) { toast("กรุณากรอกอีเมลและรหัสผ่าน", "warn"); (email ? $("#loginPassword") : $("#loginEmail")).focus(); return; }
+    if (!email || !password) { toast("กรุณากรอกชื่อผู้ใช้และรหัสผ่าน", "warn"); (email ? $("#loginPassword") : $("#loginEmail")).focus(); return; }
     setButtonLoading(btn, true, "กำลังเข้าสู่ระบบ…");
     try {
       await signIn(email, password, $("#loginRemember").checked);
@@ -235,8 +235,12 @@ function bindLogin() {
     i.type = i.type === "password" ? "text" : "password";
   });
   $("#forgotPasswordBtn").addEventListener("click", async () => {
-    const email = normalizeEmail($("#loginEmail").value);
-    if (!email) { toast("กรอกอีเมลในช่องด้านบนก่อน แล้วกด “ลืมรหัสผ่าน?” อีกครั้ง", "warn"); $("#loginEmail").focus(); return; }
+    const email = usernameToEmail($("#loginEmail").value);
+    if (!email) { toast("กรอกชื่อผู้ใช้ในช่องด้านบนก่อน แล้วกด “ลืมรหัสผ่าน?” อีกครั้ง", "warn"); $("#loginEmail").focus(); return; }
+    if (isUsernameAccount(email)) {
+      toast("บัญชีแบบ Username ไม่มีอีเมลรับลิงก์ — กรุณาแจ้งผู้ดูแลระบบ (Admin) ให้ตั้งรหัสผ่านใหม่ให้", "info", { duration: 6000 });
+      return;
+    }
     if (!isFirebaseConfigured()) { toast("ยังไม่ได้ตั้งค่า firebaseConfig", "warn"); return; }
     try {
       await sendReset(email);
@@ -359,7 +363,7 @@ function renderHeader() {
   toggle.setAttribute("aria-pressed", String(demo));
   $("#demoToggleText").textContent = demo ? "ออกจาก Demo" : "Demo";
   toggle.title = demo ? "ออกจาก Demo Mode" : "เข้าสู่ Demo Mode (ข้อมูลตัวอย่าง)";
-  $("#accountInitials").textContent = initials(state.profile?.fullName || state.user?.email || "?");
+  $("#accountInitials").textContent = initials(state.profile?.fullName || emailToUsername(state.user?.email) || "?");
   renderPharmacistSwitcher();
   renderSyncStatus();
 }
@@ -388,7 +392,7 @@ function openAccountModal() {
           <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center">${escapeHtml(initials(p.fullName || p.email))}</div>
           <div class="min-w-0">
             <p class="font-bold truncate">${escapeHtml(p.fullName || "-")}</p>
-            <p class="text-xs text-slate-500 break-all">${escapeHtml(p.email || state.user?.email || "")}</p>
+            <p class="text-xs text-slate-500 break-all">👤 ${escapeHtml(emailToUsername(p.email || state.user?.email || ""))}</p>
             <p class="mt-1 flex gap-1 flex-wrap"><span class="badge ${p.role === "admin" ? "badge-accepted" : "badge-sev1"}">${p.role === "admin" ? "Admin" : "Pharmacist"}</span>${isDemo() ? `<span class="badge badge-demo">DEMO</span>` : ""}</p>
           </div>
         </div>
@@ -400,6 +404,7 @@ function openAccountModal() {
         <div class="rounded-xl ${remember ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"} border p-3 text-xs leading-relaxed">
           ${remember ? "🔒 อุปกรณ์นี้ <b>จดจำการเข้าสู่ระบบ</b> — หากเป็นเครื่องส่วนกลาง กรุณาออกจากระบบหลังเลิกเวร" : "🖥️ เซสชันนี้จำเฉพาะแท็บนี้ — ปิดเบราว์เซอร์แล้วต้องเข้าสู่ระบบใหม่ และควรกดออกจากระบบหลังเลิกเวร"}
         </div>
+        <button type="button" class="btn btn-ghost w-full" data-act="password">🔒 เปลี่ยนรหัสผ่าน</button>
         <button type="button" class="btn btn-ghost w-full" data-act="install">📲 วิธีติดตั้งแอปบนอุปกรณ์</button>
       </div>`,
     footer: `<button type="button" class="btn btn-danger w-full sm:w-auto" data-act="signout">${isDemo() ? "ออกจาก Demo Mode" : "ออกจากระบบ"}</button>`,
@@ -410,6 +415,7 @@ function openAccountModal() {
     toast(`เภสัชกรที่ใช้งาน: ${e.target.value}`, "success");
   });
   m.body.querySelector('[data-act="install"]').addEventListener("click", () => { m.close(); showInstallGuide(); });
+  m.body.querySelector('[data-act="password"]').addEventListener("click", () => { m.close(); openChangePasswordModal(); });
   m.footer.querySelector('[data-act="signout"]').addEventListener("click", async () => {
     m.close();
     if (isDemo()) return exitDemo();
@@ -421,6 +427,45 @@ function openAccountModal() {
     }
     signOutUser();
   });
+}
+
+function openChangePasswordModal() {
+  const m = openModal({
+    title: "🔒 เปลี่ยนรหัสผ่าน",
+    size: "narrow",
+    body: `
+      <form id="pwForm" class="space-y-3" novalidate>
+        <input type="text" name="username" autocomplete="username" value="${escapeHtml(state.user?.email ?? "")}" hidden />
+        <div><label class="field-label" for="pwCurrent">รหัสผ่านปัจจุบัน</label><input id="pwCurrent" type="password" class="field" autocomplete="current-password" /></div>
+        <div><label class="field-label" for="pwNew">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</label><input id="pwNew" type="password" class="field" autocomplete="new-password" minlength="6" /></div>
+        <div><label class="field-label" for="pwConfirm">ยืนยันรหัสผ่านใหม่</label><input id="pwConfirm" type="password" class="field" autocomplete="new-password" /></div>
+      </form>`,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="pwSave">บันทึกรหัสผ่านใหม่</button>`,
+  });
+  const save = async () => {
+    const btn = m.footer.querySelector("#pwSave");
+    if (btn.disabled) return;
+    const cur = m.body.querySelector("#pwCurrent").value;
+    const next = m.body.querySelector("#pwNew").value;
+    const confirm = m.body.querySelector("#pwConfirm").value;
+    if (!cur || !next) { toast("กรุณากรอกรหัสผ่านให้ครบ", "warn"); return; }
+    if (next.length < 6) { toast("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร", "warn"); return; }
+    if (next !== confirm) { toast("ยืนยันรหัสผ่านใหม่ไม่ตรงกัน", "warn"); return; }
+    if (isDemo()) { toast("(Demo) จำลองการเปลี่ยนรหัสผ่านสำเร็จ", "info"); m.close(); return; }
+    setButtonLoading(btn, true);
+    try {
+      await changeOwnPassword(cur, next);
+      toast("เปลี่ยนรหัสผ่านเรียบร้อย", "success");
+      m.close();
+    } catch (err) {
+      const badCurrent = ["auth/invalid-credential", "auth/wrong-password"].includes(err?.code);
+      toast(badCurrent ? "รหัสผ่านปัจจุบันไม่ถูกต้อง" : mapFirebaseError(err, "เปลี่ยนรหัสผ่านไม่สำเร็จ"), "error");
+    } finally {
+      setButtonLoading(btn, false);
+    }
+  };
+  m.footer.querySelector("#pwSave").addEventListener("click", save);
+  m.body.querySelector("#pwForm").addEventListener("submit", (e) => { e.preventDefault(); save(); });
 }
 
 export function switchTab(tab, { focus = true } = {}) {
@@ -559,7 +604,7 @@ const authHandlers = {
   onSignedOut: (notice) => { if (!isDemo()) showLogin(notice); },
   onPending: (user) => {
     state.mode = "login";
-    $("#pendingEmail").textContent = user?.email ?? "";
+    $("#pendingEmail").textContent = emailToUsername(user?.email ?? "");
     showScreen("pending");
   },
   onReady: () => {

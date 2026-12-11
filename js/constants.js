@@ -16,8 +16,16 @@ export const MASTER_DOC_ID = "master_data";
  * ผู้ใช้ที่อีเมลอยู่ในรายการนี้ ล็อกอินครั้งแรกจะได้โปรไฟล์ role = "admin" อัตโนมัติ
  */
 export const INITIAL_ADMIN_EMAILS = Object.freeze([
-  "pharmacist.admin@example.go.th", // 🔧 เปลี่ยนเป็นอีเมลผู้ดูแลจริงของฝ่าย (และแก้ใน firestore.rules ให้ตรงกัน)
+  "admin@kpnpharm.local", // = username "admin" 🔧 เปลี่ยนได้ (และแก้ใน firestore.rules ให้ตรงกัน)
 ]);
+
+/**
+ * ล็อกอินด้วย Username: Firebase Auth ต้องใช้รูปแบบอีเมล จึงแปลง username → username@USERNAME_EMAIL_DOMAIN
+ * เช่น "somchai" → "somchai@kpnpharm.local" (ไม่ต้องเป็นอีเมลที่มีอยู่จริง)
+ * ผู้ใช้ที่มีอีเมลจริงยังพิมพ์อีเมลเต็มได้ตามปกติ
+ * ⚠️ ถ้าเปลี่ยนโดเมนนี้หลังมีผู้ใช้แล้ว ต้องสร้างบัญชีใน Firebase Authentication ใหม่ทั้งหมด
+ */
+export const USERNAME_EMAIL_DOMAIN = "kpnpharm.local";
 
 export const HISTORY_PAGE_SIZE = 150;
 

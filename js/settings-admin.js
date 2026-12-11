@@ -10,7 +10,8 @@
 
 import { DEFAULT_PERMISSIONS } from "./constants.js";
 import { state, on, lock, unlock, isDemo, activeListenerKeys } from "./state.js";
-import { escapeHtml, normalizeEmail, normalizeText, mapFirebaseError, copyTextWithFeedback, uniq, str } from "./utils.js";
+import { escapeHtml, normalizeEmail, normalizeText, mapFirebaseError, copyTextWithFeedback, uniq, str, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
+import { USERNAME_EMAIL_DOMAIN } from "./constants.js";
 import { fb, isFirebaseConfigured, formatFirestoreDate, FIREBASE_SDK_VERSION } from "./firebase.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, renderChipGroup, setButtonLoading, bindClearButton } from "./ui.js";
 import { saveMasterData, seedMasterData, saveUserProfile, deleteUserDoc, updateOwnName } from "./data-service.js";
@@ -274,12 +275,12 @@ function renderUsers() {
           <span class="badge ${statusBadge}">${escapeHtml(u.status)}</span>
           ${u._invite ? `<span class="badge badge-sync" title="ผู้ใช้ยังไม่เคยเข้าสู่ระบบ — uid จะถูกผูกอัตโนมัติเมื่อเข้าสู่ระบบครั้งแรก">✉️ รอผูก uid</span>` : ""}
         </div>
-        <p class="text-xs text-slate-500 break-all">${escapeHtml(u.email || "-")}${u.uid ? ` • uid: <code>${escapeHtml(u.uid.slice(0, 10))}…</code>` : ""}</p>
+        <p class="text-xs text-slate-500 break-all">👤 ${escapeHtml(emailToUsername(u.email) || "-")}${u.uid ? ` • uid: <code>${escapeHtml(u.uid.slice(0, 10))}…</code>` : ""}</p>
         <p class="text-xs text-slate-500">สิทธิ์ย่อย: ${perms.length ? escapeHtml(perms.join(", ")) : "-"} • วอร์ด: ${u.allowedWards.length ? escapeHtml(u.allowedWards.join(", ")) : "ทุกวอร์ด"}</p>
       </div>
       <div class="flex flex-wrap gap-1.5">
         <button type="button" class="btn btn-ghost btn-sm" data-user-act="edit" data-id="${escapeHtml(u.id)}">✏️ แก้ไข</button>
-        ${u.email ? `<button type="button" class="btn btn-ghost btn-sm" data-user-act="reset" data-id="${escapeHtml(u.id)}" title="ส่งอีเมลตั้งรหัสผ่านใหม่">🔑 รีเซ็ตรหัส</button>` : ""}
+        ${u.email ? `<button type="button" class="btn btn-ghost btn-sm" data-user-act="reset" data-id="${escapeHtml(u.id)}" title="ตั้งรหัสผ่านใหม่">🔑 รีเซ็ตรหัส</button>` : ""}
         ${u.id !== me ? (u.status === "active"
           ? `<button type="button" class="btn btn-danger btn-sm" data-user-act="suspend" data-id="${escapeHtml(u.id)}">⛔ ระงับ</button>`
           : `<button type="button" class="btn btn-soft btn-sm" data-user-act="activate" data-id="${escapeHtml(u.id)}">✓ เปิดใช้งาน</button>`) : ""}
@@ -297,6 +298,7 @@ async function onUsersClick(e) {
   const act = btn.dataset.userAct;
   if (act === "edit") return openUserModal(u);
   if (act === "reset") {
+    if (isUsernameAccount(u.email)) return showUsernameResetGuide(u);
     const ok = await confirmDialog({ title: "ส่งอีเมลรีเซ็ตรหัสผ่าน?", message: `ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่\n${u.email}`, confirmText: "ส่งอีเมล" });
     if (!ok) return;
     if (isDemo()) { toast(`(Demo) จำลองการส่งอีเมลรีเซ็ตไปที่ ${u.email}`, "info"); return; }
@@ -308,14 +310,14 @@ async function onUsersClick(e) {
     const next = act === "suspend" ? "suspended" : "active";
     const ok = await confirmDialog({
       title: next === "suspended" ? "ระงับการใช้งานบัญชี?" : "เปิดใช้งานบัญชี?",
-      message: next === "suspended" ? `${u.fullName} (${u.email}) จะถูกออกจากระบบอัตโนมัติและเข้าใช้งานไม่ได้` : `${u.fullName} (${u.email}) จะเข้าใช้งานได้ทันที`,
+      message: next === "suspended" ? `${u.fullName} (${emailToUsername(u.email)}) จะถูกออกจากระบบอัตโนมัติและเข้าใช้งานไม่ได้` : `${u.fullName} (${emailToUsername(u.email)}) จะเข้าใช้งานได้ทันที`,
       confirmText: next === "suspended" ? "ระงับ" : "เปิดใช้งาน", danger: next === "suspended",
     });
     if (!ok) return;
     return saveUser(u.id, { ...u, status: next }, false, `${next === "suspended" ? "ระงับ" : "เปิดใช้งาน"} ${u.fullName} แล้ว`);
   }
   if (act === "delete") {
-    const ok = await confirmDialog({ title: "ลบคำเชิญ?", message: `ลบคำเชิญของ ${u.email}`, confirmText: "ลบ", danger: true });
+    const ok = await confirmDialog({ title: "ลบคำเชิญ?", message: `ลบคำเชิญของ ${emailToUsername(u.email)}`, confirmText: "ลบ", danger: true });
     if (!ok) return;
     try { await deleteUserDoc(u.id); toast("ลบคำเชิญแล้ว", "success"); } catch (err) { toast(mapFirebaseError(err), "error"); }
   }
@@ -344,12 +346,13 @@ function openUserModal(user) {
   body.className = "space-y-4";
   body.innerHTML = `
     ${isNew ? `<div class="rounded-xl bg-sky-50 border border-sky-200 p-3 text-xs text-sky-900 leading-relaxed">
-      ขั้นตอน: (1) สร้างบัญชี Email/Password ใน <b>Firebase Console → Authentication → Users → Add user</b> (2) เพิ่มโปรไฟล์ที่นี่ — ใส่ <b>uid</b> ถ้ามี หรือเว้นว่างเพื่อสร้าง “คำเชิญด้วยอีเมล” ระบบจะผูก uid อัตโนมัติเมื่อผู้ใช้เข้าสู่ระบบครั้งแรก
+      ขั้นตอน: (1) ใน <b>Firebase Console → Authentication → Users → Add user</b> ใส่ Email เป็น <b>username@${escapeHtml(USERNAME_EMAIL_DOMAIN)}</b> (เช่น somchai@${escapeHtml(USERNAME_EMAIL_DOMAIN)}) และรหัสผ่าน (2) เพิ่มโปรไฟล์ที่นี่ด้วย username เดียวกัน — ไม่ต้องใส่ uid ระบบจะผูกให้อัตโนมัติเมื่อผู้ใช้เข้าสู่ระบบครั้งแรก
     </div>` : ""}
     <div class="grid sm:grid-cols-2 gap-3">
       <div>
-        <label class="field-label" for="uEmail">อีเมล<span class="req">*</span></label>
-        <input id="uEmail" type="email" class="field" value="${escapeHtml(u.email)}" ${isNew ? "" : "disabled"} autocomplete="off" />
+        <label class="field-label" for="uEmail">ชื่อผู้ใช้ (Username)<span class="req">*</span></label>
+        <input id="uEmail" type="text" class="field" value="${escapeHtml(emailToUsername(u.email))}" ${isNew ? "" : "disabled"} autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="เช่น somchai" />
+        <p id="uEmailHint" class="section-hint mt-1 break-all">${isNew ? `อีเมลในระบบ: -` : `อีเมลในระบบ: ${escapeHtml(u.email)}`}</p>
       </div>
       <div>
         <label class="field-label" for="uName">ชื่อ-สกุล (แสดงผล)<span class="req">*</span></label>
@@ -381,6 +384,10 @@ function openUserModal(user) {
     size: "wide", body,
     footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="uSave">💾 บันทึก</button>`,
   });
+  if (isNew) {
+    const inp = body.querySelector("#uEmail");
+    inp.addEventListener("input", () => { body.querySelector("#uEmailHint").textContent = `อีเมลในระบบ: ${usernameToEmail(inp.value) || "-"} (ใช้ใส่ใน Firebase Console)`; });
+  }
   renderSegmented(body.querySelector("#uRole"), [{ value: "pharmacist", label: "Pharmacist" }, { value: "admin", label: "Admin" }], model.role, (v) => { model.role = v; });
   renderSegmented(body.querySelector("#uStatus"), [{ value: "active", label: "active" }, { value: "suspended", label: "suspended" }, ...(model.status === "pending" ? [{ value: "pending", label: "pending (รออนุมัติ)" }] : [])], model.status, (v) => { model.status = v; });
   body.addEventListener("click", (e) => {
@@ -396,13 +403,15 @@ function openUserModal(user) {
 
   m.footer.querySelector("#uSave").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
-    const email = normalizeEmail(body.querySelector("#uEmail").value);
+    const rawUser = str(body.querySelector("#uEmail").value).trim().toLowerCase();
+    const email = isNew ? usernameToEmail(rawUser) : u.email;
+    if (isNew && !rawUser.includes("@") && !USERNAME_RE.test(rawUser)) { toast("Username ใช้ได้เฉพาะ a-z, 0-9, . _ - (2–40 ตัว ขึ้นต้นด้วยตัวอักษร/ตัวเลข)", "warn"); return; }
     const fullName = normalizeText(body.querySelector("#uName").value, 120);
     const uid = isNew ? str(body.querySelector("#uUid").value).trim() : u.uid;
-    if (!EMAIL_RE.test(email)) { toast("รูปแบบอีเมลไม่ถูกต้อง", "warn"); return; }
+    if (!EMAIL_RE.test(email)) { toast("รูปแบบชื่อผู้ใช้/อีเมลไม่ถูกต้อง", "warn"); return; }
     if (!fullName) { toast("กรุณากรอกชื่อ-สกุล", "warn"); return; }
     if (isNew && uid && !/^[A-Za-z0-9_-]{6,128}$/.test(uid)) { toast("รูปแบบ UID ไม่ถูกต้อง", "warn"); return; }
-    if (isNew && state.users.some((x) => x.email === email)) { toast("มีผู้ใช้ที่ใช้อีเมลนี้อยู่แล้ว", "warn"); return; }
+    if (isNew && state.users.some((x) => x.email === email)) { toast("มีผู้ใช้ที่ใช้ชื่อผู้ใช้นี้อยู่แล้ว", "warn"); return; }
     const data = self
       ? { ...u, fullName }
       : { uid, email, fullName, role: model.role, status: model.status, permissions: model.perms, allowedWards: [...model.wards] };
@@ -414,6 +423,48 @@ function openUserModal(user) {
   });
 }
 
+/**
+ * บัญชีแบบ username ไม่มีกล่องจดหมาย และ Firebase Console ตั้งรหัสผ่านให้ผู้อื่นโดยตรงไม่ได้ (ส่งได้แค่อีเมลรีเซ็ต)
+ * → ลบบัญชีใน Console แล้วสร้างใหม่ด้วย username เดิม + รหัสใหม่ → กด "ผูกบัญชีใหม่" ให้โปรไฟล์เดิม (สิทธิ์เดิม)
+ *   กลายเป็นคำเชิญ ระบบจะผูก uid ใหม่ให้อัตโนมัติเมื่อผู้ใช้ล็อกอิน
+ */
+function showUsernameResetGuide(u) {
+  const self = u.id === state.user?.uid;
+  const username = emailToUsername(u.email);
+  const m = openModal({
+    title: `🔑 ตั้งรหัสผ่านใหม่ให้ ${u.fullName || username}`,
+    size: "narrow",
+    body: `
+      ${self ? `<p class="text-sm text-slate-700">เปลี่ยนรหัสผ่านของตัวเองได้ที่เมนู <b>บัญชีผู้ใช้ (มุมขวาบน) → 🔒 เปลี่ยนรหัสผ่าน</b></p>` : `
+      <p class="text-sm text-slate-600 mb-2">บัญชีแบบ username ไม่มีอีเมลจริง และ Firebase Console ตั้งรหัสให้ผู้อื่นโดยตรงไม่ได้ จึงใช้วิธีสร้างบัญชีใหม่ (สิทธิ์และประวัติการบันทึกยังอยู่ครบ)</p>
+      <ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-700 leading-relaxed">
+        <li><b>Firebase Console → Authentication → Users</b> → ค้นหา <code class="break-all">${escapeHtml(u.email)}</code> → <b>⋮ → Delete account</b></li>
+        <li><b>Add user</b> → Email: <code class="break-all">${escapeHtml(u.email)}</code> → ใส่รหัสผ่านใหม่ → Add user</li>
+        <li>กลับมาที่นี่ กด <b>🔁 ผูกบัญชีใหม่</b> ด้านล่าง</li>
+        <li>แจ้งผู้ใช้ล็อกอินด้วย username <b>${escapeHtml(username)}</b> + รหัสใหม่ แล้วให้เปลี่ยนรหัสเองที่เมนูบัญชีผู้ใช้</li>
+      </ol>`}`,
+    footer: self ? "" : `<button type="button" class="btn btn-ghost" data-close>ปิด</button><button type="button" class="btn btn-primary" id="rebindBtn">🔁 ผูกบัญชีใหม่</button>`,
+  });
+  m.footer.querySelector("#rebindBtn")?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    if (u._invite) { toast("บัญชีนี้เป็นคำเชิญอยู่แล้ว — ผู้ใช้ล็อกอินได้ทันที", "info"); m.close(); return; }
+    if (!lock("user")) return;
+    setButtonLoading(btn, true);
+    try {
+      // สร้างคำเชิญจากโปรไฟล์เดิม (สิทธิ์เดิม) แล้วลบโปรไฟล์ uid เก่า
+      await saveUserProfile(u.email, { ...u, uid: "" }, { isNew: true });
+      await deleteUserDoc(u.id);
+      toast(`พร้อมแล้ว — ${username} ล็อกอินด้วยรหัสใหม่ได้เลย`, "success");
+      m.close();
+    } catch (err) {
+      toast(err?.code === "already-exists" ? "มีคำเชิญของผู้ใช้นี้อยู่แล้ว" : mapFirebaseError(err, "ผูกบัญชีใหม่ไม่สำเร็จ"), "error");
+    } finally {
+      setButtonLoading(btn, false);
+      unlock("user");
+    }
+  });
+}
+
 function showFirebaseGuide() {
   openModal({
     title: "📘 สร้างบัญชีผู้ใช้ใน Firebase Authentication",
@@ -422,15 +473,17 @@ function showFirebaseGuide() {
       <ol class="list-decimal pl-5 space-y-2 text-sm text-slate-700 leading-relaxed">
         <li>เปิด <b>Firebase Console</b> → เลือกโปรเจกต์ → <b>Build → Authentication</b></li>
         <li>แท็บ <b>Sign-in method</b> → เปิด <b>Email/Password</b> (ครั้งแรกครั้งเดียว)</li>
-        <li>แท็บ <b>Users</b> → <b>Add user</b> → ใส่อีเมลและรหัสผ่านชั่วคราว → <b>Add user</b></li>
+        <li>แท็บ <b>Users</b> → <b>Add user</b> → ช่อง Email ใส่ <b>username@${escapeHtml(USERNAME_EMAIL_DOMAIN)}</b> (เช่น <code>somchai@${escapeHtml(USERNAME_EMAIL_DOMAIN)}</code>) และรหัสผ่าน → <b>Add user</b></li>
         <li>คัดลอก <b>User UID</b> ของบัญชีที่สร้าง (ไม่บังคับ)</li>
-        <li>กลับมาที่หน้านี้ → <b>➕ เพิ่มผู้ใช้</b> → ใส่อีเมล ชื่อ และ UID (ถ้ามี) → กำหนดบทบาท/สิทธิ์/วอร์ด → บันทึก
+        <li>กลับมาที่หน้านี้ → <b>➕ เพิ่มผู้ใช้</b> → ใส่ username (เช่น <code>somchai</code>) ชื่อ และ UID (ถ้ามี) → กำหนดบทบาท/สิทธิ์/วอร์ด → บันทึก
           <ul class="list-disc pl-5 mt-1 text-xs text-slate-500">
             <li>ใส่ UID → สร้างโปรไฟล์ <code>ipd_pharm_users/{uid}</code> ทันที</li>
             <li>ไม่ใส่ UID → สร้างคำเชิญ <code>ipd_pharm_users/{อีเมล}</code> ระบบจะผูก uid ให้อัตโนมัติตอนเข้าสู่ระบบครั้งแรก</li>
           </ul>
         </li>
-        <li>แจ้งผู้ใช้ให้เข้าสู่ระบบ แล้วกด <b>🔑 รีเซ็ตรหัส</b> เพื่อให้ผู้ใช้ตั้งรหัสผ่านเอง (แนะนำ)</li>
+        <li>แจ้ง username และรหัสผ่านให้ผู้ใช้ → ผู้ใช้ล็อกอินด้วย <b>username</b> ได้ทันที (ไม่ต้องพิมพ์ @${escapeHtml(USERNAME_EMAIL_DOMAIN)})</li>
+        <li>ผู้ใช้เปลี่ยนรหัสผ่านเองได้ที่ <b>เมนูบัญชีผู้ใช้ → 🔒 เปลี่ยนรหัสผ่าน</b></li>
+        <li>ลืมรหัสผ่าน: กด <b>🔑 รีเซ็ตรหัส</b> ที่ผู้ใช้คนนั้น แล้วทำตามขั้นตอน (ลบและสร้างบัญชีใหม่ใน Console → กด “ผูกบัญชีใหม่”)</li>
         <li>ผู้ใช้ที่ล็อกอินโดยยังไม่มีโปรไฟล์/คำเชิญ จะได้สถานะ <b>pending</b> (ไม่มีสิทธิ์ใด ๆ) — Admin กด <b>✓ เปิดใช้งาน</b> เพื่ออนุมัติ</li>
         <li>ต้องการปิดบัญชีถาวร: ระงับ (suspended) ที่นี่ และ Disable ใน Firebase Console</li>
       </ol>
@@ -453,7 +506,7 @@ function renderMe() {
       </div>
     </form>
     <dl class="grid grid-cols-3 gap-y-1.5 text-sm mt-3">
-      <dt class="text-slate-500">อีเมล</dt><dd class="col-span-2 break-all">${escapeHtml(p.email || state.user?.email || "-")}</dd>
+      <dt class="text-slate-500">ชื่อผู้ใช้</dt><dd class="col-span-2 break-all">${escapeHtml(emailToUsername(p.email || state.user?.email) || "-")}</dd>
       <dt class="text-slate-500">บทบาท</dt><dd class="col-span-2">${p.role === "admin" ? "Admin" : "Pharmacist"}</dd>
       <dt class="text-slate-500">สิทธิ์ย่อย</dt><dd class="col-span-2">${escapeHtml(perms.join(", ") || "-")}</dd>
       <dt class="text-slate-500">วอร์ด</dt><dd class="col-span-2">${escapeHtml(p.allowedWards?.length ? p.allowedWards.join(", ") : "ทุกวอร์ด")}</dd>

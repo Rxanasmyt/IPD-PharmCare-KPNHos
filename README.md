@@ -78,12 +78,12 @@ npx http-server -p 8080 -c-1 .
 5. **ไม่ต้องสร้าง Index** เพราะทุก query เป็นแบบ single-field (`orderBy createdAt`, ช่วง `serviceDate`, `an ==`) ซึ่ง Firestore สร้าง index ให้อัตโนมัติ
 
 ### 3.4 ตั้งผู้ดูแลระบบ (Admin) คนแรก
-1. แก้อีเมล Admin ให้ **ตรงกันทั้ง 2 ไฟล์** (ตัวพิมพ์เล็กทั้งหมด)
-   - `js/constants.js` → `INITIAL_ADMIN_EMAILS`
-   - `firestore.rules` → ฟังก์ชัน `initialAdminEmails()` (แล้ว Publish rules ใหม่)
-2. **Authentication → Users → Add user** → ใส่อีเมลนั้นและรหัสผ่าน
-   > สร้างบัญชีนี้ทันทีหลัง deploy rules เพราะอีเมลใน Firebase Auth ซ้ำกันไม่ได้ จึงไม่มีใครสมัครอีเมลนี้แทนได้
-3. เปิดแอป → เข้าสู่ระบบด้วยอีเมลนั้น → ระบบสร้าง `ipd_pharm_users/{uid}` ให้อัตโนมัติด้วย `role: "admin"`, `status: "active"`
+> แอปล็อกอินด้วย **Username + Password** — เบื้องหลังระบบแปลง username เป็นอีเมลภายใน `username@kpnpharm.local` (ไม่ใช่อีเมลจริง) เพราะ Firebase Auth แบบ Email/Password ต้องใช้รูปแบบอีเมล
+
+1. Admin เริ่มต้นคือ username **`admin`** (= `admin@kpnpharm.local`) ตั้งไว้แล้วทั้ง `js/constants.js` → `INITIAL_ADMIN_EMAILS` และ `firestore.rules` → `initialAdminEmails()` (ถ้าจะเปลี่ยน ต้องแก้ให้ตรงกันทั้ง 2 ไฟล์ แล้ว Publish rules ใหม่)
+2. **Authentication → Users → Add user** → Email: `admin@kpnpharm.local` + รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)
+   > สร้างบัญชีนี้ทันทีหลัง deploy rules เพราะอีเมลใน Firebase Auth ซ้ำกันไม่ได้ จึงไม่มีใครสมัครชื่อนี้แทนได้
+3. เปิดแอป → ชื่อผู้ใช้ `admin` + รหัสผ่าน → ระบบสร้าง `ipd_pharm_users/{uid}` ให้อัตโนมัติด้วย `role: "admin"`, `status: "active"`
 4. ไปแท็บ **⚙️ ตั้งค่า & บัญชี** → กด **🌱 Seed Default Master Data** เพื่อเติมรายการหอผู้ป่วยและยาพื้นฐาน (รวมยา HAD) ปุ่มนี้เติมเฉพาะหมวดที่ยังว่าง ไม่เขียนทับข้อมูลเดิม แล้วปรับชื่อวอร์ด/ยา/เภสัชกรให้ตรงกับโรงพยาบาล
 
 **ทางเลือก (ตั้ง Admin ด้วยมือ):** ใน Firestore Console สร้างเอกสาร `ipd_pharm_users/{UID ของ Admin}` ดังนี้
@@ -101,11 +101,13 @@ npx http-server -p 8080 -c-1 .
 ```
 
 ### 3.5 เพิ่มเภสัชกรและผูก `uid`
-1. **Firebase Console → Authentication → Users → Add user** → อีเมล + รหัสผ่านชั่วคราว
-2. ในแอป (Admin) → แท็บ **ตั้งค่า & บัญชี → ➕ เพิ่มผู้ใช้** → ใส่อีเมล ชื่อ และกำหนดสิทธิ์
+1. **Firebase Console → Authentication → Users → Add user** → Email: `<username>@kpnpharm.local` (เช่น `somchai@kpnpharm.local`) + รหัสผ่านชั่วคราว
+   - username ใช้ได้เฉพาะ a-z, 0-9, `.` `_` `-` ยาว 2–40 ตัว (ตัวพิมพ์เล็ก)
+2. ในแอป (Admin) → แท็บ **ตั้งค่า & บัญชี → ➕ เพิ่มผู้ใช้** → ใส่ username ชื่อ และกำหนดสิทธิ์ (แอปแสดงอีเมลระบบที่ต้องสร้างใน Console ให้ใต้ช่อง)
    - **ใส่ UID** (คัดลอกจากหน้า Users ใน Console) → สร้าง `ipd_pharm_users/{uid}` ทันที
    - **ไม่ใส่ UID** → สร้าง “คำเชิญ” `ipd_pharm_users/{อีเมลตัวเล็ก}` เมื่อผู้ใช้เข้าสู่ระบบครั้งแรก แอปจะ **ผูก uid อัตโนมัติ** (สร้าง `users/{uid}` ด้วยค่าเดียวกับคำเชิญแล้วลบคำเชิญใน batch เดียว) Rules บังคับให้ค่า role/status/permissions/allowedWards ต้องตรงกับคำเชิญทุกตัว
-3. กด **🔑 รีเซ็ตรหัส** เพื่อส่งอีเมลให้ผู้ใช้ตั้งรหัสผ่านเอง (หรือผู้ใช้กด “ลืมรหัสผ่าน?” ที่หน้า login)
+3. ผู้ใช้ล็อกอินด้วย username + รหัสชั่วคราว แล้วเปลี่ยนรหัสเองที่ **เมนูบัญชีผู้ใช้ (มุมขวาบน) → 🔒 เปลี่ยนรหัสผ่าน**
+   - **ลืมรหัสผ่าน:** Firebase Console ตั้งรหัสให้ผู้อื่นโดยตรงไม่ได้ (ส่งได้แค่อีเมลรีเซ็ต ซึ่งบัญชี username ไม่มีกล่องจดหมาย) ให้ Admin ลบบัญชีนั้นใน Console → Add user ใหม่ด้วยอีเมลเดิม + รหัสใหม่ → ในแอปกด **🔑 รีเซ็ตรหัส → 🔁 ผูกบัญชีใหม่** โปรไฟล์และสิทธิ์เดิมจะกลายเป็นคำเชิญ และผูกกับบัญชีใหม่เมื่อผู้ใช้ล็อกอิน (ประวัติการบันทึกเดิมยังอยู่ครบ)
 4. ผู้ใช้ที่เข้าสู่ระบบได้แต่ยังไม่มีโปรไฟล์หรือคำเชิญ จะได้โปรไฟล์ `status: "pending"` ที่ไม่มีสิทธิ์ใด ๆ และเห็นหน้า “รอผู้ดูแลอนุมัติ” Admin กด **✓ เปิดใช้งาน** แล้วหน้าจอของผู้ใช้จะเข้าระบบให้เอง
 
 **บทบาทและสิทธิ์**
@@ -208,7 +210,7 @@ npx firebase-tools emulators:start --only auth,firestore --project demo-ipd
 |---|---|
 | `auth/unauthorized-domain` | เพิ่มโดเมนใน Authentication → Settings → Authorized domains |
 | `auth/operation-not-allowed` | เปิด Email/Password ใน Sign-in method |
-| ล็อกอินแล้วขึ้น “รอผู้ดูแลอนุมัติ” | Admin กด ✓ เปิดใช้งาน หรือสร้างคำเชิญด้วยอีเมลนั้นก่อน |
+| ล็อกอินแล้วขึ้น “รอผู้ดูแลอนุมัติ” | Admin กด ✓ เปิดใช้งาน หรือสร้างคำเชิญด้วย username นั้นก่อน |
 | `permission-denied` ตอนบันทึก | ตรวจ `status`, `allowedWards` และว่า Publish `firestore.rules` ล่าสุดแล้ว |
 | Admin คนแรกไม่ได้สิทธิ์ admin | อีเมลใน `INITIAL_ADMIN_EMAILS` กับ `initialAdminEmails()` ต้องตรงกันและเป็นตัวพิมพ์เล็ก |
 | ไม่เห็นเวอร์ชันใหม่ | เปลี่ยน `CACHE_VERSION` ใน `sw.js` แล้วกด “อัปเดตเลย” |

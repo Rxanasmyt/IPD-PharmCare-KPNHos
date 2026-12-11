@@ -234,6 +234,15 @@ export async function signIn(email, password, remember) {
   return signInWithEmailAndPassword(fb.auth, normalizeEmail(email), String(password ?? ""));
 }
 
+/** เปลี่ยนรหัสผ่านของตัวเอง (ยืนยันรหัสเดิมก่อน) */
+export async function changeOwnPassword(currentPassword, newPassword) {
+  if (!fb.ready || !fb.auth.currentUser) throw Object.assign(new Error("no user"), { code: "auth/requires-recent-login" });
+  const { EmailAuthProvider, reauthenticateWithCredential, updatePassword } = fb.A;
+  const user = fb.auth.currentUser;
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, String(currentPassword ?? "")));
+  await updatePassword(user, String(newPassword ?? ""));
+}
+
 export async function sendReset(email) {
   await initFirebase();
   if (!fb.ready) throw fb.error ?? new Error("firebase-not-configured");

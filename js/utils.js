@@ -3,7 +3,7 @@
  * debounce, หารปลอดภัย, คัดลอก, export CSV/JSON, สร้างข้อความสรุป, แปล error ภาษาไทย
  * ===================================================================== */
 
-import { DETECTION_SOURCES, OUTCOMES, SEVERITY_LEVELS, RISK } from "./constants.js";
+import { DETECTION_SOURCES, OUTCOMES, SEVERITY_LEVELS, RISK, USERNAME_EMAIL_DOMAIN } from "./constants.js";
 
 /* ---------- ความปลอดภัย (XSS) ---------- */
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
@@ -101,6 +101,23 @@ export function normalizeDrugName(v) {
 export function normalizeEmail(v) {
   return str(v).trim().toLowerCase();
 }
+/* ---------- Username ↔ Email (ล็อกอินด้วย username) ---------- */
+const USERNAME_SUFFIX = `@${USERNAME_EMAIL_DOMAIN}`;
+export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,39}$/;
+/** "Somchai" → "somchai@kpnpharm.local" | อีเมลเต็ม → คืนอีเมลตัวพิมพ์เล็ก */
+export function usernameToEmail(input) {
+  const v = str(input).trim().toLowerCase();
+  if (!v) return "";
+  return v.includes("@") ? v : `${v}${USERNAME_SUFFIX}`;
+}
+/** อีเมลแบบ username → แสดงเป็น username, อีเมลจริง → แสดงอีเมลเต็ม */
+export function emailToUsername(email) {
+  const e = normalizeEmail(email);
+  return e.endsWith(USERNAME_SUFFIX) ? e.slice(0, -USERNAME_SUFFIX.length) : e;
+}
+/** บัญชีแบบ username (ไม่มีกล่องจดหมายจริง → รีเซ็ตรหัสผ่านทางอีเมลไม่ได้) */
+export const isUsernameAccount = (email) => normalizeEmail(email).endsWith(USERNAME_SUFFIX);
+
 export function uniq(list) {
   return [...new Set(arr(list).map((x) => (typeof x === "string" ? x.trim() : x)).filter((x) => x !== ""))];
 }
@@ -299,13 +316,13 @@ export function formatThreadText(logs, mode = "general") {
 
 /* ---------- Thai error mapper ---------- */
 const AUTH_ERRORS = {
-  "auth/invalid-email": "รูปแบบอีเมลไม่ถูกต้อง",
+  "auth/invalid-email": "รูปแบบชื่อผู้ใช้ไม่ถูกต้อง",
   "auth/missing-email": "กรุณากรอกอีเมล",
   "auth/missing-password": "กรุณากรอกรหัสผ่าน",
   "auth/user-disabled": "บัญชีนี้ถูกปิดใช้งานใน Firebase Authentication — ติดต่อผู้ดูแลระบบ",
   "auth/user-not-found": "ไม่พบบัญชีผู้ใช้นี้",
-  "auth/wrong-password": "อีเมลหรือรหัสผ่านไม่ถูกต้อง",
-  "auth/invalid-credential": "อีเมลหรือรหัสผ่านไม่ถูกต้อง",
+  "auth/wrong-password": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
+  "auth/invalid-credential": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
   "auth/invalid-login-credentials": "อีเมลหรือรหัสผ่านไม่ถูกต้อง",
   "auth/too-many-requests": "พยายามเข้าสู่ระบบหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่",
   "auth/network-request-failed": "เชื่อมต่อเครือข่ายไม่ได้ — ตรวจสอบ Wi-Fi/อินเทอร์เน็ต",
@@ -316,6 +333,7 @@ const AUTH_ERRORS = {
   "auth/internal-error": "เกิดข้อผิดพลาดภายในระบบยืนยันตัวตน กรุณาลองใหม่",
   "auth/web-storage-unsupported": "เบราว์เซอร์ปิดการใช้งาน storage (เช่น โหมดส่วนตัว) — ไม่สามารถจดจำการเข้าสู่ระบบได้",
   "auth/requires-recent-login": "กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่",
+  "auth/weak-password": "รหัสผ่านสั้นเกินไป (อย่างน้อย 6 ตัวอักษร)",
 };
 const FIRESTORE_ERRORS = {
   "permission-denied": "ไม่มีสิทธิ์ดำเนินการนี้ (ตรวจสอบสถานะบัญชี/สิทธิ์ หรือ Security Rules)",

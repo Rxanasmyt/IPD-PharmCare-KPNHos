@@ -15,9 +15,10 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ⚠️ ต้องตรงกับ INITIAL_ADMIN_EMAILS ใน js/constants.js (ตัวพิมพ์เล็กทั้งหมด)
+    // ล็อกอินด้วย username "admin" = อีเมล "admin@kpnpharm.local"
     // สร้างบัญชีอีเมลเหล่านี้ใน Firebase Authentication ก่อน deploy เพื่อไม่ให้ผู้อื่นสมัครอีเมลนั้นแทน
     function initialAdminEmails() {
-      return ['pharmacist.admin@example.go.th'];
+      return ['admin@kpnpharm.local'];
     }
 
     // ---------- helpers ----------

@@ -12,12 +12,13 @@
 
 // 🔧 ใส่ค่าคอนฟิกของโปรเจกต์ Firebase ของโรงพยาบาลที่นี่ (ค่าเหล่านี้ไม่ใช่ความลับ — ความปลอดภัยอยู่ที่ Security Rules)
 export const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",                         // เช่น "AIzaSy..."
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",  // เช่น "kpn-ipd-pharmcare.firebaseapp.com"
-  projectId: "YOUR_PROJECT_ID",                   // เช่น "kpn-ipd-pharmcare"
-  storageBucket: "YOUR_PROJECT_ID.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID",
+  apiKey: "AIzaSyAdl3nvghpMB2YztFIs8jt7-hb1hxmXeAE",
+  authDomain: "kpn-ipd-pharmcare.firebaseapp.com",
+  projectId: "kpn-ipd-pharmcare",
+  storageBucket: "kpn-ipd-pharmcare.firebasestorage.app",
+  messagingSenderId: "805383104407",
+  appId: "1:805383104407:web:2987127e7deeb8f6f946d2",
+  measurementId: "G-8HMR7Q670Z",
 };
 
 // เวอร์ชัน SDK (ต้องตรงกับ URL ที่ sw.js อนุญาตให้ cache)

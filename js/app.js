@@ -90,7 +90,7 @@ function setupInstall() {
     state.install.deferredPrompt = null;
     state.install.installed = true;
     renderInstallButtons();
-    toast("ติดตั้งแอป IPD PharmCare เรียบร้อย", "success");
+    toast("ติดตั้งแอป WardRx เรียบร้อย", "success");
   });
   ["installBtn", "loginInstallBtn"].forEach((id) => $(`#${id}`)?.addEventListener("click", handleInstallClick));
   renderInstallButtons();
@@ -116,7 +116,7 @@ async function handleInstallClick() {
 export function showInstallGuide() {
   const ios = isIos();
   openModal({
-    title: "📲 ติดตั้ง IPD PharmCare บนอุปกรณ์",
+    title: "📲 ติดตั้ง WardRx บนอุปกรณ์",
     body: `
       <div class="space-y-3 text-sm text-slate-700 leading-relaxed">
         <div class="rounded-xl border ${ios ? "border-brand-200 bg-brand-50" : "border-slate-200"} p-3">
@@ -129,7 +129,7 @@ export function showInstallGuide() {
         </div>
         <div class="rounded-xl border border-slate-200 p-3">
           <p class="font-bold mb-1">คอมพิวเตอร์ Windows / macOS (Chrome หรือ Edge)</p>
-          <p>คลิกไอคอน <b>ติดตั้ง (⊕)</b> ที่ด้านขวาของแถบที่อยู่ หรือเมนู ⋮ → <b>ติดตั้ง IPD PharmCare</b></p>
+          <p>คลิกไอคอน <b>ติดตั้ง (⊕)</b> ที่ด้านขวาของแถบที่อยู่ หรือเมนู ⋮ → <b>ติดตั้ง WardRx</b></p>
         </div>
         <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">🖥️ เครื่องส่วนกลาง: ติดตั้งได้ แต่ <b>อย่า</b> ติ๊ก “จดจำการเข้าสู่ระบบ” และออกจากระบบทุกครั้งหลังเลิกเวร</p>
         <p class="text-xs text-slate-500">หมายเหตุ: การติดตั้งต้องเปิดผ่าน HTTPS (หรือ http://localhost)</p>

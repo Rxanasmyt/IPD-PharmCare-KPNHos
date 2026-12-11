@@ -42,7 +42,7 @@ export function init(appCtx) {
   filters.quarter = currentQuarter();
   const panel = document.getElementById("tab-dashboard");
   panel.innerHTML = `
-    <div class="print-only mb-2"><p class="text-lg font-bold">IPD PharmCare — รายงานผลงานการบริบาลทางเภสัชกรรมผู้ป่วยใน</p></div>
+    <div class="print-only mb-2"><p class="text-lg font-bold">WardRx — รายงานผลงานการบริบาลทางเภสัชกรรมผู้ป่วยใน</p></div>
     <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
       <div>
         <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">Dashboard นำเสนอผลงานการบริบาลผู้ป่วยใน</h2>
@@ -234,7 +234,7 @@ function computeStats(list) {
 function kpiSummaryText(s) {
   const r = currentRange();
   return [
-    `📊 สรุปผลงานการบริบาลทางเภสัชกรรมผู้ป่วยใน (IPD PharmCare)${isDemo() ? " [DEMO]" : ""}`,
+    `📊 สรุปผลงานการบริบาลทางเภสัชกรรมผู้ป่วยใน (WardRx)${isDemo() ? " [DEMO]" : ""}`,
     `ช่วงเวลา: ${r.label} (${formatServiceDate(r.start)} – ${formatServiceDate(r.end)}) | Ward: ${filters.ward || "ทั้งหมด"} | เภสัชกร: ${filters.pharmacist || "ทั้งหมด"}`,
     `• จำนวน Intervention ทั้งหมด: ${fmtInt(s.total)} ครั้ง (ผู้ป่วย ${fmtInt(s.anCount)} AN)`,
     `• อัตราการยอมรับของแพทย์: ${s.acceptRate === null ? "– (ยังไม่มีผลตอบรับ)" : s.acceptRate.toFixed(1) + "%"} (Accepted ${s.byOutcome.Accepted} + Modified ${s.byOutcome.Modified} จาก ${s.responded} รายการที่มีผลตอบรับ; Rejected ${s.byOutcome.Rejected}; รอติดตาม ${s.byOutcome.Pending})`,
@@ -503,7 +503,7 @@ async function backupJson() {
   try {
     const logs = await fetchAllLogs();
     downloadJson(`ipd-pharmcare-backup_${isDemo() ? "DEMO_" : ""}${fileStamp()}.json`, {
-      app: "IPD PharmCare Log",
+      app: "WardRx",
       exportedAt: new Date().toISOString(),
       exportedBy: state.profile?.email ?? "",
       demo: isDemo(),

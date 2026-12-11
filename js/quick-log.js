@@ -39,6 +39,12 @@ let draftOffer = null;    // ฉบับร่างที่ยังรอผ
 let currentAlerts = [];   // ประวัติแพ้ยา/ADR ของ AN ที่กำลังกรอก
 let warnedDrug = "";      // ยาที่แจ้งเตือนแพ้ไปแล้ว (เตือนครั้งเดียวต่อยา)
 
+/** บันทึกได้โดยไม่มี DRP: มีผลประเมินเทคนิค และไม่มีขั้นตอนที่ "ก่อนสอน" ทำไม่ถูก */
+function techOnlyOk(v) {
+  const list = arr(v?.techChecks);
+  return list.length > 0 && !list.some((c) => arr(c.pre).includes("N"));
+}
+
 /* =====================================================================
  * createLogForm — ตัวสร้างฟอร์มที่ใช้ร่วมกัน (Tab 1 + Edit modal)
  * ===================================================================== */
@@ -103,7 +109,7 @@ export function createLogForm(root, opts = {}) {
       <section class="card card-pad space-y-2" aria-labelledby="${p}-preset-title">
         <div class="flex items-center justify-between gap-2">
           <h3 id="${p}-preset-title" class="section-title"><span class="sec-ico" aria-hidden="true">⚡</span>Preset ด่วน</h3>
-          <span class="section-hint">แตะเพื่อเติมชิป/ผลลัพธ์อัตโนมัติ</span>
+          <span class="section-hint"><span class="hidden sm:inline">แตะเพื่อเติมชิป/ผลลัพธ์อัตโนมัติ</span><span class="sm:hidden">ปัดซ้าย–ขวาดูเพิ่ม →</span></span>
         </div>
         <div id="${p}-presets" class="flex flex-wrap gap-2"></div>
         <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
@@ -149,7 +155,7 @@ export function createLogForm(root, opts = {}) {
       <section class="card card-pad space-y-3" data-sec="drp" aria-labelledby="${p}-drp-title">
         <h3 id="${p}-drp-title" class="section-title"><span class="sec-ico" aria-hidden="true">🧩</span>ปัญหา DRP & การจัดการ</h3>
         <div>
-          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าเป็นการประเมินเทคนิคการใช้ยาอย่างเดียว</span></span>
+          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span></span>
           <div id="${p}-drp" class="flex flex-wrap gap-2"></div>
         </div>
         <div id="${p}-drpdet" class="space-y-3" aria-live="polite"></div>
@@ -186,8 +192,8 @@ export function createLogForm(root, opts = {}) {
           <div id="${p}-sev" class="seg seg-wrap seg-sev w-full grid grid-cols-1 sm:grid-cols-3"></div>
         </div>
         <div class="switch-row rounded-xl bg-amber-50/60 border border-amber-100 px-3 py-1">
-          <label for="${p}-hl" class="text-sm font-semibold text-amber-900 cursor-pointer">⭐ ปักหมุดเป็นเคสผลงานเด่นของฝ่าย</label>
-          <button id="${p}-hl" type="button" role="switch" class="switch" aria-checked="false"></button>
+          <label id="${p}-hl-label" for="${p}-hl" class="text-sm font-semibold text-amber-900 cursor-pointer">⭐ ปักหมุดเป็นเคสผลงานเด่นของฝ่าย</label>
+          <button id="${p}-hl" type="button" role="switch" class="switch" aria-checked="false" aria-labelledby="${p}-hl-label"></button>
         </div>
       </section>
     </div>
@@ -675,8 +681,20 @@ export function createLogForm(root, opts = {}) {
     const meta = drugMeta(el.drug.value);
     if (meta) el.drug.value = meta.name; // ใช้ชื่อมาตรฐานจาก master
     updateHad();
-    if (meta?.isHad && !model.riskTags.has(RISK.HAD)) { model.riskTags.add(RISK.HAD); renderRisk(); renderInt(); }
+    if (meta?.isHad && !model.riskTags.has(RISK.HAD)) afterPointer(() => { model.riskTags.add(RISK.HAD); renderRisk(); renderInt(); });
   });
+  /*
+   * change ของช่องยาเกิดตอนแตะชิปถัดไป (ช่องเสียโฟกัส) — ถ้าวาดชิปใหม่ทันที การแตะนั้นจะหายเพราะปุ่มถูกแทนที่ระหว่างกด
+   * จึงรอให้การแตะ/คลิกปัจจุบันจบก่อน แล้วค่อยวาดชิปใหม่
+   */
+  let pointerHeld = false;
+  let pointerQueue = [];
+  let pointerTimer = 0;
+  const flushPointer = () => { clearTimeout(pointerTimer); pointerHeld = false; const q = pointerQueue; pointerQueue = []; q.forEach((fn) => fn()); };
+  function afterPointer(fn) { if (pointerHeld) pointerQueue.push(fn); else fn(); }
+  root.addEventListener("pointerdown", () => { pointerHeld = true; clearTimeout(pointerTimer); pointerTimer = setTimeout(flushPointer, 1500); }, true);
+  root.addEventListener("click", () => setTimeout(flushPointer, 0), true);
+  root.addEventListener("pointercancel", () => setTimeout(flushPointer, 0), true);
   el.ward.addEventListener("change", () => clearInvalid(el.ward));
   el.pharm.addEventListener("input", () => clearInvalid(el.pharm));
   el.date.addEventListener("change", () => clearInvalid(el.date));
@@ -698,8 +716,8 @@ export function createLogForm(root, opts = {}) {
     if (!v.ward) { errors.push("Ward"); markInvalid(el.ward); }
     if (!v.pharmacistName) { errors.push("ชื่อเภสัชกร"); markInvalid(el.pharm); }
     if (!v.drugName) { errors.push("ชื่อยา"); markInvalid(el.drug); }
-    // DRP ไม่บังคับเมื่อบันทึกเป็นการประเมินเทคนิคการใช้ยา (เช็กลิสต์) อย่างเดียว
-    if (!v.drpCategories.length && !v.techChecks.length) { errors.push("ประเภทปัญหา DRP (หรือประเมินเทคนิคการใช้ยา)"); markInvalid(el.drp); }
+    // DRP ไม่บังคับเมื่อเป็นการประเมินเทคนิคการใช้ยาอย่างเดียวที่ผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน
+    if (!v.drpCategories.length && !techOnlyOk(v)) { errors.push(v.techChecks.length ? "ประเภทปัญหา DRP (ก่อนสอนมีขั้นตอนที่ทำไม่ถูก)" : "ประเภทปัญหา DRP (หรือประเมินเทคนิคการใช้ยา)"); markInvalid(el.drp); }
     if (!v.interventions.length) { errors.push("การจัดการ"); markInvalid(el.int); }
     const first = root.querySelector('[aria-invalid="true"]');
     return { ok: !errors.length, errors, first };
@@ -715,7 +733,8 @@ export function createLogForm(root, opts = {}) {
       pharmacistName: normalizeText(el.pharm.value, 120),
       detectionSource: model.detectionSource,
       drugName: normalizeDrugName(el.drug.value),
-      riskTags: ordered(model.riskTags, RISK_TAGS),
+      // มีผลประเมินเทคนิค → ต้องมีแท็ก "ยาเทคนิคพิเศษ" เสมอ (ตัวกรอง/สถิติ/ประเด็นติดตามอ้างอิงแท็กนี้)
+      riskTags: ordered(cleanTechChecks(model.techChecks).length ? new Set([...model.riskTags, RISK.TECH]) : model.riskTags, RISK_TAGS),
       drpCategories: ordered(model.drpCategories, DRP_CATEGORIES),
       interventions: ordered(model.interventions, INTERVENTIONS),
       clinicalValues: normalizeText(el.values.value, 300),
@@ -779,7 +798,7 @@ export function createLogForm(root, opts = {}) {
     const done = {
       ctx: !!(el.date.value && el.an.value.trim() && el.ward.value && el.pharm.value.trim()),
       drug: !!el.drug.value.trim(),
-      drp: (model.drpCategories.size > 0 || cleanTechChecks(model.techChecks).length > 0) && model.interventions.size > 0,
+      drp: (model.drpCategories.size > 0 || techOnlyOk({ techChecks: cleanTechChecks(model.techChecks) })) && model.interventions.size > 0,
       tech: cleanTechChecks(model.techChecks).length > 0,
     };
     for (const [k, ok] of Object.entries(done)) root.querySelector(`[data-sec="${k}"]`)?.classList.toggle("is-done", ok);
@@ -884,7 +903,7 @@ function requiredStatus() {
     { label: "Ward", ok: !!v.ward, node: f.ward },
     { label: "เภสัชกร", ok: !!v.pharmacistName, node: f.pharm },
     { label: "ชื่อยา", ok: !!v.drugName, node: f.drug },
-    { label: "DRP", ok: v.drpCategories.length > 0 || v.techChecks.length > 0, node: f.drp },
+    { label: "DRP", ok: v.drpCategories.length > 0 || techOnlyOk(v), node: f.drp },
     { label: "การจัดการ", ok: v.interventions.length > 0, node: f.int },
   ];
 }

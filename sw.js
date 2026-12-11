@@ -28,6 +28,7 @@ const APP_SHELL = [
   "./js/quick-log.js",
   "./js/prefs.js",
   "./js/history-handover.js",
+  "./js/soap-notes.js",
   "./js/dashboard.js",
   "./js/settings-admin.js",
   "./icons/favicon.svg",

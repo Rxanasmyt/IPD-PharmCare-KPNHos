@@ -12,12 +12,14 @@ import { state, on, lock, unlock, getActivePharmacist, isDemo } from "./state.js
 import {
   escapeHtml, debounce, normalizeAn, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatThreadText,
   copyTextWithFeedback, outcomeMeta, severityMeta, sourceMeta, downloadCsv, fileStamp, mapFirebaseError, uniq, str,
+  formatDrpDetailLines,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading } from "./ui.js";
 import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
 import { createLogForm } from "./quick-log.js";
+import { mountSoapThread } from "./soap-notes.js";
 
 let ctx = {};
 const DISPLAY_STEP = 150;
@@ -260,6 +262,12 @@ function chipsHtml(l) {
   const ints = l.interventions.map((t) => `<span class="tag-mini int">${escapeHtml(INT_SHORT[t] ?? t)}</span>`).join("");
   return { risk, drp, ints };
 }
+/** รายละเอียดตามแบบฟอร์ม DRP (เช่น Naranjo) */
+function drpDetailsHtml(l) {
+  const lines = formatDrpDetailLines(l);
+  if (!lines.length) return "";
+  return `<div class="drp-detail-view">${lines.map((t) => `<p>📋 ${escapeHtml(t)}</p>`).join("")}</div>`;
+}
 function isHadDrug(name) {
   const n = str(name).toLowerCase();
   return !!state.masterData.drugs.find((d) => d.isHad && d.name.toLowerCase() === n);
@@ -304,6 +312,7 @@ function cardHtml(l) {
         <span class="text-xs font-normal text-slate-500">• ${escapeHtml(sourceMeta(l.detectionSource).short)}</span></p>
       ${c.risk ? `<div class="flex flex-wrap gap-1">${c.risk}</div>` : ""}
       <div class="flex flex-wrap gap-1">${c.drp}${c.ints}</div>
+      ${drpDetailsHtml(l)}
       ${l.clinicalValues ? `<p class="text-sm text-slate-700 tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
       ${l.clinicalNote ? `<p class="text-sm text-slate-600 line-clamp-2 whitespace-pre-line">📝 ${escapeHtml(l.clinicalNote)}</p>` : ""}
     </div>
@@ -430,28 +439,46 @@ function openEdit(log) {
 }
 
 /* ---------- AN Thread ---------- */
-export function openAnThread(anRaw) {
+export function openAnThread(anRaw, opts = {}) {
   const an = normalizeAn(anRaw);
   if (!an) return;
   let mode = "general";
   let logs = [];
   const body = document.createElement("div");
   body.innerHTML = `
-    <div class="flex flex-wrap items-center gap-2 mb-3">
-      <div id="thSeg" class="seg"></div>
-      <button type="button" class="btn btn-primary btn-sm" id="thCopyAll">📋 คัดลอกทั้งเคส</button>
-      <button type="button" class="btn btn-soft btn-sm no-present" id="thFollow">➕ บันทึกปัญหาเพิ่มของ AN นี้</button>
+    <div id="thView" class="seg mb-3" role="tablist" aria-label="มุมมอง AN Thread">
+      <button type="button" class="seg-btn" data-view="drp" aria-pressed="true">💊 บันทึก DRP <span id="thDrpCount" class="tabular-nums"></span></button>
+      <button type="button" class="seg-btn" data-view="soap" aria-pressed="false">📝 SOAP Note <span id="thSoapCount" class="tabular-nums"></span></button>
     </div>
-    <div id="thSummary" class="text-xs text-slate-500 mb-2 tabular-nums"></div>
-    <div id="thList" class="timeline space-y-3">${skeletonCards(2)}</div>`;
-  const unsubscribeHolder = { fn: null };
+    <div id="thDrpView">
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <div id="thSeg" class="seg"></div>
+        <button type="button" class="btn btn-primary btn-sm" id="thCopyAll">📋 คัดลอกทั้งเคส</button>
+        <button type="button" class="btn btn-soft btn-sm no-present" id="thFollow">➕ บันทึกปัญหาเพิ่มของ AN นี้</button>
+      </div>
+      <div id="thSummary" class="text-xs text-slate-500 mb-2 tabular-nums"></div>
+      <div id="thList" class="timeline space-y-3">${skeletonCards(2)}</div>
+    </div>
+    <div id="thSoapView" hidden></div>`;
+  const unsubscribeHolder = { fn: null, soap: null };
   const m = openModal({
     title: `🧵 AN Thread: ${an}`,
     subtitle: "ไทม์ไลน์ทุกบันทึกของผู้ป่วยรายนี้ จากเภสัชกรทุกคน (เก่า → ใหม่)",
     size: "wide",
     body,
-    onClose: () => { unsubscribeHolder.fn?.(); threadCache = []; },
+    onClose: () => { unsubscribeHolder.fn?.(); unsubscribeHolder.soap?.(); threadCache = []; },
   });
+  const setView = (v) => {
+    body.querySelectorAll("#thView [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+    body.querySelector("#thDrpView").hidden = v !== "drp";
+    body.querySelector("#thSoapView").hidden = v !== "soap";
+  };
+  body.querySelector("#thView").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
+  unsubscribeHolder.soap = mountSoapThread(body.querySelector("#thSoapView"), an, {
+    onCount: (n) => { const c = body.querySelector("#thSoapCount"); if (c) c.textContent = `(${n})`; },
+    closeParent: () => m.close(),
+  });
+  if (opts.view === "soap") setView("soap");
   renderSegmented(body.querySelector("#thSeg"), [
     { value: "general", label: "รูปแบบบันทึกทั่วไป" },
     { value: "handover", label: "รูปแบบสรุปส่งต่อ/ปรึกษาทีม" },
@@ -477,8 +504,10 @@ export function openAnThread(anRaw) {
     threadCache = list;
     const listEl = body.querySelector("#thList");
     if (!listEl) return;
+    const cnt = body.querySelector("#thDrpCount");
+    if (cnt) cnt.textContent = `(${list.length})`;
     if (!list.length) {
-      listEl.innerHTML = `<p class="text-sm text-slate-500">ไม่พบบันทึกของ AN นี้</p>`;
+      listEl.innerHTML = `<p class="text-sm text-slate-500">ไม่พบบันทึก DRP ของ AN นี้</p>`;
       body.querySelector("#thSummary").textContent = "";
       return;
     }
@@ -500,6 +529,7 @@ export function openAnThread(anRaw) {
           <p class="font-semibold">💊 ${escapeHtml(l.drugName)}</p>
           ${c.risk ? `<div class="flex flex-wrap gap-1">${c.risk}</div>` : ""}
           <div class="flex flex-wrap gap-1">${c.drp}${c.ints}</div>
+          ${drpDetailsHtml(l)}
           ${l.clinicalValues ? `<p class="text-sm tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
           ${l.clinicalNote ? `<p class="text-sm text-slate-600 whitespace-pre-line">📝 ${escapeHtml(l.clinicalNote)}</p>` : ""}
           ${resolveButtons(l)}
@@ -533,6 +563,7 @@ function exportCsv() {
     { label: "แท็กความเสี่ยง", key: "riskTags" },
     { label: "DRP", key: "drpCategories" },
     { label: "การจัดการ", key: "interventions" },
+    { label: "รายละเอียด DRP (แบบฟอร์ม)", get: (r) => formatDrpDetailLines(r).join(" | ") },
     { label: "ค่าทางคลินิก", key: "clinicalValues" },
     { label: "รายละเอียด", key: "clinicalNote" },
     { label: "ผลลัพธ์", get: (r) => outcomeMeta(r.outcomeStatus).label },

@@ -1,0 +1,536 @@
+/* =====================================================================
+ * js/soap-notes.js — แท็บ SOAP Note ของเภสัชกร (แยกจากบันทึก DRP)
+ *  - บันทึก S/O/A/P ต่อผู้ป่วย (AN) ต่อครั้ง + ปัญหา/การวินิจฉัย + วันนัดติดตาม
+ *  - รายการล่าสุดแบบ realtime / ทั้งเดือน, ค้นหา AN (ดึงประวัติทั้งหมดของ AN), เฉพาะของฉัน,
+ *    ตัวกรอง "ถึงกำหนดติดตาม"
+ *  - ฟอร์มแสดง SOAP ครั้งก่อนของ AN เดียวกัน + ฉบับร่างอัตโนมัติ (เฉพาะการเขียนใหม่)
+ *  - mountSoapThread() ใช้แสดงไทม์ไลน์ SOAP ใน AN Thread
+ * ===================================================================== */
+
+import { SOAP_SNIPPETS } from "./constants.js";
+import { state, on, lock, unlock, getActivePharmacist, getLastWard, lsGet, lsSet, isDemo } from "./state.js";
+import {
+  escapeHtml, debounce, normalizeAn, normalizeText, normalizeMultiline, formatServiceDate, formatSoapText, isValidYmd,
+  getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str,
+} from "./utils.js";
+import { formatFirestoreDate } from "./firebase.js";
+import { $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading } from "./ui.js";
+import {
+  subscribeSoapNotes, loadMoreSoap, setSoapMonth, watchSoapByAn, fetchSoapByAn, createSoapNote, updateSoapNote, deleteSoapNote,
+} from "./data-service.js";
+import { canEditLog, canDeleteLog, canExport, getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
+
+const MAX_SOAP = 3000;
+const SOAP_FIELDS = [
+  { id: "subjective", letter: "S", label: "Subjective", hint: "อาการ/ข้อมูลจากผู้ป่วย ญาติ หรือทีม", rows: 3 },
+  { id: "objective", letter: "O", label: "Objective", hint: "สัญญาณชีพ ผลแล็บ ยาที่ได้รับ", rows: 3 },
+  { id: "assessment", letter: "A", label: "Assessment", hint: "การประเมินปัญหาเกี่ยวกับยา", rows: 3 },
+  { id: "plan", letter: "P", label: "Plan", hint: "แผนการดูแล/ข้อเสนอแนะ/การติดตาม", rows: 3 },
+];
+const AN_RE = /^(?=.*\d)[0-9A-Z./-]{4,}$/;
+const DRAFT_KEY = "ipd_soap_draft_v1";
+
+let ctx = {};
+let el = {};
+const filters = { scope: "all", search: "", month: "", due: false };
+let remote = { an: "", list: [] };
+let lastFiltered = [];
+
+/* ---------- helpers ---------- */
+const today = () => getTodayLocalDateString();
+const draftKey = () => `${DRAFT_KEY}:${state.user?.uid ?? "anon"}`;
+function loadDraft() { try { return JSON.parse(lsGet(draftKey(), "null")); } catch { return null; } }
+function saveDraft(d) { lsSet(draftKey(), d ? JSON.stringify(d) : null); }
+const hasSoapText = (n) => SOAP_FIELDS.some((f) => str(n?.[f.id]).trim());
+
+/** โน้ตที่ "ถึงกำหนดติดตาม": มีวันนัด ≤ วันนี้ และยังไม่มี SOAP ใหม่กว่าของ AN เดียวกันตั้งแต่วันนัด */
+function isDue(n, pool) {
+  if (!n.followUpDate || n.followUpDate > today()) return false;
+  return !pool.some((x) => x.an === n.an && x.id !== n.id && x.serviceDate >= n.followUpDate);
+}
+
+function followBadge(n, pool) {
+  if (!n.followUpDate) return "";
+  const due = isDue(n, pool);
+  return `<span class="badge ${due ? "badge-pending" : "badge-sev1"}" title="วันนัดติดตาม">📅 ${due ? "ถึงกำหนดติดตาม " : "ติดตาม "}${escapeHtml(formatServiceDate(n.followUpDate))}</span>`;
+}
+
+function soapBlocks(n, { clamp = true } = {}) {
+  return SOAP_FIELDS.filter((f) => str(n[f.id]).trim()).map((f) => `
+    <div class="soap-row">
+      <span class="soap-letter soap-${f.letter.toLowerCase()}" title="${f.label}">${f.letter}</span>
+      <p class="soap-text ${clamp ? "is-clamped" : ""}">${escapeHtml(n[f.id])}</p>
+    </div>`).join("");
+}
+
+function noteActions(n, { inThread = false } = {}) {
+  return `
+    <button type="button" class="btn btn-ghost btn-sm" data-sact="copy" data-id="${escapeHtml(n.id)}">📋 คัดลอก</button>
+    ${inThread ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-sact="thread" data-an="${escapeHtml(n.an)}" title="ดู SOAP ทั้งหมดของ AN นี้">🧵 ทั้งหมดของ AN</button>`}
+    ${isActive() ? `<button type="button" class="btn btn-soft btn-sm no-present" data-sact="follow" data-id="${escapeHtml(n.id)}" title="เขียน SOAP ครั้งถัดไปของ AN นี้">➕ ติดตามต่อ</button>` : ""}
+    ${canEditLog(n) ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-sact="edit" data-id="${escapeHtml(n.id)}">✏️ แก้ไข</button>` : ""}
+    ${canDeleteLog(n) ? `<button type="button" class="btn btn-danger btn-sm no-present" data-sact="delete" data-id="${escapeHtml(n.id)}" aria-label="ลบ SOAP Note">🗑️</button>` : ""}`;
+}
+
+function cardHtml(n, pool, { inThread = false } = {}) {
+  return `
+  <article class="card soap-card p-3 sm:p-4 space-y-2.5 ${n._pending ? "is-pending-sync" : ""}" data-id="${escapeHtml(n.id)}">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      ${inThread
+        ? `<span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(n.serviceDate))}</span>`
+        : `<button type="button" class="an-link text-base tabular-nums" data-sact="thread" data-an="${escapeHtml(n.an)}" title="ดู SOAP ทั้งหมดของ AN นี้">AN ${escapeHtml(n.an)}</button>
+           <span class="text-slate-300">•</span>
+           <span class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(n.serviceDate))}</span>`}
+      <span class="text-sm font-semibold text-slate-700">${escapeHtml(n.ward || "-")}</span>
+      <span class="text-xs text-slate-500">• 👤 ${escapeHtml(n.pharmacistName || "-")}</span>
+      <span class="ml-auto">${followBadge(n, pool)}</span>
+    </div>
+    ${n.problem ? `<p class="font-bold text-slate-900">🩺 ${escapeHtml(n.problem)}</p>` : ""}
+    <div class="soap-body space-y-1.5">${soapBlocks(n, { clamp: !inThread })}</div>
+    ${!inThread ? `<button type="button" class="text-xs font-semibold text-brand-700 hover:underline" data-sact="expand">แสดงทั้งหมด ▾</button>` : ""}
+    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+      <div class="text-xs text-slate-500 mr-auto min-w-0 tabular-nums">
+        แก้ไขล่าสุด: ${escapeHtml(n.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(n.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}
+        ${n._pending ? `<span class="badge badge-sync ml-1">⏳ รอซิงค์ขึ้นระบบ</span>` : ""}
+      </div>
+      <div class="flex flex-wrap gap-1.5">${noteActions(n, { inThread })}</div>
+    </div>
+  </article>`;
+}
+
+/* =====================================================================
+ * แท็บ SOAP Note
+ * ===================================================================== */
+export function init(appCtx) {
+  ctx = appCtx;
+  ctx.openSoapForm = openSoapForm;
+  const panel = document.getElementById("tab-soap");
+  panel.innerHTML = `
+    <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
+      <div>
+        <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">SOAP Note เภสัชกร</h2>
+        <p class="text-sm text-slate-500">บันทึกการติดตามผู้ป่วยรายวัน (S/O/A/P) — ดูย้อนหลังตาม AN ได้ทุกครั้ง</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" id="sExportCsv" class="btn btn-ghost btn-sm" hidden>⬇️ Export CSV</button>
+        <button type="button" id="sNew" class="btn btn-primary btn-sm no-present">➕ เขียน SOAP Note</button>
+      </div>
+    </div>
+    <div class="card card-pad space-y-3 mb-3">
+      <div class="flex flex-wrap items-center gap-2 justify-between">
+        <div id="sScope" class="seg"></div>
+        <button type="button" id="sDue" class="chip chip-filter" aria-pressed="false">📅 ถึงกำหนดติดตาม <span id="sDueCount" class="count tabular-nums">0</span></button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div class="input-clear-wrap sm:col-span-2">
+          <label for="sSearch" class="sr-only">ค้นหา</label>
+          <input id="sSearch" type="search" class="field" placeholder="🔎 ค้นหา AN / ปัญหา / เภสัชกร / ข้อความ" autocomplete="off" enterkeyhint="search" />
+          <button type="button" id="sSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>✕</button>
+        </div>
+        <label class="sr-only" for="sMonth">เดือน/ปี</label>
+        <input id="sMonth" type="month" class="field tabular-nums" title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" />
+      </div>
+    </div>
+    <div class="flex items-center justify-between gap-2 mb-2 text-xs text-slate-500">
+      <p id="sCount" class="tabular-nums" aria-live="polite"></p>
+      <p id="sSourceNote"></p>
+    </div>
+    <div id="sList" class="grid gap-3"></div>
+    <div class="mt-4 flex justify-center">
+      <button type="button" id="sLoadMore" class="btn btn-ghost" hidden>⬇️ โหลดข้อมูลย้อนหลังเพิ่มเติม</button>
+    </div>`;
+  el = {
+    scope: $("#sScope"), due: $("#sDue"), dueCount: $("#sDueCount"), search: $("#sSearch"), searchClear: $("#sSearchClear"),
+    month: $("#sMonth"), count: $("#sCount"), sourceNote: $("#sSourceNote"), list: $("#sList"), loadMore: $("#sLoadMore"),
+    newBtn: $("#sNew"), exportBtn: $("#sExportCsv"),
+  };
+  renderSegmented(el.scope, [{ value: "all", label: "👥 ทั้งหมดในฝ่าย" }, { value: "mine", label: "🙋 เฉพาะของฉัน" }], filters.scope, (v) => { filters.scope = v; render(); });
+  const debounced = debounce(() => { filters.search = el.search.value.trim(); render(); fetchRemote(); }, 220);
+  el.search.addEventListener("input", debounced);
+  bindClearButton(el.search, el.searchClear, () => { debounced.cancel(); filters.search = ""; remote = { an: "", list: [] }; render(); });
+  el.month.addEventListener("change", () => { filters.month = el.month.value; setSoapMonth(filters.month); render(); });
+  el.due.addEventListener("click", () => { filters.due = !filters.due; el.due.setAttribute("aria-pressed", String(filters.due)); render(); });
+  el.newBtn.addEventListener("click", () => openSoapForm());
+  el.exportBtn.addEventListener("click", exportCsv);
+  el.loadMore.addEventListener("click", () => { setButtonLoading(el.loadMore, true, "กำลังโหลด…"); loadMoreSoap(); });
+  el.list.addEventListener("click", (e) => handleAction(e, () => state.soapNotes.concat(remote.list)));
+  on("soap", () => { setButtonLoading(el.loadMore, false); if (remote.an) fetchRemote(true); if (state.activeTab === "soap") render(); });
+  on("profile", () => { if (state.activeTab === "soap") render(); });
+}
+
+export function onSessionStart() {
+  Object.assign(filters, { scope: "all", search: "", month: "", due: false });
+  remote = { an: "", list: [] };
+  if (el.search) { el.search.value = ""; el.searchClear.hidden = true; el.month.value = ""; el.due.setAttribute("aria-pressed", "false"); }
+  subscribeSoapNotes();
+}
+export function onSessionEnd() { remote = { an: "", list: [] }; lastFiltered = []; if (el.list) el.list.innerHTML = ""; }
+export function onResync() { subscribeSoapNotes(); }
+export function onShow() { render(); }
+
+async function fetchRemote(force = false) {
+  const an = normalizeAn(filters.search);
+  if (!AN_RE.test(an)) { if (remote.an) { remote = { an: "", list: [] }; render(); } return; }
+  if (!force && remote.an === an) return;
+  const list = await fetchSoapByAn(an);
+  if (normalizeAn(filters.search) !== an) return;
+  remote = { an, list };
+  if (state.activeTab === "soap") render();
+}
+
+function source() {
+  const map = new Map(state.soapNotes.map((n) => [n.id, n]));
+  if (remote.an && remote.an === normalizeAn(filters.search)) remote.list.forEach((n) => { if (!map.has(n.id)) map.set(n.id, n); });
+  return [...map.values()].sort((a, b) => (b.serviceDate === a.serviceDate ? b._createdMs - a._createdMs : b.serviceDate.localeCompare(a.serviceDate)));
+}
+
+function render() {
+  if (!el.list) return;
+  el.exportBtn.hidden = !canExport();
+  el.newBtn.hidden = !isActive();
+  if (state.soapError) {
+    const denied = state.soapError?.code === "permission-denied";
+    el.list.innerHTML = emptyState("⚠️", "โหลด SOAP Note ไม่สำเร็จ", denied
+      ? "ฐานข้อมูลยังไม่อนุญาตส่วน SOAP Note — ผู้ดูแลระบบต้อง Publish ไฟล์ firestore.rules ฉบับล่าสุดใน Firebase Console"
+      : mapFirebaseError(state.soapError, "ลองกด ⟳ เพื่อซิงค์ใหม่"));
+    el.count.textContent = "";
+    el.loadMore.hidden = true;
+    return;
+  }
+  if (!state.soapLoaded) {
+    el.list.innerHTML = skeletonCards(2);
+    el.count.textContent = "กำลังโหลดข้อมูล…";
+    el.loadMore.hidden = true;
+    return;
+  }
+  const all = source();
+  const q = filters.search.toLowerCase();
+  const anQ = normalizeAn(filters.search);
+  let list = all;
+  if (filters.scope === "mine") list = list.filter((n) => n.recordedByUid === state.user?.uid);
+  if (q) list = list.filter((n) => n.an === anQ || [n.an, n.problem, n.pharmacistName, n.ward, n.subjective, n.objective, n.assessment, n.plan].join(" ").toLowerCase().includes(q));
+  el.dueCount.textContent = String(all.filter((n) => isDue(n, all)).length);
+  if (filters.due) list = list.filter((n) => isDue(n, all));
+  lastFiltered = list;
+  el.count.textContent = `แสดง ${list.length.toLocaleString("th-TH")} รายการ`;
+  el.sourceNote.textContent = (filters.month ? `SOAP ทั้งเดือน ${filters.month}` : `${state.soapNotes.length.toLocaleString("th-TH")} รายการล่าสุด`)
+    + (remote.an && remote.an === anQ ? ` + ทั้งหมดของ AN ${remote.an}` : "");
+  el.list.innerHTML = list.length
+    ? list.map((n) => cardHtml(n, all)).join("")
+    : all.length
+      ? emptyState("🔍", "ไม่พบ SOAP Note ตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วย AN")
+      : emptyState("📝", "ยังไม่มี SOAP Note", "กด “➕ เขียน SOAP Note” เพื่อเริ่มบันทึกการติดตามผู้ป่วย");
+  el.loadMore.hidden = !(state.soapHasMore && !filters.month);
+}
+
+async function handleAction(e, pool) {
+  const btn = e.target.closest("[data-sact]");
+  if (!btn) return;
+  const act = btn.dataset.sact;
+  if (act === "expand") {
+    const card = btn.closest(".soap-card");
+    const open = card.classList.toggle("is-expanded");
+    btn.textContent = open ? "ย่อ ▴" : "แสดงทั้งหมด ▾";
+    return;
+  }
+  if (act === "thread") { ctx.openAnThread?.(btn.dataset.an, { view: "soap" }); return; }
+  const n = pool().find((x) => x.id === btn.dataset.id);
+  if (!n) return;
+  if (act === "copy") copyTextWithFeedback(formatSoapText(n), btn, toast, "คัดลอก SOAP Note แล้ว");
+  else if (act === "follow") openSoapForm({ preset: { an: n.an, ward: n.ward, problem: n.problem } });
+  else if (act === "edit") {
+    if (n._pending) { toast("รายการนี้ยังรอซิงค์ขึ้นระบบ กรุณารอสักครู่", "warn"); return; }
+    openSoapForm({ note: n });
+  } else if (act === "delete") doDelete(n);
+}
+
+async function doDelete(n) {
+  if (n._pending) { toast("รายการนี้ยังรอซิงค์ขึ้นระบบ กรุณารอสักครู่", "warn"); return; }
+  const ok = await confirmDialog({
+    title: "ลบ SOAP Note?",
+    message: `AN ${n.an} • ${formatServiceDate(n.serviceDate)}\n${n.pharmacistName}\n\nการลบไม่สามารถย้อนกลับได้`,
+    confirmText: "ลบ", danger: true,
+  });
+  if (!ok) return;
+  try {
+    const res = await deleteSoapNote(n.id);
+    toast(res.status === "local" ? "ลบในเครื่องแล้ว (รอซิงค์)" : "ลบ SOAP Note แล้ว", res.status === "local" ? "warn" : "success");
+  } catch (err) {
+    toast(mapFirebaseError(err, "ลบไม่สำเร็จ"), "error");
+  }
+}
+
+/* =====================================================================
+ * ฟอร์มเขียน/แก้ไข SOAP Note
+ * ===================================================================== */
+/**
+ * @param {{ note?: object, preset?: { an?: string, ward?: string, problem?: string } }} opts
+ */
+export function openSoapForm({ note = null, preset = null } = {}) {
+  if (!isActive()) { toast("บัญชีของคุณยังไม่ได้รับสิทธิ์บันทึกข้อมูล", "error"); return; }
+  const editing = !!note;
+  const body = document.createElement("form");
+  body.noValidate = true;
+  body.autocomplete = "off";
+  body.className = "space-y-3";
+  const wards = getAllowedWards(state.masterData.wards);
+  body.innerHTML = `
+    <div id="soDraft"></div>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="field-label" for="soDate">วันที่<span class="req">*</span></label>
+        <input id="soDate" type="date" class="field tabular-nums" max="${today()}" required />
+      </div>
+      <div>
+        <label class="field-label" for="soAn">AN<span class="req">*</span></label>
+        <input id="soAn" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" maxlength="30" autocapitalize="characters" spellcheck="false" placeholder="เช่น 6910234" required ${editing ? "readonly" : ""} />
+      </div>
+      <div>
+        <label class="field-label" for="soWard">หอผู้ป่วย<span class="req">*</span></label>
+        <select id="soWard" class="field" required></select>
+      </div>
+      <div>
+        <label class="field-label" for="soPharm">เภสัชกร<span class="req">*</span></label>
+        <input id="soPharm" type="text" class="field" list="soPharmList" maxlength="120" required />
+        <datalist id="soPharmList"></datalist>
+      </div>
+    </div>
+    <div id="soPrev"></div>
+    <div>
+      <label class="field-label" for="soProblem">ปัญหา / การวินิจฉัย <span class="font-normal text-slate-400">(ไม่บังคับ)</span></label>
+      <input id="soProblem" type="text" class="field" maxlength="200" placeholder="เช่น CAP on Ceftriaxone, AF on Warfarin" />
+    </div>
+    ${SOAP_FIELDS.map((f) => `
+    <div class="soap-field">
+      <label class="field-label flex items-center gap-2" for="so-${f.id}"><span class="soap-letter soap-${f.letter.toLowerCase()}">${f.letter}</span>${f.label} <span class="font-normal text-slate-400">— ${f.hint}</span></label>
+      <textarea id="so-${f.id}" class="field" rows="${f.rows}" maxlength="${MAX_SOAP}"></textarea>
+      ${SOAP_SNIPPETS[f.id] ? `<div class="flex flex-wrap gap-1.5 mt-1.5">${SOAP_SNIPPETS[f.id].map((t) => `<button type="button" class="snippet-chip tabular-nums" data-snip="${escapeHtml(t)}" data-for="so-${f.id}">+ ${escapeHtml(t)}</button>`).join("")}</div>` : ""}
+    </div>`).join("")}
+    <div class="grid grid-cols-2 gap-3 items-end">
+      <div>
+        <label class="field-label" for="soFollow">วันนัดติดตาม <span class="font-normal text-slate-400">(ไม่บังคับ)</span></label>
+        <input id="soFollow" type="date" class="field tabular-nums" />
+      </div>
+      <div class="flex flex-wrap gap-1.5 pb-1">
+        ${[1, 2, 3, 7].map((d) => `<button type="button" class="snippet-chip" data-fu="${d}">+${d} วัน</button>`).join("")}
+      </div>
+    </div>`;
+  const m = openModal({
+    title: editing ? `✏️ แก้ไข SOAP Note — AN ${note.an}` : "📝 เขียน SOAP Note",
+    subtitle: editing ? `บันทึกโดย ${note.pharmacistName} • ${formatServiceDate(note.serviceDate)}` : "S/O/A/P อย่างน้อย 1 ช่อง • ฉบับร่างบันทึกอัตโนมัติในเครื่องนี้",
+    size: "wide",
+    body,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="soSave">💾 บันทึก SOAP Note</button>`,
+  });
+  const f = {
+    date: body.querySelector("#soDate"), an: body.querySelector("#soAn"), ward: body.querySelector("#soWard"),
+    pharm: body.querySelector("#soPharm"), pharmList: body.querySelector("#soPharmList"), problem: body.querySelector("#soProblem"),
+    follow: body.querySelector("#soFollow"), prev: body.querySelector("#soPrev"), draft: body.querySelector("#soDraft"),
+    save: m.footer.querySelector("#soSave"),
+    text: Object.fromEntries(SOAP_FIELDS.map((x) => [x.id, body.querySelector(`#so-${x.id}`)])),
+  };
+  const fillWards = (cur) => {
+    const list = [...wards];
+    if (cur && !list.includes(cur)) list.push(cur);
+    f.ward.innerHTML = `<option value="">— เลือกหอผู้ป่วย —</option>` + list.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}${wards.includes(w) ? "" : " (ไม่มีสิทธิ์)"}</option>`).join("");
+    f.ward.value = cur && list.includes(cur) ? cur : "";
+  };
+  f.pharmList.innerHTML = (ctx.pharmacistOptions?.() ?? state.masterData.pharmacists).map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+  const setForm = (v) => {
+    f.date.value = v.serviceDate || today();
+    f.an.value = v.an || "";
+    fillWards(v.ward || "");
+    f.pharm.value = v.pharmacistName || getActivePharmacist();
+    f.problem.value = v.problem || "";
+    SOAP_FIELDS.forEach((x) => { f.text[x.id].value = v[x.id] || ""; });
+    f.follow.value = v.followUpDate || "";
+  };
+  const read = () => ({
+    serviceDate: f.date.value,
+    an: normalizeAn(f.an.value),
+    ward: f.ward.value,
+    pharmacistName: normalizeText(f.pharm.value, 120),
+    problem: normalizeText(f.problem.value, 200),
+    ...Object.fromEntries(SOAP_FIELDS.map((x) => [x.id, normalizeMultiline(f.text[x.id].value, MAX_SOAP)])),
+    followUpDate: f.follow.value || "",
+  });
+
+  // ค่าเริ่มต้น / ฉบับร่าง
+  if (editing) setForm(note);
+  else {
+    const base = { ward: preset?.ward || getLastWard(), an: preset?.an || "", problem: preset?.problem || "" };
+    const d = loadDraft();
+    if (d && hasSoapText(d) && (!preset?.an || d.an === normalizeAn(preset.an))) {
+      setForm({ ...base, ...d, serviceDate: d.serviceDate && d.serviceDate <= today() ? d.serviceDate : today() });
+      f.draft.innerHTML = `<div class="rounded-xl bg-sky-50 border border-sky-100 px-3 py-2 text-sm text-sky-900 flex flex-wrap items-center gap-2">📝 กู้คืนฉบับร่างที่ยังไม่ได้บันทึกแล้ว <button type="button" class="snippet-chip ml-auto" id="soDraftDiscard">🗑 ทิ้งร่าง เริ่มใหม่</button></div>`;
+      f.draft.querySelector("#soDraftDiscard").addEventListener("click", () => { saveDraft(null); setForm(base); f.draft.innerHTML = ""; lookupPrev(); });
+    } else setForm(base);
+  }
+
+  // ฉบับร่างอัตโนมัติ (เฉพาะเขียนใหม่)
+  const persist = debounce(() => { if (!editing) { const v = read(); saveDraft(hasSoapText(v) || v.problem ? v : null); } }, 400);
+  body.addEventListener("input", persist);
+  body.addEventListener("change", persist);
+
+  // snippets / วันนัด
+  body.addEventListener("click", (e) => {
+    const sn = e.target.closest("[data-snip]");
+    if (sn) {
+      const ta = body.querySelector(`#${sn.dataset.for}`);
+      const cur = ta.value.replace(/\s+$/, "");
+      const next = cur ? `${cur}${/\n$/.test(ta.value) || !cur ? "" : ", "}${sn.dataset.snip}` : sn.dataset.snip;
+      ta.value = next;
+      ta.focus();
+      const idx = next.lastIndexOf("...");
+      try { idx >= next.length - sn.dataset.snip.length ? ta.setSelectionRange(idx, idx + 3) : ta.setSelectionRange(next.length, next.length); } catch { /* ignore */ }
+      persist();
+      return;
+    }
+    const fu = e.target.closest("[data-fu]");
+    if (fu) {
+      const baseDate = isValidYmd(f.date.value) ? new Date(`${f.date.value}T00:00:00`) : new Date();
+      baseDate.setDate(baseDate.getDate() + Number(fu.dataset.fu));
+      f.follow.value = `${baseDate.getFullYear()}-${String(baseDate.getMonth() + 1).padStart(2, "0")}-${String(baseDate.getDate()).padStart(2, "0")}`;
+      persist();
+    }
+  });
+
+  // SOAP ครั้งก่อนของ AN เดียวกัน
+  let prevSeq = 0;
+  async function lookupPrev() {
+    const an = normalizeAn(f.an.value);
+    const seq = ++prevSeq;
+    if (!AN_RE.test(an)) { f.prev.innerHTML = ""; return; }
+    const list = (await fetchSoapByAn(an)).filter((n) => n.id !== note?.id);
+    if (seq !== prevSeq) return;
+    if (!list.length) { f.prev.innerHTML = editing ? "" : `<p class="text-xs text-slate-500">ยังไม่มี SOAP Note ของ AN ${escapeHtml(an)} — นี่จะเป็นครั้งแรก</p>`; return; }
+    const last = list[0];
+    f.prev.innerHTML = `
+      <details class="soap-prev">
+        <summary>🕘 SOAP ครั้งก่อนของ AN นี้ (${list.length} ครั้ง) — ล่าสุด ${escapeHtml(formatServiceDate(last.serviceDate))} โดย ${escapeHtml(last.pharmacistName)}${last.problem ? ` • ${escapeHtml(last.problem)}` : ""}</summary>
+        <div class="space-y-1.5 pt-2">${soapBlocks(last, { clamp: false })}</div>
+        ${editing ? "" : `<div class="flex flex-wrap gap-1.5 pt-2">
+          <button type="button" class="snippet-chip" id="soUsePrev">↪ ใช้ปัญหา/หอผู้ป่วยเดิม</button>
+          <button type="button" class="snippet-chip" id="soViewAll">🧵 ดูทั้งหมดของ AN นี้</button>
+        </div>`}
+      </details>`;
+    f.prev.querySelector("#soUsePrev")?.addEventListener("click", () => {
+      if (last.problem && !f.problem.value.trim()) f.problem.value = last.problem;
+      if (last.ward && isWardAllowed(last.ward)) fillWards(last.ward);
+      persist();
+      toast("ใช้ปัญหา/หอผู้ป่วยเดิมแล้ว", "success", { duration: 1400 });
+    });
+    f.prev.querySelector("#soViewAll")?.addEventListener("click", () => { m.close(); ctx.openAnThread?.(an, { view: "soap" }); });
+  }
+  const debouncedPrev = debounce(lookupPrev, 300);
+  f.an.addEventListener("input", debouncedPrev);
+  f.an.addEventListener("blur", () => { const n = normalizeAn(f.an.value); if (n !== f.an.value) f.an.value = n; });
+  lookupPrev();
+  setTimeout(() => (f.an.value ? f.text.subjective : f.an).focus(), 60);
+
+  const markInvalid = (node, bad) => (bad ? node.setAttribute("aria-invalid", "true") : node.removeAttribute("aria-invalid"));
+  f.save.addEventListener("click", async () => {
+    if (!lock("soap")) return;
+    try {
+      const v = read();
+      const errors = [];
+      const badDate = !isValidYmd(v.serviceDate) || v.serviceDate > today() || v.serviceDate < "2000-01-01";
+      markInvalid(f.date, badDate); if (badDate) errors.push(v.serviceDate > today() ? "วันที่ (ห้ามเป็นวันในอนาคต — ใช้ปี ค.ศ.)" : "วันที่");
+      markInvalid(f.an, !v.an); if (!v.an) errors.push("AN");
+      markInvalid(f.ward, !v.ward); if (!v.ward) errors.push("หอผู้ป่วย");
+      markInvalid(f.pharm, !v.pharmacistName); if (!v.pharmacistName) errors.push("เภสัชกร");
+      const noText = !hasSoapText(v);
+      SOAP_FIELDS.forEach((x) => markInvalid(f.text[x.id], noText));
+      if (noText) errors.push("S/O/A/P อย่างน้อย 1 ช่อง");
+      const badFollow = v.followUpDate && (!isValidYmd(v.followUpDate) || (isValidYmd(v.serviceDate) && v.followUpDate < v.serviceDate));
+      markInvalid(f.follow, !!badFollow); if (badFollow) errors.push("วันนัดติดตาม (ต้องไม่ก่อนวันที่บันทึก)");
+      if (errors.length) {
+        toast(`กรุณาระบุ: ${errors.join(", ")}`, "warn");
+        body.querySelector('[aria-invalid="true"]')?.focus();
+        return;
+      }
+      if ((!editing || v.ward !== note.ward) && !isWardAllowed(v.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
+      setButtonLoading(f.save, true);
+      let res;
+      if (editing) {
+        const changes = {};
+        for (const [k, val] of Object.entries(v)) if (val !== note[k]) changes[k] = val;
+        if (!Object.keys(changes).length) { toast("ไม่มีการเปลี่ยนแปลง", "info"); m.close(); return; }
+        res = await updateSoapNote(note.id, changes);
+      } else {
+        res = await createSoapNote(v);
+        saveDraft(null);
+      }
+      m.close();
+      toast(res.status === "local" ? "บันทึก SOAP Note ในเครื่องแล้ว (รอซิงค์)" : "บันทึก SOAP Note แล้ว", res.status === "local" ? "warn" : "success");
+    } catch (err) {
+      toast(mapFirebaseError(err, "บันทึก SOAP Note ไม่สำเร็จ"), "error");
+    } finally {
+      setButtonLoading(f.save, false);
+      unlock("soap");
+    }
+  });
+  body.addEventListener("submit", (e) => e.preventDefault());
+  return m;
+}
+
+/* =====================================================================
+ * ไทม์ไลน์ SOAP ใน AN Thread
+ * ===================================================================== */
+/** แสดง SOAP ทั้งหมดของ AN (เก่า → ใหม่) แบบ realtime → คืน unsubscribe */
+export function mountSoapThread(container, an, { onCount, closeParent } = {}) {
+  let notes = [];
+  container.innerHTML = `
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+      ${isActive() ? `<button type="button" class="btn btn-primary btn-sm no-present" data-sact="new">➕ เขียน SOAP ของ AN นี้</button>` : ""}
+      <button type="button" class="btn btn-ghost btn-sm" data-sact="copy-all">📋 คัดลอก SOAP ทั้งหมด</button>
+    </div>
+    <div class="soap-thread timeline space-y-3">${skeletonCards(1)}</div>`;
+  const listEl = container.querySelector(".soap-thread");
+  container.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-sact]");
+    if (!btn) return;
+    if (btn.dataset.sact === "new") {
+      const last = notes[notes.length - 1];
+      closeParent?.();
+      openSoapForm({ preset: { an, ward: last?.ward, problem: last?.problem } });
+      return;
+    }
+    if (btn.dataset.sact === "copy-all") {
+      if (!notes.length) { toast("ยังไม่มี SOAP Note ให้คัดลอก", "warn"); return; }
+      copyTextWithFeedback(notes.map(formatSoapText).join("\n\n"), btn, toast, `คัดลอก SOAP ${notes.length} รายการแล้ว`);
+      return;
+    }
+    if (["follow", "edit"].includes(btn.dataset.sact)) closeParent?.();
+    handleAction(e, () => notes);
+  });
+  return watchSoapByAn(an, (list) => {
+    notes = list;
+    onCount?.(list.length);
+    listEl.innerHTML = list.length
+      ? list.map((n) => `<div class="timeline-item">${cardHtml(n, list, { inThread: true })}</div>`).join("")
+      : `<p class="text-sm text-slate-500">ยังไม่มี SOAP Note ของ AN นี้</p>`;
+  }, (err) => {
+    onCount?.(0);
+    listEl.innerHTML = `<p class="text-sm text-rose-700">${escapeHtml(err?.code === "permission-denied"
+      ? "ฐานข้อมูลยังไม่อนุญาตส่วน SOAP Note — ผู้ดูแลระบบต้อง Publish firestore.rules ฉบับล่าสุด"
+      : mapFirebaseError(err, "โหลด SOAP Note ไม่สำเร็จ"))}</p>`;
+  });
+}
+
+/* ---------- CSV ---------- */
+function exportCsv() {
+  if (!canExport()) { toast("คุณไม่มีสิทธิ์ Export ข้อมูล", "error"); return; }
+  if (!lastFiltered.length) { toast("ไม่มีข้อมูลตามตัวกรองให้ Export", "warn"); return; }
+  const headers = [
+    { label: "serviceDate", key: "serviceDate" }, { label: "AN", key: "an" }, { label: "Ward", key: "ward" },
+    { label: "เภสัชกร", key: "pharmacistName" }, { label: "ปัญหา/การวินิจฉัย", key: "problem" },
+    { label: "S", key: "subjective" }, { label: "O", key: "objective" }, { label: "A", key: "assessment" }, { label: "P", key: "plan" },
+    { label: "วันนัดติดตาม", key: "followUpDate" },
+    { label: "บันทึกเมื่อ", get: (r) => formatFirestoreDate(r.createdAt, { fallback: "", short: false }) },
+    { label: "แก้ไขล่าสุดโดย", key: "updatedByName" },
+    { label: "id", key: "id" },
+  ];
+  downloadCsv(`wardrx-soap-notes_${isDemo() ? "DEMO_" : ""}${fileStamp()}.csv`, headers, lastFiltered);
+  toast(`Export SOAP Note ${lastFiltered.length} รายการแล้ว`, "success");
+}

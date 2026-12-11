@@ -12,7 +12,7 @@ import { COLLECTIONS, MASTER_DOC_ID, DEFAULT_MASTER_DATA, HISTORY_PAGE_SIZE, DEF
 import {
   state, emit, on, registerListener, unregisterListener, isDemo, demoStore, logDiagnostic,
 } from "./state.js";
-import { arr, str, bool, obj, settleWithin, normalizeEmail, uniq, shortId, getPeriodRange } from "./utils.js";
+import { arr, str, bool, obj, settleWithin, normalizeEmail, uniq, shortId, getPeriodRange, cleanDrpDetails } from "./utils.js";
 import { toDateSafe } from "./firebase.js";
 
 const WRITE_ACK_TIMEOUT = 2500;
@@ -35,9 +35,34 @@ export function normalizeLog(id, data = {}, pending = false) {
     interventions: arr(d.interventions).map(String),
     clinicalValues: str(d.clinicalValues),
     clinicalNote: str(d.clinicalNote),
+    drpDetails: cleanDrpDetails(d.drpDetails),
     outcomeStatus: str(d.outcomeStatus) || "Pending",
     severityLevel: [1, 2, 3].includes(Number(d.severityLevel)) ? Number(d.severityLevel) : 1,
     isHighlight: bool(d.isHighlight),
+    createdAt: d.createdAt ?? null,
+    updatedAt: d.updatedAt ?? null,
+    updatedByUid: str(d.updatedByUid),
+    updatedByName: str(d.updatedByName),
+    _pending: !!pending,
+    _createdMs: toDateSafe(d.createdAt)?.getTime() ?? Date.now(),
+  };
+}
+export function normalizeSoap(id, data = {}, pending = false) {
+  const d = obj(data);
+  return {
+    id: str(id),
+    serviceDate: str(d.serviceDate),
+    an: str(d.an),
+    ward: str(d.ward),
+    pharmacistName: str(d.pharmacistName),
+    recordedByUid: str(d.recordedByUid),
+    recordedByEmail: str(d.recordedByEmail),
+    problem: str(d.problem),
+    subjective: str(d.subjective),
+    objective: str(d.objective),
+    assessment: str(d.assessment),
+    plan: str(d.plan),
+    followUpDate: str(d.followUpDate),
     createdAt: d.createdAt ?? null,
     updatedAt: d.updatedAt ?? null,
     updatedByUid: str(d.updatedByUid),
@@ -82,6 +107,7 @@ export function normalizeUser(id, data = {}) {
 const sortByCreatedDesc = (a, b) => (b._createdMs ?? 0) - (a._createdMs ?? 0);
 const F = () => fb.F;
 const logsCol = () => F().collection(fb.db, COLLECTIONS.LOGS);
+const soapCol = () => F().collection(fb.db, COLLECTIONS.SOAP);
 
 function updateSyncFromSnapshot(snap, docsPending) {
   state.sync.fromCache = snap.metadata.fromCache;
@@ -206,8 +232,11 @@ function actorInfo() {
  * สร้างบันทึกใหม่ → { id, status: "synced" | "local" }
  * payload: ฟิลด์ทางคลินิก (ไม่ต้องมี timestamps/recordedBy*)
  */
-export async function createLog(payload) {
+export async function createLog(input) {
   const actor = actorInfo();
+  // ไม่ส่ง drpDetails ว่าง (บันทึกได้แม้ฐานข้อมูลยังใช้ rules รุ่นก่อน)
+  const { drpDetails, ...rest } = input;
+  const payload = drpDetails && Object.keys(drpDetails).length ? input : rest;
   if (isDemo()) {
     const now = new Date();
     const doc = { ...payload, id: shortId("demo"), recordedByUid: actor.uid, recordedByEmail: actor.email, createdAt: now, updatedAt: now, updatedByUid: actor.uid, updatedByName: payload.pharmacistName || actor.name };
@@ -267,6 +296,160 @@ async function trackWrite(promise, id, label) {
   const res = await settleWithin(promise, WRITE_ACK_TIMEOUT);
   if (res.error) throw res.error;
   return { id, status: res.done ? "synced" : "local" };
+}
+
+/* =====================================================================
+ * SOAP NOTES (บันทึกของเภสัชกรต่อผู้ป่วย แยกจากบันทึก DRP)
+ * ===================================================================== */
+const SOAP_PAGE = 150;
+const sortSoapDesc = (a, b) => (b.serviceDate === a.serviceDate ? b._createdMs - a._createdMs : b.serviceDate.localeCompare(a.serviceDate));
+/** รายการ SOAP ล่าสุด (หรือทั้งเดือนเมื่อ state.soapMonth มีค่า) แบบ realtime */
+export function subscribeSoapNotes() {
+  if (isDemo()) {
+    const refresh = () => {
+      let list = demoStore.soaps.map((n) => normalizeSoap(n.id, n));
+      if (state.soapMonth) {
+        const r = getPeriodRange("month", state.soapMonth);
+        list = list.filter((n) => n.serviceDate >= r.start && n.serviceDate <= r.end);
+        state.soapHasMore = false;
+      } else {
+        list.sort((a, b) => b._createdMs - a._createdMs);
+        state.soapHasMore = list.length > state.soapLimit;
+        list = list.slice(0, state.soapLimit);
+      }
+      state.soapNotes = list.sort(sortSoapDesc);
+      state.soapLoaded = true;
+      state.soapError = null;
+      emit("soap");
+    };
+    registerListener("soap", on("demo:soap-changed", refresh));
+    refresh();
+    return;
+  }
+  if (!fb.db) return;
+  const { query, orderBy, limit, where, onSnapshot } = F();
+  const q = state.soapMonth
+    ? (() => { const r = getPeriodRange("month", state.soapMonth); return query(soapCol(), where("serviceDate", ">=", r.start), where("serviceDate", "<=", r.end), orderBy("serviceDate", "desc"), limit(2000)); })()
+    : query(soapCol(), orderBy("createdAt", "desc"), limit(state.soapLimit));
+  const unsub = onSnapshot(
+    q,
+    { includeMetadataChanges: true },
+    (snap) => {
+      state.soapNotes = snap.docs.map((d) => normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)).sort(sortSoapDesc);
+      state.soapHasMore = !state.soapMonth && snap.size >= state.soapLimit;
+      state.soapLoaded = true;
+      state.soapError = null;
+      emit("soap");
+    },
+    (err) => {
+      logDiagnostic("listener:soap", err);
+      unregisterListener("soap");
+      state.soapLoaded = true;
+      state.soapError = err;
+      emit("soap");
+    },
+  );
+  registerListener("soap", unsub);
+}
+export function loadMoreSoap() {
+  state.soapLimit += SOAP_PAGE;
+  subscribeSoapNotes();
+}
+export function setSoapMonth(month) {
+  const m = /^\d{4}-\d{2}$/.test(str(month)) ? month : "";
+  if (m === state.soapMonth) return;
+  state.soapMonth = m;
+  state.soapLoaded = false;
+  emit("soap");
+  subscribeSoapNotes();
+}
+/** SOAP ทั้งหมดของ AN แบบ realtime (เรียง เก่า → ใหม่) → คืน unsubscribe */
+export function watchSoapByAn(an, cb, onError, key = "soapThread") {
+  const k = str(an);
+  const sortAsc = (a, b) => -sortSoapDesc(a, b);
+  if (isDemo()) {
+    const run = () => cb(demoStore.soaps.filter((n) => n.an === k).map((n) => normalizeSoap(n.id, n)).sort(sortAsc));
+    registerListener(key, on("demo:soap-changed", run));
+    run();
+    return () => unregisterListener(key);
+  }
+  if (!fb.db) { cb([]); return () => {}; }
+  const { query, where, onSnapshot, limit } = F();
+  const unsub = onSnapshot(
+    query(soapCol(), where("an", "==", k), limit(300)),
+    { includeMetadataChanges: true },
+    (snap) => cb(snap.docs.map((d) => normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)).sort(sortAsc)),
+    (err) => { logDiagnostic(`listener:${key}`, err); onError?.(err); },
+  );
+  registerListener(key, unsub);
+  return () => unregisterListener(key);
+}
+/** ดึง SOAP ทั้งหมดของ AN ครั้งเดียว (เรียง ใหม่ → เก่า) */
+export async function fetchSoapByAn(an) {
+  const k = str(an);
+  if (!k) return [];
+  if (isDemo()) return demoStore.soaps.filter((n) => n.an === k).map((n) => normalizeSoap(n.id, n)).sort(sortSoapDesc);
+  const local = state.soapNotes.filter((n) => n.an === k);
+  if (!fb.db) return local.sort(sortSoapDesc);
+  const { query, where, getDocs, limit } = F();
+  const res = await settleWithin(getDocs(query(soapCol(), where("an", "==", k), limit(300))), 5000);
+  if (res.done) {
+    const merged = new Map(local.map((n) => [n.id, n]));
+    res.value.docs.forEach((d) => merged.set(d.id, normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)));
+    return [...merged.values()].sort(sortSoapDesc);
+  }
+  if (res.error) logDiagnostic("fetchSoapByAn", res.error);
+  return local.sort(sortSoapDesc);
+}
+export async function createSoapNote(payload) {
+  const actor = actorInfo();
+  if (isDemo()) {
+    const now = new Date();
+    const doc = { ...payload, id: shortId("soap"), recordedByUid: actor.uid, recordedByEmail: actor.email, createdAt: now, updatedAt: now, updatedByUid: actor.uid, updatedByName: payload.pharmacistName || actor.name };
+    demoStore.soaps.unshift(doc);
+    emit("demo:soap-changed");
+    return { id: doc.id, status: "synced" };
+  }
+  const { doc, setDoc, serverTimestamp } = F();
+  const ref = doc(soapCol());
+  return trackWrite(setDoc(ref, {
+    ...payload,
+    recordedByUid: actor.uid,
+    recordedByEmail: actor.email,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    updatedByUid: actor.uid,
+    updatedByName: payload.pharmacistName || actor.name,
+  }), ref.id, "บันทึก SOAP Note");
+}
+export async function updateSoapNote(id, changes) {
+  const actor = actorInfo();
+  const stamp = { updatedByUid: actor.uid, updatedByName: actor.name };
+  if (isDemo()) {
+    const i = demoStore.soaps.findIndex((n) => n.id === id);
+    if (i < 0) throw Object.assign(new Error("not found"), { code: "not-found" });
+    demoStore.soaps[i] = { ...demoStore.soaps[i], ...changes, ...stamp, updatedAt: new Date() };
+    emit("demo:soap-changed");
+    return { id, status: "synced" };
+  }
+  const { doc, updateDoc, serverTimestamp } = F();
+  return trackWrite(updateDoc(doc(fb.db, COLLECTIONS.SOAP, id), { ...changes, ...stamp, updatedAt: serverTimestamp() }), id, "แก้ไข SOAP Note");
+}
+export async function deleteSoapNote(id) {
+  if (isDemo()) {
+    demoStore.soaps = demoStore.soaps.filter((n) => n.id !== id);
+    emit("demo:soap-changed");
+    return { id, status: "synced" };
+  }
+  const { doc, deleteDoc } = F();
+  return trackWrite(deleteDoc(doc(fb.db, COLLECTIONS.SOAP, id)), id, "ลบ SOAP Note");
+}
+/** ดึง SOAP ทั้งหมดสำหรับ JSON Backup */
+export async function fetchAllSoapNotes() {
+  if (isDemo()) return demoStore.soaps.map((n) => normalizeSoap(n.id, n));
+  const { query, orderBy, getDocs } = F();
+  const snap = await getDocs(query(soapCol(), orderBy("createdAt", "desc")));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
 }
 
 /* ---------- AN lookup / AN Thread ---------- */
@@ -490,7 +673,7 @@ export async function updateOwnName(fullName) {
 /* ---------- Resync ---------- */
 /** ตัดแล้วต่อเครือข่าย Firestore ใหม่ + subscribe ใหม่ (ปลอดภัย ไม่ลบข้อมูลที่รอซิงค์) */
 export async function resyncNow(resubscribe) {
-  if (isDemo()) { emit("demo:logs-changed"); emit("demo:master-changed"); return; }
+  if (isDemo()) { emit("demo:logs-changed"); emit("demo:master-changed"); emit("demo:soap-changed"); return; }
   if (!fb.db) return;
   state.sync.connecting = true;
   emit("sync");

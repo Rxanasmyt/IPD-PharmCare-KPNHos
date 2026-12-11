@@ -324,8 +324,8 @@ export function createLogForm(root, opts = {}) {
         <div class="space-y-3">
           <div><label class="field-label" for="mpName">ชื่อ Preset<span class="req">*</span></label><input id="mpName" type="text" class="field" maxlength="30" placeholder="เช่น Vanco ปรับตามไต" autocomplete="off" /></div>
           <p class="text-xs text-slate-600 leading-relaxed">จะเก็บ: ${escapeHtml([...v.riskTags, ...v.drpCategories, ...v.interventions].join(", ") || "-")} • ที่มา ${escapeHtml(v.detectionSource)} • ผล ${escapeHtml(v.outcomeStatus)} • ความรุนแรง ${v.severityLevel}</p>
-          ${v.drugName ? `<label class="flex items-center gap-2 text-sm"><input id="mpDrug" type="checkbox" class="w-5 h-5 accent-emerald-600" checked /> รวมชื่อยา <b>${escapeHtml(v.drugName)}</b></label>` : ""}
-          ${v.clinicalNote ? `<label class="flex items-center gap-2 text-sm"><input id="mpNote" type="checkbox" class="w-5 h-5 accent-emerald-600" /> รวมข้อความรายละเอียด (ใช้เป็นแม่แบบ)</label>` : ""}
+          ${v.drugName ? `<label class="flex items-center gap-2 text-sm"><input id="mpDrug" type="checkbox" class="w-5 h-5 accent-brand-700" checked /> รวมชื่อยา <b>${escapeHtml(v.drugName)}</b></label>` : ""}
+          ${v.clinicalNote ? `<label class="flex items-center gap-2 text-sm"><input id="mpNote" type="checkbox" class="w-5 h-5 accent-brand-700" /> รวมข้อความรายละเอียด (ใช้เป็นแม่แบบ)</label>` : ""}
           <p class="text-xs text-slate-500">Preset ส่วนตัวเก็บในเครื่องนี้ (ไม่รวมค่าทางคลินิกของผู้ป่วย)</p>
         </div>`,
       footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="mpSave">บันทึก Preset</button>`,
@@ -491,6 +491,11 @@ export function init(appCtx) {
     <form id="quickLogForm" novalidate autocomplete="off">
       <div id="quickLogFields"></div>
       <div class="action-bar mt-4 grid grid-cols-2 gap-2">
+        <button type="button" id="qlProgress" class="ql-progress" aria-live="polite" title="แตะเพื่อไปยังช่องที่ยังไม่ได้กรอก">
+          <span class="ql-progress-track" aria-hidden="true"><span class="ql-progress-fill"></span></span>
+          <span class="ql-progress-text"></span>
+          <span class="ql-kbd">Ctrl + Enter = บันทึก</span>
+        </button>
         <button type="submit" id="qlSubmitPrimary" class="btn btn-primary text-base">💾 บันทึกเคส</button>
         <button type="button" id="qlSubmitNext" class="btn btn-soft !px-2 text-sm sm:text-base" title="บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม"><span class="sm:hidden">➕ บันทึก + ปัญหาถัดไป (AN เดิม)</span><span class="hidden sm:inline">➕ บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม</span></button>
       </div>
@@ -508,18 +513,63 @@ export function init(appCtx) {
 
   // ฉบับร่างอัตโนมัติ: ทุกการพิมพ์/แตะชิปในฟอร์ม → บันทึกร่างในเครื่อง (หน่วง 500ms)
   const fields = document.getElementById("quickLogFields");
-  ["input", "change", "click"].forEach((t) => fields.addEventListener(t, () => persistDraft()));
+  ["input", "change", "click"].forEach((t) => fields.addEventListener(t, () => { persistDraft(); scheduleProgress(); }));
+  document.getElementById("qlProgress").addEventListener("click", focusFirstMissing);
+  // Ctrl/⌘ + Enter = บันทึกเคส (เฉพาะแท็บบันทึก และไม่มีหน้าต่างซ้อนเปิดอยู่)
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
+    if (state.activeTab !== "log" || document.querySelector(".modal-root") || !isActive()) return;
+    e.preventDefault();
+    submit(e.shiftKey ? "next" : "primary");
+  });
+  updateProgress();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persistDraft.flush(); });
   window.addEventListener("pagehide", () => persistDraft.flush());
 
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
   document.getElementById("qlSubmitNext").addEventListener("click", () => submit("next"));
-  document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); writeDraftNow(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
+  document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); writeDraftNow(); updateProgress(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
 
   on("master", () => form?.renderMasterOptions());
   on("logs", () => form?.renderFavorites());
   on("profile", () => { form?.renderMasterOptions(); applyDefaults({ onlyEmpty: true }); });
   ctx.prefillQuickLog = prefillFromLog;
+}
+
+/* ---------- แถบความครบถ้วนของช่องบังคับ ---------- */
+function requiredStatus() {
+  const v = form.read();
+  const f = form.el;
+  return [
+    { label: "วันที่", ok: isValidYmd(v.serviceDate), node: f.date },
+    { label: "AN", ok: !!v.an, node: f.an },
+    { label: "Ward", ok: !!v.ward, node: f.ward },
+    { label: "เภสัชกร", ok: !!v.pharmacistName, node: f.pharm },
+    { label: "ชื่อยา", ok: !!v.drugName, node: f.drug },
+    { label: "DRP", ok: v.drpCategories.length > 0, node: f.drp },
+    { label: "การจัดการ", ok: v.interventions.length > 0, node: f.int },
+  ];
+}
+function updateProgress() {
+  const btn = document.getElementById("qlProgress");
+  if (!btn || !form) return;
+  const items = requiredStatus();
+  const done = items.filter((i) => i.ok).length;
+  const missing = items.filter((i) => !i.ok).map((i) => i.label);
+  btn.querySelector(".ql-progress-fill").style.width = `${Math.round((done / items.length) * 100)}%`;
+  btn.querySelector(".ql-progress-text").textContent = missing.length ? `ครบ ${done}/${items.length} • ยังขาด: ${missing.join(", ")}` : `✓ ครบทุกช่องบังคับ (${items.length}/${items.length}) — พร้อมบันทึก`;
+  btn.classList.toggle("is-complete", !missing.length);
+}
+let progressRaf = 0;
+function scheduleProgress() {
+  cancelAnimationFrame(progressRaf);
+  progressRaf = requestAnimationFrame(updateProgress);
+}
+function focusFirstMissing() {
+  const miss = requiredStatus().find((i) => !i.ok);
+  if (!miss) { toast("กรอกช่องบังคับครบแล้ว — กดบันทึกได้เลย", "success", { duration: 1600 }); return; }
+  miss.node.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(miss.node.tagName)) setTimeout(() => miss.node.focus({ preventScroll: true }), 250);
 }
 
 /* ---------- ฉบับร่างอัตโนมัติ ---------- */
@@ -561,6 +611,7 @@ function renderDraftOffer() {
     form.setValues(d2);
     if (d2.ward && !form.el.ward.value) toast(`Ward “${d2.ward}” ในฉบับร่างไม่อยู่ในรายการที่คุณมีสิทธิ์ — กรุณาเลือกใหม่`, "warn");
     writeDraftNow();
+    updateProgress();
     toast("กู้คืนฉบับร่างแล้ว — ตรวจสอบแล้วกดบันทึก", "success");
   });
   box.querySelector('[data-act="discard"]').addEventListener("click", () => {
@@ -592,6 +643,7 @@ export function onSessionStart() {
   form.setValues({});
   applyDefaults();
   renderDraftOffer();
+  updateProgress();
 }
 export function onSessionEnd() {
   lookupSeq++;
@@ -619,6 +671,7 @@ export function prefillFromLog(log) {
   if (log.ward && isWardAllowed(log.ward)) { form.el.ward.dataset.pending = log.ward; form.renderMasterOptions(); }
   form.el.an.dispatchEvent(new Event("input"));
   ctx.switchTab?.("log");
+  updateProgress();
   setTimeout(() => form.el.drug.focus(), 60);
   toast(`พร้อมบันทึกปัญหาใหม่ของ AN ${log.an}`, "info");
 }
@@ -736,6 +789,7 @@ async function submit(mode) {
     primary.disabled = false;
     next.disabled = false;
     unlock("quicklog");
+    updateProgress();
   }
 }
 

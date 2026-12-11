@@ -215,7 +215,7 @@ function showLogin(notice = "") {
   $("#configNotice").hidden = configured;
   if (configured && !fb.ready && fb.error) {
     $("#configNotice").hidden = false;
-    $("#configNotice").innerHTML = `<p class="font-bold mb-1">⚠️ เชื่อมต่อ Firebase ไม่ได้</p><p>${escapeHtml(mapFirebaseError(fb.error))}</p><p class="mt-1">ลองรีเฟรชเมื่อออนไลน์ หรือใช้ Demo Mode</p>`;
+    $("#configNotice").innerHTML = `<p class="font-bold mb-1">⚠️ เชื่อมต่อ Firebase ไม่ได้</p><p>${escapeHtml(mapFirebaseError(fb.error))}</p><p class="mt-1">ลองรีเฟรชเมื่อออนไลน์${demoAllowed() ? " หรือใช้ Demo Mode" : ""}</p>`;
   }
   $("#loginRemember").checked = lsGet(LS_KEYS.rememberSession, "0") === "1";
   renderInstallButtons();
@@ -263,6 +263,7 @@ function bindLogin() {
     }
   });
   $("#loginDemoBtn").addEventListener("click", () => enterDemo());
+  renderDemoEntry();
   $("#pendingSignOut").addEventListener("click", () => signOutUser());
 }
 
@@ -327,8 +328,19 @@ function onProfileChanged(profile, prev) {
 }
 
 /* ---------- Demo Mode ---------- */
+// ใช้งานจริง: ซ่อน Demo ไว้ — เปิดได้เฉพาะลิงก์ที่ต่อท้ายด้วย ?demo (จำไว้ในแท็บนี้)
+// หรือเมื่อยังไม่ได้ตั้งค่า Firebase
+const DEMO_ACCESS_KEY = "ipd_demo_access_v1";
+function demoAllowed() {
+  if (new URLSearchParams(location.search).has("demo")) ssSet(DEMO_ACCESS_KEY, "1");
+  return ssGet(DEMO_ACCESS_KEY) === "1" || ssGet(LS_KEYS.demoMode) === "1" || !isFirebaseConfigured();
+}
+function renderDemoEntry() {
+  $("#loginDemoBtn").hidden = !demoAllowed();
+}
 async function enterDemo() {
   if (isDemo()) return;
+  if (!demoAllowed()) return;
   if (state.mode === "firebase") {
     const ok = await confirmDialog({
       title: "เข้าสู่ Demo Mode?",
@@ -376,6 +388,7 @@ function renderHeader() {
   toggle.setAttribute("aria-pressed", String(demo));
   $("#demoToggleText").textContent = demo ? "ออกจาก Demo" : "Demo";
   toggle.title = demo ? "ออกจาก Demo Mode" : "เข้าสู่ Demo Mode (ข้อมูลตัวอย่าง)";
+  toggle.hidden = !(demo || demoAllowed());
   $("#accountInitials").textContent = initials(state.profile?.fullName || emailToUsername(state.user?.email) || "?");
   renderPharmacistSwitcher();
   renderSyncStatus();

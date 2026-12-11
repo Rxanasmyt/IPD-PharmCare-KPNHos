@@ -483,6 +483,9 @@ html:has(#loginScreen:not([hidden])) { background: #0B1220; }
 .lx-submit:focus-visible, .lx-secondary:focus-visible, .lx-pill:focus-visible, .lx-link:focus-visible { outline-color: #5EEAD4; }
 @media (max-width: 1080px) { .lx-side .lx-glass { background: rgba(11,18,32,.42); } }
 
+/* Demo ถูกซ่อนในการใช้งานจริง (เปิดด้วย ?demo) */
+#loginDemoBtn[hidden], #demoToggle[hidden] { display: none !important; }
+
 /* login */
 .login-bg { background: radial-gradient(1200px 600px at 10% -10%, #C7ECE8 0%, transparent 60%), radial-gradient(900px 500px at 110% 10%, #FFE4D8 0%, transparent 55%), #f8fafc; }
 

@@ -27,7 +27,7 @@ let dirty = true;
 let lastStats = null;
 
 /* สีตาม dataviz reference palette (ลำดับคงที่ ไม่วนซ้ำ) */
-const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+const SERIES = ["#0E8E88", "#F08A64", "#0284C7", "#F59E0B", "#8B5CF6", "#16A34A", "#E11D48", "#64748B"];
 /* สีสถานะ (สงวนไว้สำหรับผลลัพธ์เท่านั้น) */
 const STATUS_COLORS = { Accepted: "#15803d", Modified: "#0369a1", Rejected: "#e11d48", Pending: "#f59e0b" };
 const INK = "#334155", INK_MUTED = "#64748b", GRID = "rgba(148,163,184,.18)";
@@ -270,24 +270,29 @@ function renderBody() {
   el.body.innerHTML = `
     <!-- KPI -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-      <div class="card card-pad anim-in">
+      <div class="card card-pad anim-in kpi-card" style="--kpi:#0E7C78">
+        <span class="kpi-ico" aria-hidden="true">💊</span>
         <p class="text-xs font-semibold text-slate-500">Total Interventions</p>
-        <p class="kpi-value text-slate-900 mt-1">${fmtInt(s.total)}</p>
+        <p class="kpi-value text-slate-900 mt-1"><span data-count="${s.total}">${fmtInt(s.total)}</span></p>
         <p class="text-xs text-slate-500 mt-1 tabular-nums">${fmtInt(s.anCount)} AN • เภสัชกร ${s.pharmCount} คน</p>
       </div>
-      <div class="card card-pad anim-in">
+      <div class="card card-pad anim-in kpi-card" style="--kpi:#15803D">
+        <span class="kpi-ico" aria-hidden="true">✅</span>
         <p class="text-xs font-semibold text-slate-500">Physician Acceptance Rate</p>
-        <p class="kpi-value text-green-700 mt-1">${acceptTxt}</p>
+        <p class="kpi-value text-green-700 mt-1">${s.acceptRate === null ? acceptTxt : `<span data-count="${s.acceptRate.toFixed(1)}" data-dec="1">${s.acceptRate.toFixed(1)}</span>%`}</p>
+        ${s.acceptRate === null ? "" : `<div class="kpi-meter" aria-hidden="true"><span style="width:${Math.min(100, s.acceptRate).toFixed(1)}%"></span></div>`}
         <p class="text-xs text-slate-500 mt-1 tabular-nums">(A ${s.byOutcome.Accepted} + M ${s.byOutcome.Modified}) / ${s.responded} • ไม่นับ Pending ${s.byOutcome.Pending}</p>
       </div>
-      <div class="card card-pad anim-in">
+      <div class="card card-pad anim-in kpi-card" style="--kpi:#D97706">
+        <span class="kpi-ico" aria-hidden="true">⚠️</span>
         <p class="text-xs font-semibold text-slate-500">HAD & Renal Dosing</p>
-        <p class="kpi-value text-amber-600 mt-1">${fmtInt(s.had)} <span class="text-lg text-slate-400">/</span> ${fmtInt(s.renal)}</p>
+        <p class="kpi-value text-amber-600 mt-1"><span data-count="${s.had}">${fmtInt(s.had)}</span> <span class="text-lg text-slate-400">/</span> <span data-count="${s.renal}">${fmtInt(s.renal)}</span></p>
         <p class="text-xs text-slate-500 mt-1">⚠️ HAD • 🫘 Renal Dose</p>
       </div>
-      <div class="card card-pad anim-in">
+      <div class="card card-pad anim-in kpi-card" style="--kpi:#E11D48">
+        <span class="kpi-ico" aria-hidden="true">🛡️</span>
         <p class="text-xs font-semibold text-slate-500">Severe Harm Prevented (ระดับ 3)</p>
-        <p class="kpi-value text-rose-600 mt-1">${fmtInt(s.sev3)}</p>
+        <p class="kpi-value text-rose-600 mt-1"><span data-count="${s.sev3}">${fmtInt(s.sev3)}</span></p>
         <p class="text-xs text-slate-500 mt-1 tabular-nums">${formatPercent(s.sev3, s.total)} ของทั้งหมด • ระดับ 2: ${s.sev2}</p>
       </div>
     </div>
@@ -296,7 +301,7 @@ function renderBody() {
     <div class="card card-pad mb-3">
       <div class="flex flex-wrap gap-2 text-sm tabular-nums">
         ${[["🦠 AMS", s.ams], ["🩸 Warfarin", s.warfarin], ["🚑 Refer", s.refer], ["🩺 ADR", s.adr], ["💉 Insulin", s.insulin], ["📦 Discharge", s.discharge], ["⏳ Pending", s.byOutcome.Pending]]
-          .map(([k, v]) => `<span class="inline-flex items-center gap-1.5 rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5"><span>${k}</span><b>${fmtInt(v)}</b></span>`).join("")}
+          .map(([k, v]) => `<span class="stat-chip ${v ? "" : "is-zero"}"><span>${k}</span><b>${fmtInt(v)}</b></span>`).join("")}
       </div>
     </div>
 
@@ -378,6 +383,24 @@ function renderBody() {
     if (l) copyTextWithFeedback(formatHandoverLogText(l), b, toast);
   });
   renderCharts(s);
+  animateCounts(el.body);
+}
+
+/** ตัวเลข KPI วิ่งขึ้นจาก 0 (ค่าสุดท้ายถูกเขียนไว้ใน HTML แล้ว — ปิดแอนิเมชันได้ด้วย reduced motion) */
+function animateCounts(root) {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+  const nodes = [...root.querySelectorAll("[data-count]")];
+  if (!nodes.length) return;
+  const items = nodes.map((n) => ({ n, to: Number(n.dataset.count) || 0, dec: Number(n.dataset.dec || 0) }));
+  const fmt = (v, dec) => v.toLocaleString("th-TH", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const t0 = performance.now(), dur = 750;
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    for (const it of items) if (it.n.isConnected) it.n.textContent = fmt(it.to * e, it.dec);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /* ---------- Charts ---------- */
@@ -412,7 +435,10 @@ function baseOptions(extra = {}) {
   return {
     responsive: true,
     maintainAspectRatio: false,
-    animation: reduce ? false : { duration: 240, easing: "easeOutQuart" },
+    animation: reduce ? false : {
+      duration: 700, easing: "easeOutQuart",
+      delay: (c) => (c.type === "data" && c.mode === "default" ? c.dataIndex * 45 + c.datasetIndex * 90 : 0),
+    },
     plugins: {
       legend: { labels: { color: INK, boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: "rectRounded", font: { size: 12 } } },
       tooltip: { backgroundColor: "#0f172a", padding: 10, cornerRadius: 10, titleFont: { weight: "700" }, bodyFont: { size: 12 } },
@@ -420,6 +446,35 @@ function baseOptions(extra = {}) {
     ...extra,
   };
 }
+/** ไล่สีแท่งกราฟ (scriptable) — สีเข้มที่ปลายแท่ง */
+const grad = (c1, c2, horizontal = false) => (ctx) => {
+  const { chart } = ctx;
+  const a = chart.chartArea;
+  if (!a) return c1;
+  const g = horizontal ? chart.ctx.createLinearGradient(a.left, 0, a.right, 0) : chart.ctx.createLinearGradient(0, a.bottom, 0, a.top);
+  g.addColorStop(0, c2);
+  g.addColorStop(1, c1);
+  return g;
+};
+/** ตัวเลขรวมกลางโดนัท */
+const centerTotal = (total) => ({
+  id: "centerTotal",
+  afterDraw(chart) {
+    const m = chart.getDatasetMeta(0)?.data?.[0];
+    if (!m) return;
+    const { ctx } = chart;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#0f172a";
+    ctx.font = '800 26px "Sora", "Bai Jamjuree", sans-serif';
+    ctx.fillText(total.toLocaleString("th-TH"), m.x, m.y - 8);
+    ctx.fillStyle = INK_MUTED;
+    ctx.font = '500 12px "Plus Jakarta Sans", "IBM Plex Sans Thai", sans-serif';
+    ctx.fillText("ปัญหา DRP", m.x, m.y + 14);
+    ctx.restore();
+  },
+});
 function renderCharts(s) {
   if (typeof window.Chart === "function") {
     window.Chart.defaults.font.family = '"Plus Jakarta Sans", "IBM Plex Sans Thai", system-ui, sans-serif';
@@ -437,8 +492,8 @@ function renderCharts(s) {
     data: {
       labels: wardEntries.map(([w]) => truncate(w, 16)),
       datasets: [
-        { label: "DRP", data: wardEntries.map(([, v]) => v.drp), backgroundColor: SERIES[0], borderRadius: 4, borderSkipped: "bottom", maxBarThickness: 28 },
-        { label: "Intervention", data: wardEntries.map(([, v]) => v.int), backgroundColor: SERIES[2], borderRadius: 4, borderSkipped: "bottom", maxBarThickness: 28 },
+        { label: "DRP", data: wardEntries.map(([, v]) => v.drp), backgroundColor: grad("#0A6F6C", "#35B6AC"), hoverBackgroundColor: "#0A6F6C", borderRadius: 8, borderSkipped: "bottom", maxBarThickness: 28 },
+        { label: "Intervention", data: wardEntries.map(([, v]) => v.int), backgroundColor: grad("#E0764F", "#F7C2AD"), hoverBackgroundColor: "#E0764F", borderRadius: 8, borderSkipped: "bottom", maxBarThickness: 28 },
       ],
     },
     options: baseOptions({ scales: axis(false), plugins: { ...baseOptions().plugins, tooltip: { ...baseOptions().plugins.tooltip, callbacks: { title: (items) => wardEntries[items[0].dataIndex]?.[0] ?? "" } } } }),
@@ -450,10 +505,11 @@ function renderCharts(s) {
     type: "doughnut",
     data: {
       labels: drpOrder.map((d) => d.short),
-      datasets: [{ data: drpOrder.map((d) => d.n), backgroundColor: drpOrder.map((d) => d.color), borderColor: "#fff", borderWidth: 2, hoverOffset: 6 }],
+      datasets: [{ data: drpOrder.map((d) => d.n), backgroundColor: drpOrder.map((d) => d.color), borderColor: "#fff", borderWidth: 3, borderRadius: 6, hoverOffset: 8 }],
     },
+    plugins: [centerTotal(drpOrder.reduce((a, d) => a + d.n, 0))],
     options: baseOptions({
-      cutout: "62%",
+      cutout: "66%",
       plugins: {
         ...baseOptions().plugins,
         legend: { position: "right", labels: { color: INK, boxWidth: 12, usePointStyle: true, pointStyle: "rectRounded", font: { size: 11 },
@@ -467,7 +523,7 @@ function renderCharts(s) {
   const intOrder = INTERVENTIONS.map((d) => ({ ...d, n: s.ints.get(d.value) ?? 0 })).sort((a, b) => b.n - a.n);
   makeChart("int", "chInt", {
     type: "bar",
-    data: { labels: intOrder.map((d) => d.short), datasets: [{ label: "จำนวนครั้ง", data: intOrder.map((d) => d.n), backgroundColor: SERIES[0], borderRadius: 4, borderSkipped: "start", maxBarThickness: 26 }] },
+    data: { labels: intOrder.map((d) => d.short), datasets: [{ label: "จำนวนครั้ง", data: intOrder.map((d) => d.n), backgroundColor: grad("#0E7C78", "#A8DDD7", true), hoverBackgroundColor: "#0E7C78", borderRadius: 8, borderSkipped: "start", maxBarThickness: 26 }] },
     options: baseOptions({ indexAxis: "y", scales: axis(true), plugins: { ...baseOptions().plugins, legend: { display: false }, tooltip: { ...baseOptions().plugins.tooltip, callbacks: { title: (items) => intOrder[items[0].dataIndex]?.value ?? "" } } } }),
   });
 
@@ -482,7 +538,7 @@ function renderCharts(s) {
       labels: pharmEntries.map(([n]) => truncate(n, 18)),
       datasets: OUTCOMES.map((o) => ({
         label: o.short, data: pharmEntries.map(([, v]) => v[o.value]), backgroundColor: STATUS_COLORS[o.value],
-        borderColor: "#fff", borderWidth: { left: 0, right: 2, top: 0, bottom: 0 }, borderSkipped: false, maxBarThickness: 26,
+        borderColor: "#fff", borderWidth: { left: 0, right: 2, top: 0, bottom: 0 }, borderRadius: 6, borderSkipped: false, maxBarThickness: 26,
       })),
     },
     options: baseOptions({

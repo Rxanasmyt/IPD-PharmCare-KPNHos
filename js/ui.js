@@ -242,8 +242,8 @@ export function setButtonLoading(btn, loading, text = "กำลังบัน�
 
 /** HTML ของ badge ผลลัพธ์/ระดับ */
 export function emptyState(icon, title, hint = "") {
-  return `<div class="card card-pad text-center py-10 anim-in">
-    <div class="text-4xl mb-2" aria-hidden="true">${icon}</div>
+  return `<div class="card card-pad text-center py-10 anim-in empty-state">
+    <div class="empty-ico" aria-hidden="true">${icon}</div>
     <p class="font-semibold text-slate-700">${escapeHtml(title)}</p>
     ${hint ? `<p class="text-sm text-slate-500 mt-1">${escapeHtml(hint)}</p>` : ""}
   </div>`;

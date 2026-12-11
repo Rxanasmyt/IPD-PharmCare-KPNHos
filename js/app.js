@@ -50,6 +50,7 @@ let updateRequested = false;
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
   navigator.serviceWorker.register("./sw.js", { scope: "./" }).then((reg) => {
+    if (!reg) return;
     const promptUpdate = (worker) => {
       toastAction("มีเวอร์ชันใหม่ของแอป", "อัปเดตเลย", () => { updateRequested = true; worker.postMessage({ type: "SKIP_WAITING" }); });
     };

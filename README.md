@@ -151,7 +151,10 @@ npx http-server -p 8080 -c-1 .
 
 ## 5. Deploy
 
-**GitHub Pages:** Settings → Pages → Deploy from branch → เลือก branch/โฟลเดอร์ root แอปจะอยู่ที่ `https://<user>.github.io/<repo>/` (ทุก path เป็น relative จึงใช้ใน subdirectory ได้) จากนั้นเพิ่ม `<user>.github.io` ใน Authorized domains
+**GitHub Pages (อัตโนมัติด้วย GitHub Actions):**
+1. Settings → Pages → **Source: GitHub Actions** (ตั้งครั้งเดียว)
+2. ทุกครั้งที่ merge/push เข้า `main` → workflow `.github/workflows/deploy-pages.yml` จะ build CSS, ประทับเลขเวอร์ชัน และ deploy ให้เอง (ดูสถานะที่แท็บ **Actions**)
+3. แอปอยู่ที่ `https://<user>.github.io/<repo>/` (ทุก path เป็น relative จึงใช้ใน subdirectory ได้) และต้องเพิ่ม `<user>.github.io` ใน Authorized domains
 
 **Firebase Hosting:**
 ```bash
@@ -161,7 +164,7 @@ npx firebase-tools deploy --only hosting,firestore:rules --project <PROJECT_ID>
 
 ต้องเสิร์ฟผ่าน **HTTPS** (หรือ `localhost`) จึงจะติดตั้ง PWA และใช้ Service Worker ได้
 
-**ทุกครั้งที่อัปเดตเวอร์ชัน:** เปลี่ยน `CACHE_VERSION` ใน `sw.js` (เช่น `ipd-pharmcare-v1.0.1`) ผู้ใช้จะเห็นแจ้งเตือน “มีเวอร์ชันใหม่ → อัปเดตเลย”
+**เลขเวอร์ชัน:** ไม่ต้องแก้ด้วยมือ — ตอน deploy ผ่าน GitHub Actions ระบบตั้งเวอร์ชันเป็น `<major.minor จาก package.json>.<ลำดับการ deploy>` (เช่น `1.0.7`) ลงใน `CACHE_VERSION` (`sw.js`) และ `APP_VERSION` (แท็บตั้งค่า) ผู้ใช้จะเห็นแจ้งเตือน “มีเวอร์ชันใหม่ → อัปเดตเลย” ถ้าจะขึ้นเวอร์ชันหลัก/รอง ให้แก้ `version` ใน `package.json` (Firebase Hosting ด้วยคำสั่งด้านบนไม่ประทับเวอร์ชันอัตโนมัติ)
 
 ---
 

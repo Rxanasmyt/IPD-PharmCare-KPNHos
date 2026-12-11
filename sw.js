@@ -1,7 +1,7 @@
 /* =====================================================================
  * sw.js — Service Worker ของ IPD PharmCare Log
  *  - Precache app shell ด้วย relative path (ใช้ได้ทั้ง root และ subdirectory เช่น GitHub Pages)
- *  - เปลี่ยน CACHE_VERSION ทุกครั้งที่ deploy เวอร์ชันใหม่ → cache เก่าถูกลบตอน activate
+ *  - CACHE_VERSION ถูกประทับอัตโนมัติตอน deploy (scripts/stamp-version.sh) → cache เก่าถูกลบตอน activate
  *  - ไม่แตะ request ที่ไม่ใช่ GET และไม่แตะ Firebase Auth / Firestore / googleapis
  *    (ข้อมูลออฟไลน์ของ Firestore ใช้ IndexedDB cache ของ SDK เอง)
  * ===================================================================== */

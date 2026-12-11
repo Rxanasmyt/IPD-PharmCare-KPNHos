@@ -240,7 +240,7 @@ function resolveButtons(l) {
   return `<div class="flex flex-wrap items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-100 px-2 py-1.5 no-present">
       <span class="text-xs font-semibold text-amber-900 mr-1">⏳ อัปเดตผล:</span>
       <button type="button" class="btn btn-sm btn-soft" data-act="resolve" data-status="Accepted" data-id="${escapeHtml(l.id)}">✓ Accepted</button>
-      <button type="button" class="btn btn-sm btn-ghost !text-teal-700" data-act="resolve" data-status="Modified" data-id="${escapeHtml(l.id)}">≈ Modified</button>
+      <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-act="resolve" data-status="Modified" data-id="${escapeHtml(l.id)}">≈ Modified</button>
       <button type="button" class="btn btn-sm btn-danger" data-act="resolve" data-status="Rejected" data-id="${escapeHtml(l.id)}">✕ Rejected</button>
     </div>`;
 }

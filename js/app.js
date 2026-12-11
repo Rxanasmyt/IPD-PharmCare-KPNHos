@@ -119,7 +119,7 @@ export function showInstallGuide() {
     title: "📲 ติดตั้ง IPD PharmCare บนอุปกรณ์",
     body: `
       <div class="space-y-3 text-sm text-slate-700 leading-relaxed">
-        <div class="rounded-xl border ${ios ? "border-emerald-300 bg-emerald-50" : "border-slate-200"} p-3">
+        <div class="rounded-xl border ${ios ? "border-brand-200 bg-brand-50" : "border-slate-200"} p-3">
           <p class="font-bold mb-1">iPhone / iPad (Safari)</p>
           <ol class="list-decimal pl-5 space-y-0.5"><li>เปิดหน้านี้ด้วย <b>Safari</b></li><li>แตะปุ่ม <b>แชร์</b> (สี่เหลี่ยมมีลูกศรขึ้น)</li><li>เลือก <b>“เพิ่มไปยังหน้าจอโฮม” (Add to Home Screen)</b> → เพิ่ม</li></ol>
         </div>
@@ -402,7 +402,7 @@ function openAccountModal() {
     body: `
       <div class="space-y-4">
         <div class="flex items-center gap-3">
-          <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center">${escapeHtml(initials(p.fullName || p.email))}</div>
+          <div class="w-12 h-12 rounded-full bg-brand-100 text-brand-800 font-bold flex items-center justify-center">${escapeHtml(initials(p.fullName || p.email))}</div>
           <div class="min-w-0">
             <p class="font-bold truncate">${escapeHtml(p.fullName || "-")}</p>
             <p class="text-xs text-slate-500 break-all">👤 ${escapeHtml(emailToUsername(p.email || state.user?.email || ""))}</p>
@@ -414,7 +414,7 @@ function openAccountModal() {
           <select id="acctPharmacist" class="field">${opts.map((n) => `<option value="${escapeHtml(n)}" ${n === current ? "selected" : ""}>${escapeHtml(n)}</option>`).join("")}</select>
           <p class="section-hint mt-1">ใช้เติมชื่อในแบบบันทึกอัตโนมัติ (จดจำใน localStorage ของเครื่องนี้)</p>
         </div>
-        <div class="rounded-xl ${remember ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"} border p-3 text-xs leading-relaxed">
+        <div class="rounded-xl ${remember ? "bg-brand-50 border-brand-200" : "bg-amber-50 border-amber-200"} border p-3 text-xs leading-relaxed">
           ${remember ? "🔒 อุปกรณ์นี้ <b>จดจำการเข้าสู่ระบบ</b> — หากเป็นเครื่องส่วนกลาง กรุณาออกจากระบบหลังเลิกเวร" : "🖥️ เซสชันนี้จำเฉพาะแท็บนี้ — ปิดเบราว์เซอร์แล้วต้องเข้าสู่ระบบใหม่ และควรกดออกจากระบบหลังเลิกเวร"}
         </div>
         <button type="button" class="btn btn-ghost w-full" data-act="password">🔒 เปลี่ยนรหัสผ่าน</button>

@@ -29,7 +29,7 @@ let lastStats = null;
 /* สีตาม dataviz reference palette (ลำดับคงที่ ไม่วนซ้ำ) */
 const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
 /* สีสถานะ (สงวนไว้สำหรับผลลัพธ์เท่านั้น) */
-const STATUS_COLORS = { Accepted: "#059669", Modified: "#0d9488", Rejected: "#e11d48", Pending: "#f59e0b" };
+const STATUS_COLORS = { Accepted: "#15803d", Modified: "#0369a1", Rejected: "#e11d48", Pending: "#f59e0b" };
 const INK = "#334155", INK_MUTED = "#64748b", GRID = "rgba(148,163,184,.18)";
 
 function currentQuarter() {
@@ -277,7 +277,7 @@ function renderBody() {
       </div>
       <div class="card card-pad anim-in">
         <p class="text-xs font-semibold text-slate-500">Physician Acceptance Rate</p>
-        <p class="kpi-value text-emerald-700 mt-1">${acceptTxt}</p>
+        <p class="kpi-value text-green-700 mt-1">${acceptTxt}</p>
         <p class="text-xs text-slate-500 mt-1 tabular-nums">(A ${s.byOutcome.Accepted} + M ${s.byOutcome.Modified}) / ${s.responded} • ไม่นับ Pending ${s.byOutcome.Pending}</p>
       </div>
       <div class="card card-pad anim-in">

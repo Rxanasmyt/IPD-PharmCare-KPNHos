@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>IPD PharmCare Log</title>
   <meta name="description" content="IPD PharmCare Log — บันทึกการบริบาลทางเภสัชกรรมผู้ป่วยใน & ติดตามปัญหาจากการใช้ยา (DRP) สำหรับฝ่ายเภสัชกรรม โรงพยาบาลชุมชน" />
-  <meta name="theme-color" content="#059669" />
+  <meta name="theme-color" content="#0E7C78" />
   <meta name="color-scheme" content="light" />
 
   <!-- PWA -->
@@ -43,7 +43,7 @@
   <!-- ================= Boot ================= -->
   <div id="bootScreen" class="min-h-screen flex flex-col items-center justify-center gap-4 text-slate-500">
     <img src="./icons/favicon.svg" alt="" width="64" height="64" class="w-16 h-16 rounded-2xl shadow-lift" />
-    <div class="flex items-center gap-2 text-sm"><span class="spinner text-emerald-600"></span> กำลังเริ่มระบบ IPD PharmCare…</div>
+    <div class="flex items-center gap-2 text-sm"><span class="spinner text-brand-700"></span> กำลังเริ่มระบบ IPD PharmCare…</div>
     <noscript><p class="text-rose-600 font-semibold">กรุณาเปิดใช้งาน JavaScript</p></noscript>
   </div>
 
@@ -286,10 +286,10 @@
     <header id="appHeader" class="sticky top-0 backdrop-blur-md bg-white/85 z-30 border-b border-slate-200/80">
       <div class="max-w-6xl mx-auto px-3 sm:px-5">
         <div class="flex items-center gap-2 py-2">
-          <img src="./icons/favicon.svg" alt="" width="36" height="36" class="w-9 h-9 rounded-xl shrink-0" />
+          <img src="./icons/favicon.svg" alt="" width="36" height="36" class="app-logo w-9 h-9 rounded-xl shrink-0" />
           <div class="min-w-0 mr-auto">
             <div class="flex items-center gap-2">
-              <span class="font-extrabold tracking-tight text-slate-900 truncate">IPD PharmCare</span>
+              <span class="app-brand-name truncate">IPD PharmCare</span>
               <span id="demoBadge" class="badge badge-demo" hidden>DEMO</span>
             </div>
             <button id="syncStatus" type="button" class="flex items-center gap-1.5 text-xs text-slate-500 min-h-[24px] bg-transparent border-0 p-0 cursor-pointer" aria-live="polite" title="สถานะการเชื่อมต่อ/ซิงค์">
@@ -303,7 +303,7 @@
           <button id="resyncBtn" type="button" class="btn btn-ghost btn-icon" title="รีเฟรช/ซิงค์ใหม่" aria-label="รีเฟรชและซิงค์ข้อมูลใหม่">⟳</button>
           <button id="installBtn" type="button" class="btn btn-soft btn-icon btn-icon-expand" title="ติดตั้งแอป" aria-label="ติดตั้งแอป" hidden>📲<span class="hidden sm:inline">ติดตั้ง</span></button>
           <button id="demoToggle" type="button" class="btn btn-amber btn-icon btn-icon-expand" title="สลับ Demo Mode" aria-pressed="false">🧪<span class="hidden sm:inline" id="demoToggleText">Demo</span></button>
-          <button id="accountBtn" type="button" class="btn btn-ghost btn-icon !rounded-full font-bold text-emerald-700" aria-label="บัญชีผู้ใช้" title="บัญชีผู้ใช้"><span id="accountInitials">?</span></button>
+          <button id="accountBtn" type="button" class="btn btn-ghost btn-icon !rounded-full font-bold text-brand-800" aria-label="บัญชีผู้ใช้" title="บัญชีผู้ใช้"><span id="accountInitials">?</span></button>
         </div>
         <nav id="tabNav" class="tabbar pb-2" role="tablist" aria-label="เมนูหลัก">
           <button type="button" class="tab-btn" role="tab" id="tabbtn-log" data-tab="log" aria-controls="tab-log" aria-selected="true">📝 <span>บันทึกการบริบาล</span></button>

@@ -67,7 +67,7 @@ npx http-server -p 8080 -c-1 .
 1. **Build → Authentication → Get started**
 2. แท็บ **Sign-in method** → **Email/Password** → Enable → Save (ไม่ต้องเปิด Email link)
 3. แท็บ **Settings → Authorized domains** → เพิ่มโดเมนที่ใช้ host แอป เช่น `yourname.github.io` หรือโดเมนของโรงพยาบาล (`localhost` มีให้อยู่แล้ว)
-4. (แนะนำ) **Settings → User actions** → ปิด *Enable create (sign-up)* เพื่อไม่ให้คนภายนอกสมัครบัญชีเองผ่าน API ได้ ผู้ใช้ทุกคนจะถูกสร้างโดย Admin เท่านั้น
+4. **Settings → User actions** → ต้อง **เปิด** *Enable create (sign-up)* ไว้ เภสัชกรจึงจะกด “สมัครบัญชีเภสัชกร” ในแอปได้ (บัญชีที่สมัครเองโดยไม่มีคำเชิญจะเป็น `pending` ไม่มีสิทธิ์ใด ๆ จนกว่า Admin อนุมัติ) — ถ้าปิด Admin ต้องสร้างทุกบัญชีใน Console เอง
 
 ### 3.3 สร้าง Cloud Firestore
 1. **Build → Firestore Database → Create database**
@@ -99,6 +99,11 @@ npx http-server -p 8080 -c-1 .
   "allowedWards": []
 }
 ```
+
+### 3.5 ให้เภสัชกรสมัครบัญชีเอง (แนะนำ)
+เภสัชกรกด **🆕 สมัครบัญชีเภสัชกร** ที่หน้าเข้าสู่ระบบ → ตั้ง username, ชื่อ-สกุล และรหัสผ่านเอง
+- **Admin เพิ่ม username นั้นไว้ก่อน** (แท็บตั้งค่า → ➕ เพิ่มผู้ใช้ ไม่ต้องใส่ UID): สมัครแล้ว **ใช้งานได้ทันที** ด้วยสิทธิ์ที่ Admin กำหนด — ให้ผู้ใช้สมัครไม่นานหลังจาก Admin เพิ่ม เพราะใครสมัครด้วย username นั้นก่อนจะได้สิทธิ์นั้น
+- **ไม่มีคำเชิญ**: บัญชีเป็น `pending` เห็นหน้า “รอผู้ดูแลอนุมัติ” → Admin ตรวจชื่อแล้วกด **✓ เปิดใช้งาน** หน้าจอของผู้ใช้จะเข้าระบบให้เอง (ถ้าไม่รู้จักบัญชีนั้น ให้กดลบ)
 
 ### 3.5 เพิ่มเภสัชกรและผูก `uid`
 1. **Firebase Console → Authentication → Users → Add user** → Email: `<username>@kpnpharm.local` (เช่น `somchai@kpnpharm.local`) + รหัสผ่านชั่วคราว

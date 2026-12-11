@@ -334,6 +334,8 @@ const AUTH_ERRORS = {
   "auth/web-storage-unsupported": "เบราว์เซอร์ปิดการใช้งาน storage (เช่น โหมดส่วนตัว) — ไม่สามารถจดจำการเข้าสู่ระบบได้",
   "auth/requires-recent-login": "กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่",
   "auth/weak-password": "รหัสผ่านสั้นเกินไป (อย่างน้อย 6 ตัวอักษร)",
+  "auth/email-already-in-use": "ชื่อผู้ใช้นี้ถูกใช้แล้ว — เลือกชื่ออื่น หรือกด “เข้าสู่ระบบ” ถ้าเป็นบัญชีของคุณ",
+  "auth/admin-restricted-operation": "ระบบปิดการสมัครบัญชีเองอยู่ — กรุณาแจ้งผู้ดูแลระบบ (Admin)",
 };
 const FIRESTORE_ERRORS = {
   "permission-denied": "ไม่มีสิทธิ์ดำเนินการนี้ (ตรวจสอบสถานะบัญชี/สิทธิ์ หรือ Security Rules)",

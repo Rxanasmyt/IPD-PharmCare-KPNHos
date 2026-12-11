@@ -520,7 +520,7 @@ const AUTH_ERRORS = {
   "auth/user-not-found": "ไม่พบบัญชีผู้ใช้นี้",
   "auth/wrong-password": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
   "auth/invalid-credential": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
-  "auth/invalid-login-credentials": "อีเมลหรือรหัสผ่านไม่ถูกต้อง",
+  "auth/invalid-login-credentials": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
   "auth/too-many-requests": "พยายามเข้าสู่ระบบหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่",
   "auth/network-request-failed": "เชื่อมต่อเครือข่ายไม่ได้ — ตรวจสอบ Wi-Fi/อินเทอร์เน็ต",
   "auth/operation-not-allowed": "ยังไม่ได้เปิดใช้ Email/Password ใน Firebase Authentication",

@@ -386,7 +386,7 @@ function openUserModal(user) {
   });
   if (isNew) {
     const inp = body.querySelector("#uEmail");
-    inp.addEventListener("input", () => { body.querySelector("#uEmailHint").textContent = `อีเมลในระบบ: ${usernameToEmail(inp.value) || "-"} (ใช้ใส่ใน Firebase Console)`; });
+    inp.addEventListener("input", () => { body.querySelector("#uEmailHint").textContent = `อีเมลในระบบ: ${usernameToEmail(inp.value) || "-"} (ผู้ใช้สมัครเองด้วยชื่อนี้ได้ หรือสร้างใน Firebase Console)`; });
   }
   renderSegmented(body.querySelector("#uRole"), [{ value: "pharmacist", label: "Pharmacist" }, { value: "admin", label: "Admin" }], model.role, (v) => { model.role = v; });
   renderSegmented(body.querySelector("#uStatus"), [{ value: "active", label: "active" }, { value: "suspended", label: "suspended" }, ...(model.status === "pending" ? [{ value: "pending", label: "pending (รออนุมัติ)" }] : [])], model.status, (v) => { model.status = v; });

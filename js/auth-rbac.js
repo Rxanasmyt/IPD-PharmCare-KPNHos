@@ -168,6 +168,9 @@ async function getDocResilient(ref) {
 }
 
 /** หา/สร้างโปรไฟล์ของผู้ใช้ที่ล็อกอิน */
+/** ชื่อ-สกุลที่ผู้ใช้กรอกตอนสมัคร — ใช้ตอนสร้างโปรไฟล์ครั้งแรก (onAuthStateChanged อาจมาก่อน updateProfile) */
+let signupFullName = "";
+
 async function resolveProfile(user) {
   const { doc, writeBatch, setDoc, serverTimestamp } = fb.F;
   const email = normalizeEmail(user.email);
@@ -185,7 +188,7 @@ async function resolveProfile(user) {
       const bound = {
         uid: user.uid,
         email,
-        fullName: str(raw.fullName) || user.displayName || email,
+        fullName: str(raw.fullName) || signupFullName || user.displayName || email,
         role: raw.role,
         status: raw.status,
         permissions: raw.permissions,
@@ -206,7 +209,7 @@ async function resolveProfile(user) {
   const fresh = {
     uid: user.uid,
     email,
-    fullName: user.displayName || email.split("@")[0] || "ผู้ใช้ใหม่",
+    fullName: signupFullName || user.displayName || email.split("@")[0] || "ผู้ใช้ใหม่",
     role: isInitialAdmin ? "admin" : "pharmacist",
     status: isInitialAdmin ? "active" : "pending",
     permissions: isInitialAdmin
@@ -232,6 +235,32 @@ export async function signIn(email, password, remember) {
     logDiagnostic("setPersistence", err);
   }
   return signInWithEmailAndPassword(fb.auth, normalizeEmail(email), String(password ?? ""));
+}
+
+/**
+ * สมัครบัญชีเอง: ถ้า Admin สร้างคำเชิญด้วย username นี้ไว้แล้ว → ผูกและใช้งานได้ทันที
+ * ถ้าไม่มีคำเชิญ → ได้โปรไฟล์ pending (ไม่มีสิทธิ์ใด ๆ) รอ Admin อนุมัติ
+ */
+export async function signUp(email, password, fullName, remember) {
+  await initFirebase();
+  if (!fb.ready) throw fb.error ?? new Error("firebase-not-configured");
+  const { setPersistence, browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword, updateProfile } = fb.A;
+  lsSet(LS_KEYS.rememberSession, remember ? "1" : "0");
+  try {
+    await setPersistence(fb.auth, remember ? browserLocalPersistence : browserSessionPersistence);
+  } catch (err) {
+    logDiagnostic("setPersistence", err);
+  }
+  signupFullName = str(fullName).trim().slice(0, 120);
+  let cred;
+  try {
+    cred = await createUserWithEmailAndPassword(fb.auth, normalizeEmail(email), String(password ?? ""));
+  } catch (err) {
+    signupFullName = "";
+    throw err;
+  }
+  try { await updateProfile(cred.user, { displayName: signupFullName }); } catch (err) { logDiagnostic("updateProfile", err); }
+  return cred;
 }
 
 /** เปลี่ยนรหัสผ่านของตัวเอง (ยืนยันรหัสเดิมก่อน) */

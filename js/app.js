@@ -14,8 +14,8 @@ import {
   getActivePharmacist, setActivePharmacist,
 } from "./state.js";
 import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
-import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, formatServiceDate, usernameToEmail, emailToUsername, isUsernameAccount } from "./utils.js";
-import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice, changeOwnPassword } from "./auth-rbac.js";
+import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, formatServiceDate, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
+import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice, changeOwnPassword, signUp } from "./auth-rbac.js";
 import { subscribeLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow } from "./data-service.js";
 import * as QuickLog from "./quick-log.js";
 import * as History from "./history-handover.js";
@@ -230,6 +230,7 @@ function bindLogin() {
       setButtonLoading(btn, false);
     }
   });
+  $("#signupBtn").addEventListener("click", openSignupModal);
   $("#togglePassword").addEventListener("click", () => {
     const i = $("#loginPassword");
     i.type = i.type === "password" ? "text" : "password";
@@ -427,6 +428,53 @@ function openAccountModal() {
     }
     signOutUser();
   });
+}
+
+function openSignupModal() {
+  if (!isFirebaseConfigured()) { toast("ยังไม่ได้ตั้งค่า firebaseConfig — ใช้ Demo Mode ได้", "warn"); return; }
+  const m = openModal({
+    title: "🆕 สมัครบัญชีเภสัชกร",
+    size: "narrow",
+    body: `
+      <form id="suForm" class="space-y-3" novalidate>
+        <div>
+          <label class="field-label" for="suUser">ชื่อผู้ใช้ (Username)<span class="req">*</span></label>
+          <input id="suUser" type="text" class="field" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" placeholder="เช่น somchai" />
+          <p class="section-hint mt-1">ใช้ a-z, 0-9, . _ - ยาว 2–40 ตัว (ถ้าผู้ดูแลระบบแจ้งชื่อผู้ใช้ไว้ให้ ใช้ชื่อนั้น)</p>
+        </div>
+        <div><label class="field-label" for="suName">ชื่อ-สกุล<span class="req">*</span></label><input id="suName" type="text" class="field" autocomplete="name" maxlength="120" placeholder="เช่น ภก.สมชาย ใจดี" /></div>
+        <div><label class="field-label" for="suPass">รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)<span class="req">*</span></label><input id="suPass" type="password" class="field" autocomplete="new-password" /></div>
+        <div><label class="field-label" for="suConfirm">ยืนยันรหัสผ่าน<span class="req">*</span></label><input id="suConfirm" type="password" class="field" autocomplete="new-password" /></div>
+        <p class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600 leading-relaxed">หลังสมัคร ถ้าผู้ดูแลระบบเพิ่มชื่อผู้ใช้นี้ไว้แล้วจะใช้งานได้ทันที ถ้ายังไม่ได้เพิ่ม ต้องรอผู้ดูแลระบบอนุมัติก่อน</p>
+      </form>`,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="suSave">สมัครบัญชี</button>`,
+  });
+  const q = (id) => m.body.querySelector(id);
+  q("#suUser").value = $("#loginEmail").value.trim().toLowerCase().split("@")[0];
+  const save = async () => {
+    const btn = m.footer.querySelector("#suSave");
+    if (btn.disabled) return;
+    const username = q("#suUser").value.trim().toLowerCase();
+    const fullName = q("#suName").value.trim();
+    const pass = q("#suPass").value;
+    if (!USERNAME_RE.test(username)) { toast("ชื่อผู้ใช้ใช้ได้เฉพาะ a-z, 0-9, . _ - (2–40 ตัว ขึ้นต้นด้วยตัวอักษร/ตัวเลข)", "warn"); q("#suUser").focus(); return; }
+    if (!fullName) { toast("กรุณากรอกชื่อ-สกุล", "warn"); q("#suName").focus(); return; }
+    if (pass.length < 6) { toast("รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร", "warn"); q("#suPass").focus(); return; }
+    if (pass !== q("#suConfirm").value) { toast("ยืนยันรหัสผ่านไม่ตรงกัน", "warn"); q("#suConfirm").focus(); return; }
+    setButtonLoading(btn, true, "กำลังสมัคร…");
+    try {
+      await signUp(usernameToEmail(username), pass, fullName, $("#loginRemember").checked);
+      m.close();
+      toast("สมัครบัญชีเรียบร้อย", "success");
+    } catch (err) {
+      logDiagnostic("signUp", err);
+      toast(mapFirebaseError(err, "สมัครบัญชีไม่สำเร็จ"), "error", { duration: 6000 });
+    } finally {
+      setButtonLoading(btn, false);
+    }
+  };
+  m.footer.querySelector("#suSave").addEventListener("click", save);
+  q("#suForm").addEventListener("submit", (e) => { e.preventDefault(); save(); });
 }
 
 function openChangePasswordModal() {

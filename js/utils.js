@@ -375,7 +375,7 @@ export function formatTechCheckLines(log) {
     const parts = [`ก่อนสอน ${scoreText(pre)}`, `หลังสอน ${scoreText(post)}`];
     if (wrong.length) parts.push(`ข้อที่ทำไม่ถูก (ก่อนสอน): ${wrong.join(", ")}`);
     if (stillWrong.length) parts.push(`ยังไม่ถูก (หลังสอน): ${stillWrong.join(", ")}`);
-    return `ประเมินเทคนิค ${dev.label}${c.product ? ` (${c.product})` : ""} — ${parts.join(" • ")}`;
+    return `ประเมินเทคนิค ${dev.label.replace(/\s*\(เช่น[^)]*\)$/, "")}${c.product ? ` (${c.product})` : ""} — ${parts.join(" • ")}`;
   });
 }
 

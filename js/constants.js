@@ -390,6 +390,8 @@ const TECH_GUESS = [
 export function guessTechDevice(drugName) {
   const n = String(drugName ?? "");
   if (!n.trim()) return "";
+  // ยาพ่นฝอย/ยากิน/ยาน้ำ ไม่ใช่อุปกรณ์ที่ต้องประเมินเทคนิค (เช่น Ventolin nebule, Ventolin syrup)
+  if (/nebul|\bneb\b|syr|tab|elixir|solution|sol\b|ยาน้ำ|เม็ด|พ่นฝอย/i.test(n)) return "";
   return TECH_GUESS.find(([re]) => re.test(n))?.[1] ?? "";
 }
 /** คะแนนเช็กลิสต์ →{ correct, assessed, total, pct } (pct = null ถ้ายังไม่ประเมิน) */

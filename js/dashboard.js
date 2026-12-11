@@ -226,8 +226,8 @@ function techInsights(list) {
     if (!r) return;
     n++; r.n++; ans.add(l.an);
     const pre = techScore(c.pre, c.steps), post = techScore(c.post, c.steps);
-    if (pre.assessed) { preN++; r.preN++; preSum += pre.correct / c.steps; if (pre.correct === c.steps) { preAll++; r.preAll++; } }
-    if (post.assessed) { postN++; r.postN++; postSum += post.correct / c.steps; if (post.correct === c.steps) { postAll++; r.postAll++; } }
+    if (pre.assessed) { preN++; r.preN++; preSum += pre.correct / pre.assessed; if (pre.correct === c.steps) { preAll++; r.preAll++; } }
+    if (post.assessed) { postN++; r.postN++; postSum += post.correct / post.assessed; if (post.correct === c.steps) { postAll++; r.postAll++; } }
   }));
   return { n, patients: ans.size, preAll, postAll, preN, postN, preAvg: preN ? preSum / preN : 0, postAvg: postN ? postSum / postN : 0, rows: [...byDev.values()].filter((r) => r.n) };
 }
@@ -270,21 +270,23 @@ function techCardHtml(t) {
         <h3 class="section-title mb-1">🫁 ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
         <p class="text-xs text-slate-500 mb-3 tabular-nums">ประเมิน ${fmtInt(t.n)} ครั้ง • ผู้ป่วย ${fmtInt(t.patients)} AN • ตัวเลข = ก่อนสอน → หลังสอน</p>
         <div class="grid sm:grid-cols-2 gap-3 mb-3">
-          ${pair("ร้อยละผู้ป่วยที่ใช้ยาถูกต้องครบทุกขั้นตอน", pct(t.preAll, t.preN), pct(t.postAll, t.postN))}
-          ${pair("ร้อยละขั้นตอนที่ทำถูกต้อง (เฉลี่ย)", t.preN ? Math.round(t.preAvg * 100) : null, t.postN ? Math.round(t.postAvg * 100) : null)}
+          ${pair("ร้อยละการประเมินที่ใช้ยาถูกต้องครบทุกขั้นตอน", pct(t.preAll, t.preN), pct(t.postAll, t.postN))}
+          ${pair("ร้อยละขั้นตอนที่ทำถูกต้อง (เฉลี่ยจากข้อที่ประเมิน)", t.preN ? Math.round(t.preAvg * 100) : null, t.postN ? Math.round(t.postAvg * 100) : null)}
         </div>
         <div class="space-y-1.5">${t.rows.map((r) => `
           <div class="mini-row"><span class="mini-label">${escapeHtml(r.dev.icon)} ${escapeHtml(r.dev.label)} <span class="text-slate-400">(${r.n})</span></span>
-            <span class="mini-bar tech-mini" title="ถูกครบทุกขั้นตอน: ก่อน ${pctTxt(pct(r.preAll, r.preN))} → หลัง ${pctTxt(pct(r.postAll, r.postN))}"><span style="width:${pct(r.postAll, r.postN) ?? 0}%;background:#0E8E88"></span><span style="width:${pct(r.preAll, r.preN) ?? 0}%;background:#F59E0B"></span></span>
+            <span class="mini-bar tech-mini" title="ถูกครบทุกขั้นตอน: ก่อน ${pctTxt(pct(r.preAll, r.preN))} → หลัง ${pctTxt(pct(r.postAll, r.postN))}">${[[pct(r.postAll, r.postN) ?? 0, "#0E8E88"], [pct(r.preAll, r.preN) ?? 0, "#F59E0B"]].sort((a, b) => b[0] - a[0]).map(([w, c]) => `<span style="width:${w}%;background:${c}"></span>`).join("")}</span>
             <b class="tabular-nums">${pctTxt(pct(r.postAll, r.postN))}</b></div>`).join("")}</div>
-        <p class="text-xs text-slate-500 mt-2"><span class="inline-block w-2.5 h-2.5 rounded-full align-middle" style="background:#F59E0B"></span> ก่อนสอน &nbsp; <span class="inline-block w-2.5 h-2.5 rounded-full align-middle" style="background:#0E8E88"></span> หลังสอน (ร้อยละถูกครบทุกขั้นตอน)</p>
+        <p class="text-xs text-slate-500 mt-2"><span class="inline-block w-2.5 h-2.5 rounded-full align-middle" style="background:#F59E0B"></span> ก่อนสอน &nbsp; <span class="inline-block w-2.5 h-2.5 rounded-full align-middle" style="background:#0E8E88"></span> หลังสอน (ร้อยละการประเมินที่ถูกครบทุกขั้นตอน)</p>
       </div>`;
 }
 
 function computeStats(list) {
   const count = (pred) => list.filter(pred).length;
   const hasRisk = (k) => (l) => l.riskTags.includes(k);
-  const byOutcome = Object.fromEntries(OUTCOMES.map((o) => [o.value, count((l) => l.outcomeStatus === o.value)]));
+  // อัตราการยอมรับของแพทย์คิดจากบันทึกที่มี DRP เท่านั้น (ไม่นับการประเมินเทคนิคการใช้ยาอย่างเดียว ซึ่งไม่ใช่ข้อเสนอต่อแพทย์)
+  const isDrpLog = (l) => l.drpCategories.length > 0;
+  const byOutcome = Object.fromEntries(OUTCOMES.map((o) => [o.value, count((l) => isDrpLog(l) && l.outcomeStatus === o.value)]));
   const responded = byOutcome.Accepted + byOutcome.Modified + byOutcome.Rejected;
   const accepted = byOutcome.Accepted + byOutcome.Modified;
   const tally = (getter) => {
@@ -315,8 +317,8 @@ function computeStats(list) {
     const d = l.drugName || "ไม่ระบุ";
     const cur = drugs.get(d) ?? { total: 0, accepted: 0, responded: 0, ams: 0, had: false };
     cur.total++;
-    if (["Accepted", "Modified"].includes(l.outcomeStatus)) cur.accepted++;
-    if (l.outcomeStatus !== "Pending") cur.responded++;
+    if (isDrpLog(l) && ["Accepted", "Modified"].includes(l.outcomeStatus)) cur.accepted++;
+    if (isDrpLog(l) && l.outcomeStatus !== "Pending") cur.responded++;
     if (l.riskTags.includes(RISK.AMS)) cur.ams++;
     if (l.riskTags.includes(RISK.HAD) || state.masterData.drugs.some((x) => x.isHad && x.name.toLowerCase() === d.toLowerCase())) cur.had = true;
     drugs.set(d, cur);
@@ -496,7 +498,7 @@ function renderBody() {
         <div class="rounded-2xl border border-amber-200 bg-amber-50/50 p-3 space-y-1.5">
           <div class="flex items-center gap-2 text-sm"><span class="font-bold tabular-nums">AN ${escapeHtml(l.an)}</span><span class="text-slate-500">${escapeHtml(l.ward)}</span><span class="ml-auto badge ${outcomeMeta(l.outcomeStatus).badge}">${escapeHtml(outcomeMeta(l.outcomeStatus).short)}</span></div>
           <p class="font-semibold">💊 ${escapeHtml(l.drugName)} <span class="badge badge-sev${l.severityLevel}">ระดับ ${l.severityLevel}</span></p>
-          <p class="text-xs text-slate-600">${escapeHtml(l.drpCategories.join(", "))}</p>
+          <p class="text-xs text-slate-600">${escapeHtml(l.drpCategories.join(", ") || (l.techChecks?.length ? "ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ" : "-"))}</p>
           ${l.clinicalValues ? `<p class="text-xs tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
           ${l.clinicalNote ? `<p class="text-xs text-slate-600 line-clamp-3">${escapeHtml(l.clinicalNote)}</p>` : ""}
           <div class="flex items-center gap-2 pt-1"><span class="text-xs text-slate-500 mr-auto">👤 ${escapeHtml(l.pharmacistName)} • ${escapeHtml(formatServiceDate(l.serviceDate))}</span>

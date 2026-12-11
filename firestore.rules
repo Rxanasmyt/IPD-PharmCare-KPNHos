@@ -113,6 +113,17 @@ service cloud.firestore {
     // =================================================================
     // ipd_pharm_care_logs/{logId}
     // =================================================================
+    // ผลประเมินเทคนิคการใช้ยา 1 อุปกรณ์ (ดู cleanTechChecks ใน js/utils.js)
+    function validTechCheck(c) {
+      return c is map
+        && c.keys().hasOnly(['device', 'product', 'pre', 'post', 'preCorrect', 'postCorrect', 'steps'])
+        && c.keys().hasAll(['device', 'pre', 'post'])
+        && isNonEmptyStr(c.device, 30)
+        && isStr(c.get('product', ''), 120)
+        && c.pre is list && c.pre.size() <= 20
+        && c.post is list && c.post.size() <= 20
+        && c.get('preCorrect', 0) is int && c.get('postCorrect', 0) is int && c.get('steps', 0) is int;
+    }
     function validLog(d) {
       return d.keys().hasOnly([
           'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'recordedByEmail', 'detectionSource',
@@ -137,6 +148,10 @@ service cloud.firestore {
         && d.get('drpDetails', {}) is map && d.get('drpDetails', {}).size() <= 15
         // เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ — ไม่เกิน 4 อุปกรณ์ต่อบันทึก
         && d.get('techChecks', []) is list && d.get('techChecks', []).size() <= 4
+        && (d.get('techChecks', []).size() < 1 || validTechCheck(d.techChecks[0]))
+        && (d.get('techChecks', []).size() < 2 || validTechCheck(d.techChecks[1]))
+        && (d.get('techChecks', []).size() < 3 || validTechCheck(d.techChecks[2]))
+        && (d.get('techChecks', []).size() < 4 || validTechCheck(d.techChecks[3]))
         && isStr(d.get('recordedByEmail', ''), 200)
         && isStr(d.get('updatedByName', ''), 200)
         && d.outcomeStatus in ['Accepted', 'Modified', 'Rejected', 'Pending']

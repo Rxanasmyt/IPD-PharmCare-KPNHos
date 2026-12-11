@@ -395,7 +395,11 @@ export function createLogForm(root, opts = {}) {
     const errors = [];
     const v = read();
     [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int].forEach(clearInvalid);
+    // วันที่ต้องไม่อยู่ในอนาคต (กันพิมพ์ปี พ.ศ. ลงช่อง ค.ศ.) และไม่เก่ากว่า 2000
+    const today = getTodayLocalDateString();
     if (!isValidYmd(v.serviceDate)) { errors.push("วันที่ให้บริการ"); markInvalid(el.date); }
+    else if (v.serviceDate > today) { errors.push("วันที่ให้บริการ (ห้ามเป็นวันในอนาคต — ใช้ปี ค.ศ.)"); markInvalid(el.date); }
+    else if (v.serviceDate < "2000-01-01") { errors.push("วันที่ให้บริการ (ปีไม่ถูกต้อง)"); markInvalid(el.date); }
     if (!v.an) { errors.push("AN"); markInvalid(el.an); }
     if (!v.ward) { errors.push("Ward"); markInvalid(el.ward); }
     if (!v.pharmacistName) { errors.push("ชื่อเภสัชกร"); markInvalid(el.pharm); }
@@ -428,6 +432,7 @@ export function createLogForm(root, opts = {}) {
   }
   function setValues(v = {}) {
     el.date.value = v.serviceDate || getTodayLocalDateString();
+    el.date.max = getTodayLocalDateString();
     el.an.value = v.an ?? "";
     el.ward.dataset.pending = v.ward ?? "";
     el.ward.value = v.ward ?? "";
@@ -541,7 +546,7 @@ function requiredStatus() {
   const v = form.read();
   const f = form.el;
   return [
-    { label: "วันที่", ok: isValidYmd(v.serviceDate), node: f.date },
+    { label: "วันที่", ok: isValidYmd(v.serviceDate) && v.serviceDate <= getTodayLocalDateString() && v.serviceDate >= "2000-01-01", node: f.date },
     { label: "AN", ok: !!v.an, node: f.an },
     { label: "Ward", ok: !!v.ward, node: f.ward },
     { label: "เภสัชกร", ok: !!v.pharmacistName, node: f.pharm },

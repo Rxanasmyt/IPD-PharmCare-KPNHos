@@ -1,0 +1,4 @@
+/* Tailwind input — build: npm run build:css → ./css/tailwind.css */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

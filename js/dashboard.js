@@ -1,0 +1,521 @@
+/* =====================================================================
+ * js/dashboard.js — Tab 3: Dashboard นำเสนอผลงานการบริบาลผู้ป่วยใน
+ *  - ตัวกรอง: ช่วงเวลา (เดือน/ไตรมาส/ปี), หอผู้ป่วย, เภสัชกร
+ *  - KPI 4 ใบ (หารศูนย์ปลอดภัย), คัดลอกสรุปตัวเลขรายงาน
+ *  - Chart.js 4 กราฟ (destroy() ก่อนสร้างใหม่ทุกครั้ง), workload ตามเภสัชกร
+ *  - Top 5 ยา + สรุป AMS, ⭐ Highlight Cases, โหมดนำเสนอ, พิมพ์, JSON Backup
+ * ===================================================================== */
+
+import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES } from "./constants.js";
+import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
+import {
+  escapeHtml, getPeriodRange, getCurrentLocalMonthString, safePercent, formatPercent, fmtInt, uniq,
+  copyTextWithFeedback, downloadJson, fileStamp, formatServiceDate, formatHandoverLogText, outcomeMeta, mapFirebaseError,
+} from "./utils.js";
+import { $, toast, renderSegmented, emptyState, setButtonLoading } from "./ui.js";
+import { watchRange, fetchAllLogs } from "./data-service.js";
+import { canExport } from "./auth-rbac.js";
+
+let ctx = {};
+let el = {};
+const charts = new Map();
+const filters = { periodType: "month", month: getCurrentLocalMonthString(), quarter: "", year: String(new Date().getFullYear()), ward: "", pharmacist: "" };
+let rangeLogs = [];
+let rangeLoaded = false;
+let rangeKey = "";
+let dirty = true;
+let lastStats = null;
+
+/* สีตาม dataviz reference palette (ลำดับคงที่ ไม่วนซ้ำ) */
+const SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+/* สีสถานะ (สงวนไว้สำหรับผลลัพธ์เท่านั้น) */
+const STATUS_COLORS = { Accepted: "#059669", Modified: "#0d9488", Rejected: "#e11d48", Pending: "#f59e0b" };
+const INK = "#334155", INK_MUTED = "#64748b", GRID = "rgba(148,163,184,.18)";
+
+function currentQuarter() {
+  const d = new Date();
+  return `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`;
+}
+
+export function init(appCtx) {
+  ctx = appCtx;
+  filters.quarter = currentQuarter();
+  const panel = document.getElementById("tab-dashboard");
+  panel.innerHTML = `
+    <div class="print-only mb-2"><p class="text-lg font-bold">IPD PharmCare — รายงานผลงานการบริบาลทางเภสัชกรรมผู้ป่วยใน</p></div>
+    <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
+      <div>
+        <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">Dashboard นำเสนอผลงานการบริบาลผู้ป่วยใน</h2>
+        <p id="dPeriodLabel" class="text-sm text-slate-500 tabular-nums"></p>
+      </div>
+      <div class="flex flex-wrap gap-2 no-present no-print">
+        <button type="button" id="dCopy" class="btn btn-primary btn-sm">📋 คัดลอกสรุปตัวเลขรายงาน</button>
+        <button type="button" id="dPresent" class="btn btn-ghost btn-sm">🖥️ โหมดนำเสนอ (Presentation Mode)</button>
+        <button type="button" id="dPrint" class="btn btn-ghost btn-sm">🖨️ พิมพ์</button>
+        <button type="button" id="dBackup" class="btn btn-ghost btn-sm" hidden>💾 สำรองข้อมูล JSON (Backup)</button>
+      </div>
+    </div>
+
+    <div class="card card-pad mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 items-center no-present no-print">
+      <div id="dPeriodType" class="seg w-full justify-between"></div>
+      <div id="dPeriodValue"></div>
+      <label class="sr-only" for="dWard">หอผู้ป่วย</label>
+      <select id="dWard" class="field"></select>
+      <label class="sr-only" for="dPharm">เภสัชกร</label>
+      <select id="dPharm" class="field"></select>
+    </div>
+
+    <div id="dBody"></div>`;
+  el = {
+    periodLabel: $("#dPeriodLabel"), copy: $("#dCopy"), present: $("#dPresent"), print: $("#dPrint"), backup: $("#dBackup"),
+    periodType: $("#dPeriodType"), periodValue: $("#dPeriodValue"), ward: $("#dWard"), pharm: $("#dPharm"), body: $("#dBody"),
+  };
+  renderSegmented(el.periodType, [{ value: "month", label: "เดือน" }, { value: "quarter", label: "ไตรมาส" }, { value: "year", label: "ปี" }], filters.periodType, (v) => {
+    filters.periodType = v;
+    renderPeriodValue();
+    subscribeRange();
+  });
+  renderPeriodValue();
+  el.ward.addEventListener("change", () => { filters.ward = el.ward.value; renderBody(); });
+  el.pharm.addEventListener("change", () => { filters.pharmacist = el.pharm.value; renderBody(); });
+  el.copy.addEventListener("click", (e) => {
+    if (!lastStats) { toast("ยังไม่มีข้อมูลสำหรับสรุป", "warn"); return; }
+    copyTextWithFeedback(kpiSummaryText(lastStats), e.currentTarget, toast, "คัดลอกสรุปตัวเลขรายงานแล้ว");
+  });
+  el.present.addEventListener("click", () => ctx.enterPresentation?.());
+  el.print.addEventListener("click", () => window.print());
+  el.backup.addEventListener("click", backupJson);
+  window.addEventListener("resize", () => charts.forEach((c) => { try { c.resize(); } catch { /* ignore */ } }));
+  on("master", () => { if (state.activeTab === "dashboard") renderFilterOptions(); });
+  on("profile", () => { if (el.backup) el.backup.hidden = !canExport(); });
+}
+
+function renderPeriodValue() {
+  const t = filters.periodType;
+  const now = new Date().getFullYear();
+  const years = Array.from({ length: 6 }, (_, i) => now - i);
+  if (t === "month") {
+    el.periodValue.innerHTML = `<label class="sr-only" for="dMonth">เดือน</label><input id="dMonth" type="month" class="field tabular-nums" value="${escapeHtml(filters.month)}" />`;
+    $("#dMonth").addEventListener("change", (e) => { filters.month = e.target.value || getCurrentLocalMonthString(); subscribeRange(); });
+  } else if (t === "quarter") {
+    const opts = years.flatMap((y) => [4, 3, 2, 1].map((q) => `${y}-Q${q}`));
+    el.periodValue.innerHTML = `<label class="sr-only" for="dQuarter">ไตรมาส</label><select id="dQuarter" class="field">${opts.map((o) => `<option value="${o}" ${o === filters.quarter ? "selected" : ""}>ไตรมาส ${o.slice(-1)} / ${Number(o.slice(0, 4)) + 543}</option>`).join("")}</select>`;
+    $("#dQuarter").addEventListener("change", (e) => { filters.quarter = e.target.value; subscribeRange(); });
+  } else {
+    el.periodValue.innerHTML = `<label class="sr-only" for="dYear">ปี</label><select id="dYear" class="field">${years.map((y) => `<option value="${y}" ${String(y) === filters.year ? "selected" : ""}>ปี ${y + 543}</option>`).join("")}</select>`;
+    $("#dYear").addEventListener("change", (e) => { filters.year = e.target.value; subscribeRange(); });
+  }
+}
+function currentRange() {
+  const t = filters.periodType;
+  return getPeriodRange(t, t === "month" ? filters.month : t === "quarter" ? filters.quarter : filters.year);
+}
+
+function subscribeRange() {
+  if (state.mode !== "firebase" && !isDemo()) return;
+  const r = currentRange();
+  const key = `${r.start}_${r.end}_${state.mode}`;
+  if (key === rangeKey) { renderBody(); return; }
+  rangeKey = key;
+  rangeLoaded = false;
+  rangeLogs = [];
+  renderBody();
+  watchRange(r.start, r.end, (list) => {
+    rangeLogs = list;
+    rangeLoaded = true;
+    if (state.activeTab === "dashboard") renderBody(); else dirty = true;
+  }, () => { rangeLoaded = true; renderBody(); });
+}
+
+export function onSessionStart() {
+  rangeKey = "";
+  dirty = true;
+  if (el.backup) el.backup.hidden = !canExport();
+}
+export function onSessionEnd() {
+  unregisterListener("dashboard");
+  destroyAllCharts();
+  rangeLogs = [];
+  rangeLoaded = false;
+  rangeKey = "";
+  lastStats = null;
+  if (el.body) el.body.innerHTML = "";
+}
+export function onShow() {
+  if (el.backup) el.backup.hidden = !canExport();
+  renderFilterOptions();
+  if (!rangeKey) subscribeRange();
+  else if (dirty) renderBody();
+  else charts.forEach((c) => { try { c.resize(); } catch { /* ignore */ } });
+}
+export function onResync() { rangeKey = ""; if (state.activeTab === "dashboard") subscribeRange(); }
+export function onProfileChanged() { if (el.backup) el.backup.hidden = !canExport(); }
+
+function renderFilterOptions() {
+  const wards = uniq([...state.masterData.wards, ...rangeLogs.map((l) => l.ward)]);
+  const pharms = uniq([...state.masterData.pharmacists, ...rangeLogs.map((l) => l.pharmacistName)]).sort((a, b) => a.localeCompare(b, "th"));
+  el.ward.innerHTML = `<option value="">🏥 ทุกหอผู้ป่วย</option>` + wards.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
+  el.pharm.innerHTML = `<option value="">👤 เภสัชกรทุกคน</option>` + pharms.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
+  el.ward.value = wards.includes(filters.ward) ? filters.ward : "";
+  el.pharm.value = pharms.includes(filters.pharmacist) ? filters.pharmacist : "";
+  filters.ward = el.ward.value;
+  filters.pharmacist = el.pharm.value;
+}
+
+/* ---------- Stats ---------- */
+function computeStats(list) {
+  const count = (pred) => list.filter(pred).length;
+  const hasRisk = (k) => (l) => l.riskTags.includes(k);
+  const byOutcome = Object.fromEntries(OUTCOMES.map((o) => [o.value, count((l) => l.outcomeStatus === o.value)]));
+  const responded = byOutcome.Accepted + byOutcome.Modified + byOutcome.Rejected;
+  const accepted = byOutcome.Accepted + byOutcome.Modified;
+  const tally = (getter) => {
+    const m = new Map();
+    list.forEach((l) => getter(l).forEach((k) => { if (k) m.set(k, (m.get(k) ?? 0) + 1); }));
+    return m;
+  };
+  const wards = new Map();
+  list.forEach((l) => {
+    const w = l.ward || "ไม่ระบุ";
+    const cur = wards.get(w) ?? { drp: 0, int: 0, cases: 0 };
+    cur.drp += l.drpCategories.length;
+    cur.int += l.interventions.length;
+    cur.cases += 1;
+    wards.set(w, cur);
+  });
+  const pharm = new Map();
+  list.forEach((l) => {
+    const p = l.pharmacistName || "ไม่ระบุ";
+    const cur = pharm.get(p) ?? { total: 0, Accepted: 0, Modified: 0, Rejected: 0, Pending: 0, sev3: 0 };
+    cur.total++;
+    if (cur[l.outcomeStatus] !== undefined) cur[l.outcomeStatus]++;
+    if (l.severityLevel === 3) cur.sev3++;
+    pharm.set(p, cur);
+  });
+  const drugs = new Map();
+  list.forEach((l) => {
+    const d = l.drugName || "ไม่ระบุ";
+    const cur = drugs.get(d) ?? { total: 0, accepted: 0, responded: 0, ams: 0, had: false };
+    cur.total++;
+    if (["Accepted", "Modified"].includes(l.outcomeStatus)) cur.accepted++;
+    if (l.outcomeStatus !== "Pending") cur.responded++;
+    if (l.riskTags.includes(RISK.AMS)) cur.ams++;
+    if (l.riskTags.includes(RISK.HAD) || state.masterData.drugs.some((x) => x.isHad && x.name.toLowerCase() === d.toLowerCase())) cur.had = true;
+    drugs.set(d, cur);
+  });
+  const amsList = list.filter(hasRisk(RISK.AMS));
+  const amsResponded = amsList.filter((l) => l.outcomeStatus !== "Pending").length;
+  const amsAccepted = amsList.filter((l) => ["Accepted", "Modified"].includes(l.outcomeStatus)).length;
+  const amsDrugs = [...tally((l) => (l.riskTags.includes(RISK.AMS) ? [l.drugName] : [])).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return {
+    total: list.length,
+    byOutcome, responded, accepted,
+    acceptRate: safePercent(accepted, responded),
+    had: count(hasRisk(RISK.HAD)),
+    renal: count(hasRisk(RISK.RENAL)),
+    ams: amsList.length, amsAccepted, amsResponded, amsDrugs,
+    warfarin: count(hasRisk(RISK.WARFARIN)),
+    refer: count(hasRisk(RISK.REFER)),
+    adr: count(hasRisk(RISK.ADR)),
+    insulin: count(hasRisk(RISK.INSULIN)),
+    discharge: count(hasRisk(RISK.DISCHARGE)),
+    sev3: count((l) => l.severityLevel === 3),
+    sev2: count((l) => l.severityLevel === 2),
+    sev1: count((l) => l.severityLevel === 1),
+    drp: tally((l) => l.drpCategories),
+    ints: tally((l) => l.interventions),
+    wards, pharm, drugs,
+    highlights: list.filter((l) => l.isHighlight).sort((a, b) => b._createdMs - a._createdMs),
+    pharmCount: new Set(list.map((l) => l.pharmacistName)).size,
+    anCount: new Set(list.map((l) => l.an)).size,
+  };
+}
+
+function kpiSummaryText(s) {
+  const r = currentRange();
+  return [
+    `📊 สรุปผลงานการบริบาลทางเภสัชกรรมผู้ป่วยใน (IPD PharmCare)${isDemo() ? " [DEMO]" : ""}`,
+    `ช่วงเวลา: ${r.label} (${formatServiceDate(r.start)} – ${formatServiceDate(r.end)}) | Ward: ${filters.ward || "ทั้งหมด"} | เภสัชกร: ${filters.pharmacist || "ทั้งหมด"}`,
+    `• จำนวน Intervention ทั้งหมด: ${fmtInt(s.total)} ครั้ง (ผู้ป่วย ${fmtInt(s.anCount)} AN)`,
+    `• อัตราการยอมรับของแพทย์: ${s.acceptRate === null ? "– (ยังไม่มีผลตอบรับ)" : s.acceptRate.toFixed(1) + "%"} (Accepted ${s.byOutcome.Accepted} + Modified ${s.byOutcome.Modified} จาก ${s.responded} รายการที่มีผลตอบรับ; Rejected ${s.byOutcome.Rejected}; รอติดตาม ${s.byOutcome.Pending})`,
+    `• HAD: ${s.had} | Renal Dose: ${s.renal} | AMS: ${s.ams} | Warfarin: ${s.warfarin}`,
+    `• Refer รพ.แม่ข่าย: ${s.refer} | ADR: ${s.adr} | Insulin: ${s.insulin} | เตรียมจำหน่าย (Discharge): ${s.discharge}`,
+    `• ป้องกันอันตรายรุนแรง (ระดับ 3): ${s.sev3} ครั้ง`,
+  ].join("\n");
+}
+
+/* ---------- Render ---------- */
+function renderBody() {
+  if (!el.body) return;
+  dirty = false;
+  const r = currentRange();
+  el.periodLabel.textContent = `${r.label} • ${formatServiceDate(r.start)} – ${formatServiceDate(r.end)}${filters.ward ? " • " + filters.ward : ""}${filters.pharmacist ? " • " + filters.pharmacist : ""}`;
+  if (!rangeLoaded) {
+    destroyAllCharts();
+    el.body.innerHTML = `
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">${Array.from({ length: 4 }, () => `<div class="card card-pad"><div class="skeleton h-4 w-24 mb-3"></div><div class="skeleton h-8 w-16"></div></div>`).join("")}</div>
+      <div class="grid lg:grid-cols-2 gap-3">${Array.from({ length: 2 }, () => `<div class="card card-pad"><div class="skeleton h-64 w-full"></div></div>`).join("")}</div>`;
+    return;
+  }
+  renderFilterOptions();
+  const list = rangeLogs.filter((l) => (!filters.ward || l.ward === filters.ward) && (!filters.pharmacist || l.pharmacistName === filters.pharmacist));
+  const s = computeStats(list);
+  lastStats = s;
+  destroyAllCharts();
+  if (!s.total) {
+    el.body.innerHTML = emptyState("📊", "ยังไม่มีข้อมูลในช่วงเวลา/ตัวกรองนี้", "ลองเปลี่ยนช่วงเวลา หอผู้ป่วย หรือเภสัชกร");
+    return;
+  }
+  const acceptTxt = s.acceptRate === null ? "–" : `${s.acceptRate.toFixed(1)}%`;
+  el.body.innerHTML = `
+    <!-- KPI -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+      <div class="card card-pad anim-in">
+        <p class="text-xs font-semibold text-slate-500">Total Interventions</p>
+        <p class="kpi-value text-slate-900 mt-1">${fmtInt(s.total)}</p>
+        <p class="text-xs text-slate-500 mt-1 tabular-nums">${fmtInt(s.anCount)} AN • เภสัชกร ${s.pharmCount} คน</p>
+      </div>
+      <div class="card card-pad anim-in">
+        <p class="text-xs font-semibold text-slate-500">Physician Acceptance Rate</p>
+        <p class="kpi-value text-emerald-700 mt-1">${acceptTxt}</p>
+        <p class="text-xs text-slate-500 mt-1 tabular-nums">(A ${s.byOutcome.Accepted} + M ${s.byOutcome.Modified}) / ${s.responded} • ไม่นับ Pending ${s.byOutcome.Pending}</p>
+      </div>
+      <div class="card card-pad anim-in">
+        <p class="text-xs font-semibold text-slate-500">HAD & Renal Dosing</p>
+        <p class="kpi-value text-amber-600 mt-1">${fmtInt(s.had)} <span class="text-lg text-slate-400">/</span> ${fmtInt(s.renal)}</p>
+        <p class="text-xs text-slate-500 mt-1">⚠️ HAD • 🫘 Renal Dose</p>
+      </div>
+      <div class="card card-pad anim-in">
+        <p class="text-xs font-semibold text-slate-500">Severe Harm Prevented (ระดับ 3)</p>
+        <p class="kpi-value text-rose-600 mt-1">${fmtInt(s.sev3)}</p>
+        <p class="text-xs text-slate-500 mt-1 tabular-nums">${formatPercent(s.sev3, s.total)} ของทั้งหมด • ระดับ 2: ${s.sev2}</p>
+      </div>
+    </div>
+
+    <!-- Risk strip -->
+    <div class="card card-pad mb-3">
+      <div class="flex flex-wrap gap-2 text-sm tabular-nums">
+        ${[["🦠 AMS", s.ams], ["🩸 Warfarin", s.warfarin], ["🚑 Refer", s.refer], ["🩺 ADR", s.adr], ["💉 Insulin", s.insulin], ["📦 Discharge", s.discharge], ["⏳ Pending", s.byOutcome.Pending]]
+          .map(([k, v]) => `<span class="inline-flex items-center gap-1.5 rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5"><span>${k}</span><b>${fmtInt(v)}</b></span>`).join("")}
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="grid lg:grid-cols-2 gap-3 mb-3">
+      <div class="card card-pad">
+        <h3 class="section-title mb-2">DRP & Intervention ตามหอผู้ป่วย</h3>
+        <div class="chart-box"><canvas id="chWard" role="img" aria-label="กราฟแท่งจำนวน DRP และ Intervention แยกตามหอผู้ป่วย"></canvas></div>
+      </div>
+      <div class="card card-pad">
+        <h3 class="section-title mb-2">สัดส่วนประเภทปัญหา (DRP)</h3>
+        <div class="chart-box"><canvas id="chDrp" role="img" aria-label="กราฟโดนัทสัดส่วนประเภท DRP"></canvas></div>
+      </div>
+      <div class="card card-pad">
+        <h3 class="section-title mb-2">ประเภทการจัดการของเภสัชกร</h3>
+        <div class="chart-box"><canvas id="chInt" role="img" aria-label="กราฟแท่งแนวนอนประเภทการจัดการ"></canvas></div>
+      </div>
+      <div class="card card-pad">
+        <h3 class="section-title mb-2">Workload ตามเภสัชกร (ผลการตอบรับ)</h3>
+        <div class="chart-box"><canvas id="chPharm" role="img" aria-label="กราฟแท่งซ้อนจำนวนเคสและผลการตอบรับแยกตามเภสัชกร"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Workload table + Top drugs -->
+    <div class="grid lg:grid-cols-2 gap-3 mb-3">
+      <div class="card card-pad overflow-x-auto">
+        <h3 class="section-title mb-2">👥 สรุปภาระงานรายเภสัชกร</h3>
+        <table class="w-full text-sm">
+          <thead><tr class="text-left text-xs text-slate-500 border-b border-slate-200"><th class="py-2 pr-2">เภสัชกร</th><th class="py-2 px-2 text-right">เคส</th><th class="py-2 px-2 text-right">ยอมรับ</th><th class="py-2 px-2 text-right">Pending</th><th class="py-2 pl-2 text-right">ระดับ 3</th></tr></thead>
+          <tbody>${[...s.pharm.entries()].sort((a, b) => b[1].total - a[1].total).map(([name, v]) => `
+            <tr class="border-b border-slate-100 last:border-0">
+              <td class="py-2 pr-2 font-medium">${escapeHtml(name)}</td>
+              <td class="py-2 px-2 text-right tabular-nums">${v.total}</td>
+              <td class="py-2 px-2 text-right tabular-nums">${formatPercent(v.Accepted + v.Modified, v.Accepted + v.Modified + v.Rejected)}</td>
+              <td class="py-2 px-2 text-right tabular-nums">${v.Pending ? `<span class="badge badge-pending">${v.Pending}</span>` : "0"}</td>
+              <td class="py-2 pl-2 text-right tabular-nums">${v.sev3}</td>
+            </tr>`).join("")}</tbody>
+        </table>
+      </div>
+      <div class="card card-pad overflow-x-auto">
+        <h3 class="section-title mb-2">💊 Top 5 ยาที่มีการบริบาล</h3>
+        <table class="w-full text-sm">
+          <thead><tr class="text-left text-xs text-slate-500 border-b border-slate-200"><th class="py-2 pr-2">#</th><th class="py-2 pr-2">ยา</th><th class="py-2 px-2 text-right">เคส</th><th class="py-2 pl-2 text-right">ยอมรับ</th></tr></thead>
+          <tbody>${[...s.drugs.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 5).map(([name, v], i) => `
+            <tr class="border-b border-slate-100 last:border-0">
+              <td class="py-2 pr-2 text-slate-400 tabular-nums">${i + 1}</td>
+              <td class="py-2 pr-2 font-medium">${escapeHtml(name)} ${v.had ? `<span class="badge badge-had">HAD</span>` : ""} ${v.ams ? `<span class="badge badge-modified">AMS</span>` : ""}</td>
+              <td class="py-2 px-2 text-right tabular-nums">${v.total}</td>
+              <td class="py-2 pl-2 text-right tabular-nums">${formatPercent(v.accepted, v.responded)}</td>
+            </tr>`).join("")}</tbody>
+        </table>
+        <div class="mt-3 rounded-xl bg-teal-50 border border-teal-100 p-3 text-sm">
+          <p class="font-bold text-teal-900">🦠 สรุป AMS / ยาปฏิชีวนะ</p>
+          <p class="text-teal-900/90 tabular-nums mt-0.5">${s.ams} เคส • ยอมรับ ${formatPercent(s.amsAccepted, s.amsResponded)}${s.amsDrugs.length ? ` • ยาที่พบบ่อย: ${s.amsDrugs.map(([n, c]) => `${escapeHtml(n)} (${c})`).join(", ")}` : ""}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Highlight cases -->
+    <div class="card card-pad">
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <h3 class="section-title">⭐ Highlight Cases <span class="text-xs font-normal text-slate-500">(${s.highlights.length})</span></h3>
+      </div>
+      ${s.highlights.length ? `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3" id="dHighlights">${s.highlights.slice(0, 9).map((l) => `
+        <div class="rounded-2xl border border-amber-200 bg-amber-50/50 p-3 space-y-1.5">
+          <div class="flex items-center gap-2 text-sm"><span class="font-bold tabular-nums">AN ${escapeHtml(l.an)}</span><span class="text-slate-500">${escapeHtml(l.ward)}</span><span class="ml-auto badge ${outcomeMeta(l.outcomeStatus).badge}">${escapeHtml(outcomeMeta(l.outcomeStatus).short)}</span></div>
+          <p class="font-semibold">💊 ${escapeHtml(l.drugName)} <span class="badge badge-sev${l.severityLevel}">ระดับ ${l.severityLevel}</span></p>
+          <p class="text-xs text-slate-600">${escapeHtml(l.drpCategories.join(", "))}</p>
+          ${l.clinicalValues ? `<p class="text-xs tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
+          ${l.clinicalNote ? `<p class="text-xs text-slate-600 line-clamp-3">${escapeHtml(l.clinicalNote)}</p>` : ""}
+          <div class="flex items-center gap-2 pt-1"><span class="text-xs text-slate-500 mr-auto">👤 ${escapeHtml(l.pharmacistName)} • ${escapeHtml(formatServiceDate(l.serviceDate))}</span>
+            <button type="button" class="btn btn-ghost btn-sm no-present" data-copy-hl="${escapeHtml(l.id)}">📨 คัดลอก</button></div>
+        </div>`).join("")}</div>` : `<p class="text-sm text-slate-500">ยังไม่มีเคสที่ปักหมุด ⭐ ในช่วงนี้ — ติ๊ก “ปักหมุดเป็นเคสผลงานเด่น” ตอนบันทึกหรือแก้ไขเคส</p>`}
+    </div>`;
+  el.body.querySelector("#dHighlights")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-copy-hl]");
+    if (!b) return;
+    const l = s.highlights.find((x) => x.id === b.dataset.copyHl);
+    if (l) copyTextWithFeedback(formatHandoverLogText(l), b, toast);
+  });
+  renderCharts(s);
+}
+
+/* ---------- Charts ---------- */
+function destroyChart(key) {
+  const c = charts.get(key);
+  if (c) { try { c.destroy(); } catch { /* ignore */ } charts.delete(key); }
+}
+function destroyAllCharts() {
+  [...charts.keys()].forEach(destroyChart);
+}
+function makeChart(key, canvasId, config) {
+  destroyChart(key);
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  if (typeof window.Chart !== "function") {
+    canvas.parentElement.innerHTML = `<div class="chart-empty">โหลด Chart.js ไม่ได้ — แสดงตารางสรุปแทน</div>`;
+    return;
+  }
+  const existing = window.Chart.getChart?.(canvas);
+  if (existing) existing.destroy();
+  try {
+    charts.set(key, new window.Chart(canvas, config));
+  } catch (err) {
+    console.error(err);
+    canvas.parentElement.innerHTML = `<div class="chart-empty">แสดงกราฟไม่สำเร็จ</div>`;
+  }
+}
+const truncate = (s, n = 22) => (String(s).length > n ? String(s).slice(0, n - 1) + "…" : String(s));
+
+function baseOptions(extra = {}) {
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: reduce ? false : { duration: 240, easing: "easeOutQuart" },
+    plugins: {
+      legend: { labels: { color: INK, boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: "rectRounded", font: { size: 12 } } },
+      tooltip: { backgroundColor: "#0f172a", padding: 10, cornerRadius: 10, titleFont: { weight: "700" }, bodyFont: { size: 12 } },
+    },
+    ...extra,
+  };
+}
+function renderCharts(s) {
+  if (typeof window.Chart === "function") {
+    window.Chart.defaults.font.family = '"Plus Jakarta Sans", "IBM Plex Sans Thai", system-ui, sans-serif';
+    window.Chart.defaults.color = INK_MUTED;
+  }
+  const axis = (horizontal = false) => ({
+    x: { grid: { display: horizontal, color: GRID }, border: { display: false }, ticks: { color: INK_MUTED, precision: 0 }, beginAtZero: true, stacked: false },
+    y: { grid: { display: !horizontal, color: GRID }, border: { display: false }, ticks: { color: INK_MUTED, precision: 0 }, beginAtZero: true },
+  });
+
+  // 1) Ward bar (grouped: DRP vs Intervention)
+  const wardEntries = [...s.wards.entries()].sort((a, b) => b[1].cases - a[1].cases);
+  makeChart("ward", "chWard", {
+    type: "bar",
+    data: {
+      labels: wardEntries.map(([w]) => truncate(w, 16)),
+      datasets: [
+        { label: "DRP", data: wardEntries.map(([, v]) => v.drp), backgroundColor: SERIES[0], borderRadius: 4, borderSkipped: "bottom", maxBarThickness: 28 },
+        { label: "Intervention", data: wardEntries.map(([, v]) => v.int), backgroundColor: SERIES[2], borderRadius: 4, borderSkipped: "bottom", maxBarThickness: 28 },
+      ],
+    },
+    options: baseOptions({ scales: axis(false), plugins: { ...baseOptions().plugins, tooltip: { ...baseOptions().plugins.tooltip, callbacks: { title: (items) => wardEntries[items[0].dataIndex]?.[0] ?? "" } } } }),
+  });
+
+  // 2) DRP doughnut (ลำดับสีคงที่ตามลำดับหมวด DRP)
+  const drpOrder = DRP_CATEGORIES.map((d, i) => ({ ...d, color: SERIES[i % SERIES.length], n: s.drp.get(d.value) ?? 0 })).filter((d) => d.n > 0);
+  makeChart("drp", "chDrp", {
+    type: "doughnut",
+    data: {
+      labels: drpOrder.map((d) => d.short),
+      datasets: [{ data: drpOrder.map((d) => d.n), backgroundColor: drpOrder.map((d) => d.color), borderColor: "#fff", borderWidth: 2, hoverOffset: 6 }],
+    },
+    options: baseOptions({
+      cutout: "62%",
+      plugins: {
+        ...baseOptions().plugins,
+        legend: { position: "right", labels: { color: INK, boxWidth: 12, usePointStyle: true, pointStyle: "rectRounded", font: { size: 11 },
+          generateLabels: (chart) => chart.data.labels.map((label, i) => ({ text: `${label} (${chart.data.datasets[0].data[i]})`, fillStyle: chart.data.datasets[0].backgroundColor[i], strokeStyle: "#fff", lineWidth: 0, index: i, hidden: !chart.getDataVisibility(i), fontColor: INK })) } },
+        tooltip: { ...baseOptions().plugins.tooltip, callbacks: { label: (c) => ` ${c.label}: ${c.parsed} (${formatPercent(c.parsed, s.total)} ของเคส)` } },
+      },
+    }),
+  });
+
+  // 3) Intervention types (horizontal)
+  const intOrder = INTERVENTIONS.map((d) => ({ ...d, n: s.ints.get(d.value) ?? 0 })).sort((a, b) => b.n - a.n);
+  makeChart("int", "chInt", {
+    type: "bar",
+    data: { labels: intOrder.map((d) => d.short), datasets: [{ label: "จำนวนครั้ง", data: intOrder.map((d) => d.n), backgroundColor: SERIES[0], borderRadius: 4, borderSkipped: "start", maxBarThickness: 26 }] },
+    options: baseOptions({ indexAxis: "y", scales: axis(true), plugins: { ...baseOptions().plugins, legend: { display: false }, tooltip: { ...baseOptions().plugins.tooltip, callbacks: { title: (items) => intOrder[items[0].dataIndex]?.value ?? "" } } } }),
+  });
+
+  // 4) Workload by pharmacist (stacked, สีสถานะผลลัพธ์)
+  const pharmEntries = [...s.pharm.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 12);
+  const stackedAxis = axis(true);
+  stackedAxis.x.stacked = true;
+  stackedAxis.y.stacked = true;
+  makeChart("pharm", "chPharm", {
+    type: "bar",
+    data: {
+      labels: pharmEntries.map(([n]) => truncate(n, 18)),
+      datasets: OUTCOMES.map((o) => ({
+        label: o.short, data: pharmEntries.map(([, v]) => v[o.value]), backgroundColor: STATUS_COLORS[o.value],
+        borderColor: "#fff", borderWidth: { left: 0, right: 2, top: 0, bottom: 0 }, borderSkipped: false, maxBarThickness: 26,
+      })),
+    },
+    options: baseOptions({
+      indexAxis: "y", scales: stackedAxis,
+      plugins: { ...baseOptions().plugins, tooltip: { ...baseOptions().plugins.tooltip, mode: "index", intersect: false, callbacks: {
+        title: (items) => pharmEntries[items[0].dataIndex]?.[0] ?? "",
+        footer: (items) => { const v = pharmEntries[items[0].dataIndex]?.[1]; return v ? `รวม ${v.total} เคส • ยอมรับ ${formatPercent(v.Accepted + v.Modified, v.Accepted + v.Modified + v.Rejected)}` : ""; },
+      } } },
+    }),
+  });
+}
+
+/* ---------- Backup ---------- */
+async function backupJson() {
+  if (!canExport()) { toast("คุณไม่มีสิทธิ์สำรองข้อมูล", "error"); return; }
+  if (!lock("backup")) return;
+  setButtonLoading(el.backup, true, "กำลังสำรอง…");
+  try {
+    const logs = await fetchAllLogs();
+    downloadJson(`ipd-pharmcare-backup_${isDemo() ? "DEMO_" : ""}${fileStamp()}.json`, {
+      app: "IPD PharmCare Log",
+      exportedAt: new Date().toISOString(),
+      exportedBy: state.profile?.email ?? "",
+      demo: isDemo(),
+      counts: { logs: logs.length },
+      masterData: state.masterData,
+      logs: logs.map(({ _pending, _createdMs, ...rest }) => rest),
+    });
+    toast(`สำรองข้อมูล ${logs.length} รายการแล้ว`, "success");
+  } catch (err) {
+    toast(mapFirebaseError(err, "สำรองข้อมูลไม่สำเร็จ"), "error");
+  } finally {
+    setButtonLoading(el.backup, false);
+    unlock("backup");
+  }
+}

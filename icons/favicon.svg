@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="IPD PharmCare">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10b981"/>
+      <stop offset="1" stop-color="#0d9488"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <!-- clipboard -->
+  <rect x="132" y="104" width="248" height="304" rx="36" fill="#ffffff"/>
+  <rect x="196" y="80" width="120" height="56" rx="24" fill="#ecfdf5" stroke="#ffffff" stroke-width="12"/>
+  <!-- pulse line -->
+  <path d="M164 214 H214 L238 172 L270 258 L294 214 H348" fill="none" stroke="#0d9488" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- capsule -->
+  <g transform="rotate(-38 256 320)">
+    <rect x="176" y="288" width="160" height="64" rx="32" fill="#f59e0b"/>
+    <path d="M256 288 H304 a32 32 0 0 1 0 64 H256 Z" fill="#e11d48"/>
+  </g>
+</svg>

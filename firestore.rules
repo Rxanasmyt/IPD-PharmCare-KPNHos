@@ -1,0 +1,202 @@
+rules_version = '2';
+
+// =====================================================================
+// IPD PharmCare Log — Firestore Security Rules
+//  - ต้องเข้าสู่ระบบ + มีโปรไฟล์ ipd_pharm_users/{uid} ที่ status == "active" จึงอ่าน/เขียนข้อมูลได้
+//  - role == "admin" จัดการผู้ใช้และข้อมูลมาตรฐานได้
+//  - สิทธิ์ย่อย: permissions.canEditOthers / canDeleteLogs / canExportData
+//  - เข้าสู่ระบบครั้งแรก (first login) สร้างโปรไฟล์ตัวเองได้ 3 แบบเท่านั้น:
+//      1) ผูก uid จากคำเชิญ ipd_pharm_users/{อีเมลตัวเล็ก} (ค่า role/status/permissions/allowedWards ต้องตรงคำเชิญ)
+//      2) อีเมลอยู่ใน initialAdminEmails() → admin/active (ใช้ตั้งผู้ดูแลคนแรก)
+//      3) อื่น ๆ → pharmacist/pending ไม่มีสิทธิ์ใด ๆ (รอ Admin อนุมัติ)
+//  - ผู้ใช้ทั่วไปแก้ไขโปรไฟล์ตัวเองได้เฉพาะ fullName — ห้ามแก้ role/status/permissions/allowedWards
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ⚠️ ต้องตรงกับ INITIAL_ADMIN_EMAILS ใน js/constants.js (ตัวพิมพ์เล็กทั้งหมด)
+    // ล็อกอินด้วย username "admin" = อีเมล "admin@kpnpharm.local"
+    // สร้างบัญชีอีเมลเหล่านี้ใน Firebase Authentication ก่อน deploy เพื่อไม่ให้ผู้อื่นสมัครอีเมลนั้นแทน
+    function initialAdminEmails() {
+      return ['admin@kpnpharm.local'];
+    }
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    function authEmail() { return signedIn() ? string(request.auth.token.get('email', '')).lower() : ''; }
+    function userPath(id) { return /databases/$(database)/documents/ipd_pharm_users/$(id); }
+    function hasProfile() { return signedIn() && exists(userPath(request.auth.uid)); }
+    function me() { return get(userPath(request.auth.uid)).data; }
+    function isActiveUser() { return hasProfile() && me().status == 'active'; }
+    function isActiveAdmin() { return isActiveUser() && me().role == 'admin'; }
+    function hasPerm(p) { return isActiveUser() && me().get('permissions', {}).get(p, false) == true; }
+
+    function isStr(v, maxLen) { return v is string && v.size() <= maxLen; }
+    function isNonEmptyStr(v, maxLen) { return v is string && v.size() > 0 && v.size() <= maxLen; }
+    function isStrList(v, maxSize) { return v is list && v.size() <= maxSize; }
+
+    // =================================================================
+    // ipd_pharm_users/{uid}  (หรือ {อีเมลตัวเล็ก} สำหรับคำเชิญที่รอผูก uid)
+    // =================================================================
+    function validPermissions(p) {
+      return p is map
+        && p.keys().hasOnly(['canEditOthers', 'canDeleteLogs', 'canExportData'])
+        && p.keys().hasAll(['canEditOthers', 'canDeleteLogs', 'canExportData'])
+        && p.canEditOthers is bool && p.canDeleteLogs is bool && p.canExportData is bool;
+    }
+    function validUserDoc(userId, d) {
+      return d.keys().hasOnly(['uid', 'email', 'fullName', 'role', 'status', 'permissions', 'allowedWards', 'updatedAt', 'updatedBy'])
+        && d.keys().hasAll(['email', 'fullName', 'role', 'status', 'permissions', 'allowedWards'])
+        && isStr(d.get('uid', ''), 128)
+        && isNonEmptyStr(d.email, 200)
+        && isNonEmptyStr(d.fullName, 120)
+        && d.role in ['admin', 'pharmacist']
+        && d.status in ['active', 'suspended', 'pending']
+        && validPermissions(d.permissions)
+        && isStrList(d.allowedWards, 50)
+        // doc ID ที่เป็นอีเมล (คำเชิญ) ต้องตรงกับฟิลด์ email
+        && (!userId.matches('.*@.*') || d.email == userId);
+    }
+    // สร้างโปรไฟล์ของตัวเอง: doc ID = uid ตัวเอง, uid/email ต้องเป็นของตัวเอง
+    function isSelfCreate(userId, d) {
+      return signedIn()
+        && userId == request.auth.uid
+        && d.get('uid', '') == request.auth.uid
+        && authEmail() != ''
+        && d.email == authEmail();
+    }
+    // 1) ผูก uid จากคำเชิญ — ห้ามยกระดับสิทธิ์เกินกว่าที่ Admin กำหนดในคำเชิญ
+    function bindsFromInvite(d) {
+      let invitePath = userPath(authEmail());
+      return exists(invitePath)
+        && get(invitePath).data.role == d.role
+        && get(invitePath).data.status == d.status
+        && get(invitePath).data.permissions == d.permissions
+        && get(invitePath).data.allowedWards == d.allowedWards;
+    }
+    // 2) ผู้ดูแลระบบเริ่มต้น
+    function isBootstrapAdmin(d) {
+      return authEmail() in initialAdminEmails() && d.role == 'admin' && d.status == 'active';
+    }
+    // 3) ผู้ใช้ใหม่ไม่มีคำเชิญ → pending ไม่มีสิทธิ์
+    function isPendingSelfInit(d) {
+      return d.role == 'pharmacist'
+        && d.status == 'pending'
+        && d.permissions == { 'canEditOthers': false, 'canDeleteLogs': false, 'canExportData': false }
+        && d.allowedWards.size() == 0;
+    }
+
+    match /ipd_pharm_users/{userId} {
+      allow get: if signedIn() && (userId == request.auth.uid || userId == authEmail() || isActiveAdmin());
+      allow list: if isActiveAdmin();
+
+      allow create: if validUserDoc(userId, request.resource.data) && (
+        isActiveAdmin()
+        || (isSelfCreate(userId, request.resource.data) && (
+              bindsFromInvite(request.resource.data)
+              || isBootstrapAdmin(request.resource.data)
+              || isPendingSelfInit(request.resource.data)))
+      );
+
+      allow update: if validUserDoc(userId, request.resource.data) && (
+        isActiveAdmin()
+        // ผู้ใช้แก้ไขชื่อตัวเองได้เท่านั้น (ห้ามแตะ role/status/permissions/allowedWards/uid/email)
+        || (signedIn() && userId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'updatedAt', 'updatedBy']))
+      );
+
+      // Admin ลบได้ / ผู้ใช้ลบ "คำเชิญของตัวเอง" ได้ในขั้นตอนผูก uid (writeBatch: สร้าง users/{uid} + ลบคำเชิญ)
+      allow delete: if isActiveAdmin()
+        || (signedIn() && authEmail() != '' && userId == authEmail() && existsAfter(userPath(request.auth.uid)));
+    }
+
+    // =================================================================
+    // ipd_pharm_care_logs/{logId}
+    // =================================================================
+    function validLog(d) {
+      return d.keys().hasOnly([
+          'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'recordedByEmail', 'detectionSource',
+          'drugName', 'riskTags', 'drpCategories', 'interventions', 'clinicalValues', 'clinicalNote',
+          'outcomeStatus', 'severityLevel', 'isHighlight', 'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName'])
+        && d.keys().hasAll([
+          'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'detectionSource', 'drugName',
+          'riskTags', 'drpCategories', 'interventions', 'outcomeStatus', 'severityLevel', 'isHighlight',
+          'createdAt', 'updatedAt', 'updatedByUid'])
+        && d.serviceDate is string && d.serviceDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isNonEmptyStr(d.an, 30)
+        && isNonEmptyStr(d.ward, 120)
+        && isNonEmptyStr(d.pharmacistName, 120)
+        && isNonEmptyStr(d.drugName, 120)
+        && d.detectionSource in ['Proactive', 'Consult', 'MedRec']
+        && isStrList(d.riskTags, 20)
+        && isStrList(d.drpCategories, 20)
+        && isStrList(d.interventions, 20)
+        && isStr(d.get('clinicalValues', ''), 300)
+        && isStr(d.get('clinicalNote', ''), 1500)
+        && isStr(d.get('recordedByEmail', ''), 200)
+        && isStr(d.get('updatedByName', ''), 200)
+        && d.outcomeStatus in ['Accepted', 'Modified', 'Rejected', 'Pending']
+        && d.severityLevel in [1, 2, 3]
+        && d.isHighlight is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    // allowedWards ว่าง = ทุกวอร์ด
+    function wardAllowed(ward) {
+      return isActiveAdmin() || me().get('allowedWards', []).size() == 0 || ward in me().get('allowedWards', []);
+    }
+
+    match /ipd_pharm_care_logs/{logId} {
+      // เภสัชกรที่ active ทุกคนดูบันทึกของทุกคนได้ (ส่งเวร/ความต่อเนื่องในการดูแล)
+      allow read: if isActiveUser();
+
+      allow create: if isActiveUser()
+        && validLog(request.resource.data)
+        && request.resource.data.recordedByUid == request.auth.uid
+        && request.resource.data.updatedByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && wardAllowed(request.resource.data.ward);
+
+      allow update: if isActiveUser()
+        && validLog(request.resource.data)
+        && request.resource.data.recordedByUid == resource.data.recordedByUid
+        && request.resource.data.get('recordedByEmail', '') == resource.data.get('recordedByEmail', '')
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedByUid == request.auth.uid
+        && (
+          // แก้ไขเต็มรูปแบบ: admin / เจ้าของ / canEditOthers (ถ้าเปลี่ยนวอร์ด ต้องเป็นวอร์ดที่มีสิทธิ์)
+          ((isActiveAdmin() || resource.data.recordedByUid == request.auth.uid || hasPerm('canEditOthers'))
+            && (request.resource.data.ward == resource.data.ward || wardAllowed(request.resource.data.ward)))
+          // อัปเดต Pending แตะเดียว: ผู้ใช้ active ทุกคน เปลี่ยนได้เฉพาะ outcomeStatus
+          || (resource.data.outcomeStatus == 'Pending'
+            && request.resource.data.outcomeStatus in ['Accepted', 'Modified', 'Rejected']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outcomeStatus', 'updatedAt', 'updatedByUid', 'updatedByName']))
+        );
+
+      allow delete: if isActiveAdmin()
+        || (isActiveUser() && (resource.data.recordedByUid == request.auth.uid || hasPerm('canDeleteLogs')));
+    }
+
+    // =================================================================
+    // ipd_pharm_settings/master_data
+    // =================================================================
+    function validMaster(d) {
+      return d.keys().hasOnly(['wards', 'pharmacists', 'drugs', 'updatedAt', 'updatedBy'])
+        && isStrList(d.get('wards', []), 200)
+        && isStrList(d.get('pharmacists', []), 200)
+        && isStrList(d.get('drugs', []), 3000);
+    }
+    match /ipd_pharm_settings/{docId} {
+      allow read: if isActiveUser();
+      allow create, update: if isActiveAdmin() && docId == 'master_data' && validMaster(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ปฏิเสธทุก collection อื่น
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

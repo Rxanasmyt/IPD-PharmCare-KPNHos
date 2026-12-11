@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>IPD PharmCare Log</title>
+  <meta name="description" content="IPD PharmCare Log — บันทึกการบริบาลทางเภสัชกรรมผู้ป่วยใน & ติดตามปัญหาจากการใช้ยา (DRP) สำหรับฝ่ายเภสัชกรรม โรงพยาบาลชุมชน" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="color-scheme" content="light" />
+
+  <!-- PWA -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="IPD PharmCare" />
+
+  <!-- Fonts: IBM Plex Sans Thai + Plus Jakarta Sans (ออฟไลน์จะใช้ฟอนต์ระบบแทนอัตโนมัติ) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
+
+  <!--
+    Tailwind CSS — config อยู่ที่ ./tailwind.config.js (ฟอนต์, easing cubic-bezier(0.2,0.8,0.2,1), เงาการ์ด)
+    คอมไพล์ล่วงหน้าเป็น ./css/tailwind.css เพื่อให้ PWA ทำงานออฟไลน์ได้ ไม่พึ่ง CDN
+    แก้ class แล้วให้รัน: npm run build:css
+  -->
+  <link rel="stylesheet" href="./css/tailwind.css" />
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- Chart.js (vendored, UMD → window.Chart) -->
+  <script src="./vendor/chart.umd.min.js" defer></script>
+  <!-- App entry (ES Modules) -->
+  <script type="module" src="./js/app.js"></script>
+</head>
+
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+  <a href="#mainContent" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 btn btn-ghost">ข้ามไปเนื้อหาหลัก</a>
+
+  <!-- ================= Boot ================= -->
+  <div id="bootScreen" class="min-h-screen flex flex-col items-center justify-center gap-4 text-slate-500">
+    <img src="./icons/favicon.svg" alt="" width="64" height="64" class="w-16 h-16 rounded-2xl shadow-lift" />
+    <div class="flex items-center gap-2 text-sm"><span class="spinner text-emerald-600"></span> กำลังเริ่มระบบ IPD PharmCare…</div>
+    <noscript><p class="text-rose-600 font-semibold">กรุณาเปิดใช้งาน JavaScript</p></noscript>
+  </div>
+
+  <!-- ================= Login ================= -->
+  <section id="loginScreen" class="login-bg min-h-screen flex items-center justify-center px-4 py-10" hidden>
+    <div class="w-full max-w-md anim-in">
+      <div class="flex items-center gap-3 mb-6">
+        <img src="./icons/favicon.svg" alt="" width="52" height="52" class="w-13 h-13 rounded-2xl shadow-lift" style="width:52px;height:52px" />
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight text-slate-900">IPD PharmCare Log</h1>
+          <p class="text-sm text-slate-500">บันทึกการบริบาลทางเภสัชกรรมผู้ป่วยใน & DRP Tracking</p>
+        </div>
+      </div>
+
+      <div id="loginNotice" class="mb-4 rounded-2xl border border-amber-200 bg-amber-50 text-amber-900 px-4 py-3 text-sm" role="alert" hidden></div>
+      <div id="configNotice" class="mb-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-900 px-4 py-3 text-sm" hidden>
+        <p class="font-bold mb-1">⚙️ ยังไม่ได้ตั้งค่า Firebase</p>
+        <p>ใส่ค่า <code class="bg-white/70 px-1 rounded">firebaseConfig</code> ใน <code class="bg-white/70 px-1 rounded">js/firebase.js</code> (ดู README.md) — ระหว่างนี้ทดลองใช้ได้ด้วย <b>Demo Mode</b></p>
+      </div>
+
+      <form id="loginForm" class="card card-pad space-y-4 shadow-lift" novalidate>
+        <div>
+          <label for="loginEmail" class="field-label">ชื่อผู้ใช้ (Username)<span class="req">*</span></label>
+          <input id="loginEmail" name="username" type="text" class="field" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="เช่น somchai" />
+        </div>
+        <div>
+          <label for="loginPassword" class="field-label">รหัสผ่าน<span class="req">*</span></label>
+          <div class="input-clear-wrap">
+            <input id="loginPassword" name="password" type="password" class="field" autocomplete="current-password" required placeholder="••••••••" />
+            <button type="button" id="togglePassword" class="input-clear" aria-label="แสดง/ซ่อนรหัสผ่าน">👁</button>
+          </div>
+        </div>
+        <label class="flex items-start gap-3 cursor-pointer select-none min-h-[44px]">
+          <input id="loginRemember" type="checkbox" class="mt-1 w-5 h-5 accent-emerald-600" />
+          <span class="text-sm">
+            <span class="font-semibold text-slate-800">จดจำการเข้าสู่ระบบในอุปกรณ์นี้</span>
+            <span class="block text-xs text-slate-500 mt-0.5">ใช้กับมือถือ/แท็บเล็ตส่วนตัวเท่านั้น</span>
+          </span>
+        </label>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2.5 text-xs text-slate-600 leading-relaxed">
+          🖥️ <b>คอมพิวเตอร์ส่วนกลางของโรงพยาบาล:</b> ไม่ต้องติ๊ก “จดจำการเข้าสู่ระบบ” (ระบบจะจำเฉพาะแท็บนี้) และกด <b>ออกจากระบบ</b> ทุกครั้งหลังเลิกเวร — ระบบจะล้างข้อมูลที่ cache ในเครื่องให้อัตโนมัติ
+        </div>
+        <button id="loginSubmit" type="submit" class="btn btn-primary w-full text-base">เข้าสู่ระบบ</button>
+        <div class="flex items-center justify-between gap-2">
+          <button id="forgotPasswordBtn" type="button" class="btn btn-ghost btn-sm border-0 text-teal-700">ลืมรหัสผ่าน?</button>
+          <button id="loginDemoBtn" type="button" class="btn btn-amber btn-sm">🧪 ทดลองใช้ Demo Mode</button>
+        </div>
+      </form>
+
+      <div class="mt-4 grid gap-2 text-xs text-slate-500">
+        <button id="loginInstallBtn" type="button" class="btn btn-ghost btn-sm justify-start" hidden>📲 ติดตั้งแอปบนอุปกรณ์นี้</button>
+        <p class="text-center">บัญชีผู้ใช้สร้างโดยผู้ดูแลระบบของฝ่ายเภสัชกรรมเท่านั้น</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Pending approval ================= -->
+  <section id="pendingScreen" class="login-bg min-h-screen flex items-center justify-center px-4" hidden>
+    <div class="card card-pad max-w-md w-full text-center space-y-3 anim-in shadow-lift">
+      <div class="text-4xl" aria-hidden="true">⏳</div>
+      <h1 class="text-lg font-bold">บัญชีของคุณรอผู้ดูแลระบบอนุมัติ</h1>
+      <p class="text-sm text-slate-600">เข้าสู่ระบบด้วย <b id="pendingEmail" class="break-all"></b> แล้ว แต่ยังไม่ได้รับสิทธิ์ใช้งาน กรุณาแจ้งผู้ดูแลระบบ (Admin) ให้เปิดสถานะเป็น <b>active</b> — หน้านี้จะเข้าสู่ระบบให้อัตโนมัติเมื่อได้รับอนุมัติ</p>
+      <button id="pendingSignOut" type="button" class="btn btn-ghost w-full">ออกจากระบบ</button>
+    </div>
+  </section>
+
+  <!-- ================= App shell ================= -->
+  <div id="appShell" hidden>
+    <div id="demoBanner" class="bg-amber-400 text-slate-900 text-xs sm:text-sm font-semibold px-3 py-1.5 text-center" role="status" hidden>
+      🧪 DEMO MODE — ข้อมูลตัวอย่างในหน่วยความจำเท่านั้น ไม่บันทึกลงฐานข้อมูลจริง และจะหายเมื่อออกจาก Demo
+    </div>
+
+    <header id="appHeader" class="sticky top-0 backdrop-blur-md bg-white/85 z-30 border-b border-slate-200/80">
+      <div class="max-w-6xl mx-auto px-3 sm:px-5">
+        <div class="flex items-center gap-2 py-2">
+          <img src="./icons/favicon.svg" alt="" width="36" height="36" class="w-9 h-9 rounded-xl shrink-0" />
+          <div class="min-w-0 mr-auto">
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold tracking-tight text-slate-900 truncate">IPD PharmCare</span>
+              <span id="demoBadge" class="badge badge-demo" hidden>DEMO</span>
+            </div>
+            <button id="syncStatus" type="button" class="flex items-center gap-1.5 text-xs text-slate-500 min-h-[24px] bg-transparent border-0 p-0 cursor-pointer" aria-live="polite" title="สถานะการเชื่อมต่อ/ซิงค์">
+              <span id="syncDot" class="dot dot-idle"></span><span id="syncText" class="truncate tabular-nums">กำลังเชื่อมต่อ…</span>
+            </button>
+          </div>
+          <label class="hidden md:flex items-center gap-2 text-xs text-slate-500" for="headerPharmacist">
+            <span class="whitespace-nowrap">เภสัชกร</span>
+            <select id="headerPharmacist" class="field !min-h-[40px] !py-1.5 !text-sm max-w-[13rem]"></select>
+          </label>
+          <button id="resyncBtn" type="button" class="btn btn-ghost btn-icon" title="รีเฟรช/ซิงค์ใหม่" aria-label="รีเฟรชและซิงค์ข้อมูลใหม่">⟳</button>
+          <button id="installBtn" type="button" class="btn btn-soft btn-icon btn-icon-expand" title="ติดตั้งแอป" aria-label="ติดตั้งแอป" hidden>📲<span class="hidden sm:inline">ติดตั้ง</span></button>
+          <button id="demoToggle" type="button" class="btn btn-amber btn-icon btn-icon-expand" title="สลับ Demo Mode" aria-pressed="false">🧪<span class="hidden sm:inline" id="demoToggleText">Demo</span></button>
+          <button id="accountBtn" type="button" class="btn btn-ghost btn-icon !rounded-full font-bold text-emerald-700" aria-label="บัญชีผู้ใช้" title="บัญชีผู้ใช้"><span id="accountInitials">?</span></button>
+        </div>
+        <nav id="tabNav" class="tabbar pb-2" role="tablist" aria-label="เมนูหลัก">
+          <button type="button" class="tab-btn" role="tab" id="tabbtn-log" data-tab="log" aria-controls="tab-log" aria-selected="true">📝 <span>บันทึกการบริบาล</span></button>
+          <button type="button" class="tab-btn" role="tab" id="tabbtn-history" data-tab="history" aria-controls="tab-history" aria-selected="false">🗂️ <span>ประวัติ & ติดตามผล</span><span id="tabPendingCount" class="badge badge-pending tabular-nums" hidden>0</span></button>
+          <button type="button" class="tab-btn" role="tab" id="tabbtn-dashboard" data-tab="dashboard" aria-controls="tab-dashboard" aria-selected="false">📊 <span>Dashboard</span></button>
+          <button type="button" class="tab-btn" role="tab" id="tabbtn-settings" data-tab="settings" aria-controls="tab-settings" aria-selected="false">⚙️ <span>ตั้งค่า & บัญชี</span></button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="mainContent" class="max-w-6xl mx-auto px-3 sm:px-5 py-4 sm:py-5" tabindex="-1">
+      <!-- Tab 1: บันทึกการบริบาล -->
+      <section id="tab-log" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-log"></section>
+      <!-- Tab 2: ประวัติการบริบาล & ติดตามผลย้อนหลัง -->
+      <section id="tab-history" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-history" hidden></section>
+      <!-- Tab 3: Dashboard นำเสนอผลงานการบริบาลผู้ป่วยใน -->
+      <section id="tab-dashboard" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-dashboard" hidden></section>
+      <!-- Tab 4: ตั้งค่าข้อมูลมาตรฐาน & จัดการบัญชี/สิทธิ์ -->
+      <section id="tab-settings" class="tab-panel" role="tabpanel" aria-labelledby="tabbtn-settings" hidden></section>
+    </main>
+  </div>
+
+  <!-- Presentation mode exit -->
+  <button id="exitPresentBtn" type="button" class="present-only btn btn-primary shadow-lift">✕ ออกจากโหมดนำเสนอ</button>
+
+  <!-- Modals ถูกสร้างแบบไดนามิกโดย js/ui.js (openModal) และแนบท้าย body -->
+  <div id="toastContainer" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>

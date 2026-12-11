@@ -1,0 +1,621 @@
+/* =====================================================================
+ * js/app.js — จุดเริ่มต้นแอป (entry module)
+ *  - Global error / unhandledrejection handlers + diagnostic buffer
+ *  - Service Worker + PWA install prompt
+ *  - สถานะออนไลน์/ออฟไลน์ + สถานะซิงค์ + ปุ่ม Resync
+ *  - วงจรชีวิต session (Firebase จริง / Demo Mode) + teardown listener ครบถ้วน
+ *  - การสลับแท็บ, หน้าเข้าสู่ระบบ, เมนูบัญชี
+ * ===================================================================== */
+
+import { fb, isFirebaseConfigured, initFirebase } from "./firebase.js";
+import {
+  state, on, emit, teardownAllListeners, resetSessionState, logDiagnostic, isDemo,
+  lsGet, ssGet, ssSet, LS_KEYS, DEMO_PROFILE, loadDemoStore, clearDemoStore,
+  getActivePharmacist, setActivePharmacist,
+} from "./state.js";
+import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
+import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, formatServiceDate, usernameToEmail, emailToUsername, isUsernameAccount } from "./utils.js";
+import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice, changeOwnPassword } from "./auth-rbac.js";
+import { subscribeLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow } from "./data-service.js";
+import * as QuickLog from "./quick-log.js";
+import * as History from "./history-handover.js";
+import * as Dashboard from "./dashboard.js";
+import * as Settings from "./settings-admin.js";
+
+const TABS = ["log", "history", "dashboard", "settings"];
+const modules = { log: QuickLog, history: History, dashboard: Dashboard, settings: Settings };
+
+/* =====================================================================
+ * 1) Global error handlers — ไม่ปล่อยให้ UI ค้างเงียบ
+ * ===================================================================== */
+let lastErrorToastAt = 0;
+function reportGlobalError(source, err) {
+  const msg = String(err?.message ?? err ?? "");
+  if (/ResizeObserver loop|^Script error\.?$/i.test(msg)) return;
+  logDiagnostic(source, err);
+  console.error(`[${source}]`, err);
+  const now = Date.now();
+  if (now - lastErrorToastAt > 4000) {
+    lastErrorToastAt = now;
+    toast(err?.code ? mapFirebaseError(err) : "เกิดข้อผิดพลาดที่ไม่คาดคิด — ระบบยังใช้งานต่อได้ (ดูข้อมูลวินิจฉัยที่แท็บตั้งค่า)", "error");
+  }
+}
+window.addEventListener("error", (e) => reportGlobalError("window.error", e.error ?? e.message));
+window.addEventListener("unhandledrejection", (e) => reportGlobalError("unhandledrejection", e.reason));
+
+/* =====================================================================
+ * 2) Service Worker + Install prompt
+ * ===================================================================== */
+let updateRequested = false;
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
+  navigator.serviceWorker.register("./sw.js", { scope: "./" }).then((reg) => {
+    const promptUpdate = (worker) => {
+      toastAction("มีเวอร์ชันใหม่ของแอป", "อัปเดตเลย", () => { updateRequested = true; worker.postMessage({ type: "SKIP_WAITING" }); });
+    };
+    if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
+    reg.addEventListener("updatefound", () => {
+      const nw = reg.installing;
+      nw?.addEventListener("statechange", () => {
+        if (nw.state === "installed" && navigator.serviceWorker.controller) promptUpdate(nw);
+      });
+    });
+  }).catch((err) => logDiagnostic("sw.register", err));
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    // รีโหลดเฉพาะเมื่อผู้ใช้กด "อัปเดตเลย" (ไม่รีโหลดตอนติดตั้ง SW ครั้งแรกที่ clients.claim())
+    if (reloading || !updateRequested) return;
+    reloading = true;
+    location.reload();
+  });
+}
+function toastAction(message, actionLabel, onAction) {
+  const c = document.getElementById("toastContainer");
+  if (!c) return;
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = `<span class="flex-1">${escapeHtml(message)}</span><button type="button" class="!opacity-100 font-bold underline px-2" data-act>${escapeHtml(actionLabel)}</button><button type="button" aria-label="ปิด" data-x>✕</button>`;
+  el.querySelector("[data-act]").addEventListener("click", () => { onAction(); el.remove(); });
+  el.querySelector("[data-x]").addEventListener("click", () => el.remove());
+  c.appendChild(el);
+}
+
+function setupInstall() {
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    state.install.deferredPrompt = e;
+    renderInstallButtons();
+  });
+  window.addEventListener("appinstalled", () => {
+    state.install.deferredPrompt = null;
+    state.install.installed = true;
+    renderInstallButtons();
+    toast("ติดตั้งแอป IPD PharmCare เรียบร้อย", "success");
+  });
+  ["installBtn", "loginInstallBtn"].forEach((id) => $(`#${id}`)?.addEventListener("click", handleInstallClick));
+  renderInstallButtons();
+}
+function renderInstallButtons() {
+  const show = !isStandalone() && !state.install.installed;
+  ["installBtn", "loginInstallBtn"].forEach((id) => { const b = $(`#${id}`); if (b) b.hidden = !show; });
+}
+async function handleInstallClick() {
+  const p = state.install.deferredPrompt;
+  if (p) {
+    try {
+      p.prompt();
+      const choice = await p.userChoice;
+      if (choice?.outcome === "accepted") toast("กำลังติดตั้งแอป…", "success");
+    } catch (err) { logDiagnostic("install", err); }
+    state.install.deferredPrompt = null;
+    renderInstallButtons();
+    return;
+  }
+  showInstallGuide();
+}
+export function showInstallGuide() {
+  const ios = isIos();
+  openModal({
+    title: "📲 ติดตั้ง IPD PharmCare บนอุปกรณ์",
+    body: `
+      <div class="space-y-3 text-sm text-slate-700 leading-relaxed">
+        <div class="rounded-xl border ${ios ? "border-emerald-300 bg-emerald-50" : "border-slate-200"} p-3">
+          <p class="font-bold mb-1">iPhone / iPad (Safari)</p>
+          <ol class="list-decimal pl-5 space-y-0.5"><li>เปิดหน้านี้ด้วย <b>Safari</b></li><li>แตะปุ่ม <b>แชร์</b> (สี่เหลี่ยมมีลูกศรขึ้น)</li><li>เลือก <b>“เพิ่มไปยังหน้าจอโฮม” (Add to Home Screen)</b> → เพิ่ม</li></ol>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-3">
+          <p class="font-bold mb-1">Android (Chrome)</p>
+          <p>เมนู ⋮ → <b>ติดตั้งแอป / Add to Home screen</b></p>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-3">
+          <p class="font-bold mb-1">คอมพิวเตอร์ Windows / macOS (Chrome หรือ Edge)</p>
+          <p>คลิกไอคอน <b>ติดตั้ง (⊕)</b> ที่ด้านขวาของแถบที่อยู่ หรือเมนู ⋮ → <b>ติดตั้ง IPD PharmCare</b></p>
+        </div>
+        <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">🖥️ เครื่องส่วนกลาง: ติดตั้งได้ แต่ <b>อย่า</b> ติ๊ก “จดจำการเข้าสู่ระบบ” และออกจากระบบทุกครั้งหลังเลิกเวร</p>
+        <p class="text-xs text-slate-500">หมายเหตุ: การติดตั้งต้องเปิดผ่าน HTTPS (หรือ http://localhost)</p>
+      </div>`,
+  });
+}
+
+/* =====================================================================
+ * 3) Network + Sync status
+ * ===================================================================== */
+function setupNetwork() {
+  const update = () => {
+    const was = state.network.online;
+    state.network.online = navigator.onLine;
+    emit("network");
+    renderSyncStatus();
+    if (!was && state.network.online && state.mode === "firebase") {
+      toast("กลับมาออนไลน์แล้ว — กำลังซิงค์ข้อมูล", "success");
+    } else if (was && !state.network.online) {
+      toast("ออฟไลน์ — บันทึกได้ตามปกติ ระบบจะซิงค์ให้อัตโนมัติเมื่อกลับมาออนไลน์", "warn");
+    }
+  };
+  window.addEventListener("online", update);
+  window.addEventListener("offline", update);
+}
+function fmtTime(d) {
+  try { return d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }); } catch { return ""; }
+}
+function renderSyncStatus() {
+  const dot = $("#syncDot");
+  const text = $("#syncText");
+  if (!dot || !text) return;
+  let cls = "dot-idle", label = "";
+  const s = state.sync;
+  if (isDemo()) { cls = "dot-demo"; label = "Demo Mode • ข้อมูลตัวอย่าง"; }
+  else if (!state.network.online) { cls = "dot-off"; label = s.pendingCount ? `ออฟไลน์ • รอซิงค์ ${s.pendingCount} รายการ` : "ออฟไลน์ • บันทึกในเครื่องได้"; }
+  else if (s.error) { cls = "dot-off"; label = `เชื่อมต่อผิดพลาด: ${mapFirebaseError(s.error).slice(0, 48)}`; }
+  else if (s.connecting || !state.logsLoaded) { cls = "dot-warn"; label = "กำลังเชื่อมต่อ…"; }
+  else if (s.pendingCount || s.hasPendingWrites) { cls = "dot-warn"; label = `กำลังซิงค์ ${s.pendingCount || ""} รายการ…`.replace("  ", " "); }
+  else if (s.fromCache) { cls = "dot-warn"; label = "ใช้ข้อมูลในเครื่อง • กำลังซิงค์"; }
+  else { cls = "dot-ok"; label = `ซิงค์แล้ว${s.lastSyncedAt ? " • " + fmtTime(s.lastSyncedAt) : ""}`; }
+  dot.className = `dot ${cls}`;
+  text.textContent = label;
+  const pendingBadge = $("#tabPendingCount");
+  if (pendingBadge) {
+    const n = state.logs.filter((l) => l.outcomeStatus === "Pending").length;
+    pendingBadge.hidden = !n;
+    pendingBadge.textContent = String(n);
+    pendingBadge.title = `รอติดตามผล ${n} รายการ`;
+  }
+}
+
+/* =====================================================================
+ * 4) Screens
+ * ===================================================================== */
+function showScreen(name) {
+  $("#bootScreen").hidden = name !== "boot";
+  $("#loginScreen").hidden = name !== "login";
+  $("#pendingScreen").hidden = name !== "pending";
+  $("#appShell").hidden = name !== "app";
+  document.body.classList.toggle("has-actionbar", name === "app" && state.activeTab === "log");
+}
+
+function showLogin(notice = "") {
+  state.mode = "login";
+  showScreen("login");
+  const n = $("#loginNotice");
+  n.hidden = !notice;
+  n.textContent = notice || "";
+  const configured = isFirebaseConfigured();
+  $("#configNotice").hidden = configured;
+  if (configured && !fb.ready && fb.error) {
+    $("#configNotice").hidden = false;
+    $("#configNotice").innerHTML = `<p class="font-bold mb-1">⚠️ เชื่อมต่อ Firebase ไม่ได้</p><p>${escapeHtml(mapFirebaseError(fb.error))}</p><p class="mt-1">ลองรีเฟรชเมื่อออนไลน์ หรือใช้ Demo Mode</p>`;
+  }
+  $("#loginRemember").checked = lsGet(LS_KEYS.rememberSession, "0") === "1";
+  renderInstallButtons();
+}
+
+function bindLogin() {
+  const form = $("#loginForm");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("#loginSubmit");
+    if (btn.disabled) return;
+    const email = usernameToEmail($("#loginEmail").value); // username → username@โดเมนภายใน
+    const password = $("#loginPassword").value;
+    if (!isFirebaseConfigured()) { toast("ยังไม่ได้ตั้งค่า firebaseConfig — ใช้ Demo Mode ได้", "warn"); return; }
+    if (!email || !password) { toast("กรุณากรอกชื่อผู้ใช้และรหัสผ่าน", "warn"); (email ? $("#loginPassword") : $("#loginEmail")).focus(); return; }
+    setButtonLoading(btn, true, "กำลังเข้าสู่ระบบ…");
+    try {
+      await signIn(email, password, $("#loginRemember").checked);
+      $("#loginPassword").value = "";
+    } catch (err) {
+      logDiagnostic("signIn", err);
+      toast(mapFirebaseError(err, "เข้าสู่ระบบไม่สำเร็จ"), "error");
+    } finally {
+      setButtonLoading(btn, false);
+    }
+  });
+  $("#togglePassword").addEventListener("click", () => {
+    const i = $("#loginPassword");
+    i.type = i.type === "password" ? "text" : "password";
+  });
+  $("#forgotPasswordBtn").addEventListener("click", async () => {
+    const email = usernameToEmail($("#loginEmail").value);
+    if (!email) { toast("กรอกชื่อผู้ใช้ในช่องด้านบนก่อน แล้วกด “ลืมรหัสผ่าน?” อีกครั้ง", "warn"); $("#loginEmail").focus(); return; }
+    if (isUsernameAccount(email)) {
+      toast("บัญชีแบบ Username ไม่มีอีเมลรับลิงก์ — กรุณาแจ้งผู้ดูแลระบบ (Admin) ให้ตั้งรหัสผ่านใหม่ให้", "info", { duration: 6000 });
+      return;
+    }
+    if (!isFirebaseConfigured()) { toast("ยังไม่ได้ตั้งค่า firebaseConfig", "warn"); return; }
+    try {
+      await sendReset(email);
+      toast(`ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่ ${email} แล้ว (ตรวจสอบกล่องจดหมาย/สแปม)`, "success", { duration: 6000 });
+    } catch (err) {
+      toast(mapFirebaseError(err, "ส่งอีเมลรีเซ็ตรหัสผ่านไม่สำเร็จ"), "error");
+    }
+  });
+  $("#loginDemoBtn").addEventListener("click", () => enterDemo());
+  $("#pendingSignOut").addEventListener("click", () => signOutUser());
+}
+
+/* =====================================================================
+ * 5) Session lifecycle
+ * ===================================================================== */
+let modulesInitialized = false;
+/** ฟังก์ชันจาก app.js ที่ส่งให้โมดูลแท็บ (เลี่ยง circular import) */
+const appCtx = {
+  switchTab: (...a) => switchTab(...a),
+  enterPresentation: () => enterPresentation(),
+  exitPresentation: () => exitPresentation(),
+  pharmacistOptions: () => pharmacistOptions(),
+  showInstallGuide: () => showInstallGuide(),
+};
+function initModulesOnce() {
+  if (modulesInitialized) return;
+  modulesInitialized = true;
+  for (const key of TABS) {
+    try { modules[key].init?.(appCtx); } catch (err) { reportGlobalError(`init:${key}`, err); }
+  }
+}
+
+/** ล้างทุกอย่างของ session ปัจจุบัน (listener, state, modal, chart, form) */
+function teardownSession(opts = {}) {
+  teardownAllListeners(opts.keepProfile ? ["profile"] : []);
+  closeAllModals();
+  exitPresentation();
+  for (const key of TABS) {
+    try { modules[key].onSessionEnd?.(); } catch (err) { logDiagnostic(`sessionEnd:${key}`, err); }
+  }
+  resetSessionState();
+  emit("logs");
+  emit("master");
+  renderSyncStatus();
+}
+
+function startSession() {
+  initModulesOnce();
+  showScreen("app");
+  renderHeader();
+  subscribeMaster();
+  subscribeLogs();
+  if (isAdmin()) subscribeUsers();
+  for (const key of TABS) {
+    try { modules[key].onSessionStart?.(); } catch (err) { reportGlobalError(`sessionStart:${key}`, err); }
+  }
+  const fromHash = location.hash.replace("#", "");
+  switchTab(TABS.includes(fromHash) ? fromHash : state.activeTab || "log", { focus: false });
+  renderSyncStatus();
+}
+
+function onProfileChanged(profile, prev) {
+  // สิทธิ์ admin เปลี่ยนระหว่างใช้งาน → เปิด/ปิด listener ผู้ใช้
+  if (isAdmin() && !state.usersLoaded) subscribeUsers();
+  if (!isAdmin() && prev?.role === "admin") unsubscribeUsers();
+  renderHeader();
+  for (const key of TABS) {
+    try { modules[key].onProfileChanged?.(); } catch (err) { logDiagnostic(`profileChanged:${key}`, err); }
+  }
+  toast("สิทธิ์การใช้งานของคุณถูกปรับปรุงแล้ว", "info");
+}
+
+/* ---------- Demo Mode ---------- */
+async function enterDemo() {
+  if (isDemo()) return;
+  if (state.mode === "firebase") {
+    const ok = await confirmDialog({
+      title: "เข้าสู่ Demo Mode?",
+      message: "ระบบจะหยุดการเชื่อมต่อข้อมูลจริงชั่วคราว และแสดงข้อมูลตัวอย่างแทน\nข้อมูลใน Demo จะไม่ถูกบันทึกลงฐานข้อมูลจริง\n(บัญชีของคุณยังคงเข้าสู่ระบบอยู่)",
+      confirmText: "เข้าสู่ Demo Mode",
+    });
+    if (!ok) return;
+  }
+  teardownSession();
+  state.mode = "demo";
+  ssSet(LS_KEYS.demoMode, "1");
+  loadDemoStore();
+  state.user = { uid: DEMO_PROFILE.uid, email: DEMO_PROFILE.email };
+  state.profile = { ...DEMO_PROFILE, permissions: { ...DEMO_PROFILE.permissions } };
+  document.body.classList.add("is-demo");
+  startSession();
+  toast("เข้าสู่ Demo Mode — ข้อมูลตัวอย่างเท่านั้น", "warn");
+}
+async function exitDemo() {
+  if (!isDemo()) return;
+  teardownSession();
+  clearDemoStore();
+  ssSet(LS_KEYS.demoMode, null);
+  document.body.classList.remove("is-demo");
+  state.mode = "login";
+  renderHeader();
+  if (fb.ready) {
+    showScreen("boot");
+    try { await fb.auth.authStateReady?.(); } catch { /* ignore */ }
+    refreshAuthState();
+  } else {
+    showLogin();
+  }
+  toast("ออกจาก Demo Mode แล้ว", "info");
+}
+
+/* =====================================================================
+ * 6) Header, account, tabs
+ * ===================================================================== */
+function renderHeader() {
+  const demo = isDemo();
+  $("#demoBanner").hidden = !demo;
+  $("#demoBadge").hidden = !demo;
+  const toggle = $("#demoToggle");
+  toggle.setAttribute("aria-pressed", String(demo));
+  $("#demoToggleText").textContent = demo ? "ออกจาก Demo" : "Demo";
+  toggle.title = demo ? "ออกจาก Demo Mode" : "เข้าสู่ Demo Mode (ข้อมูลตัวอย่าง)";
+  $("#accountInitials").textContent = initials(state.profile?.fullName || emailToUsername(state.user?.email) || "?");
+  renderPharmacistSwitcher();
+  renderSyncStatus();
+}
+/** ตัวเลือกเภสัชกรที่ใช้งาน (localStorage) — ใช้เติมชื่อในฟอร์มอัตโนมัติ */
+export function pharmacistOptions() {
+  return uniq([state.profile?.fullName, ...state.masterData.pharmacists, getActivePharmacist()]);
+}
+function renderPharmacistSwitcher() {
+  const sel = $("#headerPharmacist");
+  if (!sel) return;
+  const current = getActivePharmacist();
+  sel.innerHTML = pharmacistOptions().map((n) => `<option value="${escapeHtml(n)}" ${n === current ? "selected" : ""}>${escapeHtml(n)}</option>`).join("");
+}
+
+function openAccountModal() {
+  const p = state.profile ?? {};
+  const opts = pharmacistOptions();
+  const current = getActivePharmacist();
+  const remember = lsGet(LS_KEYS.rememberSession, "0") === "1";
+  const m = openModal({
+    title: "บัญชีผู้ใช้",
+    size: "narrow",
+    body: `
+      <div class="space-y-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center">${escapeHtml(initials(p.fullName || p.email))}</div>
+          <div class="min-w-0">
+            <p class="font-bold truncate">${escapeHtml(p.fullName || "-")}</p>
+            <p class="text-xs text-slate-500 break-all">👤 ${escapeHtml(emailToUsername(p.email || state.user?.email || ""))}</p>
+            <p class="mt-1 flex gap-1 flex-wrap"><span class="badge ${p.role === "admin" ? "badge-accepted" : "badge-sev1"}">${p.role === "admin" ? "Admin" : "Pharmacist"}</span>${isDemo() ? `<span class="badge badge-demo">DEMO</span>` : ""}</p>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="acctPharmacist">เภสัชกรที่กำลังใช้งานบนอุปกรณ์นี้</label>
+          <select id="acctPharmacist" class="field">${opts.map((n) => `<option value="${escapeHtml(n)}" ${n === current ? "selected" : ""}>${escapeHtml(n)}</option>`).join("")}</select>
+          <p class="section-hint mt-1">ใช้เติมชื่อในแบบบันทึกอัตโนมัติ (จดจำใน localStorage ของเครื่องนี้)</p>
+        </div>
+        <div class="rounded-xl ${remember ? "bg-emerald-50 border-emerald-200" : "bg-amber-50 border-amber-200"} border p-3 text-xs leading-relaxed">
+          ${remember ? "🔒 อุปกรณ์นี้ <b>จดจำการเข้าสู่ระบบ</b> — หากเป็นเครื่องส่วนกลาง กรุณาออกจากระบบหลังเลิกเวร" : "🖥️ เซสชันนี้จำเฉพาะแท็บนี้ — ปิดเบราว์เซอร์แล้วต้องเข้าสู่ระบบใหม่ และควรกดออกจากระบบหลังเลิกเวร"}
+        </div>
+        <button type="button" class="btn btn-ghost w-full" data-act="password">🔒 เปลี่ยนรหัสผ่าน</button>
+        <button type="button" class="btn btn-ghost w-full" data-act="install">📲 วิธีติดตั้งแอปบนอุปกรณ์</button>
+      </div>`,
+    footer: `<button type="button" class="btn btn-danger w-full sm:w-auto" data-act="signout">${isDemo() ? "ออกจาก Demo Mode" : "ออกจากระบบ"}</button>`,
+  });
+  m.body.querySelector("#acctPharmacist").addEventListener("change", (e) => {
+    setActivePharmacist(e.target.value);
+    renderPharmacistSwitcher();
+    toast(`เภสัชกรที่ใช้งาน: ${e.target.value}`, "success");
+  });
+  m.body.querySelector('[data-act="install"]').addEventListener("click", () => { m.close(); showInstallGuide(); });
+  m.body.querySelector('[data-act="password"]').addEventListener("click", () => { m.close(); openChangePasswordModal(); });
+  m.footer.querySelector('[data-act="signout"]').addEventListener("click", async () => {
+    m.close();
+    if (isDemo()) return exitDemo();
+    const ok = await confirmDialog({ title: "ออกจากระบบ?", message: "ระบบจะล้างข้อมูลที่ cache ในเครื่องนี้ด้วย\nรายการที่ยังรอซิงค์อาจสูญหายหากออกขณะออฟไลน์", confirmText: "ออกจากระบบ", danger: true });
+    if (!ok) return;
+    if (state.sync.pendingCount > 0 && !state.network.online) {
+      const sure = await confirmDialog({ title: "ยังมีรายการรอซิงค์", message: `มี ${state.sync.pendingCount} รายการที่ยังไม่ขึ้นระบบ ยืนยันออกจากระบบหรือไม่?`, confirmText: "ยืนยันออก", danger: true });
+      if (!sure) return;
+    }
+    signOutUser();
+  });
+}
+
+function openChangePasswordModal() {
+  const m = openModal({
+    title: "🔒 เปลี่ยนรหัสผ่าน",
+    size: "narrow",
+    body: `
+      <form id="pwForm" class="space-y-3" novalidate>
+        <input type="text" name="username" autocomplete="username" value="${escapeHtml(state.user?.email ?? "")}" hidden />
+        <div><label class="field-label" for="pwCurrent">รหัสผ่านปัจจุบัน</label><input id="pwCurrent" type="password" class="field" autocomplete="current-password" /></div>
+        <div><label class="field-label" for="pwNew">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</label><input id="pwNew" type="password" class="field" autocomplete="new-password" minlength="6" /></div>
+        <div><label class="field-label" for="pwConfirm">ยืนยันรหัสผ่านใหม่</label><input id="pwConfirm" type="password" class="field" autocomplete="new-password" /></div>
+      </form>`,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="pwSave">บันทึกรหัสผ่านใหม่</button>`,
+  });
+  const save = async () => {
+    const btn = m.footer.querySelector("#pwSave");
+    if (btn.disabled) return;
+    const cur = m.body.querySelector("#pwCurrent").value;
+    const next = m.body.querySelector("#pwNew").value;
+    const confirm = m.body.querySelector("#pwConfirm").value;
+    if (!cur || !next) { toast("กรุณากรอกรหัสผ่านให้ครบ", "warn"); return; }
+    if (next.length < 6) { toast("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร", "warn"); return; }
+    if (next !== confirm) { toast("ยืนยันรหัสผ่านใหม่ไม่ตรงกัน", "warn"); return; }
+    if (isDemo()) { toast("(Demo) จำลองการเปลี่ยนรหัสผ่านสำเร็จ", "info"); m.close(); return; }
+    setButtonLoading(btn, true);
+    try {
+      await changeOwnPassword(cur, next);
+      toast("เปลี่ยนรหัสผ่านเรียบร้อย", "success");
+      m.close();
+    } catch (err) {
+      const badCurrent = ["auth/invalid-credential", "auth/wrong-password"].includes(err?.code);
+      toast(badCurrent ? "รหัสผ่านปัจจุบันไม่ถูกต้อง" : mapFirebaseError(err, "เปลี่ยนรหัสผ่านไม่สำเร็จ"), "error");
+    } finally {
+      setButtonLoading(btn, false);
+    }
+  };
+  m.footer.querySelector("#pwSave").addEventListener("click", save);
+  m.body.querySelector("#pwForm").addEventListener("submit", (e) => { e.preventDefault(); save(); });
+}
+
+export function switchTab(tab, { focus = true } = {}) {
+  if (!TABS.includes(tab)) tab = "log";
+  const prev = state.activeTab;
+  state.activeTab = tab;
+  for (const t of TABS) {
+    const btn = $(`#tabbtn-${t}`);
+    const panel = $(`#tab-${t}`);
+    const active = t === tab;
+    btn?.setAttribute("aria-selected", String(active));
+    btn?.setAttribute("tabindex", active ? "0" : "-1");
+    if (panel) panel.hidden = !active;
+  }
+  document.body.classList.toggle("has-actionbar", tab === "log");
+  if (location.hash.replace("#", "") !== tab) history.replaceState(null, "", `#${tab}`);
+  try { modules[tab].onShow?.(); } catch (err) { reportGlobalError(`show:${tab}`, err); }
+  if (focus && prev !== tab) window.scrollTo({ top: 0, behavior: "auto" });
+}
+
+/* ---------- Presentation mode ---------- */
+export function enterPresentation() {
+  document.body.classList.add("presentation-mode");
+  try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch { /* ignore */ }
+  window.dispatchEvent(new Event("resize"));
+}
+export function exitPresentation() {
+  if (!document.body.classList.contains("presentation-mode")) return;
+  document.body.classList.remove("presentation-mode");
+  try { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); } catch { /* ignore */ }
+  window.dispatchEvent(new Event("resize"));
+}
+
+function bindShell() {
+  $("#tabNav").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-tab]");
+    if (btn) switchTab(btn.dataset.tab);
+  });
+  $("#tabNav").addEventListener("keydown", (e) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    const i = TABS.indexOf(state.activeTab);
+    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+    switchTab(next);
+    $(`#tabbtn-${next}`)?.focus();
+  });
+  $("#demoToggle").addEventListener("click", () => (isDemo() ? exitDemo() : enterDemo()));
+  $("#accountBtn").addEventListener("click", openAccountModal);
+  $("#headerPharmacist").addEventListener("change", (e) => {
+    setActivePharmacist(e.target.value);
+    toast(`เภสัชกรที่ใช้งาน: ${e.target.value}`, "success");
+  });
+  $("#syncStatus").addEventListener("click", () => showSyncDetails());
+  $("#resyncBtn").addEventListener("click", async () => {
+    const btn = $("#resyncBtn");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add("animate-spin");
+    try {
+      await resyncNow(() => {
+        subscribeMaster();
+        subscribeLogs();
+        if (isAdmin()) subscribeUsers();
+        for (const key of TABS) modules[key].onResync?.();
+      });
+      toast(state.network.online ? "รีเฟรชและซิงค์ข้อมูลใหม่แล้ว" : "ยังออฟไลน์ — จะซิงค์อัตโนมัติเมื่อกลับมาออนไลน์", state.network.online ? "success" : "warn");
+    } finally {
+      setTimeout(() => { btn.disabled = false; btn.classList.remove("animate-spin"); }, 600);
+    }
+  });
+  $("#exitPresentBtn").addEventListener("click", exitPresentation);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") exitPresentation(); });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) exitPresentation(); });
+  window.addEventListener("hashchange", () => {
+    const t = location.hash.replace("#", "");
+    if (TABS.includes(t) && t !== state.activeTab && state.mode !== "login") switchTab(t);
+  });
+}
+
+function showSyncDetails() {
+  const s = state.sync;
+  const pendingLogs = state.logs.filter((l) => l._pending);
+  openModal({
+    title: "สถานะการเชื่อมต่อ & ซิงค์",
+    size: "narrow",
+    body: `<dl class="grid grid-cols-2 gap-y-2 text-sm">
+      <dt class="text-slate-500">โหมด</dt><dd class="font-semibold">${isDemo() ? "Demo Mode" : state.mode === "firebase" ? "Firebase (ข้อมูลจริง)" : "-"}</dd>
+      <dt class="text-slate-500">เครือข่าย</dt><dd class="font-semibold">${state.network.online ? "🟢 ออนไลน์" : "🔴 ออฟไลน์"}</dd>
+      <dt class="text-slate-500">แหล่งข้อมูลล่าสุด</dt><dd class="font-semibold">${s.fromCache ? "cache ในเครื่อง" : "เซิร์ฟเวอร์"}</dd>
+      <dt class="text-slate-500">รอซิงค์</dt><dd class="font-semibold tabular-nums">${s.pendingCount} รายการ</dd>
+      <dt class="text-slate-500">ซิงค์ล่าสุด</dt><dd class="font-semibold tabular-nums">${s.lastSyncedAt ? escapeHtml(s.lastSyncedAt.toLocaleString("th-TH")) : "-"}</dd>
+      <dt class="text-slate-500">Offline cache</dt><dd class="font-semibold">${isDemo() ? "-" : fb.cacheMode === "persistent" ? "IndexedDB (หลายแท็บ)" : fb.cacheMode === "memory" ? "หน่วยความจำ" : "-"}</dd>
+    </dl>
+    ${pendingLogs.length ? `<div class="mt-3"><p class="text-xs font-semibold text-amber-800 mb-1">รายการที่ยังไม่ขึ้นระบบ</p><ul class="text-xs space-y-1">${pendingLogs.map((l) => `<li class="badge badge-sync">AN ${escapeHtml(l.an)} • ${escapeHtml(l.drugName)} • ${escapeHtml(formatServiceDate(l.serviceDate))}</li>`).join("")}</ul></div>` : ""}
+    ${s.error ? `<p class="mt-3 text-xs text-rose-700 bg-rose-50 rounded-xl p-2">${escapeHtml(mapFirebaseError(s.error))}</p>` : ""}
+    <p class="mt-3 text-xs text-slate-500">ข้อมูลที่บันทึกขณะออฟไลน์จะถูกเก็บในเครื่องและซิงค์ขึ้นระบบอัตโนมัติเมื่อกลับมาออนไลน์ — กดปุ่ม ⟳ เพื่อสั่งเชื่อมต่อใหม่ได้ทันที</p>`,
+  });
+}
+
+/* =====================================================================
+ * 7) Boot
+ * ===================================================================== */
+async function boot() {
+  bindShell();
+  bindLogin();
+  setupNetwork();
+  setupInstall();
+  registerServiceWorker();
+  on("sync", renderSyncStatus);
+  on("logs", renderSyncStatus);
+  on("master", () => { if (state.mode === "firebase" || isDemo()) renderPharmacistSwitcher(); });
+  on("profile", () => { if (state.mode === "firebase" || isDemo()) renderHeader(); });
+  on("write-error", ({ label, err }) => toast(`${label}ไม่สำเร็จ: ${mapFirebaseError(err)}`, "error"));
+  on("listener-error", ({ key, err }) => {
+    if (key === "users" && !isAdmin()) return;
+    toast(`โหลดข้อมูลไม่สำเร็จ: ${mapFirebaseError(err)}`, "error");
+  });
+
+  if (ssGet(LS_KEYS.demoMode) === "1") {
+    // กลับเข้า Demo หลังรีเฟรช (sessionStorage เฉพาะแท็บนี้)
+    initFirebase().catch(() => {});
+    state.mode = "login";
+    await enterDemo();
+    if (isFirebaseConfigured()) initAuth(authHandlers).catch((err) => logDiagnostic("initAuth", err));
+    return;
+  }
+  if (!isFirebaseConfigured()) {
+    showLogin(consumeLoginNotice());
+    return;
+  }
+  const ok = await initAuth(authHandlers);
+  if (!ok) showLogin(consumeLoginNotice());
+}
+
+const authHandlers = {
+  onTeardown: (opts) => teardownSession(opts),
+  onSignedOut: (notice) => { if (!isDemo()) showLogin(notice); },
+  onPending: (user) => {
+    state.mode = "login";
+    $("#pendingEmail").textContent = emailToUsername(user?.email ?? "");
+    showScreen("pending");
+  },
+  onReady: () => {
+    state.mode = "firebase";
+    startSession();
+    toast(`ยินดีต้อนรับ ${state.profile?.fullName ?? ""}`, "success");
+  },
+  onProfileChanged,
+};
+
+boot().catch((err) => {
+  reportGlobalError("boot", err);
+  showLogin("เริ่มระบบไม่สำเร็จ กรุณารีเฟรชหน้า");
+});

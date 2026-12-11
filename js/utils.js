@@ -1,0 +1,384 @@
+/* =====================================================================
+ * js/utils.js — ฟังก์ชันช่วยทั่วไป: escape HTML, วันที่ท้องถิ่น, normalize,
+ * debounce, หารปลอดภัย, คัดลอก, export CSV/JSON, สร้างข้อความสรุป, แปล error ภาษาไทย
+ * ===================================================================== */
+
+import { DETECTION_SOURCES, OUTCOMES, SEVERITY_LEVELS, RISK, USERNAME_EMAIL_DOMAIN } from "./constants.js";
+
+/* ---------- ความปลอดภัย (XSS) ---------- */
+const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
+/** escape ทุกค่าที่มาจากผู้ใช้/ฐานข้อมูลก่อนแทรกลง innerHTML */
+export function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"'`]/g, (c) => HTML_ESCAPES[c]);
+}
+
+/* ---------- Safe fallbacks ---------- */
+export const str = (v) => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
+export const arr = (v) => (Array.isArray(v) ? v.filter((x) => x !== null && x !== undefined) : []);
+export const bool = (v) => v === true;
+export const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+export const num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+
+/* ---------- วันที่ตามเวลาเครื่อง (ไม่ใช้ toISOString เพื่อเลี่ยงวันเลื่อนช่วง 00:00–06:59 ICT) ---------- */
+const pad2 = (n) => String(n).padStart(2, "0");
+export function toLocalDateString(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  if (isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+export function getTodayLocalDateString() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+export function getCurrentLocalMonthString() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+}
+/** จำนวนวันในเดือน (month = 1..12) */
+export function daysInMonth(year, month) {
+  return new Date(year, month, 0).getDate();
+}
+/** ช่วงวันที่ (YYYY-MM-DD) สำหรับ period: month "2026-12" | quarter "2026-Q4" | year "2026" */
+export function getPeriodRange(type, value) {
+  const now = new Date();
+  try {
+    if (type === "month") {
+      const [y, m] = String(value || "").split("-").map(Number);
+      const yy = y || now.getFullYear();
+      const mm = m || now.getMonth() + 1;
+      return { start: `${yy}-${pad2(mm)}-01`, end: `${yy}-${pad2(mm)}-${pad2(daysInMonth(yy, mm))}`, label: formatThaiMonth(yy, mm) };
+    }
+    if (type === "quarter") {
+      const match = /^(\d{4})-Q([1-4])$/.exec(String(value || ""));
+      const yy = match ? +match[1] : now.getFullYear();
+      const q = match ? +match[2] : Math.floor(now.getMonth() / 3) + 1;
+      const sm = (q - 1) * 3 + 1;
+      const em = sm + 2;
+      return { start: `${yy}-${pad2(sm)}-01`, end: `${yy}-${pad2(em)}-${pad2(daysInMonth(yy, em))}`, label: `ไตรมาส ${q}/${yy + 543}` };
+    }
+    // year (ปีปฏิทิน)
+    const yy = Number(value) || now.getFullYear();
+    return { start: `${yy}-01-01`, end: `${yy}-12-31`, label: `ปี ${yy + 543}` };
+  } catch {
+    const t = getTodayLocalDateString();
+    return { start: t, end: t, label: t };
+  }
+}
+const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+const TH_MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+export function formatThaiMonth(y, m) {
+  return `${TH_MONTHS[(m - 1 + 12) % 12] ?? ""} ${y + 543}`;
+}
+/** "2026-12-11" → "11 ธ.ค. 69" */
+export function formatServiceDate(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(ymd));
+  if (!m) return str(ymd) || "-";
+  return `${+m[3]} ${TH_MONTHS_SHORT[+m[2] - 1] ?? ""} ${String(+m[1] + 543).slice(-2)}`;
+}
+export function isValidYmd(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(v));
+  if (!m) return false;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3];
+}
+
+/* ---------- Normalization ---------- */
+/** AN: ตัดช่องว่างทั้งหมด + ตัวพิมพ์ใหญ่ */
+export function normalizeAn(v) {
+  return str(v).replace(/\s+/g, "").toUpperCase().slice(0, 30);
+}
+/** ข้อความทั่วไป: trim + ยุบช่องว่างซ้ำ */
+export function normalizeText(v, max = 500) {
+  return str(v).replace(/\s+/g, " ").trim().slice(0, max);
+}
+/** ข้อความหลายบรรทัด: trim ท้าย/หัว แต่คงการขึ้นบรรทัด */
+export function normalizeMultiline(v, max = 2000) {
+  return str(v).replace(/\r\n/g, "\n").replace(/[ \t]+\n/g, "\n").trim().slice(0, max);
+}
+export function normalizeDrugName(v) {
+  return normalizeText(v, 120);
+}
+export function normalizeEmail(v) {
+  return str(v).trim().toLowerCase();
+}
+/* ---------- Username ↔ Email (ล็อกอินด้วย username) ---------- */
+const USERNAME_SUFFIX = `@${USERNAME_EMAIL_DOMAIN}`;
+export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,39}$/;
+/** "Somchai" → "somchai@kpnpharm.local" | อีเมลเต็ม → คืนอีเมลตัวพิมพ์เล็ก */
+export function usernameToEmail(input) {
+  const v = str(input).trim().toLowerCase();
+  if (!v) return "";
+  return v.includes("@") ? v : `${v}${USERNAME_SUFFIX}`;
+}
+/** อีเมลแบบ username → แสดงเป็น username, อีเมลจริง → แสดงอีเมลเต็ม */
+export function emailToUsername(email) {
+  const e = normalizeEmail(email);
+  return e.endsWith(USERNAME_SUFFIX) ? e.slice(0, -USERNAME_SUFFIX.length) : e;
+}
+/** บัญชีแบบ username (ไม่มีกล่องจดหมายจริง → รีเซ็ตรหัสผ่านทางอีเมลไม่ได้) */
+export const isUsernameAccount = (email) => normalizeEmail(email).endsWith(USERNAME_SUFFIX);
+
+export function uniq(list) {
+  return [...new Set(arr(list).map((x) => (typeof x === "string" ? x.trim() : x)).filter((x) => x !== ""))];
+}
+
+/* ---------- Timing ---------- */
+export function debounce(fn, wait = 200) {
+  let t = null;
+  const debounced = (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => { t = null; fn(...args); }, wait);
+  };
+  debounced.cancel = () => { clearTimeout(t); t = null; };
+  return debounced;
+}
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** รอ promise ไม่เกิน ms — คืน {done, value, error, timedOut} (ใช้กับการเขียน Firestore ที่ค้างตอนออฟไลน์) */
+export async function settleWithin(promise, ms) {
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve({ timedOut: true }), ms); });
+  const wrapped = Promise.resolve(promise).then((value) => ({ done: true, value }), (error) => ({ error }));
+  const res = await Promise.race([wrapped, timeout]);
+  clearTimeout(timer);
+  return res;
+}
+
+/* ---------- Math (zero-division safe) ---------- */
+export function safeDivide(a, b, fallback = 0) {
+  const x = Number(a), y = Number(b);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || y === 0) return fallback;
+  return x / y;
+}
+export function safePercent(a, b, digits = 1) {
+  const v = safeDivide(a, b, null);
+  if (v === null) return null;
+  return Math.round(v * 100 * 10 ** digits) / 10 ** digits;
+}
+export function formatPercent(a, b, digits = 1) {
+  const p = safePercent(a, b, digits);
+  return p === null ? "–" : `${p.toFixed(digits)}%`;
+}
+export const fmtInt = (n) => num(n).toLocaleString("th-TH");
+
+/* ---------- Clipboard ---------- */
+export async function copyText(text) {
+  const value = str(text);
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch { /* ตกไปใช้ fallback */ }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = value;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:-1000px;left:-1000px;opacity:0;";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, value.length);
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+/**
+ * คัดลอก + feedback บนปุ่ม (เปลี่ยนข้อความเป็น "คัดลอกแล้ว ✓" ชั่วคราว) + toast (ส่ง toastFn เข้ามา)
+ */
+export async function copyTextWithFeedback(text, button, toastFn, okMsg = "คัดลอกข้อความแล้ว") {
+  const ok = await copyText(text);
+  if (button && button.isConnected) {
+    const original = button.dataset.originalHtml ?? button.innerHTML;
+    button.dataset.originalHtml = original;
+    button.classList.add("is-done");
+    button.innerHTML = ok ? "✓ คัดลอกแล้ว" : "คัดลอกไม่สำเร็จ";
+    clearTimeout(button._copyTimer);
+    button._copyTimer = setTimeout(() => {
+      if (!button.isConnected) return;
+      button.classList.remove("is-done");
+      button.innerHTML = original;
+      delete button.dataset.originalHtml;
+    }, 1600);
+  }
+  if (typeof toastFn === "function") {
+    ok ? toastFn(okMsg, "success") : toastFn("คัดลอกไม่สำเร็จ — เบราว์เซอร์ไม่อนุญาต กรุณาเลือกข้อความแล้วคัดลอกเอง", "error");
+  }
+  return ok;
+}
+
+/* ---------- Export ---------- */
+function csvCell(v) {
+  let s = Array.isArray(v) ? v.join("; ") : str(v);
+  // ป้องกัน CSV/Formula injection ใน Excel
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+export function toCsv(headers, rows) {
+  const head = headers.map((h) => csvCell(h.label)).join(",");
+  const body = rows.map((r) => headers.map((h) => csvCell(typeof h.get === "function" ? h.get(r) : r[h.key])).join(","));
+  return [head, ...body].join("\r\n");
+}
+export function downloadFile(filename, content, mime) {
+  const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+/** CSV แบบ UTF-8 BOM ให้ Excel อ่านภาษาไทยถูกต้อง */
+export function downloadCsv(filename, headers, rows) {
+  downloadFile(filename, "﻿" + toCsv(headers, rows), "text/csv;charset=utf-8");
+}
+export function downloadJson(filename, data) {
+  downloadFile(filename, JSON.stringify(data, (k, v) => (v && typeof v.toDate === "function" ? v.toDate().toISOString() : v), 2), "application/json;charset=utf-8");
+}
+export function fileStamp() {
+  const d = new Date();
+  return `${getTodayLocalDateString()}_${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+}
+
+/* ---------- Labels ---------- */
+export const outcomeMeta = (v) => OUTCOMES.find((o) => o.value === v) ?? { value: str(v), label: str(v) || "-", short: str(v) || "-", th: str(v) || "-", badge: "badge-sev1" };
+export const severityMeta = (v) => SEVERITY_LEVELS.find((s) => s.value === Number(v)) ?? { value: 0, label: "-", short: "-", badge: "badge-sev1" };
+export const sourceMeta = (v) => DETECTION_SOURCES.find((s) => s.value === v) ?? { value: str(v), label: str(v) || "-", short: str(v) || "-" };
+
+/* ---------- Summary text generators ---------- */
+const dash = (v) => (str(v).trim() ? str(v).trim() : "-");
+const joinList = (list, sep = ", ") => (arr(list).length ? arr(list).join(sep) : "-");
+
+/** รูปแบบบันทึกทั่วไป (บรรทัดเดียว) */
+export function formatGeneralLogText(log) {
+  const l = log ?? {};
+  return [
+    `[IPD PharmCare] AN: ${dash(l.an)}`,
+    `Ward: ${dash(l.ward)}`,
+    `ปัญหา: ${joinList(l.drpCategories)} (ยา: ${dash(l.drugName)})`,
+    `การจัดการ: ${joinList(l.interventions)}`,
+    `ค่าอ้างอิง: ${dash(l.clinicalValues)}`,
+    `รายละเอียด: ${dash(str(l.clinicalNote).replace(/\s*\n\s*/g, " "))}`,
+    `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label}`,
+  ].join(" | ");
+}
+
+/** จุดติดตามต่อ (ใช้ในรูปแบบส่งต่อ) */
+function followUpPoints(l) {
+  const points = [];
+  const risks = arr(l.riskTags);
+  if (l.outcomeStatus === "Pending") points.push("รอติดตามการตอบรับคำแนะนำจากแพทย์/ทีม");
+  if (l.outcomeStatus === "Rejected") points.push("แพทย์ไม่ยอมรับ — เฝ้าระวังผลลัพธ์ทางคลินิกต่อเนื่อง");
+  if (risks.includes(RISK.WARFARIN)) points.push("ติดตาม INR / อาการเลือดออก");
+  if (risks.includes(RISK.RENAL)) points.push("ติดตาม SCr / CrCl และปรับขนาดยาตามค่าไตล่าสุด");
+  if (risks.includes(RISK.AMS)) points.push("ทบทวนผลเพาะเชื้อ / ระยะเวลาให้ยาปฏิชีวนะ");
+  if (risks.includes(RISK.ADR)) points.push("เฝ้าระวังอาการไม่พึงประสงค์ซ้ำ / บันทึกประวัติแพ้ยา");
+  if (risks.includes(RISK.INSULIN)) points.push("ติดตาม DTX / ภาวะน้ำตาลต่ำ");
+  if (risks.includes(RISK.HAD)) points.push("ตรวจสอบการบริหารยา HAD ตามแนวทาง");
+  if (risks.includes(RISK.DISCHARGE)) points.push("ทบทวนยากลับบ้าน / ให้คำปรึกษาก่อนจำหน่าย");
+  if (risks.includes(RISK.REFER)) points.push("ส่งข้อมูลยาให้ รพ.แม่ข่ายครบถ้วน");
+  return points;
+}
+
+/** รูปแบบสรุปส่งต่อ/ปรึกษาทีม (หลายบรรทัด) */
+export function formatHandoverLogText(log) {
+  const l = log ?? {};
+  const sev = severityMeta(l.severityLevel);
+  const fu = followUpPoints(l);
+  const lines = [
+    `📋 สรุปส่งต่อ/ปรึกษาทีม — IPD PharmCare`,
+    `วันที่: ${formatServiceDate(l.serviceDate)} | AN: ${dash(l.an)} | Ward: ${dash(l.ward)}`,
+    `เภสัชกร: ${dash(l.pharmacistName)} | ที่มา: ${sourceMeta(l.detectionSource).short}`,
+    `ยา: ${dash(l.drugName)}`,
+    `ความเสี่ยง/บริบท: ${joinList(l.riskTags)}`,
+    `ค่าทางคลินิก: ${dash(l.clinicalValues)}`,
+    `ปัญหา (DRP): ${joinList(l.drpCategories)}`,
+    `การจัดการ: ${joinList(l.interventions)}`,
+    `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label} | ${sev.label}${l.isHighlight ? " | ⭐ เคสเด่น" : ""}`,
+  ];
+  if (str(l.clinicalNote).trim()) lines.push(`รายละเอียด: ${str(l.clinicalNote).trim()}`);
+  lines.push(`ประเด็นติดตาม: ${fu.length ? "\n" + fu.map((p) => `  • ${p}`).join("\n") : "-"}`);
+  return lines.join("\n");
+}
+
+/** ข้อความรวมทั้ง AN Thread */
+export function formatThreadText(logs, mode = "general") {
+  const list = arr(logs);
+  if (!list.length) return "";
+  if (mode === "general") return list.map(formatGeneralLogText).join("\n");
+  const head = `🧵 AN Thread: ${dash(list[0]?.an)} | Ward ล่าสุด: ${dash(list[list.length - 1]?.ward)} | จำนวน ${list.length} รายการ`;
+  return [head, ...list.map((l, i) => `\n#${i + 1}\n${formatHandoverLogText(l)}`)].join("\n");
+}
+
+/* ---------- Thai error mapper ---------- */
+const AUTH_ERRORS = {
+  "auth/invalid-email": "รูปแบบชื่อผู้ใช้ไม่ถูกต้อง",
+  "auth/missing-email": "กรุณากรอกอีเมล",
+  "auth/missing-password": "กรุณากรอกรหัสผ่าน",
+  "auth/user-disabled": "บัญชีนี้ถูกปิดใช้งานใน Firebase Authentication — ติดต่อผู้ดูแลระบบ",
+  "auth/user-not-found": "ไม่พบบัญชีผู้ใช้นี้",
+  "auth/wrong-password": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
+  "auth/invalid-credential": "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
+  "auth/invalid-login-credentials": "อีเมลหรือรหัสผ่านไม่ถูกต้อง",
+  "auth/too-many-requests": "พยายามเข้าสู่ระบบหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่",
+  "auth/network-request-failed": "เชื่อมต่อเครือข่ายไม่ได้ — ตรวจสอบ Wi-Fi/อินเทอร์เน็ต",
+  "auth/operation-not-allowed": "ยังไม่ได้เปิดใช้ Email/Password ใน Firebase Authentication",
+  "auth/unauthorized-domain": "โดเมนนี้ยังไม่ได้รับอนุญาตใน Firebase Authentication → Settings → Authorized domains",
+  "auth/api-key-not-valid.-please-pass-a-valid-api-key.": "API Key ใน firebaseConfig ไม่ถูกต้อง",
+  "auth/invalid-api-key": "API Key ใน firebaseConfig ไม่ถูกต้อง",
+  "auth/internal-error": "เกิดข้อผิดพลาดภายในระบบยืนยันตัวตน กรุณาลองใหม่",
+  "auth/web-storage-unsupported": "เบราว์เซอร์ปิดการใช้งาน storage (เช่น โหมดส่วนตัว) — ไม่สามารถจดจำการเข้าสู่ระบบได้",
+  "auth/requires-recent-login": "กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่",
+  "auth/weak-password": "รหัสผ่านสั้นเกินไป (อย่างน้อย 6 ตัวอักษร)",
+};
+const FIRESTORE_ERRORS = {
+  "permission-denied": "ไม่มีสิทธิ์ดำเนินการนี้ (ตรวจสอบสถานะบัญชี/สิทธิ์ หรือ Security Rules)",
+  "unauthenticated": "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่",
+  "unavailable": "เชื่อมต่อฐานข้อมูลไม่ได้ชั่วคราว — ข้อมูลจะซิงค์อัตโนมัติเมื่อกลับมาออนไลน์",
+  "deadline-exceeded": "การเชื่อมต่อช้าเกินไป กรุณาลองใหม่",
+  "not-found": "ไม่พบข้อมูล (อาจถูกลบไปแล้ว)",
+  "already-exists": "มีข้อมูลนี้อยู่แล้ว",
+  "failed-precondition": "ต้องสร้าง Index ใน Firestore หรือเปิดหลายแท็บพร้อมกัน — ดูรายละเอียดในข้อมูลวินิจฉัย",
+  "resource-exhausted": "ใช้งานเกินโควตาของ Firestore ชั่วคราว",
+  "invalid-argument": "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง",
+  "aborted": "การบันทึกถูกยกเลิกเนื่องจากข้อมูลชนกัน กรุณาลองใหม่",
+  "cancelled": "การดำเนินการถูกยกเลิก",
+  "internal": "เกิดข้อผิดพลาดภายในฐานข้อมูล",
+};
+export function mapFirebaseError(err, fallback = "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง") {
+  const code = str(err?.code).toLowerCase();
+  if (!code) {
+    const msg = str(err?.message);
+    if (/firebase-not-configured/.test(msg)) return "ยังไม่ได้ตั้งค่า firebaseConfig ใน js/firebase.js";
+    if (/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(msg)) {
+      return "โหลด Firebase SDK ไม่ได้ (ออฟไลน์หรือเครือข่ายบล็อก gstatic.com)";
+    }
+    return msg ? `${fallback} (${msg.slice(0, 140)})` : fallback;
+  }
+  if (AUTH_ERRORS[code]) return AUTH_ERRORS[code];
+  const short = code.replace(/^firestore\//, "");
+  if (FIRESTORE_ERRORS[short]) return FIRESTORE_ERRORS[short];
+  if (code.startsWith("auth/")) return `${fallback} (${code})`;
+  return `${fallback} (${code})`;
+}
+
+/* ---------- misc ---------- */
+export function isIos() {
+  const ua = navigator.userAgent || "";
+  return /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+export function isStandalone() {
+  return window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true;
+}
+export function initials(name) {
+  const s = str(name).replace(/^(ภก\.|ภญ\.|นาย|นาง(สาว)?)\s*/u, "").trim();
+  return s ? s.slice(0, 2).toUpperCase() : "?";
+}
+/** สร้าง id สั้น ๆ (ใช้ใน Demo) */
+export function shortId(prefix = "id") {
+  return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}

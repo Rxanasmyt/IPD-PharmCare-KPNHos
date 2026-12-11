@@ -26,6 +26,12 @@ export const state = {
   logsLoaded: false,
   historyMonth: "",        // ถ้ามีค่า (YYYY-MM) → ประวัติจะดึงตามเดือนแทน "ล่าสุด"
   pendingLogs: [],         // เคส Pending ทั้งหมด (ไม่จำกัดช่วง "ล่าสุด") — ใช้นับ/ติดตามเคสค้าง
+  soapNotes: [],           // SOAP Note ล่าสุด (หรือทั้งเดือนเมื่อ soapMonth มีค่า)
+  soapLimit: HISTORY_PAGE_SIZE,
+  soapHasMore: false,
+  soapLoaded: false,
+  soapMonth: "",
+  soapError: null,
   masterData: { wards: [], pharmacists: [], drugs: [] },
   masterLoaded: false,
   users: [],               // Admin เท่านั้น
@@ -90,6 +96,12 @@ export function resetSessionState() {
   state.logsLoaded = false;
   state.historyMonth = "";
   state.pendingLogs = [];
+  state.soapNotes = [];
+  state.soapLimit = HISTORY_PAGE_SIZE;
+  state.soapHasMore = false;
+  state.soapLoaded = false;
+  state.soapMonth = "";
+  state.soapError = null;
   state.masterData = { wards: [], pharmacists: [], drugs: [] };
   state.masterLoaded = false;
   state.users = [];
@@ -196,7 +208,8 @@ export function buildDemoDataset() {
     { drug: "Vancomycin", risks: [RISK.AMS, RISK.RENAL, RISK.NTI], drps: [DRP.OVERDOSE], ints: [INT.DOSE_CALC, INT.CONSULT_MD], values: "CrCl 38 ml/min, Vanco trough 22 mcg/mL", note: "เสนอปรับ interval เป็น q24h", sev: 2 },
     { drug: "Insulin RI (Regular)", risks: [RISK.INSULIN, RISK.HAD], drps: [DRP.ROUTE], ints: [INT.NURSE], values: "DTX 62 mg/dL", note: "ประสานพยาบาลปรับเวลาให้ยาตามมื้ออาหาร", sev: 2 },
     { drug: "Metformin", risks: [RISK.RENAL], drps: [DRP.INDICATION], ints: [INT.DOSE_CALC, INT.CONSULT_MD], values: "eGFR 25 ml/min/1.73m²", note: "เสนอหยุด Metformin", sev: 2 },
-    { drug: "Amoxicillin/Clavulanate", risks: [RISK.ADR], drps: [DRP.ADR], ints: [INT.NARANJO, INT.CONSULT_MD], values: "", note: "ผื่น MP rash, Naranjo 6 (probable)", sev: 2 },
+    { drug: "Amoxicillin/Clavulanate", risks: [RISK.ADR], drps: [DRP.ADR], ints: [INT.NARANJO, INT.CONSULT_MD], values: "", note: "ผื่น MP rash, Naranjo 6 (probable)", sev: 2,
+      details: { ADR: { kind: "แพ้ยา (Allergy)", reaction: "ผื่นแดงคันทั่วตัว (MP rash)", onset: "2 วัน", seriousness: "ปานกลาง", naranjo: ["Y", "Y", "Y", "", "N", "", "", "", "", ""], naranjoScore: 6, actions: ["หยุดยาที่สงสัย", "ออกบัตรแพ้ยา"] } } },
     { drug: "Enalapril", risks: [RISK.DISCHARGE, RISK.GERI], drps: [DRP.OMISSION], ints: [INT.CONSULT_MD, INT.COUNSEL], values: "", note: "ยาเดิมไม่ได้สั่งต่อ (Med Rec)", sev: 1, source: "MedRec" },
     { drug: "Potassium chloride inj.", risks: [RISK.HAD], drps: [DRP.ROUTE], ints: [INT.NURSE, INT.CONSULT_MD], values: "K 2.9 mEq/L", note: "อัตราเร็วการให้ยาสูงเกิน แนะนำเจือจาง", sev: 3 },
     { drug: "Digoxin", risks: [RISK.HAD, RISK.NTI, RISK.GERI], drps: [DRP.OVERDOSE], ints: [INT.CONSULT_MD], values: "CrCl 30 ml/min", note: "HR 52 เสนอ hold", sev: 3 },
@@ -233,6 +246,7 @@ export function buildDemoDataset() {
       interventions: [...sc.ints],
       clinicalValues: sc.values,
       clinicalNote: sc.note,
+      ...(sc.details ? { drpDetails: sc.details } : {}),
       outcomeStatus: outcome,
       severityLevel: sc.sev,
       isHighlight: sc.sev === 3 && rnd() > 0.45,
@@ -247,7 +261,8 @@ export function buildDemoDataset() {
   const base = now - 2 * 86400000;
   [
     { d: 0, drug: "Warfarin", risks: [RISK.WARFARIN, RISK.HAD, RISK.GERI], drps: [DRP.OVERDOSE], ints: [INT.CONSULT_MD], values: "INR 5.2", note: "เสนอ hold warfarin 2 วัน", outcome: "Accepted", sev: 3, ph: pharmacists[1], hl: true },
-    { d: 1, drug: "Enoxaparin", risks: [RISK.HAD, RISK.RENAL, RISK.GERI], drps: [DRP.DDI], ints: [INT.CONSULT_MD], values: "CrCl 28 ml/min", note: "ซ้ำซ้อนกับ warfarin ช่วง bridging", outcome: "Pending", sev: 2, ph: pharmacists[0] },
+    { d: 1, drug: "Enoxaparin", risks: [RISK.HAD, RISK.RENAL, RISK.GERI], drps: [DRP.DDI], ints: [INT.CONSULT_MD], values: "CrCl 28 ml/min", note: "ซ้ำซ้อนกับ warfarin ช่วง bridging", outcome: "Pending", sev: 2, ph: pharmacists[0],
+      details: { DDI: { pairDrug: "Warfarin", level: "Major", effect: "เพิ่มความเสี่ยงเลือดออก", management: ["ติดตามอาการ/ค่าแล็บ"] } } },
     { d: 2, drug: "Warfarin", risks: [RISK.WARFARIN, RISK.DISCHARGE], drps: [DRP.INDICATION], ints: [INT.COUNSEL], values: "INR 2.6", note: "สอนการใช้ยาและอาการเลือดออก ก่อนจำหน่าย", outcome: "Pending", sev: 1, ph: pharmacists[2] },
   ].forEach((t, idx) => {
     const created = new Date(base + t.d * 86400000 * 0.9);
@@ -255,7 +270,7 @@ export function buildDemoDataset() {
       id: `demo_thread_${idx}`, serviceDate: toLocalDateString(created), an: threadAn, ward: wards[0], pharmacistName: t.ph,
       recordedByUid: t.ph === pharmacists[0] ? DEMO_PROFILE.uid : "demo-user-x", recordedByEmail: "demo@ipd-pharmcare.local",
       detectionSource: idx === 0 ? "Consult" : "Proactive", drugName: t.drug, riskTags: t.risks, drpCategories: t.drps,
-      interventions: t.ints, clinicalValues: t.values, clinicalNote: t.note, outcomeStatus: t.outcome, severityLevel: t.sev,
+      interventions: t.ints, clinicalValues: t.values, clinicalNote: t.note, ...(t.details ? { drpDetails: t.details } : {}), outcomeStatus: t.outcome, severityLevel: t.sev,
       isHighlight: !!t.hl, createdAt: created, updatedAt: created, updatedByUid: "", updatedByName: t.ph,
     });
   });
@@ -269,6 +284,22 @@ export function buildDemoDataset() {
   });
   logs.sort((a, b) => b.createdAt - a.createdAt);
 
+  // SOAP Note ตัวอย่าง (AN Thread เดียวกัน)
+  const soaps = [
+    { d: 0, ph: pharmacists[1], problem: "AF on Warfarin, INR สูง", s: "ผู้ป่วยมีเลือดออกตามไรฟัน ไม่มีถ่ายดำ", o: "INR 5.2, Hb 11.8 g/dL, BP 128/76 mmHg", a: "Warfarin overdose (INR สูงกว่าเป้าหมาย 2–3) ยังไม่มีเลือดออกรุนแรง", p: "เสนอ hold Warfarin 2 วัน, ติดตาม INR ซ้ำ", fu: 2 },
+    { d: 2, ph: pharmacists[2], problem: "AF on Warfarin, INR สูง", s: "เลือดออกตามไรฟันหายแล้ว", o: "INR 2.6", a: "INR อยู่ในช่วงเป้าหมาย พร้อมจำหน่าย", p: "เริ่ม Warfarin 3 mg/วัน, สอนการใช้ยาและอาการเลือดออกก่อนกลับบ้าน", fu: 0 },
+  ].map((n, idx) => {
+    const created = new Date(base + n.d * 86400000 * 0.9 + 1800000);
+    const sd = toLocalDateString(created);
+    return {
+      id: `demo_soap_${idx}`, serviceDate: sd, an: threadAn, ward: wards[0], pharmacistName: n.ph,
+      recordedByUid: n.ph === pharmacists[0] ? DEMO_PROFILE.uid : "demo-user-x", recordedByEmail: "demo@ipd-pharmcare.local",
+      problem: n.problem, subjective: n.s, objective: n.o, assessment: n.a, plan: n.p,
+      followUpDate: n.fu ? toLocalDateString(new Date(created.getTime() + n.fu * 86400000)) : "",
+      createdAt: created, updatedAt: created, updatedByUid: "", updatedByName: n.ph,
+    };
+  });
+
   const users = [
     { ...DEMO_PROFILE, id: DEMO_PROFILE.uid },
     { id: "demo-user-1", uid: "demo-user-1", email: "wanna@demo.local", fullName: pharmacists[1], role: "pharmacist", status: "active", permissions: { canEditOthers: true, canDeleteLogs: false, canExportData: true }, allowedWards: [] },
@@ -278,21 +309,24 @@ export function buildDemoDataset() {
   ];
   return {
     logs,
+    soaps,
     master: { wards: [...DEFAULT_MASTER_DATA.wards], pharmacists: [...pharmacists], drugs },
     users,
   };
 }
 
 /** ที่เก็บข้อมูล demo (in-memory) — ถูกสร้างใหม่/ทิ้งเมื่อเข้า/ออก Demo */
-export const demoStore = { logs: [], master: null, users: [] };
+export const demoStore = { logs: [], soaps: [], master: null, users: [] };
 export function loadDemoStore() {
   const ds = buildDemoDataset();
   demoStore.logs = ds.logs;
+  demoStore.soaps = ds.soaps;
   demoStore.master = ds.master;
   demoStore.users = ds.users;
 }
 export function clearDemoStore() {
   demoStore.logs = [];
+  demoStore.soaps = [];
   demoStore.master = null;
   demoStore.users = [];
 }

@@ -116,7 +116,7 @@ service cloud.firestore {
     function validLog(d) {
       return d.keys().hasOnly([
           'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'recordedByEmail', 'detectionSource',
-          'drugName', 'riskTags', 'drpCategories', 'interventions', 'clinicalValues', 'clinicalNote',
+          'drugName', 'riskTags', 'drpCategories', 'interventions', 'clinicalValues', 'clinicalNote', 'drpDetails',
           'outcomeStatus', 'severityLevel', 'isHighlight', 'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName'])
         && d.keys().hasAll([
           'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'detectionSource', 'drugName',
@@ -133,6 +133,8 @@ service cloud.firestore {
         && isStrList(d.interventions, 20)
         && isStr(d.get('clinicalValues', ''), 300)
         && isStr(d.get('clinicalNote', ''), 1500)
+        // แบบฟอร์มรายละเอียดตาม DRP (เช่น Naranjo) — map ตามคีย์ DRP ไม่เกิน 10 ประเภท
+        && d.get('drpDetails', {}) is map && d.get('drpDetails', {}).size() <= 10
         && isStr(d.get('recordedByEmail', ''), 200)
         && isStr(d.get('updatedByName', ''), 200)
         && d.outcomeStatus in ['Accepted', 'Modified', 'Rejected', 'Pending']
@@ -175,6 +177,53 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outcomeStatus', 'updatedAt', 'updatedByUid', 'updatedByName']))
         );
 
+      allow delete: if isActiveAdmin()
+        || (isActiveUser() && (resource.data.recordedByUid == request.auth.uid || hasPerm('canDeleteLogs')));
+    }
+
+    // =================================================================
+    // ipd_pharm_soap_notes/{noteId} — SOAP Note ของเภสัชกร (ต่อผู้ป่วย/ต่อครั้ง)
+    // =================================================================
+    function validSoap(d) {
+      return d.keys().hasOnly([
+          'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'recordedByEmail', 'problem',
+          'subjective', 'objective', 'assessment', 'plan', 'followUpDate',
+          'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName'])
+        && d.keys().hasAll(['serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'createdAt', 'updatedAt', 'updatedByUid'])
+        && d.serviceDate is string && d.serviceDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isNonEmptyStr(d.an, 30)
+        && isNonEmptyStr(d.ward, 120)
+        && isNonEmptyStr(d.pharmacistName, 120)
+        && isStr(d.get('problem', ''), 200)
+        && isStr(d.get('subjective', ''), 3000)
+        && isStr(d.get('objective', ''), 3000)
+        && isStr(d.get('assessment', ''), 3000)
+        && isStr(d.get('plan', ''), 3000)
+        && (d.get('followUpDate', '') == '' || (d.followUpDate is string && d.followUpDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && isStr(d.get('recordedByEmail', ''), 200)
+        && isStr(d.get('updatedByName', ''), 200)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+    match /ipd_pharm_soap_notes/{noteId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser()
+        && validSoap(request.resource.data)
+        && request.resource.data.recordedByUid == request.auth.uid
+        && request.resource.data.updatedByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && wardAllowed(request.resource.data.ward);
+      allow update: if isActiveUser()
+        && validSoap(request.resource.data)
+        && request.resource.data.recordedByUid == resource.data.recordedByUid
+        && request.resource.data.get('recordedByEmail', '') == resource.data.get('recordedByEmail', '')
+        && request.resource.data.an == resource.data.an
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedByUid == request.auth.uid
+        && (isActiveAdmin() || resource.data.recordedByUid == request.auth.uid || hasPerm('canEditOthers'))
+        && (request.resource.data.ward == resource.data.ward || wardAllowed(request.resource.data.ward));
       allow delete: if isActiveAdmin()
         || (isActiveUser() && (resource.data.recordedByUid == request.auth.uid || hasPerm('canDeleteLogs')));
     }

@@ -3,7 +3,10 @@
  * debounce, หารปลอดภัย, คัดลอก, export CSV/JSON, สร้างข้อความสรุป, แปล error ภาษาไทย
  * ===================================================================== */
 
-import { DETECTION_SOURCES, OUTCOMES, SEVERITY_LEVELS, RISK, USERNAME_EMAIL_DOMAIN } from "./constants.js";
+import {
+  DETECTION_SOURCES, OUTCOMES, SEVERITY_LEVELS, RISK, USERNAME_EMAIL_DOMAIN,
+  DRP_CATEGORIES, DRP_DETAIL_FORMS, NARANJO_QUESTIONS, naranjoScore, naranjoLevel,
+} from "./constants.js";
 
 /* ---------- ความปลอดภัย (XSS) ---------- */
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
@@ -56,6 +59,21 @@ export function getPeriodRange(type, value) {
       const em = sm + 2;
       return { start: `${yy}-${pad2(sm)}-01`, end: `${yy}-${pad2(em)}-${pad2(daysInMonth(yy, em))}`, label: `ไตรมาส ${q}/${yy + 543}` };
     }
+    if (type === "fquarter") {
+      // ไตรมาสปีงบประมาณ: value = "<ปีงบ ค.ศ.>-Q<n>" (ปีงบ 2027 = ต.ค. 2026 – ก.ย. 2027)
+      const match = /^(\d{4})-Q([1-4])$/.exec(String(value || ""));
+      const cur = currentFiscalQuarter();
+      const fy = match ? +match[1] : cur.fy;
+      const q = match ? +match[2] : cur.q;
+      const sm = ((q - 1) * 3 + 9) % 12 + 1; // Q1→10, Q2→1, Q3→4, Q4→7
+      const yy = q === 1 ? fy - 1 : fy;
+      const em = sm + 2;
+      return { start: `${yy}-${pad2(sm)}-01`, end: `${yy}-${pad2(em)}-${pad2(daysInMonth(yy, em))}`, label: `ไตรมาส ${q} ปีงบประมาณ ${fy + 543}` };
+    }
+    if (type === "fyear") {
+      const fy = Number(value) || currentFiscalYear();
+      return { start: `${fy - 1}-10-01`, end: `${fy}-09-30`, label: `ปีงบประมาณ ${fy + 543}` };
+    }
     // year (ปีปฏิทิน)
     const yy = Number(value) || now.getFullYear();
     return { start: `${yy}-01-01`, end: `${yy}-12-31`, label: `ปี ${yy + 543}` };
@@ -63,6 +81,13 @@ export function getPeriodRange(type, value) {
     const t = getTodayLocalDateString();
     return { start: t, end: t, label: t };
   }
+}
+/** ปีงบประมาณ (ค.ศ. ของปีที่สิ้นสุด) — ต.ค.–ธ.ค. นับเป็นปีงบถัดไป */
+export function currentFiscalYear(date = new Date()) {
+  return date.getMonth() >= 9 ? date.getFullYear() + 1 : date.getFullYear();
+}
+export function currentFiscalQuarter(date = new Date()) {
+  return { fy: currentFiscalYear(date), q: Math.floor(((date.getMonth() + 3) % 12) / 3) + 1 };
 }
 const TH_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const TH_MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -253,6 +278,63 @@ export const sourceMeta = (v) => DETECTION_SOURCES.find((s) => s.value === v) ??
 const dash = (v) => (str(v).trim() ? str(v).trim() : "-");
 const joinList = (list, sep = ", ") => (arr(list).length ? arr(list).join(sep) : "-");
 
+/* ---------- รายละเอียดตามประเภท DRP ---------- */
+const DRP_BY_KEY = Object.fromEntries(DRP_CATEGORIES.map((d) => [d.key, d]));
+/**
+ * ทำความสะอาด drpDetails ให้อยู่ในรูปแบบเดียวกันเสมอ (ลำดับคีย์คงที่ ตัดค่าว่าง/ค่าที่ไม่รู้จัก)
+ * selected = รายการ DRP (value) ที่เลือก — ถ้าให้มา จะเก็บเฉพาะของ DRP ที่เลือก
+ */
+export function cleanDrpDetails(raw, selected = null) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const sel = selected ? new Set(arr(selected)) : null;
+  const out = {};
+  for (const d of DRP_CATEGORIES) {
+    const form = DRP_DETAIL_FORMS[d.key];
+    const v = src[d.key];
+    if (!form || !v || typeof v !== "object") continue;
+    if (sel && !sel.has(d.value)) continue;
+    const rec = {};
+    for (const f of form.fields) {
+      if (f.type === "text") {
+        const t = str(v[f.id]).replace(/\s+/g, " ").trim().slice(0, f.max ?? 200);
+        if (t) rec[f.id] = t;
+      } else if (f.type === "seg") {
+        if (f.options.includes(v[f.id])) rec[f.id] = v[f.id];
+      } else if (f.type === "chips") {
+        const list = f.options.filter((o) => arr(v[f.id]).includes(o));
+        if (list.length) rec[f.id] = list;
+      } else if (f.type === "naranjo") {
+        const ans = NARANJO_QUESTIONS.map((_, i) => (["Y", "N", "U"].includes(arr(v.naranjo)[i]) ? arr(v.naranjo)[i] : ""));
+        const { score, answered } = naranjoScore(ans);
+        if (answered) { rec.naranjo = ans; rec.naranjoScore = score; }
+      }
+    }
+    if (Object.keys(rec).length) out[d.key] = rec;
+  }
+  return out;
+}
+/** ข้อความสรุปรายละเอียด DRP (1 บรรทัดต่อประเภท) */
+export function formatDrpDetailLines(log) {
+  const details = cleanDrpDetails(log?.drpDetails);
+  const lines = [];
+  for (const [key, rec] of Object.entries(details)) {
+    const form = DRP_DETAIL_FORMS[key];
+    const parts = [];
+    for (const f of form.fields) {
+      if (f.type === "naranjo") {
+        if (rec.naranjo) {
+          const lv = naranjoLevel(rec.naranjoScore);
+          parts.push(`Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})`);
+        }
+      } else if (rec[f.id] !== undefined) {
+        parts.push(`${f.label}: ${Array.isArray(rec[f.id]) ? rec[f.id].join(", ") : rec[f.id]}`);
+      }
+    }
+    if (parts.length) lines.push(`${DRP_BY_KEY[key]?.short ?? key} — ${parts.join(" • ")}`);
+  }
+  return lines;
+}
+
 /** รูปแบบบันทึกทั่วไป (บรรทัดเดียว) */
 export function formatGeneralLogText(log) {
   const l = log ?? {};
@@ -262,6 +344,7 @@ export function formatGeneralLogText(log) {
     `ปัญหา: ${joinList(l.drpCategories)} (ยา: ${dash(l.drugName)})`,
     `การจัดการ: ${joinList(l.interventions)}`,
     `ค่าอ้างอิง: ${dash(l.clinicalValues)}`,
+    ...formatDrpDetailLines(l),
     `รายละเอียด: ${dash(str(l.clinicalNote).replace(/\s*\n\s*/g, " "))}`,
     `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label}`,
   ].join(" | ");
@@ -297,6 +380,7 @@ export function formatHandoverLogText(log) {
     `ความเสี่ยง/บริบท: ${joinList(l.riskTags)}`,
     `ค่าทางคลินิก: ${dash(l.clinicalValues)}`,
     `ปัญหา (DRP): ${joinList(l.drpCategories)}`,
+    ...formatDrpDetailLines(l).map((t) => `  • ${t}`),
     `การจัดการ: ${joinList(l.interventions)}`,
     `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label} | ${sev.label}${l.isHighlight ? " | ⭐ เคสเด่น" : ""}`,
   ];
@@ -312,6 +396,21 @@ export function formatThreadText(logs, mode = "general") {
   if (mode === "general") return list.map(formatGeneralLogText).join("\n");
   const head = `🧵 AN Thread: ${dash(list[0]?.an)} | Ward ล่าสุด: ${dash(list[list.length - 1]?.ward)} | จำนวน ${list.length} รายการ`;
   return [head, ...list.map((l, i) => `\n#${i + 1}\n${formatHandoverLogText(l)}`)].join("\n");
+}
+
+/** ข้อความ SOAP Note (หลายบรรทัด) */
+export function formatSoapText(n) {
+  const x = n ?? {};
+  const block = (label, v) => `${label}: ${str(v).trim() ? str(v).trim() : "-"}`;
+  const lines = [
+    `📝 SOAP Note — WardRx`,
+    `วันที่: ${formatServiceDate(x.serviceDate)} | AN: ${dash(x.an)} | Ward: ${dash(x.ward)}`,
+    `เภสัชกร: ${dash(x.pharmacistName)}`,
+  ];
+  if (str(x.problem).trim()) lines.push(`ปัญหา/การวินิจฉัย: ${str(x.problem).trim()}`);
+  lines.push(block("S", x.subjective), block("O", x.objective), block("A", x.assessment), block("P", x.plan));
+  if (x.followUpDate) lines.push(`นัดติดตาม: ${formatServiceDate(x.followUpDate)}`);
+  return lines.join("\n");
 }
 
 /* ---------- Thai error mapper ---------- */

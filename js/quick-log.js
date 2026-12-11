@@ -12,7 +12,8 @@
 
 import {
   DETECTION_SOURCES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, SEVERITY_LEVELS,
-  SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, VALUE_SNIPPETS, NOTE_SNIPPETS, RISK,
+  SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, VALUE_SNIPPETS, NOTE_SNIPPETS, RISK, INT,
+  DRP_DETAIL_FORMS, NARANJO_QUESTIONS, NARANJO_ANSWERS, naranjoScore, naranjoLevel,
 } from "./constants.js";
 import {
   state, on, lock, unlock, getActivePharmacist, getLastWard, setLastWard, isDemo,
@@ -20,7 +21,7 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading } from "./ui.js";
 import { createLog, fetchLogsByAn } from "./data-service.js";
@@ -54,6 +55,7 @@ export function createLogForm(root, opts = {}) {
     outcomeStatus: "Accepted",
     severityLevel: 1,
     isHighlight: false,
+    drpDetails: {},          // แบบฟอร์มรายละเอียดตาม DRP (เก็บไว้แม้ยกเลิกชิป เผื่อเลือกกลับ)
   };
 
   root.innerHTML = `
@@ -135,6 +137,7 @@ export function createLogForm(root, opts = {}) {
           <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span></span>
           <div id="${p}-drp" class="flex flex-wrap gap-2"></div>
         </div>
+        <div id="${p}-drpdet" class="space-y-3" aria-live="polite"></div>
         <div>
           <span class="field-label">การจัดการของเภสัชกร<span class="req">*</span> <span class="font-normal text-slate-400">— ชิปเส้นประ = แนะนำตามแท็กที่เลือก</span></span>
           <div id="${p}-int" class="flex flex-wrap gap-2"></div>
@@ -179,7 +182,7 @@ export function createLogForm(root, opts = {}) {
     date: $(`#${p}-date`, root), an: $(`#${p}-an`, root), anClear: $(`#${p}-an-clear`, root), anBanner: $(`#${p}-an-banner`, root),
     ward: $(`#${p}-ward`, root), pharm: $(`#${p}-pharm`, root), pharmList: $(`#${p}-pharm-list`, root),
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
-    drugList: $(`#${p}-drug-list`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), int: $(`#${p}-int`, root),
+    drugList: $(`#${p}-drug-list`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
     values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root),
     outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hl: $(`#${p}-hl`, root),
     fav: $(`#${p}-fav`, root), myPresets: $(`#${p}-mypresets`, root),
@@ -193,7 +196,104 @@ export function createLogForm(root, opts = {}) {
     return s;
   };
   const renderRisk = () => renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", onChange: renderInt });
-  const renderDrp = () => renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); } });
+  const renderDrp = () => { renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); renderDetails(); } }); renderDetails(); };
+
+  /* ---------- แบบฟอร์มรายละเอียดตาม DRP (Naranjo สำหรับ ADR) ---------- */
+  let detailsKey = "";
+  const detRec = (key) => (model.drpDetails[key] ??= {});
+  function naranjoSummaryHtml(rec) {
+    const { score, answered } = naranjoScore(rec.naranjo);
+    if (!answered) return `<span class="text-slate-500">ยังไม่ได้ประเมิน — ตอบคำถามด้านล่าง (ข้อที่ไม่ทราบ = 0 คะแนน)</span>`;
+    const lv = naranjoLevel(score);
+    return `<span class="naranjo-score tone-${lv.tone}"><b class="tabular-nums">${score}</b> คะแนน</span><b>${escapeHtml(lv.th)}</b> <span class="text-slate-500">(${lv.en}) • ตอบแล้ว ${answered}/10</span>`;
+  }
+  function fieldHtml(key, f) {
+    const rec = model.drpDetails[key] ?? {};
+    const id = `${p}-d-${key}-${f.id}`;
+    if (f.type === "text") {
+      return `<div><label class="field-label" for="${id}">${escapeHtml(f.label)}</label>
+        <input id="${id}" type="text" class="field" data-dk="${key}" data-df="${f.id}" maxlength="${f.max ?? 200}" placeholder="${escapeHtml(f.placeholder ?? "")}" ${f.drugList ? `list="${p}-drug-list"` : ""} autocomplete="off" value="${escapeHtml(rec[f.id] ?? "")}" /></div>`;
+    }
+    if (f.type === "seg" || f.type === "chips") {
+      const sel = f.type === "seg" ? [rec[f.id]] : arr(rec[f.id]);
+      return `<div><span class="field-label">${escapeHtml(f.label)} <span class="font-normal text-slate-400">${f.type === "chips" ? "(เลือกได้หลายข้อ)" : "(แตะซ้ำเพื่อยกเลิก)"}</span></span>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="${escapeHtml(f.label)}">${f.options.map((o) => `<button type="button" class="chip chip-sm" data-dk="${key}" data-df="${f.id}" data-dt="${f.type}" data-opt="${escapeHtml(o)}" aria-pressed="${sel.includes(o)}">${escapeHtml(o)}</button>`).join("")}</div></div>`;
+    }
+    if (f.type === "naranjo") {
+      const ans = arr(rec.naranjo);
+      return `<details class="naranjo" open>
+        <summary><span class="font-bold">🧮 ${escapeHtml(f.label)}</span><span class="naranjo-sum" data-naranjo-sum="${key}">${naranjoSummaryHtml(rec)}</span></summary>
+        <ol class="naranjo-list">${NARANJO_QUESTIONS.map((item, i) => `
+          <li class="naranjo-row"><span class="naranjo-q"><b class="tabular-nums">${i + 1}.</b> ${escapeHtml(item.q)}</span>
+            <span class="seg naranjo-seg" role="group" aria-label="ข้อ ${i + 1}">${NARANJO_ANSWERS.map((a, j) => `<button type="button" class="seg-btn" data-dk="${key}" data-nq="${i}" data-na="${a.value}" aria-pressed="${ans[i] === a.value}">${a.label} <small class="tabular-nums">${item.s[j] > 0 ? "+" : ""}${item.s[j]}</small></button>`).join("")}</span></li>`).join("")}
+        </ol>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-slate-500">
+          <span>≥9 ใช่แน่นอน • 5–8 น่าจะใช่ • 1–4 อาจจะใช่ • ≤0 ไม่น่าใช่</span>
+          <button type="button" class="snippet-chip" data-naranjo-clear="${key}">↺ ล้างคำตอบ</button>
+        </div>
+      </details>`;
+    }
+    return "";
+  }
+  /** วาดใหม่เฉพาะเมื่อชุด DRP ที่เลือกเปลี่ยน (ไม่ให้ช่องที่กำลังพิมพ์เสียโฟกัส) */
+  function renderDetails(force = false) {
+    const keys = DRP_CATEGORIES.filter((d) => model.drpCategories.has(d.value) && DRP_DETAIL_FORMS[d.key]).map((d) => d.key);
+    const sig = keys.join(",");
+    if (!force && sig === detailsKey) return;
+    detailsKey = sig;
+    el.drpDet.innerHTML = keys.map((key) => {
+      const form = DRP_DETAIL_FORMS[key];
+      return `<div class="drp-detail" data-detail="${key}">
+        <p class="drp-detail-title">📝 ${escapeHtml(form.title)} <span class="font-normal text-slate-400">(ไม่บังคับ)</span></p>
+        <div class="grid gap-3 sm:grid-cols-2">${form.fields.map((f) => `<div class="${f.type === "text" ? "" : "sm:col-span-2"}">${fieldHtml(key, f)}</div>`).join("")}</div>
+      </div>`;
+    }).join("");
+  }
+  function updateNaranjoSummary(key) {
+    const box = el.drpDet.querySelector(`[data-naranjo-sum="${key}"]`);
+    if (box) box.innerHTML = naranjoSummaryHtml(model.drpDetails[key] ?? {});
+  }
+  el.drpDet.addEventListener("input", (e) => {
+    const t = e.target.closest("input[data-dk]");
+    if (!t) return;
+    detRec(t.dataset.dk)[t.dataset.df] = t.value;
+  });
+  el.drpDet.addEventListener("click", (e) => {
+    const clr = e.target.closest("[data-naranjo-clear]");
+    if (clr) {
+      const key = clr.dataset.naranjoClear;
+      detRec(key).naranjo = [];
+      $$(`[data-dk="${key}"][data-nq]`, el.drpDet).forEach((b) => b.setAttribute("aria-pressed", "false"));
+      updateNaranjoSummary(key);
+      return;
+    }
+    const nb = e.target.closest("[data-nq]");
+    if (nb) {
+      const rec = detRec(nb.dataset.dk);
+      const ans = Array.from({ length: NARANJO_QUESTIONS.length }, (_, i) => arr(rec.naranjo)[i] ?? "");
+      const i = Number(nb.dataset.nq);
+      ans[i] = ans[i] === nb.dataset.na ? "" : nb.dataset.na;
+      rec.naranjo = ans;
+      $$(`[data-dk="${nb.dataset.dk}"][data-nq="${i}"]`, el.drpDet).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.na === ans[i])));
+      updateNaranjoSummary(nb.dataset.dk);
+      // ประเมิน Naranjo แล้ว → เลือกการจัดการ "ประเมิน ADR" ให้อัตโนมัติ
+      if (naranjoScore(ans).answered && !model.interventions.has(INT.NARANJO)) { model.interventions.add(INT.NARANJO); renderInt(); clearInvalid(el.int); }
+      return;
+    }
+    const b = e.target.closest("[data-opt]");
+    if (!b) return;
+    const rec = detRec(b.dataset.dk);
+    const f = b.dataset.df, o = b.dataset.opt;
+    if (b.dataset.dt === "seg") {
+      rec[f] = rec[f] === o ? "" : o;
+      $$(`[data-dk="${b.dataset.dk}"][data-df="${f}"]`, el.drpDet).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.opt === rec[f])));
+    } else {
+      const set = new Set(arr(rec[f]));
+      set.has(o) ? set.delete(o) : set.add(o);
+      rec[f] = [...set];
+      b.setAttribute("aria-pressed", String(set.has(o)));
+    }
+  });
   function renderInt() {
     renderChipGroup(el.int, INTERVENTIONS.map((t) => ({ value: t.value })), model.interventions, { variant: "int", suggested: suggestedSet(), sortSuggestedFirst: true, onChange: () => clearInvalid(el.int) });
   }
@@ -425,6 +525,7 @@ export function createLogForm(root, opts = {}) {
       interventions: ordered(model.interventions, INTERVENTIONS),
       clinicalValues: normalizeText(el.values.value, 300),
       clinicalNote: normalizeMultiline(el.note.value, 1500),
+      drpDetails: cleanDrpDetails(model.drpDetails, ordered(model.drpCategories, DRP_CATEGORIES)),
       outcomeStatus: model.outcomeStatus,
       severityLevel: model.severityLevel,
       isHighlight: model.isHighlight,
@@ -443,6 +544,8 @@ export function createLogForm(root, opts = {}) {
     model.riskTags = new Set(arr(v.riskTags));
     model.drpCategories = new Set(arr(v.drpCategories));
     model.interventions = new Set(arr(v.interventions));
+    model.drpDetails = JSON.parse(JSON.stringify(cleanDrpDetails(v.drpDetails)));
+    detailsKey = "\u0000"; // บังคับวาดแบบฟอร์มรายละเอียดใหม่
     model.detectionSource = v.detectionSource || "Proactive";
     model.outcomeStatus = v.outcomeStatus || "Accepted";
     model.severityLevel = [1, 2, 3].includes(Number(v.severityLevel)) ? Number(v.severityLevel) : 1;

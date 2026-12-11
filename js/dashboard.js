@@ -1,6 +1,6 @@
 /* =====================================================================
  * js/dashboard.js — Tab 3: Dashboard นำเสนอผลงานการบริบาลผู้ป่วยใน
- *  - ตัวกรอง: ช่วงเวลา (เดือน/ไตรมาส/ปี), หอผู้ป่วย, เภสัชกร
+ *  - ตัวกรอง: ช่วงเวลา (เดือน/ไตรมาสปีงบฯ/ปีงบประมาณ ต.ค.–ก.ย./ปีปฏิทิน), หอผู้ป่วย, เภสัชกร
  *  - KPI 4 ใบ (หารศูนย์ปลอดภัย), คัดลอกสรุปตัวเลขรายงาน
  *  - Chart.js 4 กราฟ (destroy() ก่อนสร้างใหม่ทุกครั้ง), workload ตามเภสัชกร
  *  - Top 5 ยา + สรุป AMS, ⭐ Highlight Cases, โหมดนำเสนอ, พิมพ์, JSON Backup
@@ -9,17 +9,17 @@
 import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES } from "./constants.js";
 import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
 import {
-  escapeHtml, getPeriodRange, getCurrentLocalMonthString, safePercent, formatPercent, fmtInt, uniq,
+  escapeHtml, getPeriodRange, getCurrentLocalMonthString, currentFiscalYear, currentFiscalQuarter, safePercent, formatPercent, fmtInt, uniq,
   copyTextWithFeedback, downloadJson, fileStamp, formatServiceDate, formatHandoverLogText, outcomeMeta, mapFirebaseError,
 } from "./utils.js";
 import { $, toast, renderSegmented, emptyState, setButtonLoading } from "./ui.js";
-import { watchRange, fetchAllLogs } from "./data-service.js";
+import { watchRange, fetchAllLogs, fetchAllSoapNotes } from "./data-service.js";
 import { canExport } from "./auth-rbac.js";
 
 let ctx = {};
 let el = {};
 const charts = new Map();
-const filters = { periodType: "month", month: getCurrentLocalMonthString(), quarter: "", year: String(new Date().getFullYear()), ward: "", pharmacist: "" };
+const filters = { periodType: "month", month: getCurrentLocalMonthString(), quarter: "", fyear: String(currentFiscalYear()), year: String(new Date().getFullYear()), ward: "", pharmacist: "" };
 let rangeLogs = [];
 let rangeLoaded = false;
 let rangeKey = "";
@@ -32,9 +32,10 @@ const SERIES = ["#0E8E88", "#F08A64", "#0284C7", "#F59E0B", "#8B5CF6", "#16A34A"
 const STATUS_COLORS = { Accepted: "#15803d", Modified: "#0369a1", Rejected: "#e11d48", Pending: "#f59e0b" };
 const INK = "#334155", INK_MUTED = "#64748b", GRID = "rgba(148,163,184,.18)";
 
+/** ไตรมาสปีงบประมาณปัจจุบัน ("<ปีงบ ค.ศ.>-Q<n>", Q1 = ต.ค.–ธ.ค.) */
 function currentQuarter() {
-  const d = new Date();
-  return `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`;
+  const c = currentFiscalQuarter();
+  return `${c.fy}-Q${c.q}`;
 }
 
 export function init(appCtx) {
@@ -70,7 +71,7 @@ export function init(appCtx) {
     periodLabel: $("#dPeriodLabel"), copy: $("#dCopy"), present: $("#dPresent"), print: $("#dPrint"), backup: $("#dBackup"),
     periodType: $("#dPeriodType"), periodValue: $("#dPeriodValue"), ward: $("#dWard"), pharm: $("#dPharm"), body: $("#dBody"),
   };
-  renderSegmented(el.periodType, [{ value: "month", label: "เดือน" }, { value: "quarter", label: "ไตรมาส" }, { value: "year", label: "ปี" }], filters.periodType, (v) => {
+  renderSegmented(el.periodType, [{ value: "month", label: "เดือน" }, { value: "quarter", label: "ไตรมาส" }, { value: "fyear", label: "ปีงบฯ" }, { value: "year", label: "ปีปฏิทิน" }], filters.periodType, (v) => {
     filters.periodType = v;
     renderPeriodValue();
     subscribeRange();
@@ -98,17 +99,32 @@ function renderPeriodValue() {
     el.periodValue.innerHTML = `<label class="sr-only" for="dMonth">เดือน</label><input id="dMonth" type="month" class="field tabular-nums" value="${escapeHtml(filters.month)}" />`;
     $("#dMonth").addEventListener("change", (e) => { filters.month = e.target.value || getCurrentLocalMonthString(); subscribeRange(); });
   } else if (t === "quarter") {
-    const opts = years.flatMap((y) => [4, 3, 2, 1].map((q) => `${y}-Q${q}`));
-    el.periodValue.innerHTML = `<label class="sr-only" for="dQuarter">ไตรมาส</label><select id="dQuarter" class="field">${opts.map((o) => `<option value="${o}" ${o === filters.quarter ? "selected" : ""}>ไตรมาส ${o.slice(-1)} / ${Number(o.slice(0, 4)) + 543}</option>`).join("")}</select>`;
+    // ไตรมาสตามปีงบประมาณ (Q1 = ต.ค.–ธ.ค.) — แสดงเฉพาะไตรมาสที่เริ่มแล้ว
+    const cur = currentFiscalQuarter();
+    const opts = fiscalYears().flatMap((fy) => [4, 3, 2, 1].filter((q) => fy < cur.fy || q <= cur.q).map((q) => `${fy}-Q${q}`));
+    const qLabel = (o) => { const r = getPeriodRange("fquarter", o); return `ไตรมาส ${o.slice(-1)} ปีงบ ${Number(o.slice(0, 4)) + 543} (${shortMonth(r.start)}–${shortMonth(r.end)})`; };
+    el.periodValue.innerHTML = `<label class="sr-only" for="dQuarter">ไตรมาสปีงบประมาณ</label><select id="dQuarter" class="field">${opts.map((o) => `<option value="${o}" ${o === filters.quarter ? "selected" : ""}>${qLabel(o)}</option>`).join("")}</select>`;
     $("#dQuarter").addEventListener("change", (e) => { filters.quarter = e.target.value; subscribeRange(); });
+  } else if (t === "fyear") {
+    el.periodValue.innerHTML = `<label class="sr-only" for="dFYear">ปีงบประมาณ</label><select id="dFYear" class="field">${fiscalYears().map((fy) => `<option value="${fy}" ${String(fy) === filters.fyear ? "selected" : ""}>ปีงบประมาณ ${fy + 543} (ต.ค. ${String(fy + 542).slice(-2)} – ก.ย. ${String(fy + 543).slice(-2)})</option>`).join("")}</select>`;
+    $("#dFYear").addEventListener("change", (e) => { filters.fyear = e.target.value; subscribeRange(); });
   } else {
     el.periodValue.innerHTML = `<label class="sr-only" for="dYear">ปี</label><select id="dYear" class="field">${years.map((y) => `<option value="${y}" ${String(y) === filters.year ? "selected" : ""}>ปี ${y + 543}</option>`).join("")}</select>`;
     $("#dYear").addEventListener("change", (e) => { filters.year = e.target.value; subscribeRange(); });
   }
 }
+const TH_MONTH_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const shortMonth = (ymd) => `${TH_MONTH_SHORT[Number(ymd.slice(5, 7)) - 1]} ${String(Number(ymd.slice(0, 4)) + 543).slice(-2)}`;
+/** ปีงบประมาณย้อนหลัง 6 ปี (ค.ศ. ของปีที่สิ้นสุด) */
+function fiscalYears() {
+  const now = currentFiscalYear();
+  return Array.from({ length: 6 }, (_, i) => now - i);
+}
 function currentRange() {
   const t = filters.periodType;
-  return getPeriodRange(t, t === "month" ? filters.month : t === "quarter" ? filters.quarter : filters.year);
+  if (t === "quarter") return getPeriodRange("fquarter", filters.quarter);
+  if (t === "fyear") return getPeriodRange("fyear", filters.fyear);
+  return getPeriodRange(t, t === "month" ? filters.month : filters.year);
 }
 
 function subscribeRange() {
@@ -558,16 +574,20 @@ async function backupJson() {
   setButtonLoading(el.backup, true, "กำลังสำรอง…");
   try {
     const logs = await fetchAllLogs();
+    // SOAP Note — ถ้าดึงไม่ได้ (เช่น ยังไม่ได้ Publish rules ใหม่) ยังสำรองบันทึก DRP ได้ตามปกติ
+    let soapNotes = [];
+    try { soapNotes = await fetchAllSoapNotes(); } catch (err) { toast(mapFirebaseError(err, "ดึง SOAP Note ไม่สำเร็จ — สำรองเฉพาะบันทึก DRP"), "warn"); }
     downloadJson(`ipd-pharmcare-backup_${isDemo() ? "DEMO_" : ""}${fileStamp()}.json`, {
       app: "WardRx",
       exportedAt: new Date().toISOString(),
       exportedBy: state.profile?.email ?? "",
       demo: isDemo(),
-      counts: { logs: logs.length },
+      counts: { logs: logs.length, soapNotes: soapNotes.length },
       masterData: state.masterData,
       logs: logs.map(({ _pending, _createdMs, ...rest }) => rest),
+      soapNotes: soapNotes.map(({ _pending, _createdMs, ...rest }) => rest),
     });
-    toast(`สำรองข้อมูล ${logs.length} รายการแล้ว`, "success");
+    toast(`สำรองข้อมูล ${logs.length} รายการ + SOAP ${soapNotes.length} รายการแล้ว`, "success");
   } catch (err) {
     toast(mapFirebaseError(err, "สำรองข้อมูลไม่สำเร็จ"), "error");
   } finally {

@@ -19,11 +19,12 @@ import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, co
 import { subscribeLogs, subscribePendingLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow } from "./data-service.js";
 import * as QuickLog from "./quick-log.js";
 import * as History from "./history-handover.js";
+import * as Soap from "./soap-notes.js";
 import * as Dashboard from "./dashboard.js";
 import * as Settings from "./settings-admin.js";
 
-const TABS = ["log", "history", "dashboard", "settings"];
-const modules = { log: QuickLog, history: History, dashboard: Dashboard, settings: Settings };
+const TABS = ["log", "history", "soap", "dashboard", "settings"];
+const modules = { log: QuickLog, history: History, soap: Soap, dashboard: Dashboard, settings: Settings };
 
 /* =====================================================================
  * 1) Global error handlers — ไม่ปล่อยให้ UI ค้างเงียบ

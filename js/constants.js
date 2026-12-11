@@ -7,6 +7,7 @@ export const COLLECTIONS = Object.freeze({
   LOGS: "ipd_pharm_care_logs",
   USERS: "ipd_pharm_users",
   SETTINGS: "ipd_pharm_settings",
+  SOAP: "ipd_pharm_soap_notes",
 });
 export const MASTER_DOC_ID = "master_data";
 
@@ -61,6 +62,112 @@ export const DRP_CATEGORIES = Object.freeze([
   { value: "ขาดยาที่จำเป็น / ไม่มีข้อบ่งใช้", key: "INDICATION", short: "Untreated / No indication" },
 ]);
 export const DRP = Object.freeze(Object.fromEntries(DRP_CATEGORIES.map((t) => [t.key, t.value])));
+
+/* =====================================================================
+ * แบบฟอร์มรายละเอียดตามประเภท DRP (บันทึกใน drpDetails[key])
+ *  field.type: text | seg (เลือก 1) | chips (เลือกหลายข้อ) | naranjo
+ *  ทุกช่องไม่บังคับ — ช่วยให้บันทึกเป็นโครงสร้างเดียวกันทั้งฝ่าย
+ * ===================================================================== */
+/** Naranjo ADR Probability Scale — คะแนน [ใช่, ไม่ใช่, ไม่ทราบ] */
+export const NARANJO_QUESTIONS = Object.freeze([
+  { q: "เคยมีรายงานหรือข้อสรุปเกี่ยวกับอาการไม่พึงประสงค์ชนิดนี้มาก่อนหรือไม่", s: [1, 0, 0] },
+  { q: "อาการไม่พึงประสงค์เกิดขึ้นภายหลังได้รับยาที่สงสัยหรือไม่", s: [2, -1, 0] },
+  { q: "อาการดีขึ้นเมื่อหยุดยา หรือเมื่อได้รับยาต้านพิษที่จำเพาะหรือไม่", s: [1, 0, 0] },
+  { q: "อาการเกิดขึ้นอีกเมื่อได้รับยาซ้ำหรือไม่", s: [2, -1, 0] },
+  { q: "มีสาเหตุอื่น (นอกจากยา) ที่ทำให้เกิดอาการนี้ได้หรือไม่", s: [-1, 2, 0] },
+  { q: "อาการเกิดขึ้นอีกเมื่อได้รับยาหลอก (placebo) หรือไม่", s: [-1, 1, 0] },
+  { q: "ตรวจพบยาในเลือด (หรือสารน้ำอื่น) ในระดับที่เป็นพิษหรือไม่", s: [1, 0, 0] },
+  { q: "อาการรุนแรงขึ้นเมื่อเพิ่มขนาดยา หรือลดลงเมื่อลดขนาดยาหรือไม่", s: [1, 0, 0] },
+  { q: "ผู้ป่วยเคยมีอาการคล้ายกันเมื่อได้รับยานี้หรือยาที่คล้ายกันมาก่อนหรือไม่", s: [1, 0, 0] },
+  { q: "มีหลักฐานยืนยันที่เป็นรูปธรรม (objective evidence) หรือไม่", s: [1, 0, 0] },
+]);
+/** คำตอบ Naranjo ที่บันทึก: Y = ใช่, N = ไม่ใช่, U = ไม่ทราบ, "" = ยังไม่ตอบ */
+export const NARANJO_ANSWERS = Object.freeze([
+  { value: "Y", label: "ใช่" },
+  { value: "N", label: "ไม่ใช่" },
+  { value: "U", label: "ไม่ทราบ" },
+]);
+/** แปลงคะแนนเป็นระดับความน่าจะเป็น */
+export function naranjoLevel(score) {
+  if (score >= 9) return { th: "ใช่แน่นอน", en: "Definite", tone: "sev3" };
+  if (score >= 5) return { th: "น่าจะใช่", en: "Probable", tone: "sev2" };
+  if (score >= 1) return { th: "อาจจะใช่", en: "Possible", tone: "pending" };
+  return { th: "ไม่น่าใช่", en: "Doubtful", tone: "sev1" };
+}
+/** คำนวณคะแนนจากคำตอบ (คำตอบว่าง = 0) → { score, answered } */
+export function naranjoScore(answers) {
+  const list = Array.isArray(answers) ? answers : [];
+  let score = 0, answered = 0;
+  NARANJO_QUESTIONS.forEach((item, i) => {
+    const a = list[i];
+    const idx = a === "Y" ? 0 : a === "N" ? 1 : a === "U" ? 2 : -1;
+    if (idx >= 0) { score += item.s[idx]; answered++; }
+  });
+  return { score, answered };
+}
+
+const DOSE_CAUSES = ["ไม่ได้ปรับตามการทำงานของไต", "ไม่ได้ปรับตามการทำงานของตับ", "ไม่เหมาะกับน้ำหนัก/อายุ", "ระดับยาในเลือดไม่อยู่ในช่วงเป้าหมาย", "คำนวณ/คัดลอกคำสั่งผิด", "อื่น ๆ"];
+export const DRP_DETAIL_FORMS = Object.freeze({
+  OVERDOSE: {
+    title: "รายละเอียดขนาดยาสูงเกินไป",
+    fields: [
+      { id: "ordered", type: "text", label: "ขนาดยาที่สั่ง", placeholder: "เช่น 1 g IV q8h", max: 120 },
+      { id: "recommended", type: "text", label: "ขนาดยาที่แนะนำ", placeholder: "เช่น 1 g IV q12h", max: 120 },
+      { id: "causes", type: "chips", label: "สาเหตุ", options: DOSE_CAUSES },
+    ],
+  },
+  SUBDOSE: {
+    title: "รายละเอียดขนาดยาต่ำเกินไป",
+    fields: [
+      { id: "ordered", type: "text", label: "ขนาดยาที่สั่ง", placeholder: "เช่น 500 mg PO bid", max: 120 },
+      { id: "recommended", type: "text", label: "ขนาดยาที่แนะนำ", placeholder: "เช่น 1 g PO bid", max: 120 },
+      { id: "causes", type: "chips", label: "สาเหตุ", options: DOSE_CAUSES },
+    ],
+  },
+  DDI: {
+    title: "รายละเอียดปฏิกิริยาระหว่างยา",
+    fields: [
+      { id: "pairDrug", type: "text", label: "ยาที่เกิดปฏิกิริยาด้วย", placeholder: "เช่น Co-trimoxazole", max: 120, drugList: true },
+      { id: "level", type: "seg", label: "ระดับความรุนแรงของ DDI", options: ["Contraindicated", "Major", "Moderate", "Minor"] },
+      { id: "effect", type: "text", label: "ผลที่อาจเกิด / กลไก", placeholder: "เช่น เพิ่ม INR เสี่ยงเลือดออก", max: 200 },
+      { id: "management", type: "chips", label: "แนวทางที่เสนอ", options: ["หยุด/เปลี่ยนยา", "ปรับขนาดยา", "เว้นระยะเวลาการให้ยา", "ติดตามอาการ/ค่าแล็บ"] },
+    ],
+  },
+  ADR: {
+    title: "รายละเอียด ADR / แพ้ยา + Naranjo",
+    fields: [
+      { id: "kind", type: "seg", label: "ประเภท", options: ["แพ้ยา (Allergy)", "อาการไม่พึงประสงค์ (ADR)"] },
+      { id: "reaction", type: "text", label: "อาการที่พบ", placeholder: "เช่น ผื่นแดงคันทั่วตัว (MP rash)", max: 200 },
+      { id: "onset", type: "text", label: "ระยะเวลาหลังได้รับยา", placeholder: "เช่น 2 ชั่วโมง / 3 วัน", max: 60 },
+      { id: "seriousness", type: "seg", label: "ความรุนแรง", options: ["ไม่รุนแรง", "ปานกลาง", "รุนแรง (Serious)"] },
+      { id: "naranjo", type: "naranjo", label: "Naranjo's Algorithm" },
+      { id: "actions", type: "chips", label: "การดำเนินการ", options: ["หยุดยาที่สงสัย", "ให้ยารักษาอาการ", "ออกบัตรแพ้ยา", "บันทึกประวัติแพ้ยาในระบบ รพ.", "รายงาน ADR (HPVC)"] },
+    ],
+  },
+  OMISSION: {
+    title: "รายละเอียดลืมสั่งยา / สั่งยาซ้ำซ้อน",
+    fields: [
+      { id: "kind", type: "seg", label: "ประเภท", options: ["ลืมสั่งยาเดิม (Omission)", "สั่งยาซ้ำซ้อน (Duplication)"] },
+      { id: "relatedDrug", type: "text", label: "ยาที่ขาด / ยาที่ซ้ำซ้อน", placeholder: "เช่น Amlodipine 5 mg (ยาเดิม)", max: 200, drugList: true },
+    ],
+  },
+  ROUTE: {
+    title: "รายละเอียดวิถีให้ยา / รูปแบบ / ระยะเวลา",
+    fields: [
+      { id: "issues", type: "chips", label: "ประเด็น", options: ["วิถีการให้ยา", "รูปแบบยา", "ความถี่/เวลาให้ยา", "ระยะเวลาการให้ยา", "เปลี่ยน IV → PO", "วิธีผสม/อัตราเร็วการให้ยา", "บดยา/ให้ทางสายยาง (NG)"] },
+      { id: "current", type: "text", label: "ปัจจุบัน", placeholder: "เช่น Ceftriaxone IV วันที่ 8", max: 200 },
+      { id: "recommended", type: "text", label: "ข้อเสนอแนะ", placeholder: "เช่น หยุดยา / เปลี่ยนเป็น Cefixime PO", max: 200 },
+    ],
+  },
+  INDICATION: {
+    title: "รายละเอียดข้อบ่งใช้",
+    fields: [
+      { id: "kind", type: "seg", label: "ประเภท", options: ["ขาดยาที่จำเป็น (Untreated)", "ยาไม่มีข้อบ่งใช้ (No indication)"] },
+      { id: "condition", type: "text", label: "ภาวะ / ข้อบ่งใช้", placeholder: "เช่น ป้องกัน VTE, AF", max: 200 },
+      { id: "recommended", type: "text", label: "ข้อเสนอแนะ", placeholder: "เช่น เริ่ม Enoxaparin 40 mg SC OD", max: 200 },
+    ],
+  },
+});
 
 export const INTERVENTIONS = Object.freeze([
   { value: "ปรึกษาแพทย์ปรับเปลี่ยนคำสั่งยา", key: "CONSULT_MD", short: "ปรึกษาแพทย์" },
@@ -170,6 +277,12 @@ export const NOTE_SNIPPETS = Object.freeze([
   "ขอปรับขนาดยาตาม CrCl", "แจ้งแพทย์แล้ว รอคำสั่ง", "ประสานพยาบาลปรับเวลาให้ยา",
   "ติดตาม INR ซ้ำ", "เฝ้าระวังอาการไม่พึงประสงค์", "เสนอเปลี่ยน IV → PO", "หยุดยาซ้ำซ้อน",
 ]);
+
+/** Snippet ในฟอร์ม SOAP Note */
+export const SOAP_SNIPPETS = Object.freeze({
+  objective: ["BP ... mmHg", "HR ... /min", "BT ... °C", "RR ... /min", "SCr ... mg/dL", "CrCl ... ml/min", "INR ...", "K ... mEq/L", "DTX ... mg/dL", "WBC ...", "น้ำหนัก ... kg"],
+  plan: ["ติดตามอาการ ...", "ติดตามค่าแล็บ ...", "แจ้งแพทย์ ...", "ให้คำปรึกษาผู้ป่วย/ญาติ", "ทบทวนยากลับบ้าน"],
+});
 
 /** ชิปตัวกรองด่วนในหน้า History */
 export const HISTORY_QUICK_FILTERS = Object.freeze([

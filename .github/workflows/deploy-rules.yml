@@ -1,0 +1,47 @@
+# Deploy Firestore Security Rules อัตโนมัติเมื่อ firestore.rules เปลี่ยนใน main
+# ต้องตั้ง repository secret FIREBASE_SERVICE_ACCOUNT (JSON key ของ service account
+# ที่มี role Firebase Rules Admin + Service Usage Consumer) — ถ้ายังไม่ตั้ง จะข้ามไปโดยไม่ error
+name: Deploy Firestore rules
+
+on:
+  push:
+    branches: [main]
+    paths: [firestore.rules]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy-rules:
+    runs-on: ubuntu-latest
+    env:
+      SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - name: Check secret
+        id: check
+        run: |
+          if [ -z "$SA_JSON" ]; then
+            echo "::notice::ยังไม่ได้ตั้ง secret FIREBASE_SERVICE_ACCOUNT — ข้ามการ deploy rules (Publish เองใน Firebase Console)"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip != 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != 'true'
+        with:
+          node-version: 20
+
+      - name: Deploy firestore.rules
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@13 deploy --only firestore:rules --project kpn-ipd-pharmcare --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"

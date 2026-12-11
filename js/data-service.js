@@ -8,7 +8,7 @@
  * ===================================================================== */
 
 import { fb } from "./firebase.js";
-import { COLLECTIONS, MASTER_DOC_ID, DEFAULT_MASTER_DATA, HISTORY_PAGE_SIZE, DEFAULT_PERMISSIONS } from "./constants.js";
+import { COLLECTIONS, MASTER_DOC_ID, DEFAULT_MASTER_DATA, HISTORY_PAGE_SIZE, DEFAULT_PERMISSIONS, DRP_CATEGORIES } from "./constants.js";
 import {
   state, emit, on, registerListener, unregisterListener, isDemo, demoStore, logDiagnostic,
 } from "./state.js";
@@ -222,6 +222,67 @@ export function setHistoryMonth(month) {
   subscribeLogs();
 }
 
+/** บันทึกที่เป็น ADR / แพ้ยา ทั้งหมด (realtime) — ใช้แสดงประวัติแพ้ยาในหน้างานวันนี้ */
+export function subscribeAdrLogs() {
+  const adrValue = DRP_CATEGORIES.find((d) => d.key === "ADR")?.value;
+  if (isDemo()) {
+    const run = () => { state.adrLogs = demoStore.logs.filter((l) => arr(l.drpCategories).includes(adrValue)).map((l) => normalizeLog(l.id, l)); emit("adr-logs"); };
+    registerListener("adrLogs", on("demo:logs-changed", run));
+    run();
+    return;
+  }
+  if (!fb.db) return;
+  const { query, where, limit, onSnapshot } = F();
+  const unsub = onSnapshot(
+    query(logsCol(), where("drpCategories", "array-contains", adrValue), limit(3000)),
+    (snap) => { state.adrLogs = snap.docs.map((x) => normalizeLog(x.id, x.data({ serverTimestamps: "estimate" }))); emit("adr-logs"); },
+    (err) => { logDiagnostic("listener:adrLogs", err); unregisterListener("adrLogs"); },
+  );
+  registerListener("adrLogs", unsub);
+}
+
+/* =====================================================================
+ * AUDIT TRAIL — ประวัติการแก้ไข (append-only: แก้/ลบไม่ได้ตาม rules)
+ * เขียนแยกจากการบันทึกหลักแบบไม่บล็อก — ถ้าเขียนไม่ได้ การบันทึกหลักยังสำเร็จตามปกติ
+ * ===================================================================== */
+const AUDIT_SKIP = new Set(["createdAt", "updatedAt", "updatedByUid", "updatedByName", "recordedByUid", "recordedByEmail", "id", "_pending", "_createdMs"]);
+const plain = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v ?? null)));
+function auditChanges(changes, prev) {
+  const out = {};
+  for (const [k, v] of Object.entries(changes ?? {})) {
+    if (AUDIT_SKIP.has(k)) continue;
+    const from = plain(prev?.[k]), to = plain(v);
+    if (JSON.stringify(from) !== JSON.stringify(to)) out[k] = { from, to };
+  }
+  return out;
+}
+function auditSnapshot(rec) {
+  return Object.fromEntries(Object.entries(rec ?? {}).filter(([k]) => !AUDIT_SKIP.has(k)).map(([k, v]) => [k, plain(v)]));
+}
+function writeAudit(col, targetId, an, action, extra = {}) {
+  const actor = actorInfo();
+  const entry = { col, targetId: str(targetId), an: str(an).slice(0, 30), action, byUid: actor.uid, byName: str(actor.name).slice(0, 200), ...extra };
+  if (isDemo()) {
+    demoStore.audit.unshift({ ...entry, id: shortId("audit"), at: new Date() });
+    emit("demo:audit-changed");
+    return;
+  }
+  if (!fb.db) return;
+  try {
+    const { addDoc, collection, serverTimestamp } = F();
+    addDoc(collection(fb.db, COLLECTIONS.AUDIT), { ...entry, at: serverTimestamp() }).catch((err) => logDiagnostic("audit", err));
+  } catch (err) { logDiagnostic("audit", err); }
+}
+/** ประวัติการแก้ไขของรายการ (ใหม่ → เก่า) */
+export async function fetchAudit(targetId) {
+  const id = str(targetId);
+  if (isDemo()) return demoStore.audit.filter((a) => a.targetId === id).map((a) => ({ ...a, _ms: toDateSafe(a.at)?.getTime() ?? 0 })).sort((a, b) => b._ms - a._ms);
+  if (!fb.db) return [];
+  const { query, where, getDocs, limit, collection } = F();
+  const snap = await getDocs(query(collection(fb.db, COLLECTIONS.AUDIT), where("targetId", "==", id), limit(200)));
+  return snap.docs.map((d) => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, ...x, _ms: toDateSafe(x.at)?.getTime() ?? 0 }; }).sort((a, b) => b._ms - a._ms);
+}
+
 /* ---------- Writes ---------- */
 function actorInfo() {
   const p = state.profile ?? {};
@@ -237,11 +298,13 @@ export async function createLog(input) {
   // ไม่ส่ง drpDetails ว่าง (บันทึกได้แม้ฐานข้อมูลยังใช้ rules รุ่นก่อน)
   const { drpDetails, ...rest } = input;
   const payload = drpDetails && Object.keys(drpDetails).length ? input : rest;
+  const audit = (id) => writeAudit("logs", id, payload.an, "create");
   if (isDemo()) {
     const now = new Date();
     const doc = { ...payload, id: shortId("demo"), recordedByUid: actor.uid, recordedByEmail: actor.email, createdAt: now, updatedAt: now, updatedByUid: actor.uid, updatedByName: payload.pharmacistName || actor.name };
     demoStore.logs.unshift(doc);
     emit("demo:logs-changed");
+    audit(doc.id);
     return { id: doc.id, status: "synced" };
   }
   const { doc, setDoc, serverTimestamp } = F();
@@ -255,34 +318,46 @@ export async function createLog(input) {
     updatedByUid: actor.uid,
     updatedByName: payload.pharmacistName || actor.name,
   };
-  return trackWrite(setDoc(ref, data), ref.id, "บันทึกเคส");
+  const res = await trackWrite(setDoc(ref, data), ref.id, "บันทึกเคส");
+  audit(ref.id);
+  return res;
 }
 
-/** แก้ไขบันทึก (changes = ฟิลด์ทางคลินิกที่เปลี่ยน) */
-export async function updateLog(id, changes) {
+/** แก้ไขบันทึก (changes = ฟิลด์ทางคลินิกที่เปลี่ยน, prev = ค่าเดิมสำหรับประวัติการแก้ไข) */
+export async function updateLog(id, changes, prev = null, action = "update") {
   const actor = actorInfo();
   const stamp = { updatedByUid: actor.uid, updatedByName: actor.name };
+  const before = prev ?? state.logs.find((l) => l.id === id) ?? state.pendingLogs.find((l) => l.id === id);
+  const audit = () => writeAudit("logs", id, before?.an ?? changes.an, action, { changes: auditChanges(changes, before) });
   if (isDemo()) {
     const i = demoStore.logs.findIndex((l) => l.id === id);
     if (i < 0) throw Object.assign(new Error("not found"), { code: "not-found" });
     demoStore.logs[i] = { ...demoStore.logs[i], ...changes, ...stamp, updatedAt: new Date() };
     emit("demo:logs-changed");
+    audit();
     return { id, status: "synced" };
   }
   const { doc, updateDoc, serverTimestamp } = F();
-  return trackWrite(updateDoc(doc(fb.db, COLLECTIONS.LOGS, id), { ...changes, ...stamp, updatedAt: serverTimestamp() }), id, "แก้ไขเคส");
+  const res = await trackWrite(updateDoc(doc(fb.db, COLLECTIONS.LOGS, id), { ...changes, ...stamp, updatedAt: serverTimestamp() }), id, "แก้ไขเคส");
+  audit();
+  return res;
 }
-export function resolvePending(id, status) {
-  return updateLog(id, { outcomeStatus: status });
+export function resolvePending(id, status, prev = null) {
+  return updateLog(id, { outcomeStatus: status }, prev, "resolve");
 }
-export async function deleteLog(id) {
+export async function deleteLog(id, prev = null) {
+  const before = prev ?? state.logs.find((l) => l.id === id);
+  const audit = () => writeAudit("logs", id, before?.an, "delete", before ? { snapshot: auditSnapshot(before) } : {});
   if (isDemo()) {
     demoStore.logs = demoStore.logs.filter((l) => l.id !== id);
     emit("demo:logs-changed");
+    audit();
     return { id, status: "synced" };
   }
   const { doc, deleteDoc } = F();
-  return trackWrite(deleteDoc(doc(fb.db, COLLECTIONS.LOGS, id)), id, "ลบเคส");
+  const res = await trackWrite(deleteDoc(doc(fb.db, COLLECTIONS.LOGS, id)), id, "ลบเคส");
+  audit();
+  return res;
 }
 
 /** รอการยืนยันจากเซิร์ฟเวอร์ไม่เกิน WRITE_ACK_TIMEOUT — ถ้าเกิน แจ้งว่าบันทึกในเครื่อง (รอซิงค์) */
@@ -351,6 +426,27 @@ export function subscribeSoapNotes() {
   );
   registerListener("soap", unsub);
 }
+/** SOAP ย้อนหลัง 90 วัน (ใช้คำนวณ "ถึงกำหนดติดตาม" ให้ครบ ไม่จำกัดแค่รายการล่าสุด) */
+export function subscribeSoapRecent(days = 90) {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  const since = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  if (isDemo()) {
+    const run = () => { state.soapRecent = demoStore.soaps.filter((n) => n.serviceDate >= since).map((n) => normalizeSoap(n.id, n)).sort(sortSoapDesc); emit("soap-recent"); };
+    registerListener("soapRecent", on("demo:soap-changed", run));
+    run();
+    return;
+  }
+  if (!fb.db) return;
+  const { query, where, orderBy, limit, onSnapshot } = F();
+  const unsub = onSnapshot(
+    query(soapCol(), where("serviceDate", ">=", since), orderBy("serviceDate", "desc"), limit(3000)),
+    { includeMetadataChanges: true },
+    (snap) => { state.soapRecent = snap.docs.map((x) => normalizeSoap(x.id, x.data({ serverTimestamps: "estimate" }), x.metadata.hasPendingWrites)).sort(sortSoapDesc); emit("soap-recent"); },
+    (err) => { logDiagnostic("listener:soapRecent", err); unregisterListener("soapRecent"); state.soapRecent = []; emit("soap-recent"); },
+  );
+  registerListener("soapRecent", unsub);
+}
 export function loadMoreSoap() {
   state.soapLimit += SOAP_PAGE;
   subscribeSoapNotes();
@@ -408,11 +504,12 @@ export async function createSoapNote(payload) {
     const doc = { ...payload, id: shortId("soap"), recordedByUid: actor.uid, recordedByEmail: actor.email, createdAt: now, updatedAt: now, updatedByUid: actor.uid, updatedByName: payload.pharmacistName || actor.name };
     demoStore.soaps.unshift(doc);
     emit("demo:soap-changed");
+    writeAudit("soap", doc.id, payload.an, "create");
     return { id: doc.id, status: "synced" };
   }
   const { doc, setDoc, serverTimestamp } = F();
   const ref = doc(soapCol());
-  return trackWrite(setDoc(ref, {
+  const res = await trackWrite(setDoc(ref, {
     ...payload,
     recordedByUid: actor.uid,
     recordedByEmail: actor.email,
@@ -421,28 +518,40 @@ export async function createSoapNote(payload) {
     updatedByUid: actor.uid,
     updatedByName: payload.pharmacistName || actor.name,
   }), ref.id, "บันทึก SOAP Note");
+  writeAudit("soap", ref.id, payload.an, "create");
+  return res;
 }
-export async function updateSoapNote(id, changes) {
+export async function updateSoapNote(id, changes, prev = null) {
   const actor = actorInfo();
   const stamp = { updatedByUid: actor.uid, updatedByName: actor.name };
+  const before = prev ?? state.soapNotes.find((n) => n.id === id);
+  const audit = () => writeAudit("soap", id, before?.an, "update", { changes: auditChanges(changes, before) });
   if (isDemo()) {
     const i = demoStore.soaps.findIndex((n) => n.id === id);
     if (i < 0) throw Object.assign(new Error("not found"), { code: "not-found" });
     demoStore.soaps[i] = { ...demoStore.soaps[i], ...changes, ...stamp, updatedAt: new Date() };
     emit("demo:soap-changed");
+    audit();
     return { id, status: "synced" };
   }
   const { doc, updateDoc, serverTimestamp } = F();
-  return trackWrite(updateDoc(doc(fb.db, COLLECTIONS.SOAP, id), { ...changes, ...stamp, updatedAt: serverTimestamp() }), id, "แก้ไข SOAP Note");
+  const res = await trackWrite(updateDoc(doc(fb.db, COLLECTIONS.SOAP, id), { ...changes, ...stamp, updatedAt: serverTimestamp() }), id, "แก้ไข SOAP Note");
+  audit();
+  return res;
 }
-export async function deleteSoapNote(id) {
+export async function deleteSoapNote(id, prev = null) {
+  const before = prev ?? state.soapNotes.find((n) => n.id === id);
+  const audit = () => writeAudit("soap", id, before?.an, "delete", before ? { snapshot: auditSnapshot(before) } : {});
   if (isDemo()) {
     demoStore.soaps = demoStore.soaps.filter((n) => n.id !== id);
     emit("demo:soap-changed");
+    audit();
     return { id, status: "synced" };
   }
   const { doc, deleteDoc } = F();
-  return trackWrite(deleteDoc(doc(fb.db, COLLECTIONS.SOAP, id)), id, "ลบ SOAP Note");
+  const res = await trackWrite(deleteDoc(doc(fb.db, COLLECTIONS.SOAP, id)), id, "ลบ SOAP Note");
+  audit();
+  return res;
 }
 /** ดึง SOAP ทั้งหมดสำหรับ JSON Backup */
 export async function fetchAllSoapNotes() {
@@ -512,12 +621,98 @@ export function watchRange(start, end, cb, onError) {
   registerListener("dashboard", unsub);
 }
 
+/** SOAP ตามช่วงวันที่ (Dashboard) — ถ้าอ่านไม่ได้ คืนรายการว่าง */
+export function watchSoapRange(start, end, cb) {
+  if (isDemo()) {
+    const run = () => cb(demoStore.soaps.filter((n) => n.serviceDate >= start && n.serviceDate <= end).map((n) => normalizeSoap(n.id, n)));
+    registerListener("dashboardSoap", on("demo:soap-changed", run));
+    run();
+    return;
+  }
+  if (!fb.db) { cb([]); return; }
+  const { query, where, orderBy, onSnapshot, limit } = F();
+  const unsub = onSnapshot(
+    query(soapCol(), where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(5000)),
+    (snap) => cb(snap.docs.map((d) => normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" })))),
+    (err) => { logDiagnostic("listener:dashboardSoap", err); unregisterListener("dashboardSoap"); cb([]); },
+  );
+  registerListener("dashboardSoap", unsub);
+}
+
 /** ดึงข้อมูลทั้งหมดสำหรับ JSON Backup */
 export async function fetchAllLogs() {
   if (isDemo()) return demoStore.logs.map((l) => normalizeLog(l.id, l));
   const { query, orderBy, getDocs } = F();
   const snap = await getDocs(query(logsCol(), orderBy("createdAt", "desc")));
   return snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
+}
+
+/* =====================================================================
+ * RESTORE — กู้คืนจากไฟล์สำรอง JSON (Admin) — เพิ่มเฉพาะรายการที่ยังไม่มี ไม่เขียนทับ
+ * ===================================================================== */
+const RESTORE_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function restoreRecord(kind, raw) {
+  if (!raw || typeof raw !== "object" || !str(raw.id) || str(raw.id).includes("/") || str(raw.id).length > 128) return null;
+  const n = kind === "logs" ? normalizeLog(raw.id, raw) : normalizeSoap(raw.id, raw);
+  const { id, _pending, _createdMs, createdAt, updatedAt, ...rest } = n;
+  if (!RESTORE_DATE_RE.test(rest.serviceDate) || !rest.an || !rest.ward || !rest.pharmacistName) return null;
+  if (kind === "logs") {
+    if (!rest.drugName || !["Proactive", "Consult", "MedRec"].includes(rest.detectionSource)) return null;
+    if (!["Accepted", "Modified", "Rejected", "Pending"].includes(rest.outcomeStatus)) return null;
+    if (!Object.keys(rest.drpDetails ?? {}).length) delete rest.drpDetails;
+  } else if (rest.followUpDate && !RESTORE_DATE_RE.test(rest.followUpDate)) return null;
+  const c = toDateSafe(createdAt) ?? new Date(`${rest.serviceDate}T12:00:00`);
+  const u = toDateSafe(updatedAt) ?? c;
+  return { id, data: { ...rest, createdAt: c, updatedAt: u } };
+}
+/**
+ * กู้คืนข้อมูลจาก object ของไฟล์สำรอง → { logs: {added, exists, invalid, failed}, soap: {...} }
+ */
+export async function restoreFromBackup(backup, onProgress) {
+  const result = {};
+  const sets = [["logs", backup?.logs], ["soap", backup?.soapNotes]];
+  for (const [kind, list] of sets) {
+    const r = { added: 0, exists: 0, invalid: 0, failed: 0 };
+    result[kind] = r;
+    if (!Array.isArray(list) || !list.length) continue;
+    const recs = [];
+    for (const raw of list) { const x = restoreRecord(kind, raw); x ? recs.push(x) : r.invalid++; }
+    if (isDemo()) {
+      const store = kind === "logs" ? demoStore.logs : demoStore.soaps;
+      const have = new Set(store.map((x) => x.id));
+      for (const x of recs) {
+        if (have.has(x.id)) { r.exists++; continue; }
+        store.push({ ...x.data, id: x.id }); have.add(x.id); r.added++;
+      }
+      emit(kind === "logs" ? "demo:logs-changed" : "demo:soap-changed");
+      continue;
+    }
+    if (!fb.db) throw new Error("ยังไม่ได้เชื่อมต่อฐานข้อมูล");
+    const { getDocs, writeBatch, doc, Timestamp, collection } = F();
+    const colName = kind === "logs" ? COLLECTIONS.LOGS : COLLECTIONS.SOAP;
+    const existing = new Set((await getDocs(collection(fb.db, colName))).docs.map((d) => d.id));
+    const todo = recs.filter((x) => (existing.has(x.id) ? (r.exists++, false) : true));
+    const toFs = (x) => ({ ...x.data, createdAt: Timestamp.fromDate(x.data.createdAt), updatedAt: Timestamp.fromDate(x.data.updatedAt) });
+    for (let i = 0; i < todo.length; i += 400) {
+      const chunk = todo.slice(i, i + 400);
+      const batch = writeBatch(fb.db);
+      chunk.forEach((x) => batch.set(doc(fb.db, colName, x.id), toFs(x)));
+      try {
+        await batch.commit();
+        r.added += chunk.length;
+      } catch (err) {
+        logDiagnostic(`restore:${kind}`, err);
+        if (err?.code !== "permission-denied") throw err;
+        // บางรายการไม่ผ่าน rules → เขียนทีละรายการเพื่อแยกรายการที่ผิดออก
+        for (const x of chunk) {
+          try { const b = writeBatch(fb.db); b.set(doc(fb.db, colName, x.id), toFs(x)); await b.commit(); r.added++; }
+          catch (e) { if (e?.code !== "permission-denied") throw e; r.failed++; }
+        }
+      }
+      onProgress?.(kind, r.added, todo.length);
+    }
+  }
+  return result;
 }
 
 /* =====================================================================

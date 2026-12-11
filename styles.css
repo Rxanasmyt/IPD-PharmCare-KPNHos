@@ -700,7 +700,7 @@ body { text-rendering: optimizeLegibility; }
   #appHeader { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(255, 255, 255, .97) !important; }
   #tabNav {
     position: fixed; left: .6rem; right: .6rem; bottom: calc(.6rem + var(--safe-bottom)); z-index: 40;
-    display: grid; grid-template-columns: repeat(5, 1fr); gap: .15rem; padding: .3rem; margin: 0; overflow: visible;
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: .1rem; padding: .3rem; margin: 0; overflow: visible;
     border-radius: 1.4rem; background: rgba(255, 255, 255, .9); border: 1px solid rgba(15, 23, 42, .08);
     -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
     box-shadow: 0 18px 40px -16px rgba(10, 40, 45, .45), 0 2px 6px rgba(10, 40, 45, .06);
@@ -712,7 +712,7 @@ body { text-rendering: optimizeLegibility; }
   .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .tab-short { display: block; }
   .tab-btn[aria-selected="true"] .tab-ico { transform: translateY(-1px) scale(1.12); }
-  .tab-btn #tabPendingCount { position: absolute; top: .2rem; left: calc(50% + .45rem); min-width: 1.15rem; padding: 0 .3rem; font-size: .62rem; line-height: 1.1rem; box-shadow: 0 0 0 2px #fff; }
+  .tab-btn #tabPendingCount, .tab-btn #tabTodayCount { position: absolute; top: .2rem; left: calc(50% + .45rem); min-width: 1.15rem; padding: 0 .3rem; font-size: .62rem; line-height: 1.1rem; box-shadow: 0 0 0 2px #fff; }
   #mainContent { padding-bottom: calc(var(--nav-h) + 1.6rem + var(--safe-bottom)); }
   .action-bar { bottom: calc(var(--nav-h) + .9rem + var(--safe-bottom)); border-radius: 1.1rem; border: 1px solid #e2e8f0; padding-bottom: .7rem; margin-bottom: .25rem; }
   #toastContainer { bottom: calc(var(--nav-h) + 1.2rem + var(--safe-bottom)); }
@@ -758,3 +758,33 @@ body { text-rendering: optimizeLegibility; }
 .soap-card.is-expanded .soap-text.is-clamped { display: block; -webkit-line-clamp: unset; }
 .soap-prev { border: 1px dashed var(--c-brand-200); background: var(--c-brand-50); border-radius: .9rem; padding: .55rem .75rem; font-size: .85rem; }
 .soap-prev > summary { cursor: pointer; font-weight: 600; color: var(--c-primary-3); }
+
+/* ---------- เตือนประวัติแพ้ยา / ADR ---------- */
+.adr-alert { border: 1px solid #fecaca; background: #fef2f2; border-radius: 1rem; padding: .6rem .8rem; color: #7f1d1d; animation: fadeSlideIn var(--dur-base) var(--ease-snappy) both; }
+.adr-alert-title { font-weight: 800; font-size: .88rem; }
+.adr-alert ul { margin-top: .3rem; display: grid; gap: .2rem; font-size: .84rem; }
+.adr-alert li span { color: #991b1b; }
+.adr-alert li.is-hit { background: #fee2e2; border-radius: .5rem; padding: .15rem .4rem; }
+.adr-alert.is-hit { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, .18); }
+.adr-alert.is-compact { padding: .45rem .65rem; }
+
+/* ---------- งานวันนี้ ---------- */
+.today-card.has-adr { border-left: 4px solid #dc2626; }
+.today-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .75rem; padding: .45rem .55rem; border-radius: .75rem; background: #f8fafc; }
+.stat-chip.is-alert { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+@media (max-width: 639px) { .tab-btn { font-size: .66rem; } .tab-ico { font-size: 1.15rem; } }
+
+/* ---------- Dashboard: แถบเล็ก (ADR/DDI/SOAP) ---------- */
+.mini-row { display: grid; grid-template-columns: minmax(7rem, 40%) 1fr 2.2rem; align-items: center; gap: .5rem; font-size: .8rem; }
+.mini-label { color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-bar { height: .55rem; border-radius: 999px; background: #eef2f4; overflow: hidden; }
+.mini-bar > span { display: block; height: 100%; border-radius: 999px; transition: width .7s var(--ease-snappy); }
+.mini-row b { text-align: right; font-size: .82rem; }
+
+/* ---------- Audit trail ---------- */
+.audit-list { display: flex; flex-direction: column; gap: .6rem; }
+.audit-item { border: 1px solid #e2e8f0; border-radius: .8rem; padding: .6rem .75rem; background: #fff; }
+.audit-item li { word-break: break-word; }
+
+/* ---------- Idle logout ---------- */
+.idle-count { font-size: 2.2rem; font-weight: 800; font-variant-numeric: tabular-nums; color: #be123c; text-align: center; }

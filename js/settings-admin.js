@@ -14,7 +14,7 @@ import { escapeHtml, normalizeEmail, normalizeText, mapFirebaseError, copyTextWi
 import { USERNAME_EMAIL_DOMAIN } from "./constants.js";
 import { fb, isFirebaseConfigured, formatFirestoreDate, FIREBASE_SDK_VERSION } from "./firebase.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, renderChipGroup, setButtonLoading, bindClearButton } from "./ui.js";
-import { saveMasterData, seedMasterData, saveUserProfile, deleteUserDoc, updateOwnName } from "./data-service.js";
+import { saveMasterData, seedMasterData, saveUserProfile, deleteUserDoc, updateOwnName, restoreFromBackup } from "./data-service.js";
 import { isAdmin, canManageMaster, sendReset } from "./auth-rbac.js";
 
 let ctx = {};
@@ -64,6 +64,12 @@ export function init(appCtx) {
           <h3 id="sMeTitle" class="section-title">🙋 โปรไฟล์ของฉัน</h3>
           <div id="sMe"></div>
         </section>
+        <section id="sRestoreSection" class="card card-pad space-y-2" aria-labelledby="sRestoreTitle" hidden>
+          <h3 id="sRestoreTitle" class="section-title">♻️ กู้คืนจากไฟล์สำรอง <span class="badge badge-accepted">Admin</span></h3>
+          <p class="text-xs text-slate-500">เลือกไฟล์ JSON ที่ได้จาก “💾 สำรองข้อมูล JSON” ในหน้า Dashboard — ระบบจะ<strong>เพิ่มเฉพาะรายการที่ยังไม่มี</strong> (ไม่เขียนทับข้อมูลปัจจุบัน) โดยคงผู้บันทึกและเวลาเดิมไว้</p>
+          <input type="file" id="sRestoreFile" accept="application/json,.json" class="sr-only" />
+          <button type="button" id="sRestoreBtn" class="btn btn-ghost btn-sm">📂 เลือกไฟล์สำรอง…</button>
+        </section>
         <section class="card card-pad space-y-2" aria-labelledby="sSysTitle">
           <h3 id="sSysTitle" class="section-title">🛠️ ระบบ & ข้อมูลวินิจฉัย</h3>
           <div id="sSys" class="text-sm space-y-2"></div>
@@ -90,6 +96,8 @@ export function init(appCtx) {
   $("#sDiagCopy").addEventListener("click", (e) => copyTextWithFeedback(diagnosticText(), e.currentTarget, toast, "คัดลอกข้อมูลวินิจฉัยแล้ว"));
   $("#sDiagClear").addEventListener("click", () => { state.diagnostics.length = 0; renderDiag(); });
   el.usersList.addEventListener("click", onUsersClick);
+  $("#sRestoreBtn").addEventListener("click", () => { if (isAdmin()) $("#sRestoreFile").click(); });
+  $("#sRestoreFile").addEventListener("change", onRestoreFile);
   el.masterBody.addEventListener("click", onMasterClick); // ผูกครั้งเดียว (event delegation)
 
   on("master", () => { if (state.activeTab === "settings") renderMaster(); });
@@ -115,6 +123,53 @@ function renderAll() {
   renderMe();
   renderSys();
   renderDiag();
+  $("#sRestoreSection").hidden = !isAdmin();
+}
+
+/* =====================================================================
+ * Restore จากไฟล์สำรอง JSON (Admin)
+ * ===================================================================== */
+async function onRestoreFile(e) {
+  const input = e.currentTarget;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file || !isAdmin()) return;
+  let data;
+  try {
+    if (file.size > 50 * 1024 * 1024) throw new Error("big");
+    data = JSON.parse(await file.text());
+  } catch {
+    toast("อ่านไฟล์ไม่ได้ — ต้องเป็นไฟล์ JSON ที่ได้จากการสำรองข้อมูลของแอป", "error");
+    return;
+  }
+  const logs = Array.isArray(data?.logs) ? data.logs : null;
+  const soaps = Array.isArray(data?.soapNotes) ? data.soapNotes : [];
+  if (!logs) { toast("ไฟล์นี้ไม่ใช่ไฟล์สำรองของ WardRx (ไม่พบรายการ logs)", "error"); return; }
+  const when = data.exportedAt ? new Date(data.exportedAt).toLocaleString("th-TH") : "-";
+  const ok = await confirmDialog({
+    title: "กู้คืนข้อมูลจากไฟล์สำรอง?",
+    message: `ไฟล์: ${file.name}\nสำรองเมื่อ: ${when}${data.demo ? " (ข้อมูลทดลอง)" : ""}\nบันทึก DRP ${logs.length} รายการ • SOAP ${soaps.length} รายการ\n\nจะเพิ่มเฉพาะรายการที่ยังไม่มีในระบบ ไม่เขียนทับข้อมูลปัจจุบัน`,
+    confirmText: "กู้คืน",
+  });
+  if (!ok || !lock("restore")) return;
+  const btn = $("#sRestoreBtn");
+  setButtonLoading(btn, true, "กำลังกู้คืน…");
+  try {
+    const res = await restoreFromBackup(data);
+    const line = (label, r) => `${label}: เพิ่ม ${r.added} • มีอยู่แล้ว ${r.exists}${r.invalid ? ` • ข้อมูลไม่ครบ ${r.invalid}` : ""}${r.failed ? ` • ไม่ผ่านสิทธิ์ ${r.failed}` : ""}`;
+    const msg = `${line("บันทึก DRP", res.logs)}\n${line("SOAP Note", res.soap)}`;
+    const failed = res.logs.failed + res.soap.failed;
+    openModal({
+      title: failed ? "⚠️ กู้คืนได้บางส่วน" : "✅ กู้คืนเสร็จแล้ว",
+      body: `<p class="text-sm whitespace-pre-line">${escapeHtml(msg)}</p>${failed ? `<p class="text-xs text-rose-700 mt-2">รายการที่ไม่ผ่านสิทธิ์ อาจเพราะยังไม่ได้ Publish firestore.rules ฉบับล่าสุด</p>` : ""}`,
+      size: "narrow",
+    });
+  } catch (err) {
+    toast(mapFirebaseError(err, "กู้คืนข้อมูลไม่สำเร็จ"), "error");
+  } finally {
+    setButtonLoading(btn, false);
+    unlock("restore");
+  }
 }
 
 /* =====================================================================

@@ -335,6 +335,41 @@ export function formatDrpDetailLines(log) {
   return lines;
 }
 
+/**
+ * ประวัติแพ้ยา/ADR ของผู้ป่วย จากบันทึกที่เลือก DRP "ADR / แพ้ยา" หรือกรอกแบบฟอร์ม ADR
+ * รวมตามชื่อยา (เก็บรายการล่าสุด) → [{ drug, kind, reaction, score, level, date, count, isAllergy }]
+ */
+export function adrAlerts(logs) {
+  const adrValue = DRP_CATEGORIES.find((d) => d.key === "ADR")?.value;
+  const map = new Map();
+  for (const l of arr(logs)) {
+    const det = cleanDrpDetails(l?.drpDetails).ADR;
+    if (!det && !arr(l?.drpCategories).includes(adrValue)) continue;
+    const drug = str(l.drugName).trim() || "-";
+    const key = drug.toLowerCase();
+    const rec = {
+      drug,
+      kind: det?.kind ?? "",
+      reaction: det?.reaction ?? "",
+      score: det?.naranjo ? det.naranjoScore : null,
+      level: det?.naranjo ? naranjoLevel(det.naranjoScore) : null,
+      date: str(l.serviceDate),
+      isAllergy: /Allergy/.test(det?.kind ?? ""),
+    };
+    const prev = map.get(key);
+    if (!prev) map.set(key, { ...rec, count: 1 });
+    else {
+      const newer = rec.date >= prev.date;
+      map.set(key, { ...(newer ? { ...prev, ...Object.fromEntries(Object.entries(rec).filter(([, v]) => v !== "" && v !== null)) } : prev), count: prev.count + 1 });
+    }
+  }
+  return [...map.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+/** ข้อความสั้นของ 1 รายการแพ้ยา */
+export function adrAlertText(a) {
+  return [a.drug, a.kind ? a.kind.replace(/ \(.*\)$/, "") : "", a.reaction, a.level ? `Naranjo ${a.score} ${a.level.th}` : ""].filter(Boolean).join(" • ");
+}
+
 /** รูปแบบบันทึกทั่วไป (บรรทัดเดียว) */
 export function formatGeneralLogText(log) {
   const l = log ?? {};

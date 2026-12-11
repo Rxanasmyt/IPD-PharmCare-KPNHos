@@ -8,6 +8,7 @@ export const COLLECTIONS = Object.freeze({
   USERS: "ipd_pharm_users",
   SETTINGS: "ipd_pharm_settings",
   SOAP: "ipd_pharm_soap_notes",
+  AUDIT: "ipd_pharm_audit",
 });
 export const MASTER_DOC_ID = "master_data";
 

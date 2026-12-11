@@ -16,7 +16,7 @@ import {
 import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
 import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, formatServiceDate, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
 import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice, changeOwnPassword, signUp } from "./auth-rbac.js";
-import { subscribeLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow } from "./data-service.js";
+import { subscribeLogs, subscribePendingLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow } from "./data-service.js";
 import * as QuickLog from "./quick-log.js";
 import * as History from "./history-handover.js";
 import * as Dashboard from "./dashboard.js";
@@ -187,7 +187,7 @@ function renderSyncStatus() {
   text.textContent = label;
   const pendingBadge = $("#tabPendingCount");
   if (pendingBadge) {
-    const n = state.logs.filter((l) => l.outcomeStatus === "Pending").length;
+    const n = state.pendingLogs.length;
     pendingBadge.hidden = !n;
     pendingBadge.textContent = String(n);
     pendingBadge.title = `รอติดตามผล ${n} รายการ`;
@@ -307,6 +307,7 @@ function startSession() {
   renderHeader();
   subscribeMaster();
   subscribeLogs();
+  subscribePendingLogs();
   if (isAdmin()) subscribeUsers();
   for (const key of TABS) {
     try { modules[key].onSessionStart?.(); } catch (err) { reportGlobalError(`sessionStart:${key}`, err); }
@@ -601,6 +602,7 @@ function bindShell() {
       await resyncNow(() => {
         subscribeMaster();
         subscribeLogs();
+        subscribePendingLogs();
         if (isAdmin()) subscribeUsers();
         for (const key of TABS) modules[key].onResync?.();
       });
@@ -649,6 +651,7 @@ async function boot() {
   registerServiceWorker();
   on("sync", renderSyncStatus);
   on("logs", renderSyncStatus);
+  on("pending-logs", renderSyncStatus);
   on("master", () => { if (state.mode === "firebase" || isDemo()) renderPharmacistSwitcher(); });
   on("profile", () => { if (state.mode === "firebase" || isDemo()) renderHeader(); });
   on("write-error", ({ label, err }) => toast(`${label}ไม่สำเร็จ: ${mapFirebaseError(err)}`, "error"));

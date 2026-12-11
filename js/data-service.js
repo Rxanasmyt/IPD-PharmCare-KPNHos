@@ -154,6 +154,35 @@ export function subscribeLogs() {
   );
   registerListener("logs", unsub);
 }
+/**
+ * เคส Pending ทั้งหมดแบบ realtime (แยกจากหน้า "ล่าสุด" ที่จำกัดจำนวน)
+ * เพื่อให้ตัวเลข/ตัวกรอง "รอติดตามผล" ครบ แม้เคสค้างจะเก่ากว่ารายการล่าสุด
+ */
+export function subscribePendingLogs() {
+  if (isDemo()) {
+    const refresh = () => {
+      state.pendingLogs = demoStore.logs.filter((l) => l.outcomeStatus === "Pending").map((l) => normalizeLog(l.id, l, false)).sort(sortByCreatedDesc);
+      emit("pending-logs");
+    };
+    registerListener("pendingLogs", on("demo:logs-changed", refresh));
+    refresh();
+    return;
+  }
+  if (!fb.db) return;
+  const { query, where, limit, onSnapshot } = F();
+  const unsub = onSnapshot(
+    query(logsCol(), where("outcomeStatus", "==", "Pending"), limit(1000)),
+    { includeMetadataChanges: true },
+    (snap) => {
+      state.pendingLogs = snap.docs
+        .map((d) => normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites))
+        .sort(sortByCreatedDesc);
+      emit("pending-logs");
+    },
+    (err) => { logDiagnostic("listener:pendingLogs", err); unregisterListener("pendingLogs"); },
+  );
+  registerListener("pendingLogs", unsub);
+}
 export function loadMoreLogs() {
   state.logsLimit += HISTORY_PAGE_SIZE;
   subscribeLogs();

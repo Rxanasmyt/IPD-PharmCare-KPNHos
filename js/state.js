@@ -25,6 +25,7 @@ export const state = {
   logsHasMore: false,
   logsLoaded: false,
   historyMonth: "",        // ถ้ามีค่า (YYYY-MM) → ประวัติจะดึงตามเดือนแทน "ล่าสุด"
+  pendingLogs: [],         // เคส Pending ทั้งหมด (ไม่จำกัดช่วง "ล่าสุด") — ใช้นับ/ติดตามเคสค้าง
   masterData: { wards: [], pharmacists: [], drugs: [] },
   masterLoaded: false,
   users: [],               // Admin เท่านั้น
@@ -88,6 +89,7 @@ export function resetSessionState() {
   state.logsHasMore = false;
   state.logsLoaded = false;
   state.historyMonth = "";
+  state.pendingLogs = [];
   state.masterData = { wards: [], pharmacists: [], drugs: [] };
   state.masterLoaded = false;
   state.users = [];

@@ -5,6 +5,8 @@
  */
 module.exports = {
   content: ["./index.html", "./js/**/*.js"],
+  // :hover เฉพาะอุปกรณ์ที่มีเมาส์ — กันสถานะ hover ค้างบนจอสัมผัสหลังแตะ
+  future: { hoverOnlyWhenSupported: true },
   theme: {
     extend: {
       fontFamily: {

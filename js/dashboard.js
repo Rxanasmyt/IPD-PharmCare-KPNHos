@@ -306,9 +306,12 @@ function computeStats(list) {
   const pharm = new Map();
   list.forEach((l) => {
     const p = l.pharmacistName || "ไม่ระบุ";
-    const cur = pharm.get(p) ?? { total: 0, Accepted: 0, Modified: 0, Rejected: 0, Pending: 0, sev3: 0 };
+    const cur = pharm.get(p) ?? { total: 0, Accepted: 0, Modified: 0, Rejected: 0, Pending: 0, sev3: 0, drpAccepted: 0, drpResponded: 0 };
     cur.total++;
     if (cur[l.outcomeStatus] !== undefined) cur[l.outcomeStatus]++;
+    // % ยอมรับรายเภสัชกรใช้เกณฑ์เดียวกับ KPI หลัก (เฉพาะบันทึกที่มี DRP)
+    if (isDrpLog(l) && ["Accepted", "Modified"].includes(l.outcomeStatus)) cur.drpAccepted++;
+    if (isDrpLog(l) && ["Accepted", "Modified", "Rejected"].includes(l.outcomeStatus)) cur.drpResponded++;
     if (l.severityLevel === 3) cur.sev3++;
     pharm.set(p, cur);
   });
@@ -324,8 +327,8 @@ function computeStats(list) {
     drugs.set(d, cur);
   });
   const amsList = list.filter(hasRisk(RISK.AMS));
-  const amsResponded = amsList.filter((l) => l.outcomeStatus !== "Pending").length;
-  const amsAccepted = amsList.filter((l) => ["Accepted", "Modified"].includes(l.outcomeStatus)).length;
+  const amsResponded = amsList.filter((l) => isDrpLog(l) && l.outcomeStatus !== "Pending").length;
+  const amsAccepted = amsList.filter((l) => isDrpLog(l) && ["Accepted", "Modified"].includes(l.outcomeStatus)).length;
   const amsDrugs = [...tally((l) => (l.riskTags.includes(RISK.AMS) ? [l.drugName] : [])).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
   return {
     total: list.length,
@@ -463,7 +466,7 @@ function renderBody() {
             <tr class="border-b border-slate-100 last:border-0">
               <td class="py-2 pr-2 font-medium">${escapeHtml(name)}</td>
               <td class="py-2 px-2 text-right tabular-nums">${v.total}</td>
-              <td class="py-2 px-2 text-right tabular-nums">${formatPercent(v.Accepted + v.Modified, v.Accepted + v.Modified + v.Rejected)}</td>
+              <td class="py-2 px-2 text-right tabular-nums">${formatPercent(v.drpAccepted, v.drpResponded)}</td>
               <td class="py-2 px-2 text-right tabular-nums">${v.Pending ? `<span class="badge badge-pending">${v.Pending}</span>` : "0"}</td>
               <td class="py-2 px-2 text-right tabular-nums">${v.sev3}</td>
               <td class="py-2 pl-2 text-right tabular-nums">${s.insights.soapByPharm.get(name) ?? 0}</td>
@@ -674,7 +677,7 @@ function renderCharts(s) {
       indexAxis: "y", scales: stackedAxis,
       plugins: { ...baseOptions().plugins, tooltip: { ...baseOptions().plugins.tooltip, mode: "index", intersect: false, callbacks: {
         title: (items) => pharmEntries[items[0].dataIndex]?.[0] ?? "",
-        footer: (items) => { const v = pharmEntries[items[0].dataIndex]?.[1]; return v ? `รวม ${v.total} เคส • ยอมรับ ${formatPercent(v.Accepted + v.Modified, v.Accepted + v.Modified + v.Rejected)}` : ""; },
+        footer: (items) => { const v = pharmEntries[items[0].dataIndex]?.[1]; return v ? `รวม ${v.total} เคส • ยอมรับ ${formatPercent(v.drpAccepted, v.drpResponded)}` : ""; },
       } } },
     }),
   });

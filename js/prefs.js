@@ -10,6 +10,7 @@ import { str, arr } from "./utils.js";
 
 const KEYS = Object.freeze({
   draft: "ipd_draft_v1",
+  soapDraft: "ipd_soap_draft_v1",
   drugUsage: "ipd_drug_usage_v1",
   presets: "ipd_my_presets_v1",
 });
@@ -40,7 +41,29 @@ export function clearDraft(uid = state.user?.uid) {
 }
 /** ล้างร่างใน sessionStorage (คอมพิวเตอร์ส่วนกลาง) — เรียกตอนออกจากระบบ */
 export function clearSessionDraft(uid = state.user?.uid) {
-  if (uid) ssSet(uidKey(KEYS.draft, uid), null);
+  if (!uid) return;
+  ssSet(uidKey(KEYS.draft, uid), null);
+  ssSet(uidKey(KEYS.soapDraft, uid), null);
+  if (!draftInLocal()) lsSet(uidKey(KEYS.soapDraft, uid), null); // ร่าง SOAP จากเวอร์ชันก่อนที่เคยเก็บใน localStorage
+}
+
+/* ---------- SOAP Draft (นโยบายที่เก็บเดียวกับฉบับร่างแบบบันทึก) ---------- */
+export function loadSoapDraft() {
+  if (!state.user) return null;
+  const k = uidKey(KEYS.soapDraft);
+  let d = readJson(draftInLocal() ? lsGet : ssGet, k, null);
+  if (!draftInLocal()) {
+    // ย้ายร่างเก่าที่ค้างใน localStorage ของเครื่องส่วนกลางไปไว้เฉพาะแท็บนี้
+    const legacy = readJson(lsGet, k, null);
+    if (legacy) { lsSet(k, null); if (!d) { d = legacy; ssSet(k, JSON.stringify(legacy)); } }
+  }
+  return d && typeof d === "object" ? d : null;
+}
+export function saveSoapDraft(values) {
+  if (!state.user) return;
+  const k = uidKey(KEYS.soapDraft);
+  if (!values) { lsSet(k, null); ssSet(k, null); return; }
+  (draftInLocal() ? lsSet : ssSet)(k, JSON.stringify(values));
 }
 /** ฉบับร่างที่มีเนื้อหาจริง (ไม่ใช่แค่วันที่/AN/Ward/ชื่อเภสัชกรที่เติมอัตโนมัติ) */
 export function isMeaningfulDraft(v) {

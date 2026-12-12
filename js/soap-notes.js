@@ -8,7 +8,7 @@
  * ===================================================================== */
 
 import { SOAP_SNIPPETS } from "./constants.js";
-import { state, on, lock, unlock, getActivePharmacist, getLastWard, lsGet, lsSet, isDemo } from "./state.js";
+import { state, on, lock, unlock, getActivePharmacist, getLastWard, isDemo } from "./state.js";
 import {
   escapeHtml, debounce, normalizeAn, normalizeText, normalizeMultiline, formatServiceDate, formatSoapText, isValidYmd,
   getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
@@ -20,6 +20,7 @@ import {
   fetchLogsByAn,
 } from "./data-service.js";
 import { openAuditHistory } from "./audit-view.js";
+import { loadSoapDraft, saveSoapDraft } from "./prefs.js";
 import { canEditLog, canDeleteLog, canExport, getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
 
 const MAX_SOAP = 3000;
@@ -30,7 +31,6 @@ const SOAP_FIELDS = [
   { id: "plan", letter: "P", label: "Plan", hint: "แผนการดูแล/ข้อเสนอแนะ/การติดตาม", rows: 3 },
 ];
 const AN_RE = /^(?=.*\d)[0-9A-Z./-]{4,}$/;
-const DRAFT_KEY = "ipd_soap_draft_v1";
 
 let ctx = {};
 let el = {};
@@ -40,9 +40,9 @@ let lastFiltered = [];
 
 /* ---------- helpers ---------- */
 const today = () => getTodayLocalDateString();
-const draftKey = () => `${DRAFT_KEY}:${state.user?.uid ?? "anon"}`;
-function loadDraft() { try { return JSON.parse(lsGet(draftKey(), "null")); } catch { return null; } }
-function saveDraft(d) { lsSet(draftKey(), d ? JSON.stringify(d) : null); }
+// ฉบับร่าง: เครื่องที่จดจำการเข้าสู่ระบบ → localStorage / เครื่องส่วนกลาง → sessionStorage และล้างเมื่อออกจากระบบ
+const loadDraft = loadSoapDraft;
+const saveDraft = saveSoapDraft;
 const hasSoapText = (n) => SOAP_FIELDS.some((f) => str(n?.[f.id]).trim());
 
 /** โน้ตที่ "ถึงกำหนดติดตาม": มีวันนัด ≤ วันนี้ และยังไม่มี SOAP ใหม่กว่าของ AN เดียวกันตั้งแต่วันนัด */

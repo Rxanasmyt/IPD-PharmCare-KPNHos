@@ -338,7 +338,8 @@ let threadCache = [];
 async function onListClick(e) {
   const btn = e.target.closest("[data-act]");
   if (!btn) return;
-  await handleAction(btn, state.logs);
+  // การ์ดอาจมาจากเคส Pending ทั้งหมด หรือผลค้นหา AN ย้อนหลัง (ไม่อยู่ใน state.logs) → หาในรายการที่แสดงอยู่
+  await handleAction(btn, lastFiltered);
 }
 
 async function handleAction(btn, pool) {

@@ -157,7 +157,7 @@ export function init(appCtx) {
   el.newBtn.addEventListener("click", () => openSoapForm());
   el.exportBtn.addEventListener("click", exportCsv);
   el.loadMore.addEventListener("click", () => { setButtonLoading(el.loadMore, true, "กำลังโหลด…"); loadMoreSoap(); });
-  el.list.addEventListener("click", (e) => handleAction(e, () => state.soapNotes.concat(remote.list)));
+  el.list.addEventListener("click", (e) => handleAction(e, () => lastFiltered)); // รวมโน้ตถึงกำหนดที่เก่ากว่ารายการล่าสุด
   on("soap", () => { setButtonLoading(el.loadMore, false); if (remote.an) fetchRemote(true); if (state.activeTab === "soap") render(); });
   on("profile", () => { if (state.activeTab === "soap") render(); });
   on("soap-recent", () => { if (state.activeTab === "soap") render(); });
@@ -387,7 +387,8 @@ export function openSoapForm({ note = null, preset = null } = {}) {
     if (sn) {
       const ta = body.querySelector(`#${sn.dataset.for}`);
       const cur = ta.value.replace(/\s+$/, "");
-      const next = cur ? `${cur}${/\n$/.test(ta.value) || !cur ? "" : ", "}${sn.dataset.snip}` : sn.dataset.snip;
+      const sep = !cur ? "" : /\n\s*$/.test(ta.value) ? "\n" : ", "; // ขึ้นบรรทัดใหม่ไว้ → ต่อบรรทัดใหม่
+      const next = `${cur}${sep}${sn.dataset.snip}`;
       ta.value = next;
       ta.focus();
       const idx = next.lastIndexOf("...");

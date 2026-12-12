@@ -828,6 +828,8 @@ body { text-rendering: optimizeLegibility; }
 
 /* ป้ายช่อง: ฟอนต์ display + เปลี่ยนสีเมื่อกำลังกรอกช่องนั้น */
 .log-form .field-label, .soap-form .field-label { font-family: var(--font-display); font-weight: 600; letter-spacing: .005em; transition: color .15s ease-out; }
+/* ข้อความคำอธิบายน้ำหนักปกติในป้ายช่อง/หัวข้อ: Sora โหลดเฉพาะ 600–800 จึงใช้ Bai Jamjuree แทน ไม่ให้วงเล็บ/อักษรอังกฤษหนากว่าภาษาไทย */
+.log-form .field-label .font-normal, .soap-form .field-label .font-normal, .section-title .font-normal, #mainContent h2 .font-normal, .modal-head h2 .font-normal { font-family: "Bai Jamjuree", "IBM Plex Sans Thai", system-ui, sans-serif; letter-spacing: 0; }
 .log-form div:focus-within > .field-label, .soap-form div:focus-within > .field-label { color: color-mix(in srgb, var(--sec) 80%, #0f172a); }
 .log-form .field:focus, .soap-form .field:focus { border-color: color-mix(in srgb, var(--sec) 60%, #fff); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sec) 14%, transparent); background: #fff; }
 .log-form textarea.field, .soap-form textarea.field { field-sizing: content; min-height: 4.75rem; max-height: 18rem; line-height: 1.55; resize: vertical; }

@@ -15,6 +15,7 @@ import {
   SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, VALUE_SNIPPETS, NOTE_SNIPPETS, RISK, INT,
   DRP_DETAIL_FORMS, NARANJO_QUESTIONS, NARANJO_ANSWERS, naranjoScore, naranjoLevel, DRP,
   TECH_DEVICES, TECH_DEVICE_GROUPS, MAX_TECH_CHECKS, techScore, guessTechDevice, DRP_NOTE_TEMPLATES,
+  DRP_GUIDES, TECH_GUIDE, TECH_DEVICE_TIPS,
 } from "./constants.js";
 import {
   state, on, lock, unlock, getActivePharmacist, getLastWard, setLastWard, isDemo, lsGet, lsSet,
@@ -57,6 +58,16 @@ let formSeq = 0;
  * @param {HTMLElement} root
  * @param {{ initial?: object, presets?: boolean, anLookup?: boolean, editingId?: string, compact?: boolean, multiDrug?: boolean }} opts
  */
+/** กล่อง "📖 แนวทางการประเมิน" แบบพับได้ (ข้อความช่วยจำ ไม่บันทึกลงฐานข้อมูล) */
+function guideHtml(title, { def = "", sections = [] } = {}, cls = "") {
+  return `<details class="guide-box ${cls}">
+    <summary><span aria-hidden="true">📖</span> ${escapeHtml(title)}</summary>
+    <div class="guide-body">
+      ${def ? `<p class="guide-def">${escapeHtml(def)}</p>` : ""}
+      ${sections.filter((x) => x.items?.length).map((x) => `${x.head ? `<p class="guide-head">${escapeHtml(x.head)}</p>` : ""}<${x.ordered ? "ol" : "ul"} class="guide-list">${x.items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</${x.ordered ? "ol" : "ul"}>`).join("")}
+    </div>
+  </details>`;
+}
 export function createLogForm(root, opts = {}) {
   const p = `lf${++formSeq}`;
   const { presets = true, anLookup = true, editingId = "", multiDrug = false } = opts;
@@ -154,6 +165,7 @@ export function createLogForm(root, opts = {}) {
           <h3 id="${p}-tech-title" class="section-title"><span class="sec-ico" aria-hidden="true">🫁</span>ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
           <span class="section-hint">เลือกอุปกรณ์ แล้วแตะ ก่อน/หลังสอน: <span class="whitespace-nowrap">ว่าง → ✓ → ✗</span></span>
         </div>
+        ${guideHtml("แนวทางการประเมินเทคนิคการใช้ยา", { sections: [{ head: "ขั้นตอนการประเมิน", items: TECH_GUIDE.steps, ordered: true }, { head: "แปลผลและการจัดการ", items: TECH_GUIDE.interpret }] }, "guide-tech")}
         <div id="${p}-tech-pick" class="space-y-2"></div>
         <div id="${p}-tech-list" class="space-y-3" aria-live="polite"></div>
       </section>
@@ -336,6 +348,7 @@ export function createLogForm(root, opts = {}) {
       const form = DRP_DETAIL_FORMS[key];
       return `<div class="drp-detail" data-detail="${key}">
         <p class="drp-detail-title">📝 ${escapeHtml(form.title)} <span class="font-normal text-slate-400">(ไม่บังคับ)</span></p>
+        ${DRP_GUIDES[key] ? guideHtml("แนวทางการประเมิน", { def: DRP_GUIDES[key].def, sections: [{ head: "ประเมินอย่างไร", items: DRP_GUIDES[key].check }, { head: "ควรบันทึก", items: [DRP_GUIDES[key].record].filter(Boolean) }] }) : ""}
         <div class="grid gap-3 sm:grid-cols-2">${form.fields.map((f) => `<div class="${f.type === "text" ? "" : "sm:col-span-2"}">${fieldHtml(key, f)}</div>`).join("")}</div>
       </div>`;
     }).join("");
@@ -417,6 +430,7 @@ export function createLogForm(root, opts = {}) {
           <input id="${id}-prod" type="text" class="field" data-tproduct="${dev.key}" list="${p}-drug-list" maxlength="120" autocomplete="off" placeholder="ชื่อยา/ผลิตภัณฑ์ (ไม่บังคับ) เช่น ${escapeHtml(dev.hint.replace(/^เช่น\s*/, "").split(/[,/]/)[0].trim())}" value="${escapeHtml(c.product ?? "")}" /></div>
         <div class="tech-summary" data-tsum="${dev.key}">${techSummaryHtml(c)}</div>
       </div>
+      ${TECH_DEVICE_TIPS[dev.key] ? guideHtml(`จุดสำคัญ & ข้อผิดพลาดที่พบบ่อย — ${dev.label}`, { sections: [{ items: TECH_DEVICE_TIPS[dev.key] }] }, "guide-device") : ""}
       <div class="tech-bulk">
         <button type="button" class="snippet-chip" data-tall="pre" data-tdev="${dev.key}">✓ ก่อนสอน ถูกทุกข้อ</button>
         <button type="button" class="snippet-chip" data-tall="post" data-tdev="${dev.key}">✓ หลังสอน ถูกทุกข้อ</button>
@@ -447,9 +461,12 @@ export function createLogForm(root, opts = {}) {
     renderTechSuggest();
     if (!show) return;
     renderTechPick();
+    // คงสถานะเปิด/ปิดของกล่องแนวทางรายอุปกรณ์ไว้หลังวาดใหม่
+    const openTips = new Set([...el.techList.querySelectorAll("[data-tpanel] > .guide-device[open]")].map((d) => d.parentElement.dataset.tpanel));
     el.techList.innerHTML = model.techChecks.length
       ? model.techChecks.map(techPanelHtml).join("")
       : `<p class="text-sm text-slate-500 px-1">เลือกอุปกรณ์ด้านบนเพื่อเปิดเช็กลิสต์ (สูงสุด ${MAX_TECH_CHECKS} อุปกรณ์ต่อบันทึก)</p>`;
+    openTips.forEach((k) => { const d = el.techList.querySelector(`[data-tpanel="${k}"] > .guide-device`); if (d) d.open = true; });
     if (wasHidden) el.tech.classList.add("anim-in");
   }
   /** แนะนำให้ประเมินเทคนิคเมื่อชื่อยาเป็นยาสูดพ่น/ปากกาฉีด */

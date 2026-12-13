@@ -1115,3 +1115,27 @@ body { text-rendering: optimizeLegibility; }
 @media (prefers-reduced-motion: reduce) { .ql-ctx-bar { transition: none; transform: none; } }
 @media print { .ql-ctx-bar { display: none !important; } }
 body:not(.has-actionbar) .ql-ctx-bar { display: none; }
+
+/* ---------- กล่องแนวทางการประเมิน (DRP / เทคนิคการใช้ยา) ---------- */
+.guide-box { border: 1px solid #dbeafe; background: #f8fbff; border-radius: .85rem; margin-bottom: .75rem; font-size: .84rem; color: #334155; }
+.guide-box > summary {
+  display: flex; align-items: center; gap: .4rem; min-height: 40px; padding: .45rem .8rem; cursor: pointer; list-style: none;
+  font-weight: 700; color: #1d4ed8; border-radius: inherit; transition: background-color .15s ease-out;
+}
+.guide-box > summary::-webkit-details-marker { display: none; }
+.guide-box > summary::after { content: "▾"; margin-left: auto; font-size: .8rem; transition: transform .25s var(--ease-snappy); }
+.guide-box[open] > summary::after { transform: rotate(180deg); }
+@media (hover: hover) { .guide-box > summary:hover { background: #eff6ff; } }
+.guide-box > summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.guide-body { padding: 0 .9rem .75rem; }
+.guide-box[open] .guide-body { animation: guideIn .22s var(--ease-snappy); }
+@keyframes guideIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.guide-def { padding: .45rem .65rem; margin-bottom: .5rem; border-radius: .6rem; background: #fff; border: 1px dashed #bfdbfe; color: #1e3a8a; }
+.guide-head { margin: .5rem 0 .2rem; font-weight: 700; font-size: .78rem; color: #475569; }
+.guide-list { padding-left: 1.15rem; display: grid; gap: .25rem; line-height: 1.55; }
+ul.guide-list { list-style: disc; }
+ol.guide-list { list-style: decimal; }
+.guide-list li::marker { color: #60a5fa; }
+.guide-device { margin: .5rem 0; background: #fff; }
+@media (prefers-reduced-motion: reduce) { .guide-box[open] .guide-body { animation: none; } .guide-box > summary::after { transition: none; } }
+@media print { .guide-box { display: none !important; } }

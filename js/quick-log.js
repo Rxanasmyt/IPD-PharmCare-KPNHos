@@ -58,6 +58,48 @@ let formSeq = 0;
  * @param {HTMLElement} root
  * @param {{ initial?: object, presets?: boolean, anLookup?: boolean, editingId?: string, compact?: boolean, multiDrug?: boolean }} opts
  */
+/* ---------- ชื่อยามาตรฐาน: สะกด/ตัวพิมพ์ตรงกับรายการยา เพื่อให้สถิติไม่แยกเป็นหลายชื่อ ---------- */
+const firstTok = (n) => str(n).trim().split(/[\s(]/)[0];
+function masterDrugs() { return arr(state.masterData?.drugs); }
+/** ตรงรายการยาทั้งชื่อ (ไม่สนตัวพิมพ์) → ใช้ชื่อในรายการ; คำแรกตรงชื่อยาในรายการ → ปรับตัวพิมพ์คำแรก */
+export function canonDrugName(name) {
+  const n = normalizeDrugName(name);
+  if (!n) return n;
+  const low = n.toLowerCase();
+  const exact = masterDrugs().find((d) => d.name.toLowerCase() === low);
+  if (exact) return exact.name;
+  const tok = firstTok(n);
+  const m = masterDrugs().find((d) => firstTok(d.name).toLowerCase() === tok.toLowerCase());
+  return m ? firstTok(m.name) + n.slice(tok.length) : n;
+}
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, cur[j]);
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+/** ชื่อยาที่พิมพ์ไม่อยู่ในรายการแต่คล้ายชื่อในรายการ (สะกดผิด) → ชื่อที่แนะนำ หรือ "" */
+export function suggestDrugName(name) {
+  const n = normalizeDrugName(name);
+  const tok = firstTok(n).toLowerCase();
+  if (tok.length < 4 || /^[ก-๛]/.test(tok)) return "";
+  const toks = [...new Set(masterDrugs().map((d) => firstTok(d.name)))];
+  if (toks.some((t) => t.toLowerCase() === tok)) return "";
+  const max = tok.length >= 7 ? 2 : 1;
+  const hits = toks.map((t) => ({ t, d: editDistance(tok, t.toLowerCase(), max) })).filter((x) => x.d <= max).sort((a, b) => a.d - b.d);
+  if (!hits.length || (hits[1] && hits[1].d === hits[0].d)) return ""; // ไม่ชัดเจน → ไม่แนะนำ
+  return hits[0].t + n.slice(firstTok(n).length);
+}
+
 /** กล่อง "📖 แนวทางการประเมิน" แบบพับได้ (ข้อความช่วยจำ ไม่บันทึกลงฐานข้อมูล) */
 function guideHtml(title, { def = "", sections = [] } = {}, cls = "") {
   return `<details class="guide-box ${cls}">
@@ -145,6 +187,7 @@ export function createLogForm(root, opts = {}) {
             <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" placeholder="พิมพ์เพื่อค้นหาจากรายการยา" maxlength="120" required />
             <button type="button" id="${p}-drug-clear" class="input-clear" aria-label="ล้างชื่อยา" hidden>✕</button>
           </div>
+          <p id="${p}-drug-dym" class="drug-dym" aria-live="polite" hidden></p>
           <datalist id="${p}-drug-list"></datalist>
           ${multiDrug ? `<div class="xdrug-row mt-2" aria-live="polite">
             <span id="${p}-xdrugs" class="contents"></span>
@@ -225,7 +268,7 @@ export function createLogForm(root, opts = {}) {
     date: $(`#${p}-date`, root), an: $(`#${p}-an`, root), anClear: $(`#${p}-an-clear`, root), anBanner: $(`#${p}-an-banner`, root),
     ward: $(`#${p}-ward`, root), pharm: $(`#${p}-pharm`, root), pharmList: $(`#${p}-pharm-list`, root),
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
-    drugList: $(`#${p}-drug-list`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
+    drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
     values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root), tpl: $(`#${p}-tpl`, root),
     outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hl: $(`#${p}-hl`, root),
     fav: $(`#${p}-fav`, root), myPresets: $(`#${p}-mypresets`, root),
@@ -242,7 +285,7 @@ export function createLogForm(root, opts = {}) {
   }
   /** ย้ายยาในช่องชื่อยาไปเป็นรายการ แล้วล้างช่องให้พิมพ์ยาตัวถัดไป */
   function addExtraDrug() {
-    const d = normalizeDrugName(el.drug.value);
+    const d = canonDrugName(el.drug.value);
     if (!d) { toast("พิมพ์ชื่อยาในช่องก่อน แล้วกด “＋ เพิ่มยา” เพื่อพิมพ์ยาตัวถัดไป", "info"); el.drug.focus(); return; }
     if (![...model.extraDrugs].some((x) => x.toLowerCase() === d.toLowerCase())) model.extraDrugs.push(d);
     el.drug.value = "";
@@ -260,7 +303,7 @@ export function createLogForm(root, opts = {}) {
   });
   /** รายชื่อยาทั้งหมดที่จะบันทึก (ยาที่เพิ่มไว้ + ยาในช่อง) ไม่ซ้ำ */
   function drugList() {
-    const all = [...model.extraDrugs, normalizeDrugName(el.drug.value)].filter(Boolean);
+    const all = [...model.extraDrugs, canonDrugName(el.drug.value)].filter(Boolean);
     return all.filter((d, i) => all.findIndex((x) => x.toLowerCase() === d.toLowerCase()) === i);
   }
 
@@ -783,6 +826,26 @@ export function createLogForm(root, opts = {}) {
   root.addEventListener("pointercancel", () => setTimeout(flushPointer, 0), true);
   el.ward.addEventListener("change", () => clearInvalid(el.ward));
   el.pharm.addEventListener("input", () => clearInvalid(el.pharm));
+  // ชื่อยา: ออกจากช่อง → ปรับเป็นชื่อมาตรฐาน; พิมพ์ผิดคล้ายชื่อในรายการ → แนะนำ "หมายถึง …?"
+  const renderDym = () => {
+    const sug = suggestDrugName(el.drug.value);
+    el.drugDym.hidden = !sug;
+    el.drugDym.innerHTML = sug ? `หมายถึง <button type="button" class="drug-dym-btn" data-dym="${escapeHtml(sug)}">${escapeHtml(sug)}</button> ใช่ไหม? <span class="text-slate-500">(แตะเพื่อแก้ — ชื่อตรงรายการช่วยให้สถิติไม่แยก)</span>` : "";
+  };
+  el.drug.addEventListener("input", debounce(renderDym, 300));
+  el.drug.addEventListener("blur", () => {
+    const c = canonDrugName(el.drug.value);
+    if (c && c !== el.drug.value) { el.drug.value = c; el.drug.dispatchEvent(new Event("input", { bubbles: true })); }
+  });
+  el.drugDym.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-dym]");
+    if (!b) return;
+    el.drug.value = b.dataset.dym;
+    el.drug.dispatchEvent(new Event("input", { bubbles: true }));
+    el.drug.dispatchEvent(new Event("change", { bubbles: true }));
+    el.drugDym.hidden = true;
+    el.drug.focus();
+  });
   el.date.addEventListener("change", () => clearInvalid(el.date));
   el.hl.addEventListener("click", () => { model.isHighlight = !model.isHighlight; renderHl(); });
 
@@ -818,7 +881,7 @@ export function createLogForm(root, opts = {}) {
       ward: el.ward.value,
       pharmacistName: normalizeText(el.pharm.value, 120),
       detectionSource: model.detectionSource,
-      drugName: normalizeDrugName(el.drug.value) || model.extraDrugs[model.extraDrugs.length - 1] || "",
+      drugName: canonDrugName(el.drug.value) || model.extraDrugs[model.extraDrugs.length - 1] || "",
       // มีผลประเมินเทคนิค → ต้องมีแท็ก "ยาเทคนิคพิเศษ" เสมอ (ตัวกรอง/สถิติ/ประเด็นติดตามอ้างอิงแท็กนี้)
       riskTags: ordered(cleanTechChecks(model.techChecks).length ? new Set([...model.riskTags, RISK.TECH]) : model.riskTags, RISK_TAGS),
       drpCategories: ordered(model.drpCategories, DRP_CATEGORIES),
@@ -1207,8 +1270,9 @@ function nextStep() {
 }
 
 /* ---------- ตรวจความสมเหตุสมผลก่อนบันทึก (เตือน ไม่บังคับ) ---------- */
-function sanityWarnings(v) {
-  const f = form.el;
+/** ตรวจสอบก่อนบันทึก — history=false สำหรับหน้าต่างแก้ไข (ไม่ใช้ประวัติ AN และไม่เตือนวันที่ย้อนหลัง) */
+function sanityWarnings(v, { fm = form, history = true } = {}) {
+  const f = fm.el;
   const out = [];
   const text = `${v.clinicalValues} ${v.clinicalNote}`;
   const note = str(v.clinicalNote).trim();
@@ -1231,19 +1295,27 @@ function sanityWarnings(v) {
   if (v.drpCategories.includes(DRP.DDI) && !hasTxt(det.DDI?.pairDrug) && !note) out.push({ msg: "DRP ปฏิกิริยาระหว่างยา แต่ยังไม่ระบุยาที่เกิดปฏิกิริยาด้วย", node: detNode("DDI", "pairDrug") });
   if (v.outcomeStatus === "Modified" && !note) out.push({ msg: "ผลเป็น “ยอมรับบางส่วน” — ควรระบุว่าแพทย์ปรับอย่างไรในรายละเอียด", node: f.note });
   // AN เดิมเคยบันทึกที่หอผู้ป่วยอื่น → อาจพิมพ์ AN/Ward ผิด (หรือย้ายหอผู้ป่วย)
-  const prev = [...currentAnLogs].reverse().find((l) => normalizeAn(l.an) === v.an && l.ward);
+  const prev = history && [...currentAnLogs].reverse().find((l) => normalizeAn(l.an) === v.an && l.ward);
   if (prev && v.ward && prev.ward !== v.ward) out.push({ msg: `AN ${v.an} บันทึกล่าสุดที่ “${prev.ward}” (${formatServiceDate(prev.serviceDate)}) แต่ครั้งนี้เลือก “${v.ward}” — ตรวจสอบ AN/Ward (หรือผู้ป่วยย้ายหอผู้ป่วย)`, node: f.ward });
   // ยาที่ผู้ป่วยเคยแพ้/เกิด ADR — ต้องยืนยันก่อนบันทึก (ถ้าไม่ได้บันทึกเป็น DRP ADR อยู่แล้ว)
-  if (!v.drpCategories.includes(DRP.ADR)) {
-    const hit = form.drugList().map((d) => currentAlerts.find((a) => drugMatches(a.drug, d))).find(Boolean);
+  if (history && !v.drpCategories.includes(DRP.ADR)) {
+    const hit = fm.drugList().map((d) => currentAlerts.find((a) => drugMatches(a.drug, d))).find(Boolean);
     if (hit) out.unshift({ msg: `⚠️ ผู้ป่วยเคย${hit.isAllergy ? "แพ้" : "เกิด ADR จาก"} ${hit.drug}${hit.reaction ? ` (${hit.reaction})` : ""} — ยืนยันว่าตั้งใจบันทึกยานี้`, node: f.drug });
   }
-  const nDrugs = form.drugList().length;
+  const nDrugs = fm.drugList().length;
   if (nDrugs > 1 && v.techChecks.length) out.push({ msg: `บันทึก ${nDrugs} ยาพร้อมผลประเมินเทคนิคการใช้ยา — ผลประเมินชุดเดียวกันจะถูกบันทึกซ้ำกับทุกยา (ควรบันทึกเฉพาะยาที่ประเมิน)`, node: f.drug });
   const days = Math.round((new Date(`${getTodayLocalDateString()}T00:00:00`) - new Date(`${v.serviceDate}T00:00:00`)) / 864e5);
-  if (days > 3) out.push({ msg: `วันที่ให้บริการย้อนหลัง ${days} วัน — ตรวจสอบว่าวันที่ถูกต้อง`, node: f.date });
+  if (history && days > 3) out.push({ msg: `วันที่ให้บริการย้อนหลัง ${days} วัน — ตรวจสอบว่าวันที่ถูกต้อง`, node: f.date });
+  // ชื่อเภสัชกรไม่ตรงรายชื่อในระบบ → สถิติรายบุคคลจะแยกเป็นอีกชื่อ
+  const names = arr(ctx?.pharmacistOptions?.() ?? state.masterData?.pharmacists);
+  if (history && v.pharmacistName && names.length && !names.includes(v.pharmacistName)) {
+    const close = names.find((n) => n.replace(/\s+/g, "").toLowerCase() === v.pharmacistName.replace(/\s+/g, "").toLowerCase());
+    out.push({ msg: close ? `ชื่อเภสัชกร “${v.pharmacistName}” ต่างจากรายชื่อในระบบ (“${close}”) — สถิติรายบุคคลจะแยกกัน` : `ชื่อเภสัชกร “${v.pharmacistName}” ไม่อยู่ในรายชื่อเภสัชกรของระบบ — สถิติรายบุคคลจะแยกเป็นชื่อใหม่`, node: f.pharm });
+  }
   return out;
 }
+/** ใช้ในหน้าต่างแก้ไขเคส (history-handover.js) */
+export function editSanityWarnings(fm, v) { return sanityWarnings(v, { fm, history: false }); }
 
 function updateBatchNote() {
   const p = document.getElementById("qlBatchNote");

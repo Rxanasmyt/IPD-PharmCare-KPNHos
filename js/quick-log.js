@@ -909,6 +909,7 @@ export function init(appCtx) {
     </div>
     <section id="qlFollow" class="ql-follow mb-3" aria-label="ผู้ป่วยที่ต้องติดตามวันนี้" hidden></section>
     <div id="qlDraftBanner" aria-live="polite"></div>
+    <div id="qlCtxBar" class="ql-ctx-bar no-present" aria-hidden="true" inert></div>
     <form id="quickLogForm" novalidate autocomplete="off">
       <nav id="qlStepDots" class="step-nav mb-3" aria-label="ขั้นตอนการบันทึก" hidden>
         <ol class="step-dots">${STEPS.map((st, i) => `<li><button type="button" class="step-dot" data-goto="${i + 1}"><span class="step-no">${i + 1}</span><span class="step-name">${st}</span></button></li>`).join("")}</ol>
@@ -968,6 +969,31 @@ export function init(appCtx) {
     next?.focus();
   });
   // แตะป้ายช่องที่ขาด → ไปยังช่องนั้นโดยตรง; แตะส่วนอื่นของแถบ → ไปช่องแรกที่ขาด
+  // แถบบริบทลอย (AN · Ward · ยา) — แสดงเมื่อเลื่อนผ่านการ์ด "ผู้ป่วย & บริบท" ไปแล้ว ให้รู้ตลอดว่ากำลังบันทึกเคสไหน
+  // ย้ายไปไว้ใต้ <body>: แท็บมีแอนิเมชัน transform ซึ่งทำให้ position: fixed อ้างอิงแท็บแทนหน้าจอ
+  document.body.appendChild(document.getElementById("qlCtxBar"));
+  const ctxSec = fields.querySelector('[data-sec="ctx"]');
+  if (ctxSec) {
+    // การ์ดผู้ป่วยพ้นขอบล่างของแถบหัวแอปแล้ว (หรือถูกซ่อนในโหมดทีละขั้น) → แสดงแถบบริบท
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      if (state.activeTab !== "log") return;
+      const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
+      const out = ctxSec.getBoundingClientRect().bottom < hdr + 4;
+      if (out !== ctxOut) { ctxOut = out; updateCtxBar(); }
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(check); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    fields.addEventListener("click", onScroll); // สลับขั้นในโหมดทีละขั้น
+  }
+  document.getElementById("qlCtxBar").addEventListener("click", (e) => {
+    if (!e.target.closest(".ql-ctx-btn") || !ctxSec) return;
+    if (stepper.on) goStep(1, { scroll: false });
+    const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
+    window.scrollTo({ top: Math.max(0, ctxSec.getBoundingClientRect().top + window.scrollY - hdr - 8), behavior: "smooth" });
+  });
   document.getElementById("qlProgress").addEventListener("click", (e) => {
     const pill = e.target.closest("[data-miss]");
     const miss = pill && requiredStatus().find((i) => i.label === pill.dataset.miss && !i.ok);
@@ -1056,9 +1082,30 @@ function requiredStatus() {
     { label: "การจัดการ", ok: v.interventions.length > 0, node: f.int },
   ];
 }
+let ctxOut = false;
+function updateCtxBar() {
+  const bar = document.getElementById("qlCtxBar");
+  if (!bar || !form) return;
+  const v = form.read();
+  const drugs = form.drugList();
+  const show = ctxOut && !!state.user && state.activeTab === "log" && !!(v.an || drugs.length);
+  if (show) {
+    const key = [v.an, v.ward, ...drugs].join("|");
+    if (bar.dataset.key !== key) {
+      bar.dataset.key = key;
+      bar.innerHTML = `<button type="button" class="ql-ctx-btn" title="แตะเพื่อกลับไปดู/แก้ข้อมูลผู้ป่วย"><span aria-hidden="true">📌</span><span class="ql-ctx-txt"><b>AN ${escapeHtml(v.an || "—")}</b>${v.ward ? ` · ${escapeHtml(v.ward)}` : ""}${drugs.length ? ` · 💊 ${escapeHtml(drugs.join(", "))}` : ""}</span></button>`;
+    }
+    const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
+    bar.style.setProperty("--ctx-top", `${Math.max(0, Math.round(hdr))}px`);
+  }
+  bar.classList.toggle("is-shown", show);
+  bar.setAttribute("aria-hidden", String(!show));
+  bar.inert = !show;
+}
 function updateProgress() {
   const btn = document.getElementById("qlProgress");
   if (!btn || !form) return;
+  updateCtxBar();
   const items = requiredStatus();
   const done = items.filter((i) => i.ok).length;
   const missing = items.filter((i) => !i.ok).map((i) => i.label);
@@ -1277,6 +1324,7 @@ export function onSessionEnd() {
   updateBatchNote();
   const fb = document.getElementById("qlFollow");
   if (fb) { fb.hidden = true; fb.innerHTML = ""; }
+  updateCtxBar();
 }
 export function onShow() {
   // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง

@@ -15,6 +15,7 @@ import {
   SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, VALUE_SNIPPETS, NOTE_SNIPPETS, RISK, INT,
   DRP_DETAIL_FORMS, NARANJO_QUESTIONS, NARANJO_ANSWERS, naranjoScore, naranjoLevel, DRP,
   TECH_DEVICES, TECH_DEVICE_GROUPS, MAX_TECH_CHECKS, techScore, guessTechDevice, DRP_NOTE_TEMPLATES,
+  DRP_GUIDES, TECH_GUIDE, TECH_DEVICE_TIPS,
 } from "./constants.js";
 import {
   state, on, lock, unlock, getActivePharmacist, getLastWard, setLastWard, isDemo, lsGet, lsSet,
@@ -40,7 +41,7 @@ let draftOffer = null;    // ฉบับร่างที่ยังรอผ
 let currentAlerts = [];   // ประวัติแพ้ยา/ADR ของ AN ที่กำลังกรอก
 let warnedDrug = "";      // ยาที่แจ้งเตือนแพ้ไปแล้ว (เตือนครั้งเดียวต่อยา)
 let currentAnLogs = [];   // ประวัติบันทึกของ AN ที่กำลังกรอก (ใช้หาประวัติแพ้ยาในสรุป HOSxP)
-// ปัญหาที่บันทึกต่อเนื่องของ AN เดียวกัน (ปุ่ม "บันทึก + ปัญหาถัดไป") → รวมเป็นสรุปเดียวตอนบันทึกปัญหาสุดท้าย
+// ปัญหาที่บันทึกต่อเนื่องของ AN เดียวกัน (ปุ่ม "➕ เพิ่มปัญหาของ AN นี้" ในหน้าสรุป) → รวมเป็นสรุปเดียวตอนบันทึกปัญหาสุดท้าย
 let batch = { an: "", items: [], history: [] };
 
 /** บันทึกได้โดยไม่มี DRP: มีผลประเมินเทคนิค และไม่มีขั้นตอนที่ "ก่อนสอน" ทำไม่ถูก */
@@ -57,6 +58,16 @@ let formSeq = 0;
  * @param {HTMLElement} root
  * @param {{ initial?: object, presets?: boolean, anLookup?: boolean, editingId?: string, compact?: boolean, multiDrug?: boolean }} opts
  */
+/** กล่อง "📖 แนวทางการประเมิน" แบบพับได้ (ข้อความช่วยจำ ไม่บันทึกลงฐานข้อมูล) */
+function guideHtml(title, { def = "", sections = [] } = {}, cls = "") {
+  return `<details class="guide-box ${cls}">
+    <summary><span aria-hidden="true">📖</span> ${escapeHtml(title)}</summary>
+    <div class="guide-body">
+      ${def ? `<p class="guide-def">${escapeHtml(def)}</p>` : ""}
+      ${sections.filter((x) => x.items?.length).map((x) => `${x.head ? `<p class="guide-head">${escapeHtml(x.head)}</p>` : ""}<${x.ordered ? "ol" : "ul"} class="guide-list">${x.items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</${x.ordered ? "ol" : "ul"}>`).join("")}
+    </div>
+  </details>`;
+}
 export function createLogForm(root, opts = {}) {
   const p = `lf${++formSeq}`;
   const { presets = true, anLookup = true, editingId = "", multiDrug = false } = opts;
@@ -154,6 +165,7 @@ export function createLogForm(root, opts = {}) {
           <h3 id="${p}-tech-title" class="section-title"><span class="sec-ico" aria-hidden="true">🫁</span>ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
           <span class="section-hint">เลือกอุปกรณ์ แล้วแตะ ก่อน/หลังสอน: <span class="whitespace-nowrap">ว่าง → ✓ → ✗</span></span>
         </div>
+        ${guideHtml("แนวทางการประเมินเทคนิคการใช้ยา", { sections: [{ head: "ขั้นตอนการประเมิน", items: TECH_GUIDE.steps, ordered: true }, { head: "แปลผลและการจัดการ", items: TECH_GUIDE.interpret }] }, "guide-tech")}
         <div id="${p}-tech-pick" class="space-y-2"></div>
         <div id="${p}-tech-list" class="space-y-3" aria-live="polite"></div>
       </section>
@@ -336,6 +348,7 @@ export function createLogForm(root, opts = {}) {
       const form = DRP_DETAIL_FORMS[key];
       return `<div class="drp-detail" data-detail="${key}">
         <p class="drp-detail-title">📝 ${escapeHtml(form.title)} <span class="font-normal text-slate-400">(ไม่บังคับ)</span></p>
+        ${DRP_GUIDES[key] ? guideHtml("แนวทางการประเมิน", { def: DRP_GUIDES[key].def, sections: [{ head: "ประเมินอย่างไร", items: DRP_GUIDES[key].check }, { head: "ควรบันทึก", items: [DRP_GUIDES[key].record].filter(Boolean) }] }) : ""}
         <div class="grid gap-3 sm:grid-cols-2">${form.fields.map((f) => `<div class="${f.type === "text" ? "" : "sm:col-span-2"}">${fieldHtml(key, f)}</div>`).join("")}</div>
       </div>`;
     }).join("");
@@ -417,6 +430,7 @@ export function createLogForm(root, opts = {}) {
           <input id="${id}-prod" type="text" class="field" data-tproduct="${dev.key}" list="${p}-drug-list" maxlength="120" autocomplete="off" placeholder="ชื่อยา/ผลิตภัณฑ์ (ไม่บังคับ) เช่น ${escapeHtml(dev.hint.replace(/^เช่น\s*/, "").split(/[,/]/)[0].trim())}" value="${escapeHtml(c.product ?? "")}" /></div>
         <div class="tech-summary" data-tsum="${dev.key}">${techSummaryHtml(c)}</div>
       </div>
+      ${TECH_DEVICE_TIPS[dev.key] ? guideHtml(`จุดสำคัญ & ข้อผิดพลาดที่พบบ่อย — ${dev.label}`, { sections: [{ items: TECH_DEVICE_TIPS[dev.key] }] }, "guide-device") : ""}
       <div class="tech-bulk">
         <button type="button" class="snippet-chip" data-tall="pre" data-tdev="${dev.key}">✓ ก่อนสอน ถูกทุกข้อ</button>
         <button type="button" class="snippet-chip" data-tall="post" data-tdev="${dev.key}">✓ หลังสอน ถูกทุกข้อ</button>
@@ -447,9 +461,12 @@ export function createLogForm(root, opts = {}) {
     renderTechSuggest();
     if (!show) return;
     renderTechPick();
+    // คงสถานะเปิด/ปิดของกล่องแนวทางรายอุปกรณ์ไว้หลังวาดใหม่
+    const openTips = new Set([...el.techList.querySelectorAll("[data-tpanel] > .guide-device[open]")].map((d) => d.parentElement.dataset.tpanel));
     el.techList.innerHTML = model.techChecks.length
       ? model.techChecks.map(techPanelHtml).join("")
       : `<p class="text-sm text-slate-500 px-1">เลือกอุปกรณ์ด้านบนเพื่อเปิดเช็กลิสต์ (สูงสุด ${MAX_TECH_CHECKS} อุปกรณ์ต่อบันทึก)</p>`;
+    openTips.forEach((k) => { const d = el.techList.querySelector(`[data-tpanel="${k}"] > .guide-device`); if (d) d.open = true; });
     if (wasHidden) el.tech.classList.add("anim-in");
   }
   /** แนะนำให้ประเมินเทคนิคเมื่อชื่อยาเป็นยาสูดพ่น/ปากกาฉีด */
@@ -909,6 +926,7 @@ export function init(appCtx) {
     </div>
     <section id="qlFollow" class="ql-follow mb-3" aria-label="ผู้ป่วยที่ต้องติดตามวันนี้" hidden></section>
     <div id="qlDraftBanner" aria-live="polite"></div>
+    <div id="qlCtxBar" class="ql-ctx-bar no-present" aria-hidden="true" inert></div>
     <form id="quickLogForm" novalidate autocomplete="off">
       <nav id="qlStepDots" class="step-nav mb-3" aria-label="ขั้นตอนการบันทึก" hidden>
         <ol class="step-dots">${STEPS.map((st, i) => `<li><button type="button" class="step-dot" data-goto="${i + 1}"><span class="step-no">${i + 1}</span><span class="step-name">${st}</span></button></li>`).join("")}</ol>
@@ -918,14 +936,14 @@ export function init(appCtx) {
         <button type="button" id="qlStepPrev" class="btn btn-ghost flex-1">← ย้อนกลับ</button>
         <button type="button" id="qlStepNext" class="btn btn-teal flex-1">ถัดไป →</button>
       </div>
-      <div class="action-bar mt-4 grid grid-cols-2 gap-2">
-        <button type="button" id="qlProgress" class="ql-progress" aria-live="polite" title="แตะเพื่อไปยังช่องที่ยังไม่ได้กรอก">
+      <div class="action-bar mt-4 grid grid-cols-1 gap-2">
+        <div id="qlProgress" class="ql-progress" title="แตะเพื่อไปยังช่องที่ยังไม่ได้กรอก">
           <span class="ql-progress-track" aria-hidden="true"><span class="ql-progress-fill"></span></span>
-          <span class="ql-progress-text"></span>
+          <span class="ql-progress-text" aria-live="polite"></span>
+          <span class="ql-miss" role="group" aria-label="ช่องบังคับที่ยังไม่ได้กรอก — แตะเพื่อไปยังช่องนั้น"></span>
           <span class="ql-kbd">Ctrl + Enter = บันทึก</span>
-        </button>
+        </div>
         <button type="submit" id="qlSubmitPrimary" class="btn btn-primary text-base">💾 บันทึกเคส</button>
-        <button type="button" id="qlSubmitNext" class="btn btn-soft !px-2 text-sm sm:text-base" title="บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม"><span class="sm:hidden">➕ บันทึก + ปัญหาถัดไป (AN เดิม)</span><span class="hidden sm:inline">➕ บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม</span></button>
       </div>
       <p id="qlBatchNote" class="mt-2 text-xs text-sky-800 bg-sky-50 border border-sky-100 rounded-xl px-3 py-2" hidden></p>
       <details id="qlPreview" class="ql-preview mt-3">
@@ -967,7 +985,37 @@ export function init(appCtx) {
     const next = order.slice(i + 1).find((n) => !n.value.trim()) ?? order[i + 1];
     next?.focus();
   });
-  document.getElementById("qlProgress").addEventListener("click", focusFirstMissing);
+  // แตะป้ายช่องที่ขาด → ไปยังช่องนั้นโดยตรง; แตะส่วนอื่นของแถบ → ไปช่องแรกที่ขาด
+  // แถบบริบทลอย (AN · Ward · ยา) — แสดงเมื่อเลื่อนผ่านการ์ด "ผู้ป่วย & บริบท" ไปแล้ว ให้รู้ตลอดว่ากำลังบันทึกเคสไหน
+  // ย้ายไปไว้ใต้ <body>: แท็บมีแอนิเมชัน transform ซึ่งทำให้ position: fixed อ้างอิงแท็บแทนหน้าจอ
+  document.body.appendChild(document.getElementById("qlCtxBar"));
+  const ctxSec = fields.querySelector('[data-sec="ctx"]');
+  if (ctxSec) {
+    // การ์ดผู้ป่วยพ้นขอบล่างของแถบหัวแอปแล้ว (หรือถูกซ่อนในโหมดทีละขั้น) → แสดงแถบบริบท
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      if (state.activeTab !== "log") return;
+      const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
+      const out = ctxSec.getBoundingClientRect().bottom < hdr + 4;
+      if (out !== ctxOut) { ctxOut = out; updateCtxBar(); }
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(check); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    fields.addEventListener("click", onScroll); // สลับขั้นในโหมดทีละขั้น
+  }
+  document.getElementById("qlCtxBar").addEventListener("click", (e) => {
+    if (!e.target.closest(".ql-ctx-btn") || !ctxSec) return;
+    if (stepper.on) goStep(1, { scroll: false });
+    const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
+    window.scrollTo({ top: Math.max(0, ctxSec.getBoundingClientRect().top + window.scrollY - hdr - 8), behavior: "smooth" });
+  });
+  document.getElementById("qlProgress").addEventListener("click", (e) => {
+    const pill = e.target.closest("[data-miss]");
+    const miss = pill && requiredStatus().find((i) => i.label === pill.dataset.miss && !i.ok);
+    if (miss) jumpTo(miss.node); else focusFirstMissing();
+  });
   // โหมดทีละขั้น
   document.getElementById("qlStepToggle").addEventListener("click", () => { setStepper(!stepper.on, { save: true }); });
   document.getElementById("qlStepPrev").addEventListener("click", () => goStep(stepper.cur - 1));
@@ -978,14 +1026,13 @@ export function init(appCtx) {
     if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
     if (state.activeTab !== "log" || document.querySelector(".modal-root") || !isActive()) return;
     e.preventDefault();
-    submit(e.shiftKey ? "next" : "primary");
+    submit();
   });
   updateProgress();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persistDraft.flush(); });
   window.addEventListener("pagehide", () => persistDraft.flush());
 
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
-  document.getElementById("qlSubmitNext").addEventListener("click", () => submit("next"));
   document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); batch = { an: "", items: [], history: [] }; updateBatchNote(); goStep(1, { scroll: false }); writeDraftNow(); updateProgress(); updatePreview(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
 
   // แถบ "ต้องติดตามวันนี้": แตะ AN → เริ่มบันทึกของ AN นั้นทันที
@@ -1052,15 +1099,47 @@ function requiredStatus() {
     { label: "การจัดการ", ok: v.interventions.length > 0, node: f.int },
   ];
 }
+let ctxOut = false;
+function updateCtxBar() {
+  const bar = document.getElementById("qlCtxBar");
+  if (!bar || !form) return;
+  const v = form.read();
+  const drugs = form.drugList();
+  const show = ctxOut && !!state.user && state.activeTab === "log" && !!(v.an || drugs.length);
+  if (show) {
+    const key = [v.an, v.ward, ...drugs].join("|");
+    if (bar.dataset.key !== key) {
+      bar.dataset.key = key;
+      bar.innerHTML = `<button type="button" class="ql-ctx-btn" title="แตะเพื่อกลับไปดู/แก้ข้อมูลผู้ป่วย"><span aria-hidden="true">📌</span><span class="ql-ctx-txt"><b>AN ${escapeHtml(v.an || "—")}</b>${v.ward ? ` · ${escapeHtml(v.ward)}` : ""}${drugs.length ? ` · 💊 ${escapeHtml(drugs.join(", "))}` : ""}</span></button>`;
+    }
+    const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
+    bar.style.setProperty("--ctx-top", `${Math.max(0, Math.round(hdr))}px`);
+  }
+  bar.classList.toggle("is-shown", show);
+  bar.setAttribute("aria-hidden", String(!show));
+  bar.inert = !show;
+}
 function updateProgress() {
   const btn = document.getElementById("qlProgress");
   if (!btn || !form) return;
+  updateCtxBar();
   const items = requiredStatus();
   const done = items.filter((i) => i.ok).length;
   const missing = items.filter((i) => !i.ok).map((i) => i.label);
   btn.querySelector(".ql-progress-fill").style.width = `${Math.round((done / items.length) * 100)}%`;
-  btn.querySelector(".ql-progress-text").textContent = missing.length ? `ครบ ${done}/${items.length} • ยังขาด: ${missing.join(", ")}` : `✓ ครบทุกช่องบังคับ (${items.length}/${items.length}) — พร้อมบันทึก`;
+  btn.querySelector(".ql-progress-text").textContent = missing.length ? `ครบ ${done}/${items.length} · ขาด` : "✓ ครบทุกช่องบังคับ — พร้อมบันทึก";
+  const box = btn.querySelector(".ql-miss");
+  const key = missing.join("|");
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.innerHTML = missing.map((m) => `<button type="button" class="ql-miss-pill" data-miss="${escapeHtml(m)}">${escapeHtml(m)}</button>`).join("");
+  }
+  const wasComplete = btn.classList.contains("is-complete");
   btn.classList.toggle("is-complete", !missing.length);
+  // ครบทุกช่องบังคับ → ปุ่มบันทึกเรืองแสงบอกว่า "พร้อมบันทึก"
+  const save = document.getElementById("qlSubmitPrimary");
+  save?.classList.toggle("is-ready", !missing.length);
+  if (!missing.length && !wasComplete && save) { save.classList.remove("ready-pop"); void save.offsetWidth; save.classList.add("ready-pop"); }
   if (stepper.on) document.querySelectorAll("#qlStepDots [data-goto]").forEach((b) => b.classList.toggle("is-done", stepMissing(Number(b.dataset.goto)).length === 0));
 }
 let progressRaf = 0;
@@ -1121,8 +1200,7 @@ function nextStep() {
   const miss = stepMissing(stepper.cur);
   if (miss.length) {
     toast(`ขั้นนี้ยังขาด: ${miss.map((m) => m.label).join(", ")}`, "warn", { duration: 2200 });
-    miss[0].node.scrollIntoView({ behavior: "smooth", block: "center" });
-    if (["INPUT", "SELECT", "TEXTAREA"].includes(miss[0].node.tagName)) setTimeout(() => miss[0].node.focus({ preventScroll: true }), 250);
+    jumpTo(miss[0].node);
     return;
   }
   goStep(stepper.cur + 1);
@@ -1159,9 +1237,16 @@ function updateBatchNote() {
 function focusFirstMissing() {
   const miss = requiredStatus().find((i) => !i.ok);
   if (!miss) { toast("กรอกช่องบังคับครบแล้ว — กดบันทึกได้เลย", "success", { duration: 1600 }); return; }
-  showStepOf(miss.node);
-  miss.node.scrollIntoView({ behavior: "smooth", block: "center" });
-  if (["INPUT", "SELECT", "TEXTAREA"].includes(miss.node.tagName)) setTimeout(() => miss.node.focus({ preventScroll: true }), 250);
+  jumpTo(miss.node);
+}
+/** เลื่อนไปยังช่อง + กะพริบกรอบให้สายตาหาเจอทันที */
+function jumpTo(node) {
+  if (!node) return;
+  showStepOf(node);
+  node.scrollIntoView({ behavior: "smooth", block: "center" });
+  node.classList.remove("jump-flash"); void node.offsetWidth; node.classList.add("jump-flash");
+  setTimeout(() => node.classList.remove("jump-flash"), 1400);
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => node.focus({ preventScroll: true }), 250);
 }
 
 /* ---------- ฉบับร่างอัตโนมัติ ---------- */
@@ -1253,10 +1338,10 @@ export function onSessionEnd() {
   form.el.anBanner.innerHTML = "";
   unlock("quicklog");
   setButtonLoading(document.getElementById("qlSubmitPrimary"), false);
-  setButtonLoading(document.getElementById("qlSubmitNext"), false);
   updateBatchNote();
   const fb = document.getElementById("qlFollow");
   if (fb) { fb.hidden = true; fb.innerHTML = ""; }
+  updateCtxBar();
 }
 export function onShow() {
   // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง
@@ -1371,13 +1456,12 @@ async function lookupAn() {
   });
 }
 
-async function submit(mode) {
+async function submit() {
   if (!form) return;
   if (!isActive()) { toast("บัญชีของคุณยังไม่ได้รับสิทธิ์บันทึกข้อมูล", "error"); return; }
   if (!lock("quicklog")) return; // กันกดซ้ำ
   const primary = document.getElementById("qlSubmitPrimary");
-  const next = document.getElementById("qlSubmitNext");
-  const btn = mode === "primary" ? primary : next;
+  const btn = primary;
   try {
     const v = form.validate();
     if (!v.ok) {
@@ -1406,7 +1490,6 @@ async function submit(mode) {
       }
     }
     setButtonLoading(btn, true, "กำลังตรวจสอบ…");
-    (btn === primary ? next : primary).disabled = true;
     // หลายยา ปัญหาเดียวกัน → บันทึกแยกยาละ 1 รายการ (ข้อมูลอื่นเหมือนกัน)
     const drugs = form.drugList();
     const payloads = drugs.map((d) => ({ ...payload, drugName: d }));
@@ -1444,28 +1527,17 @@ async function submit(mode) {
     }
     batch.saves = (batch.saves || 0) + 1; // จำนวนครั้งที่บันทึก = จำนวนปัญหา (หลายยาในครั้งเดียวนับ 1 ปัญหา)
     setLastWard(payload.ward);
-    if (mode === "primary") {
-      const done = batch;
-      batch = { an: "", items: [], history: [] };
-      form.reset({ keepContext: false });
-      clearDraft();
-      goStep(1, { scroll: false });
-      openSummaryModal(done.items, res, { history: done.history, problems: done.saves });
-    } else {
-      goStep(2, { scroll: false });
-      form.reset({ keepContext: true });
-      clearDraft();
-      const nTxt = payloads.length > 1 ? ` ${payloads.length} ยา` : "";
-      toast(res.status === "local" ? `บันทึกในเครื่องแล้ว${nTxt} (รอซิงค์) — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย` : `บันทึกแล้ว${nTxt} — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย`, res.status === "local" ? "warn" : "success");
-      form.el.an.dispatchEvent(new Event("input"));
-      setTimeout(() => form.el.drug.focus(), 50);
-    }
+    const done = batch;
+    batch = { an: "", items: [], history: [] };
+    form.reset({ keepContext: false });
+    clearDraft();
+    goStep(1, { scroll: false });
+    openSummaryModal(done.items, res, { history: done.history, problems: done.saves });
   } catch (err) {
     toast(mapFirebaseError(err, "บันทึกไม่สำเร็จ"), "error");
   } finally {
     setButtonLoading(btn, false);
     primary.disabled = false;
-    next.disabled = false;
     unlock("quicklog");
     updateProgress();
     updateBatchNote();

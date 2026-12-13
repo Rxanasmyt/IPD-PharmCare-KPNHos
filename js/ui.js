@@ -20,7 +20,9 @@ export function toast(message, type = "info", { duration } = {}) {
   const el = document.createElement("div");
   el.className = `toast toast-${type}`;
   el.setAttribute("role", type === "error" ? "alert" : "status");
-  el.innerHTML = `<span aria-hidden="true" class="font-bold">${TOAST_ICONS[type] ?? "ℹ"}</span><span class="flex-1">${escapeHtml(message)}</span><button type="button" aria-label="ปิดการแจ้งเตือน">✕</button>`;
+  const ms = duration ?? (type === "error" ? 6000 : 3200);
+  el.style.setProperty("--toast-dur", `${ms}ms`);
+  el.innerHTML = `<span aria-hidden="true" class="toast-ico">${TOAST_ICONS[type] ?? "ℹ"}</span><span class="flex-1">${escapeHtml(message)}</span><button type="button" aria-label="ปิดการแจ้งเตือน">✕</button>`;
   const remove = () => {
     if (!el.isConnected) return;
     el.classList.add("leaving");
@@ -29,7 +31,7 @@ export function toast(message, type = "info", { duration } = {}) {
   el.querySelector("button").addEventListener("click", remove);
   container.appendChild(el);
   while (container.children.length > 4) container.firstElementChild.remove();
-  setTimeout(remove, duration ?? (type === "error" ? 6000 : 3200));
+  setTimeout(remove, ms);
 }
 
 /* ---------- Modal ---------- */
@@ -74,7 +76,15 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
     document.removeEventListener("keydown", onKey, true);
     const i = modalStack.indexOf(api);
     if (i >= 0) modalStack.splice(i, 1);
-    root.remove();
+    // แอนิเมชันปิดสั้น ๆ: เปลี่ยนชื่อคลาสทันที (ไม่ให้ตัวเลือก .modal-root จับได้อีก) แล้วค่อยถอดออก
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) root.remove();
+    else {
+      root.className = "modal-closing";
+      root.setAttribute("aria-hidden", "true");
+      root.inert = true;
+      setTimeout(() => root.remove(), 170);
+    }
     if (!modalStack.length) document.body.style.overflow = "";
     try { previouslyFocused?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
     try { onClose?.(reason); } catch (err) { console.error(err); }

@@ -106,7 +106,7 @@ export function createLogForm(root, opts = {}) {
         </div>
         <div>
           <span class="field-label">ที่มาของการพบปัญหา<span class="req">*</span></span>
-          <div id="${p}-source" class="seg seg-wrap w-full"></div>
+          <div id="${p}-source" class="seg seg-wrap seg-source w-full grid grid-cols-1 sm:grid-cols-3"></div>
         </div>
       </section>
 
@@ -129,7 +129,7 @@ export function createLogForm(root, opts = {}) {
       <section class="card card-pad space-y-3" data-sec="drug" data-step="2" aria-labelledby="${p}-drug-title">
         <h3 id="${p}-drug-title" class="section-title"><span class="sec-ico" aria-hidden="true">💊</span>ยา & ความเสี่ยง</h3>
         <div>
-          <label class="field-label flex items-center gap-2" for="${p}-drug">ชื่อยา<span class="req">*</span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
+          <label class="field-label flex items-center gap-2" for="${p}-drug"><span>ชื่อยา<span class="req">*</span></span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
           <div class="input-clear-wrap">
             <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" placeholder="พิมพ์เพื่อค้นหาจากรายการยา" maxlength="120" required />
             <button type="button" id="${p}-drug-clear" class="input-clear" aria-label="ล้างชื่อยา" hidden>✕</button>
@@ -143,8 +143,8 @@ export function createLogForm(root, opts = {}) {
           <div id="${p}-techsug" class="flex flex-wrap gap-1.5 mt-2" hidden></div>
         </div>
         <div>
-          <span class="field-label">แท็กความเสี่ยง / บริบท <span class="font-normal text-slate-400">(เลือกได้หลายข้อ)</span></span>
-          <div id="${p}-risk" class="flex flex-wrap gap-2"></div>
+          <span class="field-label">แท็กความเสี่ยง / บริบท <span class="font-normal text-slate-400">(เลือกได้หลายข้อ)</span><span class="sel-count" data-count="risk" hidden></span></span>
+          <div id="${p}-risk" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
       </section>
 
@@ -164,13 +164,13 @@ export function createLogForm(root, opts = {}) {
       <section class="card card-pad space-y-3" data-sec="drp" data-step="3" aria-labelledby="${p}-drp-title">
         <h3 id="${p}-drp-title" class="section-title"><span class="sec-ico" aria-hidden="true">🧩</span>ปัญหา DRP & การจัดการ</h3>
         <div>
-          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span></span>
-          <div id="${p}-drp" class="flex flex-wrap gap-2"></div>
+          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span><span class="sel-count" data-count="drp" hidden></span></span>
+          <div id="${p}-drp" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
         <div id="${p}-drpdet" class="space-y-3" aria-live="polite"></div>
         <div>
-          <span class="field-label">การจัดการของเภสัชกร<span class="req">*</span> <span class="font-normal text-slate-400">— ชิปเส้นประ = แนะนำตามแท็กที่เลือก</span></span>
-          <div id="${p}-int" class="flex flex-wrap gap-2"></div>
+          <span class="field-label">การจัดการของเภสัชกร<span class="req">*</span> <span class="font-normal text-slate-400">— ชิปเส้นประ = แนะนำตามแท็กที่เลือก</span><span class="sel-count" data-count="int" hidden></span></span>
+          <div id="${p}-int" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
       </section>
 
@@ -872,6 +872,13 @@ export function createLogForm(root, opts = {}) {
       tech: cleanTechChecks(model.techChecks).length > 0,
     };
     for (const [k, ok] of Object.entries(done)) root.querySelector(`[data-sec="${k}"]`)?.classList.toggle("is-done", ok);
+    // ตัวนับ "เลือก N" ที่หัวกลุ่มชิป — กวาดตาตรวจได้ว่าเลือกไว้กี่ข้อ (กลุ่มยาวต้องเลื่อนดู)
+    const counts = { risk: model.riskTags.size, drp: model.drpCategories.size, int: model.interventions.size };
+    root.querySelectorAll("[data-count]").forEach((b) => {
+      const n = counts[b.dataset.count] ?? 0;
+      b.hidden = !n;
+      b.textContent = n ? `เลือก ${n}` : "";
+    });
   }
   let secRaf = 0;
   const scheduleSections = () => { cancelAnimationFrame(secRaf); secRaf = requestAnimationFrame(updateSections); };

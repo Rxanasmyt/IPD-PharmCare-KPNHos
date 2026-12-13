@@ -652,3 +652,50 @@ export function initials(name) {
 export function shortId(prefix = "id") {
   return `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
+
+/* ---------- คุณภาพข้อมูล ---------- */
+/** ช่วงค่าที่เป็นไปได้ของค่าแล็บ/ค่าทางคลินิกที่พบบ่อย — ใช้จับทศนิยมผิด/หน่วยผิด (ไม่ใช่ค่าปกติ) */
+const VALUE_RANGES = [
+  { label: "INR", re: /(?<![a-z])inr\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 0.5, max: 15 },
+  { label: "CrCl", re: /(?<![a-z])(?:crcl|clcr)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 1, max: 250 },
+  { label: "eGFR", re: /(?<![a-z])egfr\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 1, max: 200 },
+  { label: "SCr", re: /(?<![a-z])(?:scr|s\.cr|creatinine)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 0.1, max: 20, hint: "ถ้าเป็น µmol/L ให้หาร 88.4 เป็น mg/dL" },
+  { label: "K", re: /(?<![a-z])k\+?\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(?:meq|mmol)?/gi, min: 1.5, max: 9 },
+  { label: "Na", re: /(?<![a-z])na\+?\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 100, max: 185 },
+  { label: "DTX/FBS", re: /(?<![a-z])(?:dtx|fbs|cbg)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 10, max: 1500 },
+  { label: "น้ำหนัก", re: /(?:น้ำหนัก|นน\.?|(?<![a-z])bw)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 0.5, max: 300 },
+  { label: "อายุ", re: /อายุ\s*[:=]?\s*(\d+(?:\.\d+)?)\s*ปี/g, min: 0, max: 120 },
+];
+/** หาค่าที่อยู่นอกช่วงที่เป็นไปได้ในข้อความค่าทางคลินิก → [{ label, value, min, max, hint }] */
+export function implausibleValues(text) {
+  const t = str(text);
+  const out = [];
+  for (const r of VALUE_RANGES) {
+    for (const m of t.matchAll(r.re)) {
+      const v = Number(m[1]);
+      if (Number.isFinite(v) && (v < r.min || v > r.max)) out.push({ label: r.label, value: m[1], min: r.min, max: r.max, hint: r.hint ?? "" });
+    }
+  }
+  return out;
+}
+const UNFILLED_RE = /\.\.\.|…/;
+/** ปัญหาคุณภาพข้อมูลของบันทึกที่บันทึกแล้ว (ใช้กรอง "ข้อมูลไม่ครบ" ในประวัติ) → ข้อความสั้น ๆ */
+export function logQualityIssues(l) {
+  const out = [];
+  const note = str(l?.clinicalNote).trim();
+  const det = l?.drpDetails ?? {};
+  const drps = arr(l?.drpCategories);
+  const dk = (k) => DRP_CATEGORIES.find((d) => d.key === k)?.value;
+  const detTxt = Object.values(det).flatMap((r) => Object.values(r ?? {})).filter((x) => typeof x === "string");
+  if ([l?.clinicalValues, note, ...detTxt].some((x) => UNFILLED_RE.test(str(x)))) out.push("มีช่อง “...” ที่ยังไม่ได้กรอก");
+  if (l?.outcomeStatus === "Rejected" && !note) out.push("ไม่ยอมรับ แต่ไม่ระบุเหตุผล");
+  if (l?.outcomeStatus === "Modified" && !note) out.push("ยอมรับบางส่วน แต่ไม่ระบุว่าปรับอย่างไร");
+  if (Number(l?.severityLevel) === 3 && !note) out.push("ระดับ 3 แต่ไม่มีรายละเอียด");
+  const bare = !note && !str(l?.clinicalValues).trim();
+  if ((drps.includes(dk("OVERDOSE")) && !str(det.OVERDOSE?.recommended).trim() && bare) || (drps.includes(dk("SUBDOSE")) && !str(det.SUBDOSE?.recommended).trim() && bare)) out.push("DRP ขนาดยา แต่ไม่ระบุขนาดยาที่แนะนำ");
+  if (drps.includes(dk("DDI")) && !str(det.DDI?.pairDrug).trim() && !note) out.push("DDI แต่ไม่ระบุยาคู่");
+  if (drps.includes(dk("ADR")) && !str(det.ADR?.reaction).trim() && !note) out.push("ADR แต่ไม่ระบุอาการ");
+  const bad = implausibleValues(l?.clinicalValues);
+  if (bad.length) out.push(`ค่าผิดปกติ: ${bad.map((b) => `${b.label} ${b.value}`).join(", ")}`);
+  return out;
+}

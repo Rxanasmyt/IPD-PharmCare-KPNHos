@@ -1151,3 +1151,6 @@ ol.guide-list { list-style: decimal; }
 .crcl-out { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem; min-height: 3.2rem; padding: .7rem .9rem; border-radius: .9rem; background: #f0fdfa; border: 1px solid #99f6e4; color: #134e4a; }
 .crcl-out b { font-size: 1.6rem; line-height: 1; }
 .crcl-out small { flex-basis: 100%; color: #475569; }
+
+/* ---------- ตัวกรอง "ข้อมูลไม่ครบ" ในประวัติ ---------- */
+.quality-note { font-size: .8rem; line-height: 1.5; padding: .4rem .65rem; border-radius: .6rem; color: #92400e; background: #fffbeb; border: 1px dashed #fcd34d; }

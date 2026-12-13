@@ -785,6 +785,7 @@ export const HISTORY_QUICK_FILTERS = Object.freeze([
   { id: "all", label: "ทั้งหมด" },
   { id: "pending", label: "⏳ รอติดตามผล (Pending)", withCount: true },
   { id: "highlight", label: "⭐ เคสเด่น" },
+  { id: "incomplete", label: "🧹 ข้อมูลไม่ครบ", withCount: true },
   { id: "HAD", label: "⚠️ HAD", risk: RISK.HAD },
   { id: "AMS", label: "🦠 AMS", risk: RISK.AMS },
   { id: "WARFARIN", label: "🩸 Warfarin", risk: RISK.WARFARIN },

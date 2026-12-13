@@ -23,7 +23,7 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { createLog, fetchLogsByAn } from "./data-service.js";
@@ -1361,6 +1361,8 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
   for (const [k, rec] of Object.entries(v.drpDetails ?? {})) {
     for (const [fid, val] of Object.entries(rec ?? {})) if (typeof val === "string" && unfilled(val)) ph.push([`แบบฟอร์ม DRP`, f.drpDet.querySelector(`[data-dk="${k}"][data-df="${fid}"]`) || f.drp]);
   }
+  // ค่าที่เป็นไปไม่ได้ (ทศนิยม/หน่วยผิด) เช่น INR 35, K 45, SCr 120 (µmol/L)
+  for (const b of implausibleValues(v.clinicalValues)) out.push({ msg: `ค่า ${b.label} ${b.value} อยู่นอกช่วงที่เป็นไปได้ (${b.min}–${b.max}) — ตรวจจุดทศนิยม/หน่วย${b.hint ? ` (${b.hint})` : ""}`, node: f.values });
   if (ph.length) out.push({ msg: `ยังมีช่อง “...” จากแม่แบบที่ยังไม่ได้กรอกใน${[...new Set(ph.map((x) => x[0]))].join(", ")} — กรอกค่าจริงหรือลบออก (ข้อความนี้จะไปอยู่ในสรุป HOSxP)`, node: ph[0][1] });
   if (v.severityLevel === 3 && !note) out.push({ msg: "เลือกระดับ 3 (ป้องกันอันตรายรุนแรง) แต่ยังไม่มีรายละเอียด — ควรระบุเหตุผลไว้อ้างอิงผลงาน", node: f.note });
   if (v.outcomeStatus === "Rejected" && !note) out.push({ msg: "ผลเป็น “ไม่ยอมรับ” — ควรระบุเหตุผลของแพทย์ในรายละเอียด", node: f.note });

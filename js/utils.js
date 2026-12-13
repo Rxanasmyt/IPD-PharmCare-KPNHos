@@ -553,10 +553,19 @@ export function formatHosxpNote(logs, opts = {}) {
     `AN ${dash(last.an)} Ward ${wards.length ? wards.join(", ") : "-"}`,
   ];
   if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertText).join("; ")}`);
-  list.forEach((l, i) => {
+  // หลายยาที่ปัญหา/การจัดการ/ผลเหมือนกันทุกอย่าง (บันทึกแบบ "หลายยา ปัญหาเดียวกัน") → รวมเป็นปัญหาเดียว
+  const sig = (l) => arr(l.techChecks).length ? null : JSON.stringify([str(l.serviceDate), arr(l.drpCategories), str(l.clinicalValues).trim(), str(l.clinicalNote).trim(), l.drpDetails ?? {}, arr(l.interventions), str(l.outcomeStatus)]);
+  const probs = [];
+  for (const l of list) {
+    const k = sig(l);
+    const prev = probs[probs.length - 1];
+    if (k && prev && prev.k === k) prev.drugs.push(dash(l.drugName));
+    else probs.push({ k, l, drugs: [dash(l.drugName)] });
+  }
+  probs.forEach(({ l, drugs }, i) => {
     const drp = arr(l.drpCategories);
     const tech = formatTechCheckLines(l);
-    lines.push("", `${list.length > 1 ? `ปัญหาที่ ${i + 1}: ` : "ปัญหา: "}${dash(l.drugName)}${multiDate ? ` (${hosxpDate(l.serviceDate)})` : ""}`);
+    lines.push("", `${probs.length > 1 ? `ปัญหาที่ ${i + 1}: ` : "ปัญหา: "}${[...new Set(drugs)].join(", ")}${multiDate ? ` (${hosxpDate(l.serviceDate)})` : ""}`);
     lines.push(`- DRP: ${drp.length ? drp.join(", ") : tech.length ? "ประเมินเทคนิคการใช้ยา (ไม่พบปัญหา)" : "-"}`);
     if (str(l.clinicalValues).trim()) lines.push(`- ข้อมูลทางคลินิก: ${str(l.clinicalValues).trim()}`);
     formatDrpDetailLines(l).forEach((t) => lines.push(`- ${t}`));

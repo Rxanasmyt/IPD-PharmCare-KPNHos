@@ -75,9 +75,10 @@ function dueSoaps() {
   }
   return [...map.values()];
 }
-function groups() {
-  const pend = state.pendingLogs.filter((l) => !filters.ward || l.ward === filters.ward);
-  const due = dueSoaps().filter((n) => !filters.ward || n.ward === filters.ward);
+/** รายการ AN ที่มีงานค้าง (DRP Pending / SOAP ถึงกำหนด) — ใช้ทั้งแท็บนี้และแถบ "ต้องติดตามวันนี้" ในหน้าบันทึก */
+export function followUpAns(ward = "") {
+  const pend = state.pendingLogs.filter((l) => !ward || l.ward === ward);
+  const due = dueSoaps().filter((n) => !ward || n.ward === ward);
   const byAn = new Map();
   const get = (an, ward) => {
     if (!byAn.has(an)) byAn.set(an, { an, ward, pending: [], soap: null });
@@ -87,11 +88,16 @@ function groups() {
   due.forEach((n) => { const g = get(n.an, n.ward); g.soap = n; g.ward = g.ward || n.ward; });
   const adrByAn = new Map();
   state.adrLogs.forEach((l) => { if (!adrByAn.has(l.an)) adrByAn.set(l.an, []); adrByAn.get(l.an).push(l); });
-  const wards = new Map();
   for (const g of byAn.values()) {
     g.alerts = adrAlerts(adrByAn.get(g.an) ?? []);
     g.pending.sort((a, b) => a.serviceDate.localeCompare(b.serviceDate));
     g.oldest = [g.pending[0]?.serviceDate, g.soap?.followUpDate].filter(Boolean).sort()[0] ?? "";
+  }
+  return [...byAn.values()];
+}
+function groups() {
+  const wards = new Map();
+  for (const g of followUpAns(filters.ward)) {
     const w = g.ward || "-";
     if (!wards.has(w)) wards.set(w, []);
     wards.get(w).push(g);

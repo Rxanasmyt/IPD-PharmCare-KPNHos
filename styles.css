@@ -1154,3 +1154,13 @@ ol.guide-list { list-style: decimal; }
 
 /* ---------- ตัวกรอง "ข้อมูลไม่ครบ" ในประวัติ ---------- */
 .quality-note { font-size: .8rem; line-height: 1.5; padding: .4rem .65rem; border-radius: .6rem; color: #92400e; background: #fffbeb; border: 1px dashed #fcd34d; }
+
+/* ---------- เคสรอติดตามผลของ AN (อัปเดตผลเคสเดิมจากฟอร์มบันทึก) ---------- */
+.ql-pend { margin-top: .5rem; padding: .6rem .7rem; border-radius: .9rem; background: #fffbeb; border: 1px solid #fde68a; animation: chipPop .22s var(--ease-spring); }
+.ql-pend-title { font-size: .8rem; line-height: 1.5; color: #78350f; margin-bottom: .45rem; }
+.ql-pend-list { display: grid; gap: .4rem; }
+.ql-pend-item { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; padding: .45rem .55rem; border-radius: .7rem; background: #fff; border: 1px solid #fef3c7; font-size: .82rem; transition: border-color .2s ease-out, box-shadow .2s ease-out; }
+.ql-pend-item.is-match { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, .18); }
+.ql-pend-info { flex: 1 1 12rem; min-width: 0; }
+.ql-pend-acts { display: flex; flex-wrap: wrap; gap: .3rem; }
+@media (prefers-reduced-motion: reduce) { .ql-pend { animation: none; } }

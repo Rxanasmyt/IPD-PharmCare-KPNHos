@@ -26,9 +26,9 @@ import {
   outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
-import { createLog, fetchLogsByAn } from "./data-service.js";
+import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
-import { getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
+import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
   loadMyPresets, saveMyPresets, MAX_MY_PRESETS,
@@ -220,6 +220,7 @@ export function createLogForm(root, opts = {}) {
           </div>
         </div>
         <div id="${p}-an-banner" aria-live="polite"></div>
+        ${anLookup ? `<div id="${p}-pend" class="ql-pend" aria-live="polite" hidden></div>` : ""}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="field-label" for="${p}-ward">หอผู้ป่วย (Ward)<span class="req">*</span></label>
@@ -339,7 +340,7 @@ export function createLogForm(root, opts = {}) {
   </div>`;
 
   const el = {
-    date: $(`#${p}-date`, root), an: $(`#${p}-an`, root), anClear: $(`#${p}-an-clear`, root), anBanner: $(`#${p}-an-banner`, root),
+    date: $(`#${p}-date`, root), an: $(`#${p}-an`, root), anClear: $(`#${p}-an-clear`, root), anBanner: $(`#${p}-an-banner`, root), pend: $(`#${p}-pend`, root),
     ward: $(`#${p}-ward`, root), pharm: $(`#${p}-pharm`, root), pharmList: $(`#${p}-pharm-list`, root),
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
     drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
@@ -1127,6 +1128,8 @@ export function init(appCtx) {
   });
   // แตะป้ายช่องที่ขาด → ไปยังช่องนั้นโดยตรง; แตะส่วนอื่นของแถบ → ไปช่องแรกที่ขาด
   // แถบบริบทลอย (AN · Ward · ยา) — แสดงเมื่อเลื่อนผ่านการ์ด "ผู้ป่วย & บริบท" ไปแล้ว ให้รู้ตลอดว่ากำลังบันทึกเคสไหน
+  form.el.pend?.addEventListener("click", onPendClick);
+  on("pending-logs", () => renderPend());
   // ย้ายไปไว้ใต้ <body>: แท็บมีแอนิเมชัน transform ซึ่งทำให้ position: fixed อ้างอิงแท็บแทนหน้าจอ
   document.body.appendChild(document.getElementById("qlCtxBar"));
   const ctxSec = fields.querySelector('[data-sec="ctx"]');
@@ -1263,6 +1266,7 @@ function updateProgress() {
   const btn = document.getElementById("qlProgress");
   if (!btn || !form) return;
   updateCtxBar();
+  renderPend();
   const items = requiredStatus();
   const done = items.filter((i) => i.ok).length;
   const missing = items.filter((i) => !i.ok).map((i) => i.label);
@@ -1381,6 +1385,12 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
     if (v.drpCategories.includes(DRP[k]) && !hasTxt(det[k]?.recommended) && bare) out.push({ msg: `DRP ${label} แต่ยังไม่ระบุขนาดยาที่แนะนำ — ทีมจะไม่ทราบว่าเสนอให้ปรับเป็นเท่าไร`, node: detNode(k, "recommended") });
   }
   if (v.drpCategories.includes(DRP.DDI) && !hasTxt(det.DDI?.pairDrug) && !note) out.push({ msg: "DRP ปฏิกิริยาระหว่างยา แต่ยังไม่ระบุยาที่เกิดปฏิกิริยาด้วย", node: detNode("DDI", "pairDrug") });
+  if (v.outcomeStatus === "Pending" && !note) out.push({ msg: "ผลเป็น “รอติดตามผล” — ควรระบุสิ่งที่ต้องติดตามในรายละเอียด (เช่น รอผล trough / รอแพทย์ตอบ) ให้คนรับเวรต่อรู้", node: f.note });
+  // ยาเดียวกันมีเคส Pending ค้างอยู่ → อาจเป็นการติดตามผลเคสเดิม (บันทึกใหม่จะนับซ้ำ)
+  if (history) {
+    const open = openPendingOf(v.an, fm.drugList());
+    if (open.length) out.push({ msg: `${open[0].drugName} ของ AN นี้มีเคส “รอติดตามผล” ค้างอยู่ (${formatServiceDate(open[0].serviceDate)}) — ถ้าเป็นการติดตามผลเคสเดิม ให้อัปเดตผลในกล่อง ⏳ ใต้ช่อง AN แทนการบันทึกใหม่ (กันนับซ้ำ)`, node: f.pend || f.an });
+  }
   if (v.outcomeStatus === "Modified" && !note) out.push({ msg: "ผลเป็น “ยอมรับบางส่วน” — ควรระบุว่าแพทย์ปรับอย่างไรในรายละเอียด", node: f.note });
   // AN เดิมเคยบันทึกที่หอผู้ป่วยอื่น → อาจพิมพ์ AN/Ward ผิด (หรือย้ายหอผู้ป่วย)
   const prev = history && [...currentAnLogs].reverse().find((l) => normalizeAn(l.an) === v.an && l.ward);
@@ -1524,6 +1534,7 @@ export function onSessionEnd() {
   const fb = document.getElementById("qlFollow");
   if (fb) { fb.hidden = true; fb.innerHTML = ""; }
   updateCtxBar();
+  renderPend();
 }
 export function onShow() {
   // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง
@@ -1567,6 +1578,56 @@ function checkAllergyDrug() {
   if (hit && warnedDrug !== hit.drug.toLowerCase()) {
     warnedDrug = hit.drug.toLowerCase();
     toast(`⚠️ ผู้ป่วยเคยแพ้/เกิด ADR จาก ${hit.drug} — ตรวจสอบก่อนบันทึก`, "error", { duration: 6000 });
+  }
+}
+
+/* ---------- เคส Pending ของ AN นี้ → อัปเดตผลเคสเดิมได้ทันที (กันบันทึกเคสติดตามซ้ำเป็นเคสใหม่) ---------- */
+function openPendingOf(an, drugs = []) {
+  if (!an) return [];
+  const list = state.pendingLogs.filter((l) => normalizeAn(l.an) === an && l.outcomeStatus === "Pending" && canQuickResolve(l));
+  return drugs.length ? list.filter((l) => drugs.some((d) => drugMatches(l.drugName, d))) : list;
+}
+function renderPend() {
+  const box = form?.el.pend;
+  if (!box) return;
+  const an = normalizeAn(form.el.an.value);
+  const list = openPendingOf(an).slice(0, 4);
+  const drugs = form.drugList();
+  // วาดใหม่เฉพาะเมื่อรายการ/ยาที่ตรงเปลี่ยน (ไม่ทำให้ปุ่มที่กำลังกดหาย)
+  const key = list.map((l) => `${l.id}:${drugs.some((d) => drugMatches(l.drugName, d)) ? 1 : 0}`).join("|");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.hidden = !list.length;
+  if (!list.length) { box.innerHTML = ""; return; }
+  box.innerHTML = `<p class="ql-pend-title">⏳ เคสรอติดตามผลของ AN ${escapeHtml(an)} — ถ้าวันนี้เป็นการ<b>ติดตามผลเคสเดิม</b> ให้อัปเดตผลที่นี่ (ไม่ต้องบันทึกเคสใหม่ ป้องกันนับซ้ำ)</p>
+    <ul class="ql-pend-list">${list.map((l) => `<li class="ql-pend-item${drugs.some((d) => drugMatches(l.drugName, d)) ? " is-match" : ""}">
+      <span class="ql-pend-info"><b>💊 ${escapeHtml(l.drugName || "-")}</b> <span class="text-slate-500">• ${escapeHtml(formatServiceDate(l.serviceDate))} • ${escapeHtml(arr(l.drpCategories).map((d) => DRP_CATEGORIES.find((c) => c.value === d)?.short ?? d).join(", ") || "-")}</span></span>
+      <span class="ql-pend-acts" role="group" aria-label="อัปเดตผล ${escapeHtml(l.drugName || "")}">
+        <button type="button" class="btn btn-sm btn-soft" data-pres="Accepted" data-pid="${escapeHtml(l.id)}">✓ ยอมรับ</button>
+        <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-pres="Modified" data-pid="${escapeHtml(l.id)}">≈ บางส่วน</button>
+        <button type="button" class="btn btn-sm btn-danger" data-pres="Rejected" data-pid="${escapeHtml(l.id)}">✕ ไม่ยอมรับ</button>
+      </span></li>`).join("")}</ul>`;
+}
+async function onPendClick(e) {
+  const b = e.target.closest("[data-pres]");
+  if (!b) return;
+  const log = state.pendingLogs.find((l) => l.id === b.dataset.pid);
+  if (!log || !canQuickResolve(log)) { toast("ไม่สามารถอัปเดตสถานะรายการนี้ได้", "error"); return; }
+  const key = `resolve:${log.id}`;
+  if (!lock(key)) return;
+  setButtonLoading(b, true, "…");
+  try {
+    const res = await resolvePending(log.id, b.dataset.pres, log);
+    toast(`อัปเดตผล ${log.drugName} (AN ${log.an}) เป็น ${outcomeMeta(b.dataset.pres).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
+    // ซ่อนทันที (ไม่ต้องรอ realtime) แล้วให้รายการต้องติดตามวันนี้อัปเดตตาม
+    b.closest(".ql-pend-item")?.remove();
+    if (!form.el.pend.querySelector(".ql-pend-item")) form.el.pend.hidden = true;
+    scheduleFollow();
+  } catch (err) {
+    toast(mapFirebaseError(err, "อัปเดตสถานะไม่สำเร็จ"), "error");
+    setButtonLoading(b, false);
+  } finally {
+    unlock(key);
   }
 }
 

@@ -1220,6 +1220,24 @@ function sanityWarnings(v) {
   if (v.riskTags.includes(RISK.WARFARIN) && !/(?<![a-z])inr(?![a-z])/i.test(text)) out.push({ msg: "แท็ก Warfarin/ยาต้านการแข็งตัวของเลือด แต่ยังไม่มีค่า INR", node: f.values });
   if (v.riskTags.includes(RISK.PEDS) && !/น้ำหนัก|นน\.?|(?<![a-z])(kg|bw)(?![a-z])/i.test(text)) out.push({ msg: "ผู้ป่วยเด็ก แต่ยังไม่มีน้ำหนัก (ใช้คำนวณขนาดยา mg/kg)", node: f.values });
   if (v.drpCategories.includes(DRP.ADR) && !str(v.drpDetails?.ADR?.reaction).trim() && !note) out.push({ msg: "DRP เป็น ADR/แพ้ยา แต่ยังไม่ระบุอาการที่พบ", node: f.drp });
+  // รายละเอียด DRP ที่ขาดแล้วทีมอ่านสรุปไม่เข้าใจ
+  const det = v.drpDetails ?? {};
+  const hasTxt = (x) => !!str(x).trim();
+  const detNode = (k, fid) => f.drpDet.querySelector(`[data-dk="${k}"][data-df="${fid}"]`) || f.drp;
+  const bare = !note && !str(v.clinicalValues).trim();
+  for (const [k, label] of [["OVERDOSE", "ขนาดยาสูงเกินไป"], ["SUBDOSE", "ขนาดยาต่ำเกินไป"]]) {
+    if (v.drpCategories.includes(DRP[k]) && !hasTxt(det[k]?.recommended) && bare) out.push({ msg: `DRP ${label} แต่ยังไม่ระบุขนาดยาที่แนะนำ — ทีมจะไม่ทราบว่าเสนอให้ปรับเป็นเท่าไร`, node: detNode(k, "recommended") });
+  }
+  if (v.drpCategories.includes(DRP.DDI) && !hasTxt(det.DDI?.pairDrug) && !note) out.push({ msg: "DRP ปฏิกิริยาระหว่างยา แต่ยังไม่ระบุยาที่เกิดปฏิกิริยาด้วย", node: detNode("DDI", "pairDrug") });
+  if (v.outcomeStatus === "Modified" && !note) out.push({ msg: "ผลเป็น “ยอมรับบางส่วน” — ควรระบุว่าแพทย์ปรับอย่างไรในรายละเอียด", node: f.note });
+  // AN เดิมเคยบันทึกที่หอผู้ป่วยอื่น → อาจพิมพ์ AN/Ward ผิด (หรือย้ายหอผู้ป่วย)
+  const prev = [...currentAnLogs].reverse().find((l) => normalizeAn(l.an) === v.an && l.ward);
+  if (prev && v.ward && prev.ward !== v.ward) out.push({ msg: `AN ${v.an} บันทึกล่าสุดที่ “${prev.ward}” (${formatServiceDate(prev.serviceDate)}) แต่ครั้งนี้เลือก “${v.ward}” — ตรวจสอบ AN/Ward (หรือผู้ป่วยย้ายหอผู้ป่วย)`, node: f.ward });
+  // ยาที่ผู้ป่วยเคยแพ้/เกิด ADR — ต้องยืนยันก่อนบันทึก (ถ้าไม่ได้บันทึกเป็น DRP ADR อยู่แล้ว)
+  if (!v.drpCategories.includes(DRP.ADR)) {
+    const hit = form.drugList().map((d) => currentAlerts.find((a) => drugMatches(a.drug, d))).find(Boolean);
+    if (hit) out.unshift({ msg: `⚠️ ผู้ป่วยเคย${hit.isAllergy ? "แพ้" : "เกิด ADR จาก"} ${hit.drug}${hit.reaction ? ` (${hit.reaction})` : ""} — ยืนยันว่าตั้งใจบันทึกยานี้`, node: f.drug });
+  }
   const nDrugs = form.drugList().length;
   if (nDrugs > 1 && v.techChecks.length) out.push({ msg: `บันทึก ${nDrugs} ยาพร้อมผลประเมินเทคนิคการใช้ยา — ผลประเมินชุดเดียวกันจะถูกบันทึกซ้ำกับทุกยา (ควรบันทึกเฉพาะยาที่ประเมิน)`, node: f.drug });
   const days = Math.round((new Date(`${getTodayLocalDateString()}T00:00:00`) - new Date(`${v.serviceDate}T00:00:00`)) / 864e5);
@@ -1482,10 +1500,7 @@ async function submit() {
         cancelText: "กลับไปแก้ไข",
       });
       if (!go) {
-        const node = warns[0].node;
-        showStepOf(node);
-        node.scrollIntoView({ behavior: "smooth", block: "center" });
-        if (["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => node.focus({ preventScroll: true }), 250);
+        jumpTo(warns[0].node);
         return;
       }
     }

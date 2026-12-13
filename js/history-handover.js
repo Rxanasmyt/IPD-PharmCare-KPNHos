@@ -452,7 +452,7 @@ export function openAnThread(anRaw, opts = {}) {
   const body = document.createElement("div");
   body.innerHTML = `
     <div id="thAdr" class="mb-3 empty:hidden"></div>
-    <div id="thView" class="seg mb-3" role="tablist" aria-label="มุมมอง AN Thread">
+    <div id="thView" class="seg mb-3" role="group" aria-label="มุมมอง AN Thread">
       <button type="button" class="seg-btn" data-view="drp" aria-pressed="true">💊 บันทึก DRP <span id="thDrpCount" class="tabular-nums"></span></button>
       <button type="button" class="seg-btn" data-view="soap" aria-pressed="false">📝 SOAP Note <span id="thSoapCount" class="tabular-nums"></span></button>
     </div>

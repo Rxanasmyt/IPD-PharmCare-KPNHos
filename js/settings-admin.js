@@ -67,7 +67,7 @@ export function init(appCtx) {
         <section id="sRestoreSection" class="card card-pad space-y-2" aria-labelledby="sRestoreTitle" hidden>
           <h3 id="sRestoreTitle" class="section-title">♻️ กู้คืนจากไฟล์สำรอง <span class="badge badge-accepted">Admin</span></h3>
           <p class="text-xs text-slate-500">เลือกไฟล์ JSON ที่ได้จาก “💾 สำรองข้อมูล JSON” ในหน้า Dashboard — ระบบจะ<strong>เพิ่มเฉพาะรายการที่ยังไม่มี</strong> (ไม่เขียนทับข้อมูลปัจจุบัน) โดยคงผู้บันทึกและเวลาเดิมไว้</p>
-          <input type="file" id="sRestoreFile" accept="application/json,.json" class="sr-only" />
+          <input type="file" id="sRestoreFile" accept="application/json,.json" class="sr-only" aria-label="เลือกไฟล์สำรองข้อมูล JSON" tabindex="-1" />
           <button type="button" id="sRestoreBtn" class="btn btn-ghost btn-sm">📂 เลือกไฟล์สำรอง…</button>
         </section>
         <section class="card card-pad space-y-2" aria-labelledby="sSysTitle">

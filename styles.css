@@ -75,7 +75,7 @@ input, select, textarea { scroll-margin-top: 140px; scroll-margin-bottom: 140px;
 @media (hover: hover) { .btn-soft:hover:not(:disabled) { background: var(--c-brand-100); } }
 .btn-ghost { background: #fff; color: #334155; border-color: #e2e8f0; }
 @media (hover: hover) { .btn-ghost:hover:not(:disabled) { background: #f8fafc; border-color: #cbd5e1; } }
-.btn-danger { background: #fff1f2; color: var(--c-rose); border-color: #fecdd3; }
+.btn-danger { background: #fff1f2; color: #be123c; border-color: #fecdd3; } /* rose-700: ตัวอักษรบนพื้นชมพูอ่อนผ่านเกณฑ์ความต่างสี 4.5:1 */
 @media (hover: hover) { .btn-danger:hover:not(:disabled) { background: #ffe4e6; } }
 .btn-amber { background: #fffbeb; color: #b45309; border-color: #fde68a; }
 @media (hover: hover) { .btn-amber:hover:not(:disabled) { background: #fef3c7; } }
@@ -1004,6 +1004,9 @@ body { text-rendering: optimizeLegibility; }
   .dash-actions > .btn { justify-content: center; }
   .dash-actions > #dCopy { grid-column: 1 / -1; }
 }
+
+/* คำอธิบายสีเทาในป้ายช่อง/หัวข้อ (เช่น “ไม่บังคับ”): slate-400 จางเกินเกณฑ์ความต่างสี → ใช้ slate-500 */
+.field-label .text-slate-400, .section-title .text-slate-400, label .text-slate-400, .drp-detail-title .text-slate-400 { color: #64748b; }
 
 /* หลายยา ปัญหาเดียวกัน */
 .xdrug-row { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }

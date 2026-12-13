@@ -35,7 +35,7 @@ export function init(appCtx) {
       <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">ตั้งค่าข้อมูลมาตรฐาน & จัดการบัญชี/สิทธิ์</h2>
       <p class="text-sm text-slate-500">ข้อมูลมาตรฐานใช้ร่วมกันทั้งฝ่าย • การจัดการผู้ใช้สำหรับผู้ดูแลระบบ (Admin)</p>
     </div>
-    <div class="grid gap-3 lg:grid-cols-3 items-start">
+    <div class="grid grid-cols-1 gap-3 lg:grid-cols-3 items-start">
       <div class="space-y-3 lg:col-span-2">
         <section class="card card-pad space-y-3" aria-labelledby="sMasterTitle">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -67,7 +67,7 @@ export function init(appCtx) {
         <section id="sRestoreSection" class="card card-pad space-y-2" aria-labelledby="sRestoreTitle" hidden>
           <h3 id="sRestoreTitle" class="section-title">♻️ กู้คืนจากไฟล์สำรอง <span class="badge badge-accepted">Admin</span></h3>
           <p class="text-xs text-slate-500">เลือกไฟล์ JSON ที่ได้จาก “💾 สำรองข้อมูล JSON” ในหน้า Dashboard — ระบบจะ<strong>เพิ่มเฉพาะรายการที่ยังไม่มี</strong> (ไม่เขียนทับข้อมูลปัจจุบัน) โดยคงผู้บันทึกและเวลาเดิมไว้</p>
-          <input type="file" id="sRestoreFile" accept="application/json,.json" class="sr-only" />
+          <input type="file" id="sRestoreFile" accept="application/json,.json" class="sr-only" aria-label="เลือกไฟล์สำรองข้อมูล JSON" tabindex="-1" />
           <button type="button" id="sRestoreBtn" class="btn btn-ghost btn-sm">📂 เลือกไฟล์สำรอง…</button>
         </section>
         <section class="card card-pad space-y-2" aria-labelledby="sSysTitle">

@@ -145,7 +145,7 @@ function render() {
   el.body.innerHTML = g.map((w) => `
     <section class="space-y-2">
       <h3 class="section-title flex items-center gap-2">🏥 ${escapeHtml(w.ward)} <span class="badge badge-sev1 tabular-nums">${w.items.length} ราย</span></h3>
-      <div class="grid gap-2 lg:grid-cols-2">${w.items.map(anCard).join("")}</div>
+      <div class="grid gap-2 lg:grid-cols-2 items-start">${w.items.map(anCard).join("")}</div>
     </section>`).join("");
 }
 

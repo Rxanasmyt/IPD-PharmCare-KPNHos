@@ -62,7 +62,7 @@ export function init(appCtx) {
         <label class="sr-only" for="hWard">หอผู้ป่วย</label>
         <select id="hWard" class="field"></select>
         <label class="sr-only" for="hMonth">เดือน/ปี</label>
-        <input id="hMonth" type="month" class="field tabular-nums" title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" />
+        <div class="month-wrap"><input id="hMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">📅 ทุกเดือน (ล่าสุด)</span></div>
       </div>
       <div id="hQuick" class="scroll-row" role="group" aria-label="ตัวกรองด่วน"></div>
     </div>
@@ -326,7 +326,7 @@ function cardHtml(l) {
         <span class="block sm:inline sm:ml-1 tabular-nums">แก้ไขล่าสุด: ${escapeHtml(l.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(l.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}</span>
         ${l._pending ? `<span class="badge badge-sync ml-1">⏳ รอซิงค์ขึ้นระบบ</span>` : ""}
       </div>
-      <div class="flex flex-wrap gap-1.5">${actionButtons(l)}</div>
+      <div class="card-actions flex flex-wrap gap-1.5">${actionButtons(l)}</div>
     </div>
   </article>`;
 }
@@ -452,7 +452,7 @@ export function openAnThread(anRaw, opts = {}) {
   const body = document.createElement("div");
   body.innerHTML = `
     <div id="thAdr" class="mb-3 empty:hidden"></div>
-    <div id="thView" class="seg mb-3" role="tablist" aria-label="มุมมอง AN Thread">
+    <div id="thView" class="seg mb-3" role="group" aria-label="มุมมอง AN Thread">
       <button type="button" class="seg-btn" data-view="drp" aria-pressed="true">💊 บันทึก DRP <span id="thDrpCount" class="tabular-nums"></span></button>
       <button type="button" class="seg-btn" data-view="soap" aria-pressed="false">📝 SOAP Note <span id="thSoapCount" class="tabular-nums"></span></button>
     </div>

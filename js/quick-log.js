@@ -1138,10 +1138,12 @@ function sanityWarnings(v) {
   if (v.outcomeStatus === "Rejected" && !note) out.push({ msg: "ผลเป็น “ไม่ยอมรับ” — ควรระบุเหตุผลของแพทย์ในรายละเอียด", node: f.note });
   // ปรับขนาดตามไต (แท็ก Renal Dose หรือการจัดการ "คำนวณปรับขนาดตามไต/ตับ") → ควรมีค่าการทำงานของไต
   const renal = v.interventions.includes(INT.DOSE_CALC) || v.riskTags.includes(RISK.RENAL);
-  if (renal && !/crcl|egfr|scr|creat|ค่าไต|clcr|child|ast|alt|bilirubin/i.test(text)) out.push({ msg: "ปรับขนาดยาตามไต/ตับ แต่ยังไม่มีค่า CrCl / eGFR / SCr (หรือค่าการทำงานของตับ)", node: f.values });
-  if (v.riskTags.includes(RISK.WARFARIN) && !/inr/i.test(text)) out.push({ msg: "แท็ก Warfarin/ยาต้านการแข็งตัวของเลือด แต่ยังไม่มีค่า INR", node: f.values });
-  if (v.riskTags.includes(RISK.PEDS) && !/น้ำหนัก|นน\.?|kg|bw/i.test(text)) out.push({ msg: "ผู้ป่วยเด็ก แต่ยังไม่มีน้ำหนัก (ใช้คำนวณขนาดยา mg/kg)", node: f.values });
+  if (renal && !/(?<![a-z])(crcl|egfr|scr|creat[a-z]*|clcr|child|ast|alt|bilirubin|tbil)(?![a-z])|ค่าไต|ค่าตับ/i.test(text)) out.push({ msg: "ปรับขนาดยาตามไต/ตับ แต่ยังไม่มีค่า CrCl / eGFR / SCr (หรือค่าการทำงานของตับ)", node: f.values });
+  if (v.riskTags.includes(RISK.WARFARIN) && !/(?<![a-z])inr(?![a-z])/i.test(text)) out.push({ msg: "แท็ก Warfarin/ยาต้านการแข็งตัวของเลือด แต่ยังไม่มีค่า INR", node: f.values });
+  if (v.riskTags.includes(RISK.PEDS) && !/น้ำหนัก|นน\.?|(?<![a-z])(kg|bw)(?![a-z])/i.test(text)) out.push({ msg: "ผู้ป่วยเด็ก แต่ยังไม่มีน้ำหนัก (ใช้คำนวณขนาดยา mg/kg)", node: f.values });
   if (v.drpCategories.includes(DRP.ADR) && !str(v.drpDetails?.ADR?.reaction).trim() && !note) out.push({ msg: "DRP เป็น ADR/แพ้ยา แต่ยังไม่ระบุอาการที่พบ", node: f.drp });
+  const nDrugs = form.drugList().length;
+  if (nDrugs > 1 && v.techChecks.length) out.push({ msg: `บันทึก ${nDrugs} ยาพร้อมผลประเมินเทคนิคการใช้ยา — ผลประเมินชุดเดียวกันจะถูกบันทึกซ้ำกับทุกยา (ควรบันทึกเฉพาะยาที่ประเมิน)`, node: f.drug });
   const days = Math.round((new Date(`${getTodayLocalDateString()}T00:00:00`) - new Date(`${v.serviceDate}T00:00:00`)) / 864e5);
   if (days > 3) out.push({ msg: `วันที่ให้บริการย้อนหลัง ${days} วัน — ตรวจสอบว่าวันที่ถูกต้อง`, node: f.date });
   return out;
@@ -1168,7 +1170,8 @@ function writeDraftNow() {
   clearTimeout(draftTimer);
   draftTimer = null;
   if (!form || !state.user || draftOffer) return; // มีร่างเดิมรอเลือก → ไม่เขียนทับ
-  const v = { ...form.read(), extraDrugs: form.model.extraDrugs.slice() };
+  // ชื่อยาในร่าง = ค่าในช่องจริง (ไม่ใช้ยาตัวสุดท้ายในรายการแทนช่องว่าง) — กู้คืนแล้วยาไม่ซ้ำทั้งในช่องและป้าย
+  const v = { ...form.read(), drugName: normalizeDrugName(form.el.drug.value), extraDrugs: form.model.extraDrugs.slice() };
   if (isMeaningfulDraft(v)) saveDraft(v);
   else clearDraft();
 }
@@ -1188,7 +1191,7 @@ function renderDraftOffer() {
   box.innerHTML = `
     <div class="mb-3 rounded-2xl border border-sky-200 bg-sky-50 p-3 anim-in" role="status">
       <p class="text-sm font-bold text-sky-900">📝 มีฉบับร่างที่ยังไม่ได้บันทึก (${escapeHtml(when)})</p>
-      <p class="text-sm text-sky-900/90 mt-0.5">AN ${escapeHtml(d.an || "-")} • ${escapeHtml(d.drugName || "-")}${arr(d.drpCategories).length ? ` — ${escapeHtml(arr(d.drpCategories).join(", "))}` : ""}</p>
+      <p class="text-sm text-sky-900/90 mt-0.5">AN ${escapeHtml(d.an || "-")} • ${escapeHtml([...arr(d.extraDrugs), d.drugName].filter(Boolean).join(", ") || "-")}${arr(d.drpCategories).length ? ` — ${escapeHtml(arr(d.drpCategories).join(", "))}` : ""}</p>
       <div class="mt-2 flex flex-wrap gap-2">
         <button type="button" class="btn btn-primary btn-sm" data-act="restore">↩️ กู้คืนฉบับร่าง</button>
         <button type="button" class="btn btn-ghost btn-sm" data-act="discard">ทิ้งฉบับร่าง</button>

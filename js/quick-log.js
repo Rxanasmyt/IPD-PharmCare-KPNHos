@@ -21,7 +21,7 @@ import {
 } from "./state.js";
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
-  debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, copyTextWithFeedback,
+  debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
   outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
@@ -38,6 +38,9 @@ let lookupSeq = 0;
 let draftOffer = null;    // ฉบับร่างที่ยังรอผู้ใช้เลือก กู้คืน/ทิ้ง (ระหว่างนี้หยุดบันทึกร่างทับ)
 let currentAlerts = [];   // ประวัติแพ้ยา/ADR ของ AN ที่กำลังกรอก
 let warnedDrug = "";      // ยาที่แจ้งเตือนแพ้ไปแล้ว (เตือนครั้งเดียวต่อยา)
+let currentAnLogs = [];   // ประวัติบันทึกของ AN ที่กำลังกรอก (ใช้หาประวัติแพ้ยาในสรุป HOSxP)
+// ปัญหาที่บันทึกต่อเนื่องของ AN เดียวกัน (ปุ่ม "บันทึก + ปัญหาถัดไป") → รวมเป็นสรุปเดียวตอนบันทึกปัญหาสุดท้าย
+let batch = { an: "", items: [], history: [] };
 
 /** บันทึกได้โดยไม่มี DRP: มีผลประเมินเทคนิค และไม่มีขั้นตอนที่ "ก่อนสอน" ทำไม่ถูก */
 function techOnlyOk(v) {
@@ -839,6 +842,11 @@ export function init(appCtx) {
         <button type="submit" id="qlSubmitPrimary" class="btn btn-primary text-base">💾 บันทึกเคส</button>
         <button type="button" id="qlSubmitNext" class="btn btn-soft !px-2 text-sm sm:text-base" title="บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม"><span class="sm:hidden">➕ บันทึก + ปัญหาถัดไป (AN เดิม)</span><span class="hidden sm:inline">➕ บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม</span></button>
       </div>
+      <p id="qlBatchNote" class="mt-2 text-xs text-sky-800 bg-sky-50 border border-sky-100 rounded-xl px-3 py-2" hidden></p>
+      <details id="qlPreview" class="ql-preview mt-3">
+        <summary>👁 ดูข้อความสำหรับ HOSxP ก่อนบันทึก <span class="font-normal text-slate-500">(ตรวจความถูกต้อง)</span></summary>
+        <pre id="qlPreviewText" class="copy-preview mt-2"></pre>
+      </details>
     </form>`;
   form = createLogForm(document.getElementById("quickLogFields"), { presets: true, anLookup: true });
   const fEl = form.el;
@@ -847,6 +855,7 @@ export function init(appCtx) {
   const runLookup = debounce(() => lookupAn(), 220);
   fEl.an.addEventListener("input", () => {
     currentAlerts = [];
+    currentAnLogs = [];
     if (!normalizeAn(fEl.an.value)) { fEl.anBanner.innerHTML = ""; runLookup.cancel(); return; }
     runLookup();
   });
@@ -856,7 +865,8 @@ export function init(appCtx) {
 
   // ฉบับร่างอัตโนมัติ: ทุกการพิมพ์/แตะชิปในฟอร์ม → บันทึกร่างในเครื่อง (หน่วง 500ms)
   const fields = document.getElementById("quickLogFields");
-  ["input", "change", "click"].forEach((t) => fields.addEventListener(t, () => { persistDraft(); scheduleProgress(); }));
+  ["input", "change", "click"].forEach((t) => fields.addEventListener(t, () => { persistDraft(); scheduleProgress(); schedulePreview(); }));
+  document.getElementById("qlPreview").addEventListener("toggle", updatePreview);
   // Enter ในช่องข้อความบรรทัดเดียว = ไปช่องถัดไปที่ยังว่าง (ไม่บันทึกเคสโดยไม่ตั้งใจ — บันทึกใช้ Ctrl + Enter)
   fields.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.isComposing) return;
@@ -885,7 +895,7 @@ export function init(appCtx) {
 
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
   document.getElementById("qlSubmitNext").addEventListener("click", () => submit("next"));
-  document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); writeDraftNow(); updateProgress(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
+  document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); batch = { an: "", items: [], history: [] }; updateBatchNote(); writeDraftNow(); updateProgress(); updatePreview(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
 
   on("master", () => form?.renderMasterOptions());
   on("logs", () => form?.renderFavorites());
@@ -921,6 +931,25 @@ let progressRaf = 0;
 function scheduleProgress() {
   cancelAnimationFrame(progressRaf);
   progressRaf = requestAnimationFrame(updateProgress);
+}
+/** ตัวอย่างข้อความ HOSxP ของรายการที่กำลังกรอก (รวมปัญหาที่บันทึกไปแล้วของ AN เดิม) */
+function updatePreview() {
+  const box = document.getElementById("qlPreview");
+  if (!box?.open || !form) return;
+  const v = form.read();
+  const items = batch.an && batch.an === v.an ? [...batch.items, v] : [v];
+  document.getElementById("qlPreviewText").textContent = v.an || v.drugName
+    ? formatHosxpNote(items, { alerts: adrAlerts([...currentAnLogs, ...items]) })
+    : "เริ่มกรอก AN และรายละเอียด แล้วข้อความจะแสดงที่นี่";
+}
+let previewTimer = 0;
+function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(updatePreview, 250); }
+function updateBatchNote() {
+  const p = document.getElementById("qlBatchNote");
+  if (!p) return;
+  const n = batch.items.length;
+  p.hidden = !n;
+  if (n) p.textContent = `🧾 บันทึกแล้ว ${n} ปัญหาของ AN ${batch.an} — กด “💾 บันทึกเคส” ที่ปัญหาสุดท้าย ระบบจะรวมทุกปัญหาเป็นสรุปเดียวสำหรับคัดลอกไป HOSxP`;
 }
 function focusFirstMissing() {
   const miss = requiredStatus().find((i) => !i.ok);
@@ -1004,6 +1033,8 @@ export function onSessionStart() {
 }
 export function onSessionEnd() {
   lookupSeq++;
+  batch = { an: "", items: [], history: [] };
+  currentAnLogs = [];
   if (!form) return;
   draftOffer = null;
   form.setValues({});
@@ -1013,6 +1044,7 @@ export function onSessionEnd() {
   unlock("quicklog");
   setButtonLoading(document.getElementById("qlSubmitPrimary"), false);
   setButtonLoading(document.getElementById("qlSubmitNext"), false);
+  updateBatchNote();
 }
 export function onShow() {
   // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง
@@ -1067,6 +1099,7 @@ async function lookupAn() {
   try { logs = await fetchLogsByAn(an); } catch (err) { logs = []; }
   if (seq !== lookupSeq || normalizeAn(form.el.an.value) !== an) return; // ผลลัพธ์เก่า
   currentAlerts = adrAlerts(logs);
+  currentAnLogs = logs;
   warnedDrug = "";
   if (!logs.length) {
     banner.innerHTML = `<p class="text-xs text-slate-500 px-1">🆕 ยังไม่มีประวัติการบริบาลของ AN นี้</p>`;
@@ -1159,10 +1192,15 @@ async function submit(mode) {
     const res = await createLog(payload);
     setLastWard(payload.ward);
     recordDrugUse(payload.drugName);
+    // ปัญหาต่อเนื่องของ AN เดิม → สะสมไว้รวมเป็นสรุปเดียว (เปลี่ยน AN = เริ่มชุดใหม่)
+    if (batch.an !== payload.an) batch = { an: payload.an, items: [], history: currentAnLogs.slice() };
+    batch.items.push(payload);
     if (mode === "primary") {
+      const done = batch;
+      batch = { an: "", items: [], history: [] };
       form.reset({ keepContext: false });
       clearDraft();
-      openSummaryModal(payload, res);
+      openSummaryModal(done.items, res, { history: done.history });
     } else {
       form.reset({ keepContext: true });
       clearDraft();
@@ -1178,6 +1216,8 @@ async function submit(mode) {
     next.disabled = false;
     unlock("quicklog");
     updateProgress();
+    updateBatchNote();
+    updatePreview();
   }
 }
 
@@ -1189,32 +1229,57 @@ async function findSameDayDuplicates(payload) {
   return logs.filter((l) => l.serviceDate === payload.serviceDate && str(l.drugName).toLowerCase() === drug);
 }
 
-/** Modal สรุปหลังบันทึก พร้อม toggle 2 รูปแบบ + คัดลอก */
-export function openSummaryModal(log, res = { status: "synced" }) {
-  let mode = "general";
-  const text = () => (mode === "general" ? formatGeneralLogText(log) : formatHandoverLogText(log));
+/**
+ * Modal สรุปหลังบันทึก — ค่าเริ่มต้นเป็นข้อความสำหรับวางใน HOSxP (รวมทุกปัญหาที่บันทึกต่อเนื่องของ AN เดิม)
+ * @param {object|object[]} logs
+ * @param {{status: string}} res
+ * @param {{history?: object[]}} [opts] ประวัติเดิมของ AN (ใช้หาประวัติแพ้ยา/ADR)
+ */
+export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
+  const list = Array.isArray(logs) ? logs : [logs];
+  const log = list[list.length - 1];
+  let mode = "hosxp";
+  const text = () => (mode === "hosxp"
+    ? formatHosxpNote(list, { alerts: adrAlerts([...arr(opts.history), ...list]) })
+    : list.map(mode === "general" ? formatGeneralLogText : formatHandoverLogText).join(mode === "general" ? "\n" : "\n\n"));
   const statusHtml = res.status === "local"
     ? `<span class="badge badge-sync">⏳ บันทึกในเครื่องแล้ว — รอซิงค์ขึ้นระบบ</span>`
     : `<span class="badge badge-accepted">✓ บันทึกขึ้นระบบแล้ว${isDemo() ? " (Demo)" : ""}</span>`;
   const m = openModal({
     title: "บันทึกเคสเรียบร้อย",
-    subtitle: `AN ${log.an} • ${log.ward}`,
+    subtitle: `AN ${log.an} • ${log.ward}${list.length > 1 ? ` • รวม ${list.length} ปัญหา` : ""}`,
     body: `
       <div class="space-y-3">
-        <div>${statusHtml}</div>
-        <div id="sumSeg" class="seg"></div>
+        <div class="flex flex-wrap items-center gap-2">${statusHtml}</div>
+        <div id="sumSeg" class="seg seg-wrap"></div>
+        <p id="sumHint" class="text-xs text-slate-500"></p>
         <pre id="sumPreview" class="copy-preview"></pre>
       </div>`,
     footer: `
       <button type="button" class="btn btn-ghost" data-close>ปิด</button>
+      <button type="button" class="btn btn-soft" id="sumMore">➕ เพิ่มปัญหาของ AN นี้</button>
       <button type="button" class="btn btn-primary" id="sumCopy" autofocus>📋 คัดลอกข้อความ</button>`,
   });
   const preview = m.body.querySelector("#sumPreview");
-  const refresh = () => { preview.textContent = text(); };
+  const hint = m.body.querySelector("#sumHint");
+  const refresh = () => {
+    preview.textContent = text();
+    hint.textContent = mode === "hosxp"
+      ? "ข้อความตัวอักษรล้วน (ไม่มีอีโมจิ/สัญลักษณ์พิเศษ) วางในช่องบันทึกของ HOSxP ได้ทันที เพื่อสื่อสารกับแพทย์ พยาบาล และทีมสหวิชาชีพ"
+      : mode === "general" ? "บรรทัดเดียวต่อปัญหา — เหมาะกับแชตกลุ่มหรือบันทึกย่อ" : "หลายบรรทัด พร้อมประเด็นติดตาม — เหมาะกับส่งเวร/ปรึกษาทีม";
+  };
   renderSegmented(m.body.querySelector("#sumSeg"), [
-    { value: "general", label: "รูปแบบบันทึกทั่วไป" },
-    { value: "handover", label: "รูปแบบสรุปส่งต่อ/ปรึกษาทีม" },
+    { value: "hosxp", label: "🏥 สำหรับ HOSxP" },
+    { value: "general", label: "บันทึกทั่วไป" },
+    { value: "handover", label: "ส่งต่อ/ปรึกษาทีม" },
   ], mode, (v) => { mode = v; refresh(); });
   refresh();
-  m.footer.querySelector("#sumCopy").addEventListener("click", (e) => copyTextWithFeedback(text(), e.currentTarget, toast));
+  m.footer.querySelector("#sumCopy").addEventListener("click", (e) => copyTextWithFeedback(text(), e.currentTarget, toast, mode === "hosxp" ? "คัดลอกแล้ว — นำไปวางใน HOSxP ได้เลย" : undefined));
+  m.footer.querySelector("#sumMore").addEventListener("click", () => {
+    m.close();
+    // ต่อชุดเดิม: สรุปครั้งถัดไปจะรวมปัญหาที่เพิ่งบันทึกด้วย
+    batch = { an: log.an, items: list.slice(), history: arr(opts.history) };
+    prefillFromLog(log);
+    updateBatchNote();
+  });
 }

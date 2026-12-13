@@ -10,7 +10,7 @@
 import { HISTORY_QUICK_FILTERS, OUTCOMES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS } from "./constants.js";
 import { state, on, lock, unlock, getActivePharmacist, isDemo } from "./state.js";
 import {
-  escapeHtml, debounce, normalizeAn, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatThreadText,
+  escapeHtml, debounce, normalizeAn, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatThreadText, formatHosxpNote,
   copyTextWithFeedback, outcomeMeta, severityMeta, sourceMeta, downloadCsv, fileStamp, mapFirebaseError, uniq, str,
   formatDrpDetailLines, formatTechCheckLines, adrAlerts,
 } from "./utils.js";
@@ -447,7 +447,7 @@ function openEdit(log) {
 export function openAnThread(anRaw, opts = {}) {
   const an = normalizeAn(anRaw);
   if (!an) return;
-  let mode = "general";
+  let mode = "hosxp";
   let logs = [];
   const body = document.createElement("div");
   body.innerHTML = `
@@ -458,7 +458,7 @@ export function openAnThread(anRaw, opts = {}) {
     </div>
     <div id="thDrpView">
       <div class="flex flex-wrap items-center gap-2 mb-3">
-        <div id="thSeg" class="seg"></div>
+        <div id="thSeg" class="seg seg-wrap"></div>
         <button type="button" class="btn btn-primary btn-sm" id="thCopyAll">📋 คัดลอกทั้งเคส</button>
         <button type="button" class="btn btn-soft btn-sm no-present" id="thFollow">➕ บันทึกปัญหาเพิ่มของ AN นี้</button>
       </div>
@@ -486,11 +486,13 @@ export function openAnThread(anRaw, opts = {}) {
   });
   if (opts.view === "soap") setView("soap");
   renderSegmented(body.querySelector("#thSeg"), [
+    { value: "hosxp", label: "🏥 สรุปทั้งเคสสำหรับ HOSxP" },
     { value: "general", label: "รูปแบบบันทึกทั่วไป" },
     { value: "handover", label: "รูปแบบสรุปส่งต่อ/ปรึกษาทีม" },
   ], mode, (v) => { mode = v; });
   body.querySelector("#thCopyAll").addEventListener("click", (e) => {
     if (!logs.length) { toast("ยังไม่มีข้อมูลให้คัดลอก", "warn"); return; }
+    if (mode === "hosxp") { copyTextWithFeedback(formatHosxpNote(logs), e.currentTarget, toast, `คัดลอกสรุป AN ${an} (${logs.length} ปัญหา) แล้ว — นำไปวางใน HOSxP ได้เลย`); return; }
     copyTextWithFeedback(formatThreadText(logs, mode), e.currentTarget, toast, `คัดลอก AN Thread (${mode === "general" ? "ทั่วไป" : "ส่งต่อ"}) แล้ว`);
   });
   body.querySelector("#thFollow").addEventListener("click", () => {

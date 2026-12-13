@@ -511,6 +511,68 @@ export function formatSoapText(n) {
   return lines.join("\n");
 }
 
+/* ---------- ข้อความสำหรับวางใน HOSxP ----------
+ * HOSxP เก็บภาษาไทยแบบ TIS-620 — อีโมจิและสัญลักษณ์ Unicode (→ • ✓ — ≥) จะกลายเป็น "?" เมื่อบันทึก
+ * จึงแปลงสัญลักษณ์ที่ใช้บ่อยเป็นตัวอักษรธรรมดา แล้วตัดอักขระที่อยู่นอก ASCII + ภาษาไทยทิ้ง
+ */
+const HOSXP_MAP = [
+  [/[→⇒➜]/g, "->"], [/[←⇐]/g, "<-"], [/[•·▪●◦]/g, "-"], [/[–—―]/g, "-"], [/≥/g, ">="], [/≤/g, "<="],
+  [/[✓✔]/g, "/"], [/[✗✘✕]/g, "x"], [/×/g, "x"], [/±/g, "+/-"], [/µ/g, "u"], [/°/g, " องศา"],
+  [/[“”„]/g, '"'], [/[‘’‚]/g, "'"], [/…/g, "..."], [/ /g, " "],
+];
+export function toHosxpText(text) {
+  let s = str(text);
+  for (const [re, to] of HOSXP_MAP) s = s.replace(re, to);
+  return s
+    .replace(/[^\t\n\r\x20-\x7Eก-ฺ฿-๛]/g, "")
+    .replace(/[ \t]+$/gm, "")
+    .replace(/ {2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+/** วันที่แบบเวชระเบียน: 13/12/2569 */
+function hosxpDate(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(ymd));
+  return m ? `${+m[3]}/${+m[2]}/${+m[1] + 543}` : dash(ymd);
+}
+/**
+ * บันทึกเภสัชกร (Pharmacist note) ของผู้ป่วย 1 ราย สำหรับวางใน HOSxP เพื่อสื่อสารกับทีมสหวิชาชีพ
+ * @param {object[]} logs บันทึก DRP ของ AN เดียวกัน (กี่รายการก็ได้)
+ * @param {{ alerts?: object[] }} [opts] ประวัติแพ้ยา/ADR (จาก adrAlerts) — ไม่ส่งมา = คำนวณจาก logs
+ */
+export function formatHosxpNote(logs, opts = {}) {
+  const list = arr(logs).filter(Boolean).slice().sort((a, b) => str(a.serviceDate).localeCompare(str(b.serviceDate)) || (a._createdMs ?? 0) - (b._createdMs ?? 0));
+  if (!list.length) return "";
+  const dates = [...new Set(list.map((l) => str(l.serviceDate)).filter(Boolean))];
+  const multiDate = dates.length > 1;
+  const last = list[list.length - 1];
+  const wards = [...new Set(list.map((l) => str(l.ward).trim()).filter(Boolean))];
+  const alerts = opts.alerts ?? adrAlerts(list);
+  const lines = [
+    `Pharmacist note ${multiDate ? `${hosxpDate(dates[0])} - ${hosxpDate(dates[dates.length - 1])}` : hosxpDate(dates[0])}`,
+    `AN ${dash(last.an)} Ward ${wards.length ? wards.join(", ") : "-"}`,
+  ];
+  if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertText).join("; ")}`);
+  list.forEach((l, i) => {
+    const drp = arr(l.drpCategories);
+    const tech = formatTechCheckLines(l);
+    lines.push("", `${list.length > 1 ? `ปัญหาที่ ${i + 1}: ` : "ปัญหา: "}${dash(l.drugName)}${multiDate ? ` (${hosxpDate(l.serviceDate)})` : ""}`);
+    lines.push(`- DRP: ${drp.length ? drp.join(", ") : tech.length ? "ประเมินเทคนิคการใช้ยา (ไม่พบปัญหา)" : "-"}`);
+    if (str(l.clinicalValues).trim()) lines.push(`- ข้อมูลทางคลินิก: ${str(l.clinicalValues).trim()}`);
+    formatDrpDetailLines(l).forEach((t) => lines.push(`- ${t}`));
+    tech.forEach((t) => lines.push(`- ${t}`));
+    if (str(l.clinicalNote).trim()) lines.push(`- รายละเอียด/การประเมิน: ${str(l.clinicalNote).trim().replace(/\s*\n\s*/g, " ")}`);
+    lines.push(`- ข้อเสนอแนะ/การจัดการ: ${joinList(l.interventions)}`);
+    const om = outcomeMeta(l.outcomeStatus);
+    lines.push(`- ผลการตอบรับ: ${om.th ?? om.label} (${om.short})`);
+  });
+  const fu = [...new Set(list.flatMap((l) => followUpPoints(l)))];
+  if (fu.length) lines.push("", "ประเด็นติดตาม:", ...fu.map((p) => `- ${p}`));
+  const pharms = [...new Set(list.map((l) => str(l.pharmacistName).trim()).filter(Boolean))];
+  lines.push("", `เภสัชกร: ${pharms.length ? pharms.join(", ") : "-"}`);
+  return toHosxpText(lines.join("\n"));
+}
+
 /* ---------- Thai error mapper ---------- */
 const AUTH_ERRORS = {
   "auth/invalid-email": "รูปแบบชื่อผู้ใช้ไม่ถูกต้อง",

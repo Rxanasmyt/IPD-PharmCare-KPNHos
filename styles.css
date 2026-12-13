@@ -945,3 +945,9 @@ body { text-rendering: optimizeLegibility; }
   .tab-btn .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .tab-btn .tab-short { display: inline; }
 }
+
+/* ตัวอย่างข้อความ HOSxP ก่อนบันทึก (แท็บบันทึกการบริบาล) */
+.ql-preview { border: 1px dashed #cbd5e1; border-radius: 1rem; background: #fff; padding: .6rem .8rem; }
+.ql-preview > summary { cursor: pointer; font-size: .875rem; font-weight: 700; color: var(--c-primary-2); list-style: none; }
+.ql-preview > summary::-webkit-details-marker { display: none; }
+.ql-preview[open] > summary { margin-bottom: .25rem; }

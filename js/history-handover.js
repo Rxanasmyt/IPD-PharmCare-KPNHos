@@ -19,7 +19,7 @@ import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButto
 import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
 import { openAuditHistory } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
-import { createLogForm } from "./quick-log.js";
+import { createLogForm, editSanityWarnings } from "./quick-log.js";
 import { mountSoapThread } from "./soap-notes.js";
 
 let ctx = {};
@@ -423,6 +423,22 @@ function openEdit(log) {
       if (!v.ok) { toast(`กรุณาระบุ: ${v.errors.join(", ")}`, "warn"); v.first?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
       const next = f.read();
       if (next.ward !== log.ward && !isWardAllowed(next.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
+      // ตรวจสอบก่อนบันทึก (ชุดเดียวกับฟอร์มบันทึก) — การแก้ไขก็ต้องได้ข้อมูลครบเหมือนกัน
+      const warns = editSanityWarnings(f, next);
+      if (warns.length) {
+        const go = await confirmDialog({
+          title: "🔎 ตรวจสอบก่อนบันทึก",
+          message: `${warns.map((w) => `• ${w.msg}`).join("\n")}\n\nบันทึกการแก้ไขตามนี้เลย หรือกลับไปเพิ่มข้อมูล?`,
+          confirmText: "บันทึกตามนี้",
+          cancelText: "กลับไปแก้ไข",
+        });
+        if (!go) {
+          const node = warns[0].node;
+          node?.scrollIntoView({ behavior: "smooth", block: "center" });
+          if (node && ["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => node.focus({ preventScroll: true }), 250);
+          return;
+        }
+      }
       const current = findLog(log.id) ?? log;
       if (current._pending) { toast("รายการนี้มีการเปลี่ยนแปลงที่ยังรอซิงค์ กรุณารอสักครู่", "warn"); return; }
       const changes = {};

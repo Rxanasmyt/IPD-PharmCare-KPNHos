@@ -14,18 +14,19 @@ import {
   DETECTION_SOURCES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, SEVERITY_LEVELS,
   SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, VALUE_SNIPPETS, NOTE_SNIPPETS, RISK, INT,
   DRP_DETAIL_FORMS, NARANJO_QUESTIONS, NARANJO_ANSWERS, naranjoScore, naranjoLevel, DRP,
-  TECH_DEVICES, TECH_DEVICE_GROUPS, MAX_TECH_CHECKS, techScore, guessTechDevice,
+  TECH_DEVICES, TECH_DEVICE_GROUPS, MAX_TECH_CHECKS, techScore, guessTechDevice, DRP_NOTE_TEMPLATES,
 } from "./constants.js";
 import {
-  state, on, lock, unlock, getActivePharmacist, getLastWard, setLastWard, isDemo,
+  state, on, lock, unlock, getActivePharmacist, getLastWard, setLastWard, isDemo, lsGet, lsSet,
 } from "./state.js";
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
-  debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, copyTextWithFeedback,
+  debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
   outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { createLog, fetchLogsByAn } from "./data-service.js";
+import { followUpAns } from "./today.js";
 import { getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
@@ -38,6 +39,9 @@ let lookupSeq = 0;
 let draftOffer = null;    // ฉบับร่างที่ยังรอผู้ใช้เลือก กู้คืน/ทิ้ง (ระหว่างนี้หยุดบันทึกร่างทับ)
 let currentAlerts = [];   // ประวัติแพ้ยา/ADR ของ AN ที่กำลังกรอก
 let warnedDrug = "";      // ยาที่แจ้งเตือนแพ้ไปแล้ว (เตือนครั้งเดียวต่อยา)
+let currentAnLogs = [];   // ประวัติบันทึกของ AN ที่กำลังกรอก (ใช้หาประวัติแพ้ยาในสรุป HOSxP)
+// ปัญหาที่บันทึกต่อเนื่องของ AN เดียวกัน (ปุ่ม "บันทึก + ปัญหาถัดไป") → รวมเป็นสรุปเดียวตอนบันทึกปัญหาสุดท้าย
+let batch = { an: "", items: [], history: [] };
 
 /** บันทึกได้โดยไม่มี DRP: มีผลประเมินเทคนิค และไม่มีขั้นตอนที่ "ก่อนสอน" ทำไม่ถูก */
 function techOnlyOk(v) {
@@ -51,12 +55,13 @@ function techOnlyOk(v) {
 let formSeq = 0;
 /**
  * @param {HTMLElement} root
- * @param {{ initial?: object, presets?: boolean, anLookup?: boolean, editingId?: string, compact?: boolean }} opts
+ * @param {{ initial?: object, presets?: boolean, anLookup?: boolean, editingId?: string, compact?: boolean, multiDrug?: boolean }} opts
  */
 export function createLogForm(root, opts = {}) {
   const p = `lf${++formSeq}`;
-  const { presets = true, anLookup = true, editingId = "" } = opts;
+  const { presets = true, anLookup = true, editingId = "", multiDrug = false } = opts;
   const model = {
+    extraDrugs: [],          // ยาอื่นที่เป็นปัญหาเดียวกัน (เฉพาะฟอร์มบันทึกใหม่ — บันทึกแยกยาละ 1 รายการ)
     riskTags: new Set(),
     drpCategories: new Set(),
     interventions: new Set(),
@@ -72,7 +77,7 @@ export function createLogForm(root, opts = {}) {
   <div class="log-form grid gap-3 lg:gap-4 lg:grid-cols-2 items-start">
     <div class="space-y-3 lg:space-y-4">
       <!-- ข้อมูลผู้ป่วย & บริบท -->
-      <section class="card card-pad space-y-3" data-sec="ctx" aria-labelledby="${p}-ctx-title">
+      <section class="card card-pad space-y-3" data-sec="ctx" data-step="1" aria-labelledby="${p}-ctx-title">
         <h3 id="${p}-ctx-title" class="section-title"><span class="sec-ico" aria-hidden="true">🏥</span>ผู้ป่วย & บริบท</h3>
         <div class="grid grid-cols-2 gap-3">
           <div>
@@ -101,12 +106,12 @@ export function createLogForm(root, opts = {}) {
         </div>
         <div>
           <span class="field-label">ที่มาของการพบปัญหา<span class="req">*</span></span>
-          <div id="${p}-source" class="seg seg-wrap w-full"></div>
+          <div id="${p}-source" class="seg seg-wrap seg-source w-full grid grid-cols-1 sm:grid-cols-3"></div>
         </div>
       </section>
 
       ${presets ? `
-      <section class="card card-pad space-y-2" aria-labelledby="${p}-preset-title">
+      <section class="card card-pad space-y-2" data-step="1" aria-labelledby="${p}-preset-title">
         <div class="flex items-center justify-between gap-2">
           <h3 id="${p}-preset-title" class="section-title"><span class="sec-ico" aria-hidden="true">⚡</span>Preset ด่วน</h3>
           <span class="section-hint"><span class="hidden sm:inline">แตะเพื่อเติมชิป/ผลลัพธ์อัตโนมัติ</span><span class="sm:hidden">ปัดซ้าย–ขวาดูเพิ่ม →</span></span>
@@ -121,26 +126,30 @@ export function createLogForm(root, opts = {}) {
       </section>` : ""}
 
       <!-- ยา & ความเสี่ยง -->
-      <section class="card card-pad space-y-3" data-sec="drug" aria-labelledby="${p}-drug-title">
+      <section class="card card-pad space-y-3" data-sec="drug" data-step="2" aria-labelledby="${p}-drug-title">
         <h3 id="${p}-drug-title" class="section-title"><span class="sec-ico" aria-hidden="true">💊</span>ยา & ความเสี่ยง</h3>
         <div>
-          <label class="field-label flex items-center gap-2" for="${p}-drug">ชื่อยา<span class="req">*</span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
+          <label class="field-label flex items-center gap-2" for="${p}-drug"><span>ชื่อยา<span class="req">*</span></span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
           <div class="input-clear-wrap">
             <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" placeholder="พิมพ์เพื่อค้นหาจากรายการยา" maxlength="120" required />
             <button type="button" id="${p}-drug-clear" class="input-clear" aria-label="ล้างชื่อยา" hidden>✕</button>
           </div>
           <datalist id="${p}-drug-list"></datalist>
+          ${multiDrug ? `<div class="xdrug-row mt-2" aria-live="polite">
+            <span id="${p}-xdrugs" class="contents"></span>
+            <button type="button" id="${p}-xdrug-add" class="snippet-chip" title="ยาหลายตัวที่มีปัญหา/การจัดการเดียวกัน — ระบบจะบันทึกแยกยาละ 1 รายการ">＋ เพิ่มยาอื่น (ปัญหาเดียวกัน)</button>
+          </div>` : ""}
           ${presets ? `<div id="${p}-fav" class="flex flex-wrap items-center gap-1.5 mt-2"></div>` : ""}
           <div id="${p}-techsug" class="flex flex-wrap gap-1.5 mt-2" hidden></div>
         </div>
         <div>
-          <span class="field-label">แท็กความเสี่ยง / บริบท <span class="font-normal text-slate-400">(เลือกได้หลายข้อ)</span></span>
-          <div id="${p}-risk" class="flex flex-wrap gap-2"></div>
+          <span class="field-label">แท็กความเสี่ยง / บริบท <span class="font-normal text-slate-400">(เลือกได้หลายข้อ)</span><span class="sel-count" data-count="risk" hidden></span></span>
+          <div id="${p}-risk" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
       </section>
 
       <!-- ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ (แสดงเมื่อเลือกแท็ก "ยาเทคนิคพิเศษ") -->
-      <section id="${p}-tech" class="card card-pad space-y-3 tech-card" data-sec="tech" aria-labelledby="${p}-tech-title" hidden>
+      <section id="${p}-tech" class="card card-pad space-y-3 tech-card" data-sec="tech" data-step="2" aria-labelledby="${p}-tech-title" hidden>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 id="${p}-tech-title" class="section-title"><span class="sec-ico" aria-hidden="true">🫁</span>ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
           <span class="section-hint">เลือกอุปกรณ์ แล้วแตะ ก่อน/หลังสอน: ว่าง → ✓ → ✗</span>
@@ -152,21 +161,21 @@ export function createLogForm(root, opts = {}) {
 
     <div class="space-y-3 lg:space-y-4">
       <!-- DRP & Intervention -->
-      <section class="card card-pad space-y-3" data-sec="drp" aria-labelledby="${p}-drp-title">
+      <section class="card card-pad space-y-3" data-sec="drp" data-step="3" aria-labelledby="${p}-drp-title">
         <h3 id="${p}-drp-title" class="section-title"><span class="sec-ico" aria-hidden="true">🧩</span>ปัญหา DRP & การจัดการ</h3>
         <div>
-          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span></span>
-          <div id="${p}-drp" class="flex flex-wrap gap-2"></div>
+          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span><span class="sel-count" data-count="drp" hidden></span></span>
+          <div id="${p}-drp" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
         <div id="${p}-drpdet" class="space-y-3" aria-live="polite"></div>
         <div>
-          <span class="field-label">การจัดการของเภสัชกร<span class="req">*</span> <span class="font-normal text-slate-400">— ชิปเส้นประ = แนะนำตามแท็กที่เลือก</span></span>
-          <div id="${p}-int" class="flex flex-wrap gap-2"></div>
+          <span class="field-label">การจัดการของเภสัชกร<span class="req">*</span> <span class="font-normal text-slate-400">— ชิปเส้นประ = แนะนำตามแท็กที่เลือก</span><span class="sel-count" data-count="int" hidden></span></span>
+          <div id="${p}-int" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
       </section>
 
       <!-- ค่าทางคลินิก -->
-      <section class="card card-pad space-y-3" aria-labelledby="${p}-val-title">
+      <section class="card card-pad space-y-3" data-step="3" aria-labelledby="${p}-val-title">
         <h3 id="${p}-val-title" class="section-title"><span class="sec-ico" aria-hidden="true">🔬</span>ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
         <div>
           <label class="field-label" for="${p}-values">ค่าอ้างอิง (CrCl / eGFR, INR, น้ำหนัก / อายุ)</label>
@@ -175,13 +184,14 @@ export function createLogForm(root, opts = {}) {
         </div>
         <div>
           <label class="field-label" for="${p}-note">รายละเอียดสั้น ๆ</label>
+          <div id="${p}-tpl" class="tpl-row" hidden></div>
           <textarea id="${p}-note" class="field" rows="2" maxlength="1500" placeholder="เช่น ขอปรับขนาดยาตาม CrCl เป็น ..."></textarea>
           <div id="${p}-note-snips" class="flex flex-wrap gap-1.5 mt-2"></div>
         </div>
       </section>
 
       <!-- ผลลัพธ์ -->
-      <section class="card card-pad space-y-3" data-sec="out" aria-labelledby="${p}-out-title">
+      <section class="card card-pad space-y-3" data-sec="out" data-step="4" aria-labelledby="${p}-out-title">
         <h3 id="${p}-out-title" class="section-title"><span class="sec-ico" aria-hidden="true">✅</span>ผลลัพธ์ & ความรุนแรง</h3>
         <div>
           <span class="field-label">ผลการตอบรับ<span class="req">*</span></span>
@@ -204,12 +214,43 @@ export function createLogForm(root, opts = {}) {
     ward: $(`#${p}-ward`, root), pharm: $(`#${p}-pharm`, root), pharmList: $(`#${p}-pharm-list`, root),
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
     drugList: $(`#${p}-drug-list`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
-    values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root),
+    values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root), tpl: $(`#${p}-tpl`, root),
     outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hl: $(`#${p}-hl`, root),
     fav: $(`#${p}-fav`, root), myPresets: $(`#${p}-mypresets`, root),
     tech: $(`#${p}-tech`, root), techPick: $(`#${p}-tech-pick`, root), techList: $(`#${p}-tech-list`, root), techSug: $(`#${p}-techsug`, root),
     myPresetSave: $(`#${p}-mypreset-save`, root), myPresetManage: $(`#${p}-mypreset-manage`, root),
+    xdrugs: $(`#${p}-xdrugs`, root), xdrugAdd: $(`#${p}-xdrug-add`, root),
   };
+
+  /* ---------- หลายยา ปัญหาเดียวกัน ---------- */
+  function renderExtraDrugs() {
+    if (!el.xdrugs) return;
+    el.xdrugs.innerHTML = model.extraDrugs.map((d, i) => `<button type="button" class="snippet-chip xdrug-chip" data-xdel="${i}" title="แตะเพื่อนำ ${escapeHtml(d)} ออก" aria-label="นำ ${escapeHtml(d)} ออก">💊 ${escapeHtml(d)} <span aria-hidden="true">✕</span></button>`).join("");
+    el.xdrugAdd.textContent = model.extraDrugs.length ? "＋ เพิ่มยาอีก" : "＋ เพิ่มยาอื่น (ปัญหาเดียวกัน)";
+  }
+  /** ย้ายยาในช่องชื่อยาไปเป็นรายการ แล้วล้างช่องให้พิมพ์ยาตัวถัดไป */
+  function addExtraDrug() {
+    const d = normalizeDrugName(el.drug.value);
+    if (!d) { toast("พิมพ์ชื่อยาในช่องก่อน แล้วกด “＋ เพิ่มยา” เพื่อพิมพ์ยาตัวถัดไป", "info"); el.drug.focus(); return; }
+    if (![...model.extraDrugs].some((x) => x.toLowerCase() === d.toLowerCase())) model.extraDrugs.push(d);
+    el.drug.value = "";
+    el.drug.dispatchEvent(new Event("input", { bubbles: true }));
+    renderExtraDrugs();
+    el.drug.focus();
+  }
+  el.xdrugAdd?.addEventListener("click", addExtraDrug);
+  el.xdrugs?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-xdel]");
+    if (!b) return;
+    model.extraDrugs.splice(Number(b.dataset.xdel), 1);
+    renderExtraDrugs();
+    el.drug.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  /** รายชื่อยาทั้งหมดที่จะบันทึก (ยาที่เพิ่มไว้ + ยาในช่อง) ไม่ซ้ำ */
+  function drugList() {
+    const all = [...model.extraDrugs, normalizeDrugName(el.drug.value)].filter(Boolean);
+    return all.filter((d, i) => all.findIndex((x) => x.toLowerCase() === d.toLowerCase()) === i);
+  }
 
   /* ---------- renderers ---------- */
   const suggestedSet = () => {
@@ -218,7 +259,35 @@ export function createLogForm(root, opts = {}) {
     return s;
   };
   const renderRisk = () => renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", onChange: () => { renderInt(); renderTech(); } });
-  const renderDrp = () => { renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); renderDetails(); } }); renderDetails(); };
+  const renderDrp = () => { renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); renderDetails(); renderTemplates(); } }); renderDetails(); renderTemplates(); };
+
+  /* ---------- แม่แบบข้อความตาม DRP ที่เลือก ---------- */
+  function renderTemplates() {
+    if (!el.tpl) return;
+    const items = DRP_CATEGORIES.filter((d) => model.drpCategories.has(d.value) && DRP_NOTE_TEMPLATES[d.key])
+      .flatMap((d) => DRP_NOTE_TEMPLATES[d.key].map((t, i) => ({ key: d.key, i, label: d.short + (DRP_NOTE_TEMPLATES[d.key].length > 1 ? ` (${i + 1})` : "") })));
+    el.tpl.hidden = !items.length;
+    el.tpl.innerHTML = items.length
+      ? `<span class="tpl-label">📝 แม่แบบตาม DRP:</span>` + items.map((t) => `<button type="button" class="snippet-chip snippet-tpl" data-tpl="${t.key}" data-tpl-i="${t.i}" title="${escapeHtml(DRP_NOTE_TEMPLATES[t.key][t.i])}">＋ ${escapeHtml(t.label)}</button>`).join("")
+      : "";
+  }
+  el.tpl?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tpl]");
+    if (!b) return;
+    const tpl = DRP_NOTE_TEMPLATES[b.dataset.tpl]?.[Number(b.dataset.tplI)];
+    if (!tpl) return;
+    const drug = normalizeDrugName(el.drug.value) || "...";
+    const text = tpl.replace(/\{drug\}/g, drug);
+    const cur = el.note.value.replace(/\s+$/, "");
+    if (cur.includes(text)) { el.note.focus(); return; }
+    const start = cur ? cur.length + 1 : 0;
+    el.note.value = (cur ? `${cur}\n${text}` : text).slice(0, 1500);
+    el.note.focus();
+    // เลือก "..." แรกในข้อความที่แทรก ให้พิมพ์ทับได้ทันที
+    const idx = el.note.value.indexOf("...", start);
+    try { idx >= 0 ? el.note.setSelectionRange(idx, idx + 3) : el.note.setSelectionRange(el.note.value.length, el.note.value.length); } catch { /* ignore */ }
+    el.note.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
   /* ---------- แบบฟอร์มรายละเอียดตาม DRP (Naranjo สำหรับ ADR) ---------- */
   let detailsKey = "";
@@ -715,7 +784,7 @@ export function createLogForm(root, opts = {}) {
     if (!v.an) { errors.push("AN"); markInvalid(el.an); }
     if (!v.ward) { errors.push("Ward"); markInvalid(el.ward); }
     if (!v.pharmacistName) { errors.push("ชื่อเภสัชกร"); markInvalid(el.pharm); }
-    if (!v.drugName) { errors.push("ชื่อยา"); markInvalid(el.drug); }
+    if (!drugList().length) { errors.push("ชื่อยา"); markInvalid(el.drug); }
     // DRP ไม่บังคับเมื่อเป็นการประเมินเทคนิคการใช้ยาอย่างเดียวที่ผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน
     if (!v.drpCategories.length && !techOnlyOk(v)) { errors.push(v.techChecks.length ? "ประเภทปัญหา DRP (ก่อนสอนมีขั้นตอนที่ทำไม่ถูก)" : "ประเภทปัญหา DRP (หรือประเมินเทคนิคการใช้ยา)"); markInvalid(el.drp); }
     if (!v.interventions.length) { errors.push("การจัดการ"); markInvalid(el.int); }
@@ -732,7 +801,7 @@ export function createLogForm(root, opts = {}) {
       ward: el.ward.value,
       pharmacistName: normalizeText(el.pharm.value, 120),
       detectionSource: model.detectionSource,
-      drugName: normalizeDrugName(el.drug.value),
+      drugName: normalizeDrugName(el.drug.value) || model.extraDrugs[model.extraDrugs.length - 1] || "",
       // มีผลประเมินเทคนิค → ต้องมีแท็ก "ยาเทคนิคพิเศษ" เสมอ (ตัวกรอง/สถิติ/ประเด็นติดตามอ้างอิงแท็กนี้)
       riskTags: ordered(cleanTechChecks(model.techChecks).length ? new Set([...model.riskTags, RISK.TECH]) : model.riskTags, RISK_TAGS),
       drpCategories: ordered(model.drpCategories, DRP_CATEGORIES),
@@ -754,6 +823,7 @@ export function createLogForm(root, opts = {}) {
     el.ward.value = v.ward ?? "";
     el.pharm.value = v.pharmacistName ?? "";
     el.drug.value = v.drugName ?? "";
+    model.extraDrugs = arr(v.extraDrugs).map((d) => normalizeDrugName(d)).filter(Boolean);
     el.values.value = v.clinicalValues ?? "";
     el.note.value = v.clinicalNote ?? "";
     model.riskTags = new Set(arr(v.riskTags));
@@ -790,18 +860,25 @@ export function createLogForm(root, opts = {}) {
     el.drug.dispatchEvent(new Event("input", { bubbles: true }));
   }
   function renderAll() {
-    renderMasterOptions(); renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); updateHad(); renderMyPresets(); renderTech();
+    renderMasterOptions(); renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); updateHad(); renderMyPresets(); renderTech(); renderExtraDrugs();
     updateSections();
   }
   /** ไอคอนหัวการ์ดเปลี่ยนเป็น ✓ เมื่อกรอกส่วนนั้นครบ (ช่วยกวาดตาว่าเหลือส่วนไหน) */
   function updateSections() {
     const done = {
       ctx: !!(el.date.value && el.an.value.trim() && el.ward.value && el.pharm.value.trim()),
-      drug: !!el.drug.value.trim(),
+      drug: drugList().length > 0,
       drp: (model.drpCategories.size > 0 || techOnlyOk({ techChecks: cleanTechChecks(model.techChecks) })) && model.interventions.size > 0,
       tech: cleanTechChecks(model.techChecks).length > 0,
     };
     for (const [k, ok] of Object.entries(done)) root.querySelector(`[data-sec="${k}"]`)?.classList.toggle("is-done", ok);
+    // ตัวนับ "เลือก N" ที่หัวกลุ่มชิป — กวาดตาตรวจได้ว่าเลือกไว้กี่ข้อ (กลุ่มยาวต้องเลื่อนดู)
+    const counts = { risk: model.riskTags.size, drp: model.drpCategories.size, int: model.interventions.size };
+    root.querySelectorAll("[data-count]").forEach((b) => {
+      const n = counts[b.dataset.count] ?? 0;
+      b.hidden = !n;
+      b.textContent = n ? `เลือก ${n}` : "";
+    });
   }
   let secRaf = 0;
   const scheduleSections = () => { cancelAnimationFrame(secRaf); secRaf = requestAnimationFrame(updateSections); };
@@ -810,7 +887,7 @@ export function createLogForm(root, opts = {}) {
   renderAll();
   if (opts.initial) setValues(opts.initial);
 
-  return { el, model, read, validate, reset, setValues, patch, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup };
+  return { el, model, read, validate, reset, setValues, patch, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList };
 }
 
 /* =====================================================================
@@ -825,11 +902,22 @@ export function init(appCtx) {
         <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">บันทึกการบริบาล</h2>
         <p class="text-sm text-slate-500">Quick DRP & Care Log — แตะชิปเพื่อบันทึกให้เสร็จภายใน 1 นาที</p>
       </div>
-      <button type="button" id="qlResetBtn" class="btn btn-ghost btn-sm">↺ ล้างฟอร์ม</button>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" id="qlStepToggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="แสดงฟอร์มทีละขั้น: ผู้ป่วย → ยา → ปัญหา → ผลลัพธ์">🪜 ทีละขั้น</button>
+        <button type="button" id="qlResetBtn" class="btn btn-ghost btn-sm">↺ ล้างฟอร์ม</button>
+      </div>
     </div>
+    <section id="qlFollow" class="ql-follow mb-3" aria-label="ผู้ป่วยที่ต้องติดตามวันนี้" hidden></section>
     <div id="qlDraftBanner" aria-live="polite"></div>
     <form id="quickLogForm" novalidate autocomplete="off">
+      <nav id="qlStepDots" class="step-nav mb-3" aria-label="ขั้นตอนการบันทึก" hidden>
+        <ol class="step-dots">${STEPS.map((st, i) => `<li><button type="button" class="step-dot" data-goto="${i + 1}"><span class="step-no">${i + 1}</span><span class="step-name">${st}</span></button></li>`).join("")}</ol>
+      </nav>
       <div id="quickLogFields"></div>
+      <div id="qlStepNav" class="flex gap-2 mt-3" hidden>
+        <button type="button" id="qlStepPrev" class="btn btn-ghost flex-1">← ย้อนกลับ</button>
+        <button type="button" id="qlStepNext" class="btn btn-teal flex-1">ถัดไป →</button>
+      </div>
       <div class="action-bar mt-4 grid grid-cols-2 gap-2">
         <button type="button" id="qlProgress" class="ql-progress" aria-live="polite" title="แตะเพื่อไปยังช่องที่ยังไม่ได้กรอก">
           <span class="ql-progress-track" aria-hidden="true"><span class="ql-progress-fill"></span></span>
@@ -839,24 +927,32 @@ export function init(appCtx) {
         <button type="submit" id="qlSubmitPrimary" class="btn btn-primary text-base">💾 บันทึกเคส</button>
         <button type="button" id="qlSubmitNext" class="btn btn-soft !px-2 text-sm sm:text-base" title="บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม"><span class="sm:hidden">➕ บันทึก + ปัญหาถัดไป (AN เดิม)</span><span class="hidden sm:inline">➕ บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม</span></button>
       </div>
+      <p id="qlBatchNote" class="mt-2 text-xs text-sky-800 bg-sky-50 border border-sky-100 rounded-xl px-3 py-2" hidden></p>
+      <details id="qlPreview" class="ql-preview mt-3">
+        <summary>👁 ดูข้อความสำหรับ HOSxP ก่อนบันทึก <span class="font-normal text-slate-500">(ตรวจความถูกต้อง)</span></summary>
+        <pre id="qlPreviewText" class="copy-preview mt-2"></pre>
+      </details>
     </form>`;
-  form = createLogForm(document.getElementById("quickLogFields"), { presets: true, anLookup: true });
+  form = createLogForm(document.getElementById("quickLogFields"), { presets: true, anLookup: true, multiDrug: true });
   const fEl = form.el;
 
   // AN lookup (debounced 220ms)
   const runLookup = debounce(() => lookupAn(), 220);
   fEl.an.addEventListener("input", () => {
     currentAlerts = [];
+    currentAnLogs = [];
+    scheduleFollow();
     if (!normalizeAn(fEl.an.value)) { fEl.anBanner.innerHTML = ""; runLookup.cancel(); return; }
     runLookup();
   });
   fEl.drug.addEventListener("change", checkAllergyDrug);
   fEl.drug.addEventListener("input", debounce(checkAllergyDrug, 400));
-  fEl.ward.addEventListener("change", () => { if (fEl.ward.value) setLastWard(fEl.ward.value); });
+  fEl.ward.addEventListener("change", () => { if (fEl.ward.value) setLastWard(fEl.ward.value); scheduleFollow(); });
 
   // ฉบับร่างอัตโนมัติ: ทุกการพิมพ์/แตะชิปในฟอร์ม → บันทึกร่างในเครื่อง (หน่วง 500ms)
   const fields = document.getElementById("quickLogFields");
-  ["input", "change", "click"].forEach((t) => fields.addEventListener(t, () => { persistDraft(); scheduleProgress(); }));
+  ["input", "change", "click"].forEach((t) => fields.addEventListener(t, () => { persistDraft(); scheduleProgress(); schedulePreview(); }));
+  document.getElementById("qlPreview").addEventListener("toggle", updatePreview);
   // Enter ในช่องข้อความบรรทัดเดียว = ไปช่องถัดไปที่ยังว่าง (ไม่บันทึกเคสโดยไม่ตั้งใจ — บันทึกใช้ Ctrl + Enter)
   fields.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.isComposing) return;
@@ -872,6 +968,11 @@ export function init(appCtx) {
     next?.focus();
   });
   document.getElementById("qlProgress").addEventListener("click", focusFirstMissing);
+  // โหมดทีละขั้น
+  document.getElementById("qlStepToggle").addEventListener("click", () => { setStepper(!stepper.on, { save: true }); });
+  document.getElementById("qlStepPrev").addEventListener("click", () => goStep(stepper.cur - 1));
+  document.getElementById("qlStepNext").addEventListener("click", () => nextStep());
+  document.getElementById("qlStepDots").addEventListener("click", (e) => { const b = e.target.closest("[data-goto]"); if (b) goStep(Number(b.dataset.goto)); });
   // Ctrl/⌘ + Enter = บันทึกเคส (เฉพาะแท็บบันทึก และไม่มีหน้าต่างซ้อนเปิดอยู่)
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
@@ -885,13 +986,57 @@ export function init(appCtx) {
 
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
   document.getElementById("qlSubmitNext").addEventListener("click", () => submit("next"));
-  document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); writeDraftNow(); updateProgress(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
+  document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); batch = { an: "", items: [], history: [] }; updateBatchNote(); goStep(1, { scroll: false }); writeDraftNow(); updateProgress(); updatePreview(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
 
+  // แถบ "ต้องติดตามวันนี้": แตะ AN → เริ่มบันทึกของ AN นั้นทันที
+  document.getElementById("qlFollow").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fan], [data-fact]");
+    if (!b) return;
+    if (b.dataset.fact === "today") { ctx.switchTab?.("today"); return; }
+    if (normalizeAn(form.el.an.value) === b.dataset.fan) { form.el.drug.focus(); return; } // AN เดิม — ไม่ล้างสิ่งที่กรอกไว้
+    prefillFromLog({ an: b.dataset.fan, ward: b.dataset.fward });
+  });
+  ["pending-logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, scheduleFollow));
   on("master", () => form?.renderMasterOptions());
   on("logs", () => form?.renderFavorites());
   on("profile", () => { form?.renderMasterOptions(); applyDefaults({ onlyEmpty: true }); });
   ctx.prefillQuickLog = prefillFromLog;
 }
+
+/* ---------- แถบ "ต้องติดตามวันนี้" (DRP Pending + SOAP ถึงกำหนด ของหอที่มีสิทธิ์) ---------- */
+const FOLLOW_MAX = 12;
+function renderFollow() {
+  const box = document.getElementById("qlFollow");
+  if (!box || !form) return;
+  const live = !!state.user && isActive() && (state.mode === "firebase" || state.mode === "demo");
+  const list = live ? followUpAns().filter((g) => !g.ward || isWardAllowed(g.ward)) : [];
+  if (!list.length) { box.hidden = true; box.innerHTML = ""; return; }
+  const ward = form.el.ward.value || getLastWard();
+  list.sort((a, b) => Number(b.ward === ward) - Number(a.ward === ward) || a.oldest.localeCompare(b.oldest) || a.an.localeCompare(b.an));
+  const cur = normalizeAn(form.el.an.value);
+  const chip = (g) => {
+    const tip = [
+      `AN ${g.an} • ${g.ward || "-"}`,
+      ...g.pending.map((l) => `รอติดตาม: ${l.drugName} — ${l.drpCategories.join(", ") || "-"} (${formatServiceDate(l.serviceDate)})`),
+      g.soap ? `SOAP นัดติดตาม ${formatServiceDate(g.soap.followUpDate)}${g.soap.problem ? ` — ${g.soap.problem}` : ""}` : "",
+      g.alerts.length ? `แพ้/ADR: ${g.alerts.map((a) => a.drug).join(", ")}` : "",
+    ].filter(Boolean).join("\n");
+    return `<button type="button" class="ql-follow-chip${g.an === cur ? " is-current" : ""}${g.alerts.length ? " has-adr" : ""}" data-fan="${escapeHtml(g.an)}" data-fward="${escapeHtml(g.ward || "")}" title="${escapeHtml(tip)}" aria-pressed="${g.an === cur}">
+      <span class="ql-follow-an tabular-nums">AN ${escapeHtml(g.an)}</span>
+      <span class="ql-follow-meta">${escapeHtml(g.ward || "-")}${g.pending.length ? ` • ⏳${g.pending.length}` : ""}${g.soap ? " • 📅" : ""}${g.alerts.length ? " • 🚫" : ""}</span>
+    </button>`;
+  };
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="ql-follow-head">
+      <span class="ql-follow-title">📋 ต้องติดตามวันนี้ <b class="tabular-nums">${list.length}</b> ราย</span>
+      <span class="ql-follow-hint">แตะ AN เพื่อเริ่มบันทึก • ⏳ รอผล 📅 SOAP ถึงนัด 🚫 แพ้ยา</span>
+      <button type="button" class="ql-follow-all" data-fact="today">ดูทั้งหมด →</button>
+    </div>
+    <div class="ql-follow-list">${list.slice(0, FOLLOW_MAX).map(chip).join("")}${list.length > FOLLOW_MAX ? `<button type="button" class="ql-follow-chip ql-follow-more" data-fact="today">+${list.length - FOLLOW_MAX} ราย</button>` : ""}</div>`;
+}
+let followRaf = 0;
+function scheduleFollow() { cancelAnimationFrame(followRaf); followRaf = requestAnimationFrame(renderFollow); }
 
 /* ---------- แถบความครบถ้วนของช่องบังคับ ---------- */
 function requiredStatus() {
@@ -916,15 +1061,103 @@ function updateProgress() {
   btn.querySelector(".ql-progress-fill").style.width = `${Math.round((done / items.length) * 100)}%`;
   btn.querySelector(".ql-progress-text").textContent = missing.length ? `ครบ ${done}/${items.length} • ยังขาด: ${missing.join(", ")}` : `✓ ครบทุกช่องบังคับ (${items.length}/${items.length}) — พร้อมบันทึก`;
   btn.classList.toggle("is-complete", !missing.length);
+  if (stepper.on) document.querySelectorAll("#qlStepDots [data-goto]").forEach((b) => b.classList.toggle("is-done", stepMissing(Number(b.dataset.goto)).length === 0));
 }
 let progressRaf = 0;
 function scheduleProgress() {
   cancelAnimationFrame(progressRaf);
   progressRaf = requestAnimationFrame(updateProgress);
 }
+/** ตัวอย่างข้อความ HOSxP ของรายการที่กำลังกรอก (รวมปัญหาที่บันทึกไปแล้วของ AN เดิม) */
+function updatePreview() {
+  const box = document.getElementById("qlPreview");
+  if (!box?.open || !form) return;
+  const v = form.read();
+  const cur = form.drugList().map((d) => ({ ...v, drugName: d }));
+  const items = batch.an && batch.an === v.an ? [...batch.items, ...cur] : cur.length ? cur : [v];
+  document.getElementById("qlPreviewText").textContent = v.an || v.drugName
+    ? formatHosxpNote(items, { alerts: adrAlerts([...currentAnLogs, ...items]) })
+    : "เริ่มกรอก AN และรายละเอียด แล้วข้อความจะแสดงที่นี่";
+}
+let previewTimer = 0;
+function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(updatePreview, 250); }
+/* ---------- โหมดทีละขั้น (ผู้ป่วย → ยา → ปัญหา → ผลลัพธ์) ---------- */
+const STEPS = ["ผู้ป่วย", "ยา", "ปัญหา & การจัดการ", "ผลลัพธ์"];
+const STEP_KEY = "ipd_log_stepper_v1";
+const stepper = { on: false, cur: 1 };
+const stepKey = () => `${STEP_KEY}:${state.user?.uid ?? "anon"}`;
+function setStepper(on, { save = false } = {}) {
+  stepper.on = !!on;
+  if (save) lsSet(stepKey(), stepper.on ? "1" : null);
+  const btn = document.getElementById("qlStepToggle");
+  btn?.setAttribute("aria-pressed", String(stepper.on));
+  if (btn) btn.textContent = stepper.on ? "🪜 ทีละขั้น: เปิด" : "🪜 ทีละขั้น";
+  document.getElementById("qlStepNav").hidden = !stepper.on;
+  document.getElementById("qlStepDots").hidden = !stepper.on;
+  form?.el.date.closest(".log-form")?.classList.toggle("is-stepped", stepper.on);
+  goStep(stepper.on ? stepper.cur : 1, { scroll: false });
+  if (save) toast(stepper.on ? "เปิดโหมดทีละขั้น — กรอกทีละส่วน แล้วกด “ถัดไป”" : "ปิดโหมดทีละขั้น — แสดงทุกส่วนในหน้าเดียว", "info", { duration: 1800 });
+}
+function goStep(n, { scroll = true } = {}) {
+  const root = form?.el.date.closest(".log-form");
+  if (!root) return;
+  stepper.cur = Math.min(STEPS.length, Math.max(1, n || 1));
+  root.querySelectorAll("section[data-step]").forEach((sec) => sec.classList.toggle("step-off", stepper.on && Number(sec.dataset.step) !== stepper.cur));
+  const nav = document.getElementById("qlStepDots");
+  nav.querySelectorAll("[data-goto]").forEach((b) => {
+    const i = Number(b.dataset.goto);
+    b.classList.toggle("is-current", i === stepper.cur);
+    b.classList.toggle("is-done", stepMissing(i).length === 0);
+    if (i === stepper.cur) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+  });
+  document.getElementById("qlStepPrev").disabled = stepper.cur === 1;
+  document.getElementById("qlStepNext").hidden = stepper.cur === STEPS.length;
+  if (stepper.on && scroll) document.getElementById("tab-log").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+const stepOfNode = (node) => Number(node?.closest?.("section[data-step]")?.dataset.step) || 0;
+function showStepOf(node) { const n = stepOfNode(node); if (stepper.on && n && n !== stepper.cur) goStep(n, { scroll: false }); }
+function stepMissing(n) { return form ? requiredStatus().filter((i) => !i.ok && stepOfNode(i.node) === n) : []; }
+function nextStep() {
+  const miss = stepMissing(stepper.cur);
+  if (miss.length) {
+    toast(`ขั้นนี้ยังขาด: ${miss.map((m) => m.label).join(", ")}`, "warn", { duration: 2200 });
+    miss[0].node.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(miss[0].node.tagName)) setTimeout(() => miss[0].node.focus({ preventScroll: true }), 250);
+    return;
+  }
+  goStep(stepper.cur + 1);
+}
+
+/* ---------- ตรวจความสมเหตุสมผลก่อนบันทึก (เตือน ไม่บังคับ) ---------- */
+function sanityWarnings(v) {
+  const f = form.el;
+  const out = [];
+  const text = `${v.clinicalValues} ${v.clinicalNote}`;
+  const note = str(v.clinicalNote).trim();
+  if (v.severityLevel === 3 && !note) out.push({ msg: "เลือกระดับ 3 (ป้องกันอันตรายรุนแรง) แต่ยังไม่มีรายละเอียด — ควรระบุเหตุผลไว้อ้างอิงผลงาน", node: f.note });
+  if (v.outcomeStatus === "Rejected" && !note) out.push({ msg: "ผลเป็น “ไม่ยอมรับ” — ควรระบุเหตุผลของแพทย์ในรายละเอียด", node: f.note });
+  // ปรับขนาดตามไต (แท็ก Renal Dose หรือการจัดการ "คำนวณปรับขนาดตามไต/ตับ") → ควรมีค่าการทำงานของไต
+  const renal = v.interventions.includes(INT.DOSE_CALC) || v.riskTags.includes(RISK.RENAL);
+  if (renal && !/crcl|egfr|scr|creat|ค่าไต|clcr|child|ast|alt|bilirubin/i.test(text)) out.push({ msg: "ปรับขนาดยาตามไต/ตับ แต่ยังไม่มีค่า CrCl / eGFR / SCr (หรือค่าการทำงานของตับ)", node: f.values });
+  if (v.riskTags.includes(RISK.WARFARIN) && !/inr/i.test(text)) out.push({ msg: "แท็ก Warfarin/ยาต้านการแข็งตัวของเลือด แต่ยังไม่มีค่า INR", node: f.values });
+  if (v.riskTags.includes(RISK.PEDS) && !/น้ำหนัก|นน\.?|kg|bw/i.test(text)) out.push({ msg: "ผู้ป่วยเด็ก แต่ยังไม่มีน้ำหนัก (ใช้คำนวณขนาดยา mg/kg)", node: f.values });
+  if (v.drpCategories.includes(DRP.ADR) && !str(v.drpDetails?.ADR?.reaction).trim() && !note) out.push({ msg: "DRP เป็น ADR/แพ้ยา แต่ยังไม่ระบุอาการที่พบ", node: f.drp });
+  const days = Math.round((new Date(`${getTodayLocalDateString()}T00:00:00`) - new Date(`${v.serviceDate}T00:00:00`)) / 864e5);
+  if (days > 3) out.push({ msg: `วันที่ให้บริการย้อนหลัง ${days} วัน — ตรวจสอบว่าวันที่ถูกต้อง`, node: f.date });
+  return out;
+}
+
+function updateBatchNote() {
+  const p = document.getElementById("qlBatchNote");
+  if (!p) return;
+  const n = batch.saves || batch.items.length;
+  p.hidden = !batch.items.length;
+  if (n) p.textContent = `🧾 บันทึกแล้ว ${n} ปัญหาของ AN ${batch.an}${batch.items.length > n ? ` (${batch.items.length} ยา)` : ""} — กด “💾 บันทึกเคส” ที่ปัญหาสุดท้าย ระบบจะรวมทุกปัญหาเป็นสรุปเดียวสำหรับคัดลอกไป HOSxP`;
+}
 function focusFirstMissing() {
   const miss = requiredStatus().find((i) => !i.ok);
   if (!miss) { toast("กรอกช่องบังคับครบแล้ว — กดบันทึกได้เลย", "success", { duration: 1600 }); return; }
+  showStepOf(miss.node);
   miss.node.scrollIntoView({ behavior: "smooth", block: "center" });
   if (["INPUT", "SELECT", "TEXTAREA"].includes(miss.node.tagName)) setTimeout(() => miss.node.focus({ preventScroll: true }), 250);
 }
@@ -935,7 +1168,7 @@ function writeDraftNow() {
   clearTimeout(draftTimer);
   draftTimer = null;
   if (!form || !state.user || draftOffer) return; // มีร่างเดิมรอเลือก → ไม่เขียนทับ
-  const v = form.read();
+  const v = { ...form.read(), extraDrugs: form.model.extraDrugs.slice() };
   if (isMeaningfulDraft(v)) saveDraft(v);
   else clearDraft();
 }
@@ -1001,9 +1234,14 @@ export function onSessionStart() {
   applyDefaults();
   renderDraftOffer();
   updateProgress();
+  stepper.cur = 1;
+  setStepper(lsGet(stepKey(), "") === "1");
+  scheduleFollow();
 }
 export function onSessionEnd() {
   lookupSeq++;
+  batch = { an: "", items: [], history: [] };
+  currentAnLogs = [];
   if (!form) return;
   draftOffer = null;
   form.setValues({});
@@ -1013,10 +1251,14 @@ export function onSessionEnd() {
   unlock("quicklog");
   setButtonLoading(document.getElementById("qlSubmitPrimary"), false);
   setButtonLoading(document.getElementById("qlSubmitNext"), false);
+  updateBatchNote();
+  const fb = document.getElementById("qlFollow");
+  if (fb) { fb.hidden = true; fb.innerHTML = ""; }
 }
 export function onShow() {
   // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง
   if (form && !form.el.an.value && !form.el.drug.value) form.el.date.value = getTodayLocalDateString();
+  renderFollow();
 }
 export function onProfileChanged() { form?.renderMasterOptions(); }
 
@@ -1040,6 +1282,7 @@ export async function prefillFromLog(log) {
   form.el.an.dispatchEvent(new Event("input"));
   ctx.switchTab?.("log");
   updateProgress();
+  goStep(2, { scroll: false });
   setTimeout(() => form.el.drug.focus(), 60);
   toast(`พร้อมบันทึกปัญหาใหม่ของ AN ${log.an}`, "info");
 }
@@ -1050,7 +1293,7 @@ function checkAllergyDrug() {
   if (!box || !currentAlerts.length) return;
   const drug = normalizeDrugName(form.el.drug.value);
   box.innerHTML = adrAlertHtml(currentAlerts, { highlightDrug: drug });
-  const hit = drug && currentAlerts.find((a) => drugMatches(a.drug, drug));
+  const hit = form.drugList().map((d) => currentAlerts.find((a) => drugMatches(a.drug, d))).find(Boolean);
   if (hit && warnedDrug !== hit.drug.toLowerCase()) {
     warnedDrug = hit.drug.toLowerCase();
     toast(`⚠️ ผู้ป่วยเคยแพ้/เกิด ADR จาก ${hit.drug} — ตรวจสอบก่อนบันทึก`, "error", { duration: 6000 });
@@ -1067,6 +1310,7 @@ async function lookupAn() {
   try { logs = await fetchLogsByAn(an); } catch (err) { logs = []; }
   if (seq !== lookupSeq || normalizeAn(form.el.an.value) !== an) return; // ผลลัพธ์เก่า
   currentAlerts = adrAlerts(logs);
+  currentAnLogs = logs;
   warnedDrug = "";
   if (!logs.length) {
     banner.innerHTML = `<p class="text-xs text-slate-500 px-1">🆕 ยังไม่มีประวัติการบริบาลของ AN นี้</p>`;
@@ -1135,20 +1379,40 @@ async function submit(mode) {
     const v = form.validate();
     if (!v.ok) {
       toast(`กรุณาระบุ: ${v.errors.join(", ")}`, "warn");
+      showStepOf(v.first);
       v.first?.scrollIntoView({ behavior: "smooth", block: "center" });
       if (v.first && ["INPUT", "SELECT", "TEXTAREA"].includes(v.first.tagName)) setTimeout(() => v.first.focus({ preventScroll: true }), 250);
       return;
     }
     const payload = form.read();
     if (!isWardAllowed(payload.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
+    const warns = sanityWarnings(payload);
+    if (warns.length) {
+      const go = await confirmDialog({
+        title: "🔎 ตรวจสอบก่อนบันทึก",
+        message: `${warns.map((w) => `• ${w.msg}`).join("\n")}\n\nบันทึกตามนี้เลย หรือกลับไปเพิ่มข้อมูล?`,
+        confirmText: "บันทึกตามนี้",
+        cancelText: "กลับไปแก้ไข",
+      });
+      if (!go) {
+        const node = warns[0].node;
+        showStepOf(node);
+        node.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => node.focus({ preventScroll: true }), 250);
+        return;
+      }
+    }
     setButtonLoading(btn, true, "กำลังตรวจสอบ…");
     (btn === primary ? next : primary).disabled = true;
-    const dups = await findSameDayDuplicates(payload);
+    // หลายยา ปัญหาเดียวกัน → บันทึกแยกยาละ 1 รายการ (ข้อมูลอื่นเหมือนกัน)
+    const drugs = form.drugList();
+    const payloads = drugs.map((d) => ({ ...payload, drugName: d }));
+    const dups = await findSameDayDuplicates(payload, drugs);
     if (dups.length) {
-      const lines = dups.slice(0, 3).map((l) => `• ${l.pharmacistName || "-"} — ${l.drpCategories.join(", ") || "-"} (${outcomeMeta(l.outcomeStatus).short})`).join("\n");
+      const lines = dups.slice(0, 3).map((l) => `• ${drugs.length > 1 ? `${l.drugName}: ` : ""}${l.pharmacistName || "-"} — ${l.drpCategories.join(", ") || "-"} (${outcomeMeta(l.outcomeStatus).short})`).join("\n");
       const ok = await confirmDialog({
         title: "⚠️ อาจเป็นการบันทึกซ้ำ",
-        message: `AN ${payload.an} • ${payload.drugName}\nวันที่ ${formatServiceDate(payload.serviceDate)} มีบันทึกแล้ว ${dups.length} รายการ:\n${lines}${dups.length > 3 ? "\n…" : ""}\n\nถ้าเป็นปัญหาคนละเรื่อง กด “บันทึกเพิ่ม” ได้เลย`,
+        message: `AN ${payload.an} • ${[...new Set(dups.map((l) => l.drugName))].join(", ")}\nวันที่ ${formatServiceDate(payload.serviceDate)} มีบันทึกแล้ว ${dups.length} รายการ:\n${lines}${dups.length > 3 ? "\n…" : ""}\n\nถ้าเป็นปัญหาคนละเรื่อง กด “บันทึกเพิ่ม” ได้เลย`,
         confirmText: "บันทึกเพิ่ม",
         cancelText: "ยกเลิก (ไม่บันทึก)",
       });
@@ -1156,17 +1420,40 @@ async function submit(mode) {
     }
     setButtonLoading(btn, false);
     setButtonLoading(btn, true);
-    const res = await createLog(payload);
+    // ปัญหาต่อเนื่องของ AN เดิม → สะสมไว้รวมเป็นสรุปเดียว (เปลี่ยน AN = เริ่มชุดใหม่)
+    if (batch.an !== payload.an) batch = { an: payload.an, items: [], history: currentAnLogs.slice() };
+    let res = { status: "synced" };
+    for (let i = 0; i < payloads.length; i++) {
+      let r;
+      try { r = await createLog(payloads[i]); }
+      catch (err) {
+        if (i > 0) {
+          // บันทึกไปแล้วบางยา → นำยาที่บันทึกแล้วออกจากฟอร์ม กันบันทึกซ้ำเมื่อกดใหม่
+          const left = drugs.slice(i);
+          form.setValues({ ...form.read(), extraDrugs: left.slice(0, -1), drugName: left[left.length - 1] });
+          toast(`บันทึกแล้ว ${i} ยา (${drugs.slice(0, i).join(", ")}) — ยาที่เหลือยังไม่ได้บันทึก กรุณากดบันทึกอีกครั้ง`, "warn", { duration: 6000 });
+        }
+        throw err;
+      }
+      if (r?.status === "local") res = r; else if (res.status !== "local") res = r ?? res;
+      recordDrugUse(payloads[i].drugName);
+      batch.items.push(payloads[i]);
+    }
+    batch.saves = (batch.saves || 0) + 1; // จำนวนครั้งที่บันทึก = จำนวนปัญหา (หลายยาในครั้งเดียวนับ 1 ปัญหา)
     setLastWard(payload.ward);
-    recordDrugUse(payload.drugName);
     if (mode === "primary") {
+      const done = batch;
+      batch = { an: "", items: [], history: [] };
       form.reset({ keepContext: false });
       clearDraft();
-      openSummaryModal(payload, res);
+      goStep(1, { scroll: false });
+      openSummaryModal(done.items, res, { history: done.history, problems: done.saves });
     } else {
+      goStep(2, { scroll: false });
       form.reset({ keepContext: true });
       clearDraft();
-      toast(res.status === "local" ? "บันทึกในเครื่องแล้ว (รอซิงค์) — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย" : "บันทึกแล้ว — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย", res.status === "local" ? "warn" : "success");
+      const nTxt = payloads.length > 1 ? ` ${payloads.length} ยา` : "";
+      toast(res.status === "local" ? `บันทึกในเครื่องแล้ว${nTxt} (รอซิงค์) — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย` : `บันทึกแล้ว${nTxt} — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย`, res.status === "local" ? "warn" : "success");
       form.el.an.dispatchEvent(new Event("input"));
       setTimeout(() => form.el.drug.focus(), 50);
     }
@@ -1178,43 +1465,71 @@ async function submit(mode) {
     next.disabled = false;
     unlock("quicklog");
     updateProgress();
+    updateBatchNote();
+    updatePreview();
   }
 }
 
-/** บันทึกของ AN เดียวกัน ยาเดียวกัน วันที่ให้บริการเดียวกัน (ใครบันทึกก็ได้) */
-async function findSameDayDuplicates(payload) {
+/** บันทึกของ AN เดียวกัน ยาเดียวกัน (ยาใดยาหนึ่งในรายการ) วันที่ให้บริการเดียวกัน (ใครบันทึกก็ได้) */
+async function findSameDayDuplicates(payload, drugs = [payload.drugName]) {
   let logs = [];
   try { logs = await fetchLogsByAn(payload.an); } catch { logs = state.logs.filter((l) => l.an === payload.an); }
-  const drug = payload.drugName.toLowerCase();
-  return logs.filter((l) => l.serviceDate === payload.serviceDate && str(l.drugName).toLowerCase() === drug);
+  const set = new Set(drugs.map((d) => str(d).toLowerCase()));
+  return logs.filter((l) => l.serviceDate === payload.serviceDate && set.has(str(l.drugName).toLowerCase()));
 }
 
-/** Modal สรุปหลังบันทึก พร้อม toggle 2 รูปแบบ + คัดลอก */
-export function openSummaryModal(log, res = { status: "synced" }) {
-  let mode = "general";
-  const text = () => (mode === "general" ? formatGeneralLogText(log) : formatHandoverLogText(log));
+/**
+ * Modal สรุปหลังบันทึก — ค่าเริ่มต้นเป็นข้อความสำหรับวางใน HOSxP (รวมทุกปัญหาที่บันทึกต่อเนื่องของ AN เดิม)
+ * @param {object|object[]} logs
+ * @param {{status: string}} res
+ * @param {{history?: object[], problems?: number}} [opts] ประวัติเดิมของ AN (ใช้หาประวัติแพ้ยา/ADR), จำนวนปัญหา (หลายยาในครั้งเดียวนับ 1)
+ */
+export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
+  const list = Array.isArray(logs) ? logs : [logs];
+  const log = list[list.length - 1];
+  const problems = Math.min(list.length, opts.problems || list.length);
+  let mode = "hosxp";
+  const text = () => (mode === "hosxp"
+    ? formatHosxpNote(list, { alerts: adrAlerts([...arr(opts.history), ...list]) })
+    : list.map(mode === "general" ? formatGeneralLogText : formatHandoverLogText).join(mode === "general" ? "\n" : "\n\n"));
   const statusHtml = res.status === "local"
     ? `<span class="badge badge-sync">⏳ บันทึกในเครื่องแล้ว — รอซิงค์ขึ้นระบบ</span>`
     : `<span class="badge badge-accepted">✓ บันทึกขึ้นระบบแล้ว${isDemo() ? " (Demo)" : ""}</span>`;
   const m = openModal({
     title: "บันทึกเคสเรียบร้อย",
-    subtitle: `AN ${log.an} • ${log.ward}`,
+    subtitle: `AN ${log.an} • ${log.ward}${problems > 1 ? ` • รวม ${problems} ปัญหา` : ""}${list.length > problems ? ` • ${list.length} ยา` : ""}`,
     body: `
       <div class="space-y-3">
-        <div>${statusHtml}</div>
-        <div id="sumSeg" class="seg"></div>
+        <div class="flex flex-wrap items-center gap-2">${statusHtml}</div>
+        <div id="sumSeg" class="seg seg-wrap"></div>
+        <p id="sumHint" class="text-xs text-slate-500"></p>
         <pre id="sumPreview" class="copy-preview"></pre>
       </div>`,
     footer: `
       <button type="button" class="btn btn-ghost" data-close>ปิด</button>
+      <button type="button" class="btn btn-soft" id="sumMore">➕ เพิ่มปัญหาของ AN นี้</button>
       <button type="button" class="btn btn-primary" id="sumCopy" autofocus>📋 คัดลอกข้อความ</button>`,
   });
   const preview = m.body.querySelector("#sumPreview");
-  const refresh = () => { preview.textContent = text(); };
+  const hint = m.body.querySelector("#sumHint");
+  const refresh = () => {
+    preview.textContent = text();
+    hint.textContent = mode === "hosxp"
+      ? "ข้อความตัวอักษรล้วน (ไม่มีอีโมจิ/สัญลักษณ์พิเศษ) วางในช่องบันทึกของ HOSxP ได้ทันที เพื่อสื่อสารกับแพทย์ พยาบาล และทีมสหวิชาชีพ"
+      : mode === "general" ? "บรรทัดเดียวต่อปัญหา — เหมาะกับแชตกลุ่มหรือบันทึกย่อ" : "หลายบรรทัด พร้อมประเด็นติดตาม — เหมาะกับส่งเวร/ปรึกษาทีม";
+  };
   renderSegmented(m.body.querySelector("#sumSeg"), [
-    { value: "general", label: "รูปแบบบันทึกทั่วไป" },
-    { value: "handover", label: "รูปแบบสรุปส่งต่อ/ปรึกษาทีม" },
+    { value: "hosxp", label: "🏥 สำหรับ HOSxP" },
+    { value: "general", label: "บันทึกทั่วไป" },
+    { value: "handover", label: "ส่งต่อ/ปรึกษาทีม" },
   ], mode, (v) => { mode = v; refresh(); });
   refresh();
-  m.footer.querySelector("#sumCopy").addEventListener("click", (e) => copyTextWithFeedback(text(), e.currentTarget, toast));
+  m.footer.querySelector("#sumCopy").addEventListener("click", (e) => copyTextWithFeedback(text(), e.currentTarget, toast, mode === "hosxp" ? "คัดลอกแล้ว — นำไปวางใน HOSxP ได้เลย" : undefined));
+  m.footer.querySelector("#sumMore").addEventListener("click", () => {
+    m.close();
+    // ต่อชุดเดิม: สรุปครั้งถัดไปจะรวมปัญหาที่เพิ่งบันทึกด้วย
+    batch = { an: log.an, items: list.slice(), history: arr(opts.history), saves: problems };
+    prefillFromLog(log);
+    updateBatchNote();
+  });
 }

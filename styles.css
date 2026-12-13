@@ -945,3 +945,84 @@ body { text-rendering: optimizeLegibility; }
   .tab-btn .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .tab-btn .tab-short { display: inline; }
 }
+
+/* ตัวอย่างข้อความ HOSxP ก่อนบันทึก (แท็บบันทึกการบริบาล) */
+.ql-preview { border: 1px dashed #cbd5e1; border-radius: 1rem; background: #fff; padding: .6rem .8rem; }
+.ql-preview > summary { cursor: pointer; font-size: .875rem; font-weight: 700; color: var(--c-primary-2); list-style: none; }
+.ql-preview > summary::-webkit-details-marker { display: none; }
+.ql-preview[open] > summary { margin-bottom: .25rem; }
+
+/* ตัวเลือกแบบตาราง (ที่มา / ผลการตอบรับ / ความรุนแรง) — .seg เป็น inline-flex จึงต้องระบุ grid ซ้ำ */
+.seg.grid { display: grid; border-radius: 1.1rem; overflow: visible; }
+.seg.grid .seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; white-space: normal; text-align: center; line-height: 1.25; border-radius: .85rem; padding: .45rem .6rem; }
+.seg-outcome.grid .seg-btn, .seg-sev.grid .seg-btn { justify-content: flex-start; text-align: left; padding: .5rem .75rem; }
+/* จอกว้างแบบ 2 คอลัมน์ การ์ดผลลัพธ์กว้างแค่ครึ่งจอ → ผลการตอบรับเป็น 2×2 อ่านง่ายกว่า 4 ช่องอัดกัน */
+@media (min-width: 1024px) { .log-form:not(.is-stepped) .seg-outcome.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.log-form .seg-source .seg-btn[aria-pressed="true"] { background: var(--c-primary); color: #fff; box-shadow: 0 6px 14px -10px rgba(14, 124, 120, .9); }
+/* จุดสีบอกความหมายของผลลัพธ์/ระดับความรุนแรง แม้ยังไม่ได้เลือก */
+.seg-outcome .seg-btn::before, .seg-sev .seg-btn::before { content: ""; flex: none; width: .55rem; height: .55rem; border-radius: 999px; background: var(--dot, #94a3b8); transition: background-color .15s ease-out; }
+.seg-outcome [data-value="Accepted"] { --dot: var(--c-ok); }
+.seg-outcome [data-value="Modified"] { --dot: var(--c-info); }
+.seg-outcome [data-value="Rejected"] { --dot: #e11d48; }
+.seg-outcome [data-value="Pending"] { --dot: #f59e0b; }
+.seg-sev [data-value="1"] { --dot: #64748b; }
+.seg-sev [data-value="2"] { --dot: #f59e0b; }
+.seg-sev [data-value="3"] { --dot: #e11d48; }
+.seg-outcome .seg-btn[aria-pressed="true"]::before, .seg-sev .seg-btn[aria-pressed="true"]::before { background: currentColor; opacity: .85; }
+
+/* ตัวนับ "เลือก N" ที่หัวกลุ่มชิป */
+.sel-count { display: inline-block; margin-left: .4rem; padding: .05rem .5rem; border-radius: 999px; font-size: .7rem; font-weight: 700; line-height: 1.5; vertical-align: .05em; color: #fff; background: color-mix(in srgb, var(--sec, var(--c-primary)) 85%, #0f172a); animation: chipPop .22s var(--ease-spring); }
+.sel-count[hidden] { display: none; }
+
+/* มือถือ: ชิปตัวเลือกยาว ๆ (แท็กความเสี่ยง / DRP / การจัดการ) เรียงเป็น 2 คอลัมน์ ลดความยาวฟอร์มเกือบครึ่ง */
+@media (max-width: 639px) {
+  .log-form .chip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+  .log-form .chip-grid .chip { border-radius: .85rem; padding: .45rem .6rem; font-size: .8rem; line-height: 1.3; min-height: 44px; }
+  .log-form .chip-grid .chip-suggested:not([aria-pressed="true"])::after { position: absolute; top: -.45rem; right: .4rem; margin: 0; box-shadow: 0 0 0 2px #fff; }
+  .log-form .chip-grid .chip { position: relative; }
+}
+
+/* หลายยา ปัญหาเดียวกัน */
+.xdrug-row { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+.xdrug-chip { border-style: solid; border-color: var(--c-brand-300); background: var(--c-brand-50); color: var(--c-primary-2); font-weight: 700; }
+.xdrug-chip > span { margin-left: .2rem; opacity: .7; }
+
+/* แถบ "ต้องติดตามวันนี้" (แท็บบันทึกการบริบาล) */
+.ql-follow { border: 1px solid #fde68a; background: linear-gradient(180deg, #fffbeb, #fff); border-radius: 1rem; padding: .55rem .7rem; }
+.ql-follow-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .6rem; margin-bottom: .4rem; }
+.ql-follow-title { font-size: .875rem; font-weight: 800; color: #92400e; }
+.ql-follow-hint { font-size: .72rem; color: #a16207; }
+.ql-follow-all { margin-left: auto; font-size: .78rem; font-weight: 700; color: var(--c-primary-2); padding: .15rem .35rem; border-radius: .5rem; }
+.ql-follow-list { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: .15rem; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.ql-follow-chip { flex: 0 0 auto; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: .05rem; min-height: 2.75rem; padding: .35rem .65rem; border-radius: .8rem; border: 1px solid #fcd34d; background: #fff; text-align: left; transition: background-color .15s, border-color .15s, transform .1s; }
+.ql-follow-chip:active { transform: scale(0.97); }
+.ql-follow-an { font-size: .85rem; font-weight: 800; color: #1e293b; }
+.ql-follow-meta { font-size: .7rem; color: #64748b; white-space: nowrap; }
+.ql-follow-chip.has-adr { border-color: #fda4af; }
+.ql-follow-chip.is-current { background: var(--c-brand-50); border-color: var(--c-primary); box-shadow: 0 0 0 2px var(--c-brand-200); }
+.ql-follow-more { justify-content: center; font-size: .8rem; font-weight: 700; color: var(--c-primary-2); }
+@media (hover: hover) {
+  .ql-follow-chip:hover { background: #fef3c7; }
+  .ql-follow-chip.is-current:hover { background: var(--c-brand-100); }
+  .ql-follow-all:hover { background: var(--c-brand-50); }
+}
+@media print { .ql-follow { display: none !important; } }
+
+/* แม่แบบข้อความตาม DRP */
+.tpl-row { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; margin-bottom: .5rem; }
+.tpl-label { font-size: .75rem; font-weight: 700; color: #0f766e; }
+.snippet-tpl { border-style: solid; border-color: var(--c-brand-200); background: var(--c-brand-50); color: var(--c-primary-2); font-weight: 600; }
+
+/* โหมดทีละขั้น */
+.log-form.is-stepped { grid-template-columns: minmax(0, 1fr) !important; }
+.log-form section.step-off { display: none !important; }
+.log-form.is-stepped section[data-step]:not(.step-off) { animation: fadeSlideIn var(--dur-base) var(--ease-snappy) both; }
+.step-nav { display: grid; gap: .6rem; padding: .75rem; border-radius: 1.1rem; background: #fff; border: 1px solid #e3ecec; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.step-dots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.step-dot { width: 100%; min-height: 2.75rem; display: flex; flex-direction: column; align-items: center; gap: .15rem; padding: .3rem .2rem; border: 0; border-radius: .8rem; background: transparent; color: #64748b; font-size: .72rem; font-weight: 600; line-height: 1.2; cursor: pointer; }
+.step-no { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 999px; border: 2px solid #cbd5e1; background: #fff; font-weight: 800; font-size: .8rem; }
+.step-dot.is-done .step-no { border-color: var(--c-ok, #15803d); background: #f0fdf4; color: #15803d; }
+.step-dot.is-current { background: var(--c-brand-50); color: var(--c-primary-2); }
+.step-dot.is-current .step-no { border-color: var(--c-primary); background: var(--c-primary); color: #fff; }
+.step-name { text-align: center; }
+@media (prefers-reduced-motion: reduce) { .log-form.is-stepped section[data-step]:not(.step-off) { animation: none; } }

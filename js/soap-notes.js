@@ -97,7 +97,7 @@ function cardHtml(n, pool, { inThread = false } = {}) {
         แก้ไขล่าสุด: ${escapeHtml(n.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(n.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}
         ${n._pending ? `<span class="badge badge-sync ml-1">⏳ รอซิงค์ขึ้นระบบ</span>` : ""}
       </div>
-      <div class="flex flex-wrap gap-1.5">${noteActions(n, { inThread })}</div>
+      <div class="${inThread ? "" : "card-actions "}flex flex-wrap gap-1.5">${noteActions(n, { inThread })}</div>
     </div>
   </article>`;
 }
@@ -132,7 +132,7 @@ export function init(appCtx) {
           <button type="button" id="sSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>✕</button>
         </div>
         <label class="sr-only" for="sMonth">เดือน/ปี</label>
-        <input id="sMonth" type="month" class="field tabular-nums" title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" />
+        <div class="month-wrap"><input id="sMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">📅 ทุกเดือน (ล่าสุด)</span></div>
       </div>
     </div>
     <div class="flex items-center justify-between gap-2 mb-2 text-xs text-slate-500">

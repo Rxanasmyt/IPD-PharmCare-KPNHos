@@ -982,6 +982,19 @@ body { text-rendering: optimizeLegibility; }
   .log-form .chip-grid .chip { position: relative; }
 }
 
+/* ช่องเลือกเดือนของตัวกรอง (ประวัติ / SOAP): ตอนว่างแสดง "ทุกเดือน (ล่าสุด)" แทน "---------- ----" ของเบราว์เซอร์ */
+.month-wrap { position: relative; min-width: 0; }
+.month-ph { position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); font-size: .95rem; color: #64748b; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 3.5rem); }
+.month-wrap input:valid + .month-ph, .month-wrap input:focus + .month-ph { display: none; }
+.month-wrap input:invalid:not(:focus)::-webkit-datetime-edit { color: transparent; }
+.month-wrap input:invalid:not(:focus) { color: transparent; }
+
+/* ปุ่มบนการ์ดรายการ (ประวัติ / SOAP) บนมือถือ: เรียงเป็นตารางเท่ากัน ไม่เป็นแถวสั้นยาวไม่เท่ากัน */
+@media (max-width: 639px) {
+  .card-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); width: 100%; }
+  .card-actions > .btn { justify-content: center; padding-left: .4rem; padding-right: .4rem; }
+}
+
 /* หลายยา ปัญหาเดียวกัน */
 .xdrug-row { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
 .xdrug-chip { border-style: solid; border-color: var(--c-brand-300); background: var(--c-brand-50); color: var(--c-primary-2); font-weight: 700; }

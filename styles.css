@@ -237,6 +237,13 @@ input, select, textarea { scroll-margin-top: 140px; scroll-margin-bottom: 140px;
   animation: modalPopIn var(--dur-slow) var(--ease-snappy) both; padding-bottom: var(--safe-bottom);
 }
 @media (min-width: 640px) { .modal-panel { border-radius: 1.25rem; } }
+/* ปิดโมดัลแบบนุ่มนวล (ui.js เปลี่ยนคลาสเป็น modal-closing ก่อนถอดออก) */
+.modal-closing { position: fixed; inset: 0; z-index: 49; display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
+@media (min-width: 640px) { .modal-closing { align-items: center; padding: 1.5rem; } }
+.modal-closing .modal-backdrop { animation: backdropOut .17s ease-in both; }
+.modal-closing .modal-panel { animation: modalPopOut .17s ease-in both; }
+@keyframes backdropOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes modalPopOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(.98); } }
 .modal-panel.wide { max-width: 64rem; }
 .modal-panel.narrow { max-width: 28rem; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.1rem .75rem; border-bottom: 1px solid #f1f5f9; }
@@ -623,6 +630,18 @@ body {
 .toast-success { background: rgba(10, 90, 87, .96); }
 @keyframes toastInV2 { 0% { opacity: 0; transform: translateY(14px) scale(.96); } 70% { opacity: 1; transform: translateY(-2px) scale(1.01); } 100% { transform: none; } }
 .toast { animation: toastInV2 .28s var(--ease-spring) both; }
+/* สีตามประเภทต้องประกาศหลังพื้นหลังโปร่งของ .toast ด้านบน ไม่งั้นข้อผิดพลาด/คำเตือนกลายเป็นสีกรมท่าเหมือนกันหมด */
+.toast-error { background: rgba(159, 18, 57, .96); }
+.toast-warn { background: rgba(146, 64, 14, .96); }
+.toast { position: relative; overflow: hidden; }
+.toast-ico { flex: none; display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 999px; background: rgba(255, 255, 255, .16); font-size: .78rem; font-weight: 800; line-height: 1; }
+/* แถบเวลาที่เหลือก่อนข้อความหายไป */
+.toast::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .38); transform-origin: left; animation: toastTimer var(--toast-dur, 3200ms) linear forwards; }
+.toast.leaving::after { animation-play-state: paused; }
+@keyframes toastTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .toast::after { display: none; } }
+/* ช่องติ๊ก (checkbox) ใช้สีหลักของแอป */
+input[type="checkbox"] { accent-color: var(--c-primary); }
 
 /* ---------- Skeleton โทน teal อ่อน ---------- */
 .skeleton { background: linear-gradient(90deg, #eef4f4 0px, #dfeceb 120px, #eef4f4 240px); background-size: 800px 100%; }

@@ -40,7 +40,7 @@ let draftOffer = null;    // ฉบับร่างที่ยังรอผ
 let currentAlerts = [];   // ประวัติแพ้ยา/ADR ของ AN ที่กำลังกรอก
 let warnedDrug = "";      // ยาที่แจ้งเตือนแพ้ไปแล้ว (เตือนครั้งเดียวต่อยา)
 let currentAnLogs = [];   // ประวัติบันทึกของ AN ที่กำลังกรอก (ใช้หาประวัติแพ้ยาในสรุป HOSxP)
-// ปัญหาที่บันทึกต่อเนื่องของ AN เดียวกัน (ปุ่ม "บันทึก + ปัญหาถัดไป") → รวมเป็นสรุปเดียวตอนบันทึกปัญหาสุดท้าย
+// ปัญหาที่บันทึกต่อเนื่องของ AN เดียวกัน (ปุ่ม "➕ เพิ่มปัญหาของ AN นี้" ในหน้าสรุป) → รวมเป็นสรุปเดียวตอนบันทึกปัญหาสุดท้าย
 let batch = { an: "", items: [], history: [] };
 
 /** บันทึกได้โดยไม่มี DRP: มีผลประเมินเทคนิค และไม่มีขั้นตอนที่ "ก่อนสอน" ทำไม่ถูก */
@@ -918,14 +918,13 @@ export function init(appCtx) {
         <button type="button" id="qlStepPrev" class="btn btn-ghost flex-1">← ย้อนกลับ</button>
         <button type="button" id="qlStepNext" class="btn btn-teal flex-1">ถัดไป →</button>
       </div>
-      <div class="action-bar mt-4 grid grid-cols-2 gap-2">
+      <div class="action-bar mt-4 grid grid-cols-1 gap-2">
         <button type="button" id="qlProgress" class="ql-progress" aria-live="polite" title="แตะเพื่อไปยังช่องที่ยังไม่ได้กรอก">
           <span class="ql-progress-track" aria-hidden="true"><span class="ql-progress-fill"></span></span>
           <span class="ql-progress-text"></span>
           <span class="ql-kbd">Ctrl + Enter = บันทึก</span>
         </button>
         <button type="submit" id="qlSubmitPrimary" class="btn btn-primary text-base">💾 บันทึกเคส</button>
-        <button type="button" id="qlSubmitNext" class="btn btn-soft !px-2 text-sm sm:text-base" title="บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม"><span class="sm:hidden">➕ บันทึก + ปัญหาถัดไป (AN เดิม)</span><span class="hidden sm:inline">➕ บันทึกและเพิ่มปัญหาถัดไปของ AN เดิม</span></button>
       </div>
       <p id="qlBatchNote" class="mt-2 text-xs text-sky-800 bg-sky-50 border border-sky-100 rounded-xl px-3 py-2" hidden></p>
       <details id="qlPreview" class="ql-preview mt-3">
@@ -978,14 +977,13 @@ export function init(appCtx) {
     if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
     if (state.activeTab !== "log" || document.querySelector(".modal-root") || !isActive()) return;
     e.preventDefault();
-    submit(e.shiftKey ? "next" : "primary");
+    submit();
   });
   updateProgress();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persistDraft.flush(); });
   window.addEventListener("pagehide", () => persistDraft.flush());
 
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
-  document.getElementById("qlSubmitNext").addEventListener("click", () => submit("next"));
   document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); batch = { an: "", items: [], history: [] }; updateBatchNote(); goStep(1, { scroll: false }); writeDraftNow(); updateProgress(); updatePreview(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
 
   // แถบ "ต้องติดตามวันนี้": แตะ AN → เริ่มบันทึกของ AN นั้นทันที
@@ -1253,7 +1251,6 @@ export function onSessionEnd() {
   form.el.anBanner.innerHTML = "";
   unlock("quicklog");
   setButtonLoading(document.getElementById("qlSubmitPrimary"), false);
-  setButtonLoading(document.getElementById("qlSubmitNext"), false);
   updateBatchNote();
   const fb = document.getElementById("qlFollow");
   if (fb) { fb.hidden = true; fb.innerHTML = ""; }
@@ -1371,13 +1368,12 @@ async function lookupAn() {
   });
 }
 
-async function submit(mode) {
+async function submit() {
   if (!form) return;
   if (!isActive()) { toast("บัญชีของคุณยังไม่ได้รับสิทธิ์บันทึกข้อมูล", "error"); return; }
   if (!lock("quicklog")) return; // กันกดซ้ำ
   const primary = document.getElementById("qlSubmitPrimary");
-  const next = document.getElementById("qlSubmitNext");
-  const btn = mode === "primary" ? primary : next;
+  const btn = primary;
   try {
     const v = form.validate();
     if (!v.ok) {
@@ -1406,7 +1402,6 @@ async function submit(mode) {
       }
     }
     setButtonLoading(btn, true, "กำลังตรวจสอบ…");
-    (btn === primary ? next : primary).disabled = true;
     // หลายยา ปัญหาเดียวกัน → บันทึกแยกยาละ 1 รายการ (ข้อมูลอื่นเหมือนกัน)
     const drugs = form.drugList();
     const payloads = drugs.map((d) => ({ ...payload, drugName: d }));
@@ -1444,28 +1439,17 @@ async function submit(mode) {
     }
     batch.saves = (batch.saves || 0) + 1; // จำนวนครั้งที่บันทึก = จำนวนปัญหา (หลายยาในครั้งเดียวนับ 1 ปัญหา)
     setLastWard(payload.ward);
-    if (mode === "primary") {
-      const done = batch;
-      batch = { an: "", items: [], history: [] };
-      form.reset({ keepContext: false });
-      clearDraft();
-      goStep(1, { scroll: false });
-      openSummaryModal(done.items, res, { history: done.history, problems: done.saves });
-    } else {
-      goStep(2, { scroll: false });
-      form.reset({ keepContext: true });
-      clearDraft();
-      const nTxt = payloads.length > 1 ? ` ${payloads.length} ยา` : "";
-      toast(res.status === "local" ? `บันทึกในเครื่องแล้ว${nTxt} (รอซิงค์) — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย` : `บันทึกแล้ว${nTxt} — เพิ่มปัญหาถัดไปของ AN เดิมได้เลย`, res.status === "local" ? "warn" : "success");
-      form.el.an.dispatchEvent(new Event("input"));
-      setTimeout(() => form.el.drug.focus(), 50);
-    }
+    const done = batch;
+    batch = { an: "", items: [], history: [] };
+    form.reset({ keepContext: false });
+    clearDraft();
+    goStep(1, { scroll: false });
+    openSummaryModal(done.items, res, { history: done.history, problems: done.saves });
   } catch (err) {
     toast(mapFirebaseError(err, "บันทึกไม่สำเร็จ"), "error");
   } finally {
     setButtonLoading(btn, false);
     primary.disabled = false;
-    next.disabled = false;
     unlock("quicklog");
     updateProgress();
     updateBatchNote();

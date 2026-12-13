@@ -1044,8 +1044,9 @@ function sanityWarnings(v) {
   const note = str(v.clinicalNote).trim();
   if (v.severityLevel === 3 && !note) out.push({ msg: "เลือกระดับ 3 (ป้องกันอันตรายรุนแรง) แต่ยังไม่มีรายละเอียด — ควรระบุเหตุผลไว้อ้างอิงผลงาน", node: f.note });
   if (v.outcomeStatus === "Rejected" && !note) out.push({ msg: "ผลเป็น “ไม่ยอมรับ” — ควรระบุเหตุผลของแพทย์ในรายละเอียด", node: f.note });
-  const doseRelated = v.drpCategories.some((d) => d === DRP.OVERDOSE || d === DRP.SUBDOSE) || v.interventions.includes(INT.DOSE_CALC) || v.riskTags.includes(RISK.RENAL);
-  if (doseRelated && !/crcl|egfr|scr|creat|ค่าไต|clcr/i.test(text)) out.push({ msg: "เป็นปัญหาขนาดยา/ปรับตามไต แต่ยังไม่มีค่า CrCl / eGFR / SCr", node: f.values });
+  // ปรับขนาดตามไต (แท็ก Renal Dose หรือการจัดการ "คำนวณปรับขนาดตามไต/ตับ") → ควรมีค่าการทำงานของไต
+  const renal = v.interventions.includes(INT.DOSE_CALC) || v.riskTags.includes(RISK.RENAL);
+  if (renal && !/crcl|egfr|scr|creat|ค่าไต|clcr|child|ast|alt|bilirubin/i.test(text)) out.push({ msg: "ปรับขนาดยาตามไต/ตับ แต่ยังไม่มีค่า CrCl / eGFR / SCr (หรือค่าการทำงานของตับ)", node: f.values });
   if (v.riskTags.includes(RISK.WARFARIN) && !/inr/i.test(text)) out.push({ msg: "แท็ก Warfarin/ยาต้านการแข็งตัวของเลือด แต่ยังไม่มีค่า INR", node: f.values });
   if (v.riskTags.includes(RISK.PEDS) && !/น้ำหนัก|นน\.?|kg|bw/i.test(text)) out.push({ msg: "ผู้ป่วยเด็ก แต่ยังไม่มีน้ำหนัก (ใช้คำนวณขนาดยา mg/kg)", node: f.values });
   if (v.drpCategories.includes(DRP.ADR) && !str(v.drpDetails?.ADR?.reaction).trim() && !note) out.push({ msg: "DRP เป็น ADR/แพ้ยา แต่ยังไม่ระบุอาการที่พบ", node: f.drp });

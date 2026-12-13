@@ -1164,3 +1164,5 @@ ol.guide-list { list-style: decimal; }
 .ql-pend-info { flex: 1 1 12rem; min-width: 0; }
 .ql-pend-acts { display: flex; flex-wrap: wrap; gap: .3rem; }
 @media (prefers-reduced-motion: reduce) { .ql-pend { animation: none; } }
+.an-check { margin-top: .4rem; padding: .55rem .7rem; border-radius: .9rem; background: #fffbeb; border: 1px solid #fde68a; font-size: .8rem; line-height: 1.55; color: #78350f; }
+.an-check p + p { margin-top: .2rem; }

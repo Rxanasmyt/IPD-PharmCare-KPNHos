@@ -699,3 +699,34 @@ export function logQualityIssues(l) {
   if (bad.length) out.push(`ค่าผิดปกติ: ${bad.map((b) => `${b.label} ${b.value}`).join(", ")}`);
   return out;
 }
+
+/* ---------- ตรวจ AN พิมพ์ผิด ----------
+ * AN ผิดทำให้ประวัติผู้ป่วยแตกเป็นหลายคน (หาประวัติแพ้ยา/เคสรอติดตามไม่เจอ, นับผู้ป่วยเกิน)
+ * เรียนรู้รูปแบบ AN ของโรงพยาบาลจากบันทึกที่มีอยู่ (ไม่ fix รูปแบบตายตัว) */
+/** รูปแบบ AN ที่ต่างจาก AN ส่วนใหญ่ในระบบ → ข้อความ หรือ "" (ต้องมี AN อ้างอิงอย่างน้อย 10 ราย และ ≥80% เหมือนกัน) */
+export function anFormatIssue(an, knownAns = []) {
+  const a = normalizeAn(an);
+  const known = [...new Set(arr(knownAns).map(normalizeAn).filter(Boolean))].filter((x) => x !== a);
+  if (!a || known.length < 10) return "";
+  const digits = known.filter((x) => /^\d+$/.test(x));
+  if (digits.length / known.length < 0.8) return "";
+  if (!/^\d+$/.test(a)) return `AN “${a}” มีตัวอักษร/สัญลักษณ์ แต่ AN ในระบบเป็นตัวเลขล้วน`;
+  const byLen = new Map();
+  digits.forEach((x) => byLen.set(x.length, (byLen.get(x.length) || 0) + 1));
+  const [len, n] = [...byLen.entries()].sort((p, q) => q[1] - p[1])[0];
+  if (n / digits.length >= 0.8 && a.length !== len) return `AN “${a}” มี ${a.length} หลัก แต่ AN ในระบบส่วนใหญ่มี ${len} หลัก`;
+  return "";
+}
+/** AN ที่ต่างกันแค่สลับตัวเลข 2 ตัวที่ติดกัน (เช่น 6910243 ↔ 6910234) → AN นั้น หรือ "" */
+export function anTransposeMatch(an, candidates = []) {
+  const a = normalizeAn(an);
+  if (a.length < 4) return "";
+  for (const c0 of arr(candidates)) {
+    const c = normalizeAn(c0);
+    if (c.length !== a.length || c === a) continue;
+    const diff = [];
+    for (let i = 0; i < a.length && diff.length <= 2; i++) if (a[i] !== c[i]) diff.push(i);
+    if (diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === c[diff[1]] && a[diff[1]] === c[diff[0]]) return c;
+  }
+  return "";
+}

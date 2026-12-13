@@ -23,7 +23,7 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
@@ -41,6 +41,7 @@ let draftOffer = null;    // ฉบับร่างที่ยังรอผ
 let currentAlerts = [];   // ประวัติแพ้ยา/ADR ของ AN ที่กำลังกรอก
 let warnedDrug = "";      // ยาที่แจ้งเตือนแพ้ไปแล้ว (เตือนครั้งเดียวต่อยา)
 let currentAnLogs = [];   // ประวัติบันทึกของ AN ที่กำลังกรอก (ใช้หาประวัติแพ้ยาในสรุป HOSxP)
+let lookedUpAn = "";     // AN ที่ค้นประวัติเสร็จแล้ว (currentAnLogs เป็นของ AN นี้)
 // ปัญหาที่บันทึกต่อเนื่องของ AN เดียวกัน (ปุ่ม "➕ เพิ่มปัญหาของ AN นี้" ในหน้าสรุป) → รวมเป็นสรุปเดียวตอนบันทึกปัญหาสุดท้าย
 let batch = { an: "", items: [], history: [] };
 
@@ -1100,6 +1101,7 @@ export function init(appCtx) {
   fEl.an.addEventListener("input", () => {
     currentAlerts = [];
     currentAnLogs = [];
+    lookedUpAn = "";
     scheduleFollow();
     if (!normalizeAn(fEl.an.value)) { fEl.anBanner.innerHTML = ""; runLookup.cancel(); return; }
     runLookup();
@@ -1391,6 +1393,12 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
     const open = openPendingOf(v.an, fm.drugList());
     if (open.length) out.push({ msg: `${open[0].drugName} ของ AN นี้มีเคส “รอติดตามผล” ค้างอยู่ (${formatServiceDate(open[0].serviceDate)}) — ถ้าเป็นการติดตามผลเคสเดิม ให้อัปเดตผลในกล่อง ⏳ ใต้ช่อง AN แทนการบันทึกใหม่ (กันนับซ้ำ)`, node: f.pend || f.an });
   }
+  // AN ใหม่ที่รูปแบบต่างจาก AN อื่น หรือคล้าย AN เดิม (ตัวเลขสลับ) → อาจพิมพ์ผิด (ประวัติจะแยกเป็นผู้ป่วยใหม่)
+  if (history && lookedUpAn === v.an && !currentAnLogs.length) {
+    const chk = newAnCheck(v.an, v.ward);
+    if (chk.format) out.unshift({ msg: `${chk.format} — ตรวจว่าพิมพ์ AN ถูก (ไม่ใช่ HN) มิฉะนั้นประวัติจะแยกเป็นผู้ป่วยใหม่`, node: f.an });
+    if (chk.near) out.unshift({ msg: `AN ${v.an} ยังไม่มีประวัติ แต่คล้าย AN ${chk.near.an}${chk.near.ward ? ` (${chk.near.ward})` : ""} ที่ตัวเลขสลับกัน — ตรวจ AN ก่อนบันทึก`, node: f.an });
+  }
   if (v.outcomeStatus === "Modified" && !note) out.push({ msg: "ผลเป็น “ยอมรับบางส่วน” — ควรระบุว่าแพทย์ปรับอย่างไรในรายละเอียด", node: f.note });
   // AN เดิมเคยบันทึกที่หอผู้ป่วยอื่น → อาจพิมพ์ AN/Ward ผิด (หรือย้ายหอผู้ป่วย)
   const prev = history && [...currentAnLogs].reverse().find((l) => normalizeAn(l.an) === v.an && l.ward);
@@ -1522,6 +1530,7 @@ export function onSessionEnd() {
   lookupSeq++;
   batch = { an: "", items: [], history: [] };
   currentAnLogs = [];
+  lookedUpAn = "";
   if (!form) return;
   draftOffer = null;
   form.setValues({});
@@ -1631,6 +1640,15 @@ async function onPendClick(e) {
   }
 }
 
+/** AN ใหม่ (ยังไม่มีประวัติ) → รูปแบบผิดจาก AN ส่วนใหญ่ / ตรงกับ AN เดิมที่ตัวเลขสลับกัน */
+function newAnCheck(an, ward = form?.el.ward.value) {
+  const logs = [...state.logs, ...arr(state.pendingLogs)];
+  const known = logs.map((l) => l.an);
+  // AN ใกล้เคียง: เทียบเฉพาะหอผู้ป่วยเดียวกันเมื่อเลือก Ward แล้ว (ลดเตือนผิดจาก AN ที่เลขติดกันของผู้ป่วยคนละราย)
+  const nearAn = anTransposeMatch(an, (ward ? logs.filter((l) => l.ward === ward) : logs).map((l) => l.an));
+  const near = nearAn ? logs.find((l) => normalizeAn(l.an) === nearAn) : null;
+  return { format: anFormatIssue(an, known), near };
+}
 async function lookupAn() {
   const an = normalizeAn(form.el.an.value);
   const seq = ++lookupSeq;
@@ -1642,9 +1660,22 @@ async function lookupAn() {
   if (seq !== lookupSeq || normalizeAn(form.el.an.value) !== an) return; // ผลลัพธ์เก่า
   currentAlerts = adrAlerts(logs);
   currentAnLogs = logs;
+  lookedUpAn = an;
   warnedDrug = "";
   if (!logs.length) {
-    banner.innerHTML = `<p class="text-xs text-slate-500 px-1">🆕 ยังไม่มีประวัติการบริบาลของ AN นี้</p>`;
+    const chk = newAnCheck(an);
+    const near = chk.near;
+    banner.innerHTML = `<p class="text-xs text-slate-500 px-1">🆕 ยังไม่มีประวัติการบริบาลของ AN นี้</p>${chk.format || near ? `
+      <div class="an-check anim-in" role="status">
+        ${chk.format ? `<p>⚠️ ${escapeHtml(chk.format)} — ตรวจว่าพิมพ์ AN ถูก (ไม่ใช่ HN)</p>` : ""}
+        ${near ? `<p>🤔 หมายถึง <b>AN ${escapeHtml(near.an)}</b>${near.ward ? ` (${escapeHtml(near.ward)}` : " ("}${near.drugName ? ` • ${escapeHtml(near.drugName)}` : ""} • ${escapeHtml(formatServiceDate(near.serviceDate))}) หรือไม่? (ตัวเลขสลับกัน)</p>
+        <button type="button" class="btn btn-amber btn-sm mt-1.5" data-act="use-an" data-an="${escapeHtml(near.an)}">ใช้ AN ${escapeHtml(near.an)}</button>` : ""}
+      </div>` : ""}`;
+    banner.querySelector('[data-act="use-an"]')?.addEventListener("click", (e) => {
+      form.el.an.value = e.currentTarget.dataset.an;
+      form.el.an.dispatchEvent(new Event("input", { bubbles: true }));
+      toast(`เปลี่ยนเป็น AN ${e.currentTarget.dataset.an} แล้ว`, "success", { duration: 1800 });
+    });
     return;
   }
   const latest = logs[logs.length - 1];

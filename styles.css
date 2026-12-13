@@ -613,9 +613,33 @@ body {
 .ql-progress-fill { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--c-brand), var(--c-primary)); transition: width .3s var(--ease-snappy); }
 .ql-progress.is-complete { color: var(--c-ok); font-weight: 700; }
 .ql-progress.is-complete .ql-progress-fill { background: var(--c-ok); }
-.ql-progress-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ql-progress-track { flex-shrink: 1; min-width: 2.5rem; }
+.ql-progress-text { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ป้ายช่องบังคับที่ยังขาด — แตะเพื่อกระโดดไปช่องนั้น (เลื่อนซ้าย–ขวาได้ถ้ายาว) */
+.ql-miss { display: flex; gap: .3rem; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px 14px 2px 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
+.ql-miss::-webkit-scrollbar { display: none; }
+.ql-miss:empty { display: none; }
+.ql-miss-pill {
+  flex: none; min-height: 24px; padding: .1rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 700; line-height: 1.4;
+  color: #9f1239; background: #fff1f2; border: 1px solid #fecdd3; cursor: pointer; animation: chipPop .22s var(--ease-spring);
+  transition: background-color .15s ease-out, border-color .15s ease-out;
+}
+@media (hover: hover) { .ql-miss-pill:hover { background: #ffe4e6; border-color: #fda4af; } }
+.ql-miss-pill:active { transform: scale(.95); }
+.ql-miss-pill:focus-visible { outline: 2px solid #e11d48; outline-offset: 2px; }
+/* กระโดดไปยังช่อง → กรอบกะพริบ 2 ครั้งให้สายตาหาเจอ */
+@keyframes jumpFlash { 0%, 100% { box-shadow: 0 0 0 0 rgba(14, 124, 120, 0); } 30%, 70% { box-shadow: 0 0 0 5px rgba(14, 124, 120, .35); } 50% { box-shadow: 0 0 0 2px rgba(14, 124, 120, .2); } }
+.jump-flash { animation: jumpFlash 1.2s ease-in-out; border-radius: .9rem; }
+/* ครบทุกช่องบังคับ → ปุ่มบันทึกมีวงแหวนสีเขียว + เด้งเบา ๆ ครั้งเดียว */
+.btn-primary.is-ready { box-shadow: 0 0 0 3px rgba(21, 128, 61, .25), 0 10px 24px -10px rgba(14, 124, 120, .8); }
+@keyframes readyPop { 0% { transform: scale(1); } 40% { transform: scale(1.035); } 100% { transform: scale(1); } }
+.btn-primary.ready-pop { animation: readyPop .45s var(--ease-spring); }
+@media (prefers-reduced-motion: reduce) {
+  .ql-miss-pill, .btn-primary.ready-pop { animation: none; }
+  .jump-flash { animation: none; outline: 3px solid rgba(14, 124, 120, .5); outline-offset: 2px; }
+}
 .ql-kbd { margin-left: auto; font-size: .7rem; color: #94a3b8; white-space: nowrap; }
-@media (pointer: coarse) { .ql-kbd { display: none; } }
+@media (pointer: coarse), (max-width: 639px) { .ql-kbd { display: none; } }
 
 /* ---------- Modal: พื้นหลังเบลอ + แผ่นล่างบนมือถือมีที่จับ ---------- */
 .modal-backdrop { background: rgba(10, 40, 45, .42); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }

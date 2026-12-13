@@ -919,11 +919,12 @@ export function init(appCtx) {
         <button type="button" id="qlStepNext" class="btn btn-teal flex-1">ถัดไป →</button>
       </div>
       <div class="action-bar mt-4 grid grid-cols-1 gap-2">
-        <button type="button" id="qlProgress" class="ql-progress" aria-live="polite" title="แตะเพื่อไปยังช่องที่ยังไม่ได้กรอก">
+        <div id="qlProgress" class="ql-progress" title="แตะเพื่อไปยังช่องที่ยังไม่ได้กรอก">
           <span class="ql-progress-track" aria-hidden="true"><span class="ql-progress-fill"></span></span>
-          <span class="ql-progress-text"></span>
+          <span class="ql-progress-text" aria-live="polite"></span>
+          <span class="ql-miss" role="group" aria-label="ช่องบังคับที่ยังไม่ได้กรอก — แตะเพื่อไปยังช่องนั้น"></span>
           <span class="ql-kbd">Ctrl + Enter = บันทึก</span>
-        </button>
+        </div>
         <button type="submit" id="qlSubmitPrimary" class="btn btn-primary text-base">💾 บันทึกเคส</button>
       </div>
       <p id="qlBatchNote" class="mt-2 text-xs text-sky-800 bg-sky-50 border border-sky-100 rounded-xl px-3 py-2" hidden></p>
@@ -966,7 +967,12 @@ export function init(appCtx) {
     const next = order.slice(i + 1).find((n) => !n.value.trim()) ?? order[i + 1];
     next?.focus();
   });
-  document.getElementById("qlProgress").addEventListener("click", focusFirstMissing);
+  // แตะป้ายช่องที่ขาด → ไปยังช่องนั้นโดยตรง; แตะส่วนอื่นของแถบ → ไปช่องแรกที่ขาด
+  document.getElementById("qlProgress").addEventListener("click", (e) => {
+    const pill = e.target.closest("[data-miss]");
+    const miss = pill && requiredStatus().find((i) => i.label === pill.dataset.miss && !i.ok);
+    if (miss) jumpTo(miss.node); else focusFirstMissing();
+  });
   // โหมดทีละขั้น
   document.getElementById("qlStepToggle").addEventListener("click", () => { setStepper(!stepper.on, { save: true }); });
   document.getElementById("qlStepPrev").addEventListener("click", () => goStep(stepper.cur - 1));
@@ -1057,8 +1063,19 @@ function updateProgress() {
   const done = items.filter((i) => i.ok).length;
   const missing = items.filter((i) => !i.ok).map((i) => i.label);
   btn.querySelector(".ql-progress-fill").style.width = `${Math.round((done / items.length) * 100)}%`;
-  btn.querySelector(".ql-progress-text").textContent = missing.length ? `ครบ ${done}/${items.length} • ยังขาด: ${missing.join(", ")}` : `✓ ครบทุกช่องบังคับ (${items.length}/${items.length}) — พร้อมบันทึก`;
+  btn.querySelector(".ql-progress-text").textContent = missing.length ? `ครบ ${done}/${items.length} · ขาด` : "✓ ครบทุกช่องบังคับ — พร้อมบันทึก";
+  const box = btn.querySelector(".ql-miss");
+  const key = missing.join("|");
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    box.innerHTML = missing.map((m) => `<button type="button" class="ql-miss-pill" data-miss="${escapeHtml(m)}">${escapeHtml(m)}</button>`).join("");
+  }
+  const wasComplete = btn.classList.contains("is-complete");
   btn.classList.toggle("is-complete", !missing.length);
+  // ครบทุกช่องบังคับ → ปุ่มบันทึกเรืองแสงบอกว่า "พร้อมบันทึก"
+  const save = document.getElementById("qlSubmitPrimary");
+  save?.classList.toggle("is-ready", !missing.length);
+  if (!missing.length && !wasComplete && save) { save.classList.remove("ready-pop"); void save.offsetWidth; save.classList.add("ready-pop"); }
   if (stepper.on) document.querySelectorAll("#qlStepDots [data-goto]").forEach((b) => b.classList.toggle("is-done", stepMissing(Number(b.dataset.goto)).length === 0));
 }
 let progressRaf = 0;
@@ -1119,8 +1136,7 @@ function nextStep() {
   const miss = stepMissing(stepper.cur);
   if (miss.length) {
     toast(`ขั้นนี้ยังขาด: ${miss.map((m) => m.label).join(", ")}`, "warn", { duration: 2200 });
-    miss[0].node.scrollIntoView({ behavior: "smooth", block: "center" });
-    if (["INPUT", "SELECT", "TEXTAREA"].includes(miss[0].node.tagName)) setTimeout(() => miss[0].node.focus({ preventScroll: true }), 250);
+    jumpTo(miss[0].node);
     return;
   }
   goStep(stepper.cur + 1);
@@ -1157,9 +1173,16 @@ function updateBatchNote() {
 function focusFirstMissing() {
   const miss = requiredStatus().find((i) => !i.ok);
   if (!miss) { toast("กรอกช่องบังคับครบแล้ว — กดบันทึกได้เลย", "success", { duration: 1600 }); return; }
-  showStepOf(miss.node);
-  miss.node.scrollIntoView({ behavior: "smooth", block: "center" });
-  if (["INPUT", "SELECT", "TEXTAREA"].includes(miss.node.tagName)) setTimeout(() => miss.node.focus({ preventScroll: true }), 250);
+  jumpTo(miss.node);
+}
+/** เลื่อนไปยังช่อง + กะพริบกรอบให้สายตาหาเจอทันที */
+function jumpTo(node) {
+  if (!node) return;
+  showStepOf(node);
+  node.scrollIntoView({ behavior: "smooth", block: "center" });
+  node.classList.remove("jump-flash"); void node.offsetWidth; node.classList.add("jump-flash");
+  setTimeout(() => node.classList.remove("jump-flash"), 1400);
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => node.focus({ preventScroll: true }), 250);
 }
 
 /* ---------- ฉบับร่างอัตโนมัติ ---------- */

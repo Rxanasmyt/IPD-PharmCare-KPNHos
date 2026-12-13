@@ -1145,3 +1145,9 @@ ol.guide-list { list-style: decimal; }
 .drug-dym-btn { font-weight: 700; color: var(--c-primary-2); text-decoration: underline; text-underline-offset: 2px; min-height: 24px; padding: 0 .15rem; }
 .drug-dym-btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; border-radius: .3rem; }
 @media (prefers-reduced-motion: reduce) { .drug-dym { animation: none; } }
+
+/* ---------- เครื่องคำนวณ CrCl ---------- */
+.snippet-calc { border-style: solid; font-weight: 700; color: var(--c-primary-2); background: color-mix(in srgb, var(--c-primary) 8%, #fff); }
+.crcl-out { display: flex; align-items: baseline; flex-wrap: wrap; gap: .4rem; min-height: 3.2rem; padding: .7rem .9rem; border-radius: .9rem; background: #f0fdfa; border: 1px solid #99f6e4; color: #134e4a; }
+.crcl-out b { font-size: 1.6rem; line-height: 1; }
+.crcl-out small { flex-basis: 100%; color: #475569; }

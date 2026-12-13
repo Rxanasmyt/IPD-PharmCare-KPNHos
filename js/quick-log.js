@@ -58,6 +58,80 @@ let formSeq = 0;
  * @param {HTMLElement} root
  * @param {{ initial?: object, presets?: boolean, anLookup?: boolean, editingId?: string, compact?: boolean, multiDrug?: boolean }} opts
  */
+/* ---------- เครื่องคำนวณ CrCl (Cockcroft–Gault) → ใส่ค่าในช่องค่าทางคลินิก ---------- */
+export function crclCG({ age, weight, scr, female }) {
+  if (!(age > 0 && weight > 0 && scr > 0)) return null;
+  return ((140 - age) * weight) / (72 * scr) * (female ? 0.85 : 1);
+}
+function openCrclCalc(input, model) {
+  const t = input.value;
+  const num = (re) => { const m = t.match(re); return m ? m[1] : ""; };
+  const pre = {
+    age: num(/อายุ\s*(\d{1,3})/),
+    weight: num(/(?:น้ำหนัก|นน\.?|(?<![a-z])bw)\s*(\d{1,3}(?:\.\d+)?)/i),
+    scr: num(/(?<![a-z])(?:scr|cr)\s*(\d{1,2}(?:\.\d+)?)/i),
+  };
+  const peds = model?.riskTags?.has?.(RISK.PEDS);
+  const field = (id, label, unit, val, ph) => `<div><label class="field-label" for="cc-${id}">${label} <span class="font-normal text-slate-500">(${unit})</span></label>
+    <input id="cc-${id}" type="text" inputmode="decimal" class="field tabular-nums" autocomplete="off" placeholder="${ph}" value="${escapeHtml(val)}" /></div>`;
+  const m = openModal({
+    title: "🧮 คำนวณ CrCl (Cockcroft–Gault)",
+    size: "narrow",
+    body: `<div class="space-y-3">
+      <div class="grid grid-cols-2 gap-3">
+        ${field("age", "อายุ", "ปี", pre.age, "เช่น 70")}
+        ${field("wt", "น้ำหนัก", "kg", pre.weight, "เช่น 55")}
+        ${field("scr", "SCr", "mg/dL", pre.scr, "เช่น 1.4")}
+        <div><span class="field-label">เพศ</span>
+          <div class="seg" role="group" aria-label="เพศ"><button type="button" class="seg-btn" data-sex="M" aria-pressed="false">ชาย</button><button type="button" class="seg-btn" data-sex="F" aria-pressed="false">หญิง</button></div></div>
+      </div>
+      <div id="cc-out" class="crcl-out" aria-live="polite"></div>
+      <p class="text-xs text-slate-500 leading-relaxed">CrCl = (140 − อายุ) × น้ำหนัก ÷ (72 × SCr) × 0.85 ถ้าเป็นหญิง · ใช้น้ำหนักจริง — ผู้ป่วยอ้วนมากพิจารณาใช้ AdjBW · ไม่ใช้ในเด็ก &lt; 18 ปี (ใช้ Bedside Schwartz)${peds ? " · <b class=\"text-amber-700\">ผู้ป่วยมีแท็กเด็ก</b>" : ""}</p>
+    </div>`,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="cc-ok" disabled>ใส่ค่าในฟอร์ม</button>`,
+  });
+  const $m = (sel) => m.body.querySelector(sel);
+  let sex = "";
+  let result = null;
+  const val = (id) => Number(String($m(`#cc-${id}`).value).replace(",", "."));
+  const calc = () => {
+    const age = val("age"), weight = val("wt"), scr = val("scr");
+    const out = $m("#cc-out");
+    const ok = btn => m.footer.querySelector("#cc-ok").disabled = !btn;
+    const bad = (msg) => { out.innerHTML = `<span class="text-slate-500">${msg}</span>`; result = null; ok(false); };
+    if (!age || !weight || !scr || !sex) return bad("กรอกอายุ น้ำหนัก SCr และเลือกเพศ");
+    if (age < 18 || age > 120) return bad("อายุต้องอยู่ระหว่าง 18–120 ปี (เด็กใช้ Bedside Schwartz)");
+    if (weight < 20 || weight > 300) return bad("น้ำหนักควรอยู่ระหว่าง 20–300 kg");
+    if (scr < 0.1 || scr > 20) return bad("SCr ควรอยู่ระหว่าง 0.1–20 mg/dL (ตรวจหน่วย — ถ้าเป็น µmol/L ให้หาร 88.4)");
+    const v = Math.round(crclCG({ age, weight, scr, female: sex === "F" }));
+    result = { v, age, weight, scr };
+    const band = v < 15 ? "< 15" : v < 30 ? "15–29" : v < 60 ? "30–59" : v < 90 ? "60–89" : "≥ 90";
+    out.innerHTML = `<b class="tabular-nums">${v}</b> <span>mL/min</span><small>ช่วง ${band} mL/min</small>`;
+    ok(true);
+  };
+  m.body.addEventListener("input", calc);
+  m.body.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-sex]");
+    if (!b) return;
+    sex = b.dataset.sex;
+    m.body.querySelectorAll("[data-sex]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    calc();
+  });
+  m.footer.querySelector("#cc-ok").addEventListener("click", () => {
+    if (!result) return;
+    const txt = `CrCl ${result.v} ml/min (CG: อายุ ${result.age} ปี, BW ${result.weight} kg, SCr ${result.scr} mg/dL, ${sex === "F" ? "หญิง" : "ชาย"})`;
+    // แทนที่ "CrCl ... ml/min" ที่ยังไม่ได้กรอก (ถ้ามี) — ไม่งั้นต่อท้าย
+    const cur = input.value.trim();
+    const re = /CrCl\s*(\.\.\.|…)\s*ml\/min/i;
+    input.value = re.test(cur) ? cur.replace(re, txt) : cur ? `${cur}, ${txt}` : txt;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    m.close();
+    toast(`ใส่ค่า CrCl ${result.v} ml/min แล้ว`, "success", { duration: 1600 });
+  });
+  calc();
+  setTimeout(() => $m(pre.age ? (pre.weight ? (pre.scr ? "[data-sex]" : "#cc-scr") : "#cc-wt") : "#cc-age")?.focus(), 80);
+}
+
 /* ---------- ชื่อยามาตรฐาน: สะกด/ตัวพิมพ์ตรงกับรายการยา เพื่อให้สถิติไม่แยกเป็นหลายชื่อ ---------- */
 const firstTok = (n) => str(n).trim().split(/[\s(]/)[0];
 function masterDrugs() { return arr(state.masterData?.drugs); }
@@ -675,9 +749,12 @@ export function createLogForm(root, opts = {}) {
       try { input.setSelectionRange(next.length, next.length); } catch { /* ignore */ }
     }
   }
-  el.valuesSnips.innerHTML = VALUE_SNIPPETS.map((s) => `<button type="button" class="snippet-chip tabular-nums" data-snip="${escapeHtml(s)}">+ ${escapeHtml(s)}</button>`).join("");
+  el.valuesSnips.innerHTML = `<button type="button" class="snippet-chip snippet-calc" data-crcl>🧮 คำนวณ CrCl</button>` + VALUE_SNIPPETS.map((s) => `<button type="button" class="snippet-chip tabular-nums" data-snip="${escapeHtml(s)}">+ ${escapeHtml(s)}</button>`).join("");
   el.noteSnips.innerHTML = NOTE_SNIPPETS.map((s) => `<button type="button" class="snippet-chip" data-snip="${escapeHtml(s)}">+ ${escapeHtml(s)}</button>`).join("");
-  el.valuesSnips.addEventListener("click", (e) => { const b = e.target.closest("[data-snip]"); if (b) insertSnippet(el.values, b.dataset.snip, ", "); });
+  el.valuesSnips.addEventListener("click", (e) => {
+    if (e.target.closest("[data-crcl]")) { openCrclCalc(el.values, model); return; }
+    const b = e.target.closest("[data-snip]"); if (b) insertSnippet(el.values, b.dataset.snip, ", ");
+  });
   el.noteSnips.addEventListener("click", (e) => { const b = e.target.closest("[data-snip]"); if (b) insertSnippet(el.note, b.dataset.snip, " "); });
 
   if (el.presets) {
@@ -1274,8 +1351,17 @@ function nextStep() {
 function sanityWarnings(v, { fm = form, history = true } = {}) {
   const f = fm.el;
   const out = [];
-  const text = `${v.clinicalValues} ${v.clinicalNote}`;
+  // ช่อง "..." จากแม่แบบที่ยังไม่ได้กรอก — ไม่นับเป็นค่าที่กรอกแล้ว (เช่น "CrCl ... ml/min")
+  const unfilled = (x) => /\.\.\.|…/.test(str(x));
+  const text = `${v.clinicalValues} ${v.clinicalNote}`.replace(/[^,;\n]*(\.\.\.|…)[^,;\n]*/g, " ");
   const note = str(v.clinicalNote).trim();
+  const ph = [];
+  if (unfilled(v.clinicalValues)) ph.push(["ค่าทางคลินิก", f.values]);
+  if (unfilled(v.clinicalNote)) ph.push(["รายละเอียดสั้น ๆ", f.note]);
+  for (const [k, rec] of Object.entries(v.drpDetails ?? {})) {
+    for (const [fid, val] of Object.entries(rec ?? {})) if (typeof val === "string" && unfilled(val)) ph.push([`แบบฟอร์ม DRP`, f.drpDet.querySelector(`[data-dk="${k}"][data-df="${fid}"]`) || f.drp]);
+  }
+  if (ph.length) out.push({ msg: `ยังมีช่อง “...” จากแม่แบบที่ยังไม่ได้กรอกใน${[...new Set(ph.map((x) => x[0]))].join(", ")} — กรอกค่าจริงหรือลบออก (ข้อความนี้จะไปอยู่ในสรุป HOSxP)`, node: ph[0][1] });
   if (v.severityLevel === 3 && !note) out.push({ msg: "เลือกระดับ 3 (ป้องกันอันตรายรุนแรง) แต่ยังไม่มีรายละเอียด — ควรระบุเหตุผลไว้อ้างอิงผลงาน", node: f.note });
   if (v.outcomeStatus === "Rejected" && !note) out.push({ msg: "ผลเป็น “ไม่ยอมรับ” — ควรระบุเหตุผลของแพทย์ในรายละเอียด", node: f.note });
   // ปรับขนาดตามไต (แท็ก Renal Dose หรือการจัดการ "คำนวณปรับขนาดตามไต/ตับ") → ควรมีค่าการทำงานของไต
@@ -1288,7 +1374,7 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
   const det = v.drpDetails ?? {};
   const hasTxt = (x) => !!str(x).trim();
   const detNode = (k, fid) => f.drpDet.querySelector(`[data-dk="${k}"][data-df="${fid}"]`) || f.drp;
-  const bare = !note && !str(v.clinicalValues).trim();
+  const bare = !note.replace(/[^,;\n]*(\.\.\.|…)[^,;\n]*/g, "").trim() && !text.trim();
   for (const [k, label] of [["OVERDOSE", "ขนาดยาสูงเกินไป"], ["SUBDOSE", "ขนาดยาต่ำเกินไป"]]) {
     if (v.drpCategories.includes(DRP[k]) && !hasTxt(det[k]?.recommended) && bare) out.push({ msg: `DRP ${label} แต่ยังไม่ระบุขนาดยาที่แนะนำ — ทีมจะไม่ทราบว่าเสนอให้ปรับเป็นเท่าไร`, node: detNode(k, "recommended") });
   }
@@ -1336,7 +1422,11 @@ function jumpTo(node) {
   node.scrollIntoView({ behavior: "smooth", block: "center" });
   node.classList.remove("jump-flash"); void node.offsetWidth; node.classList.add("jump-flash");
   setTimeout(() => node.classList.remove("jump-flash"), 1400);
-  if (["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => node.focus({ preventScroll: true }), 250);
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => {
+    node.focus({ preventScroll: true });
+    const i = typeof node.value === "string" ? node.value.indexOf("...") : -1; // เลือกช่อง "..." ให้พิมพ์ทับได้ทันที
+    if (i >= 0) try { node.setSelectionRange(i, i + 3); } catch { /* ignore */ }
+  }, 250);
 }
 
 /* ---------- ฉบับร่างอัตโนมัติ ---------- */

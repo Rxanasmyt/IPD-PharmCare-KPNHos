@@ -995,6 +995,16 @@ body { text-rendering: optimizeLegibility; }
   .card-actions > .btn { justify-content: center; padding-left: .4rem; padding-right: .4rem; }
 }
 
+/* จอแคบมาก (< 360px): วันที่กับ AN คนละแถว ไม่ให้วันที่ถูกตัด */
+@media (max-width: 359px) { .log-form .ctx-pair { grid-template-columns: minmax(0, 1fr); } }
+
+/* ปุ่มเครื่องมือ Dashboard บนมือถือ: ปุ่มหลักเต็มแถว ที่เหลือ 2 คอลัมน์เท่ากัน */
+@media (max-width: 639px) {
+  .dash-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .dash-actions > .btn { justify-content: center; }
+  .dash-actions > #dCopy { grid-column: 1 / -1; }
+}
+
 /* หลายยา ปัญหาเดียวกัน */
 .xdrug-row { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
 .xdrug-chip { border-style: solid; border-color: var(--c-brand-300); background: var(--c-brand-50); color: var(--c-primary-2); font-weight: 700; }

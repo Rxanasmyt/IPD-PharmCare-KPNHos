@@ -50,11 +50,11 @@ export function init(appCtx) {
         <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">Dashboard นำเสนอผลงานการบริบาลผู้ป่วยใน</h2>
         <p id="dPeriodLabel" class="text-sm text-slate-500 tabular-nums"></p>
       </div>
-      <div class="flex flex-wrap gap-2 no-present no-print">
+      <div class="dash-actions flex flex-wrap gap-2 no-present no-print">
         <button type="button" id="dCopy" class="btn btn-primary btn-sm">📋 คัดลอกสรุปตัวเลขรายงาน</button>
-        <button type="button" id="dPresent" class="btn btn-ghost btn-sm">🖥️ โหมดนำเสนอ (Presentation Mode)</button>
+        <button type="button" id="dPresent" class="btn btn-ghost btn-sm">🖥️ โหมดนำเสนอ<span class="hidden sm:inline"> (Presentation Mode)</span></button>
         <button type="button" id="dPrint" class="btn btn-ghost btn-sm">🖨️ พิมพ์</button>
-        <button type="button" id="dBackup" class="btn btn-ghost btn-sm" hidden>💾 สำรองข้อมูล JSON (Backup)</button>
+        <button type="button" id="dBackup" class="btn btn-ghost btn-sm" hidden>💾 สำรองข้อมูล<span class="hidden sm:inline"> JSON (Backup)</span></button>
       </div>
     </div>
 

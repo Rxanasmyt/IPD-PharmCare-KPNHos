@@ -79,7 +79,7 @@ export function createLogForm(root, opts = {}) {
       <!-- ข้อมูลผู้ป่วย & บริบท -->
       <section class="card card-pad space-y-3" data-sec="ctx" data-step="1" aria-labelledby="${p}-ctx-title">
         <h3 id="${p}-ctx-title" class="section-title"><span class="sec-ico" aria-hidden="true">🏥</span>ผู้ป่วย & บริบท</h3>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="ctx-pair grid grid-cols-2 gap-3">
           <div>
             <label class="field-label" for="${p}-date">วันที่ให้บริการ<span class="req">*</span></label>
             <input id="${p}-date" type="date" class="field tabular-nums" required />
@@ -152,7 +152,7 @@ export function createLogForm(root, opts = {}) {
       <section id="${p}-tech" class="card card-pad space-y-3 tech-card" data-sec="tech" data-step="2" aria-labelledby="${p}-tech-title" hidden>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 id="${p}-tech-title" class="section-title"><span class="sec-ico" aria-hidden="true">🫁</span>ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
-          <span class="section-hint">เลือกอุปกรณ์ แล้วแตะ ก่อน/หลังสอน: ว่าง → ✓ → ✗</span>
+          <span class="section-hint">เลือกอุปกรณ์ แล้วแตะ ก่อน/หลังสอน: <span class="whitespace-nowrap">ว่าง → ✓ → ✗</span></span>
         </div>
         <div id="${p}-tech-pick" class="space-y-2"></div>
         <div id="${p}-tech-list" class="space-y-3" aria-live="polite"></div>

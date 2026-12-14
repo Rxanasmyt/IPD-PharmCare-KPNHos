@@ -215,7 +215,7 @@ export function createLogForm(root, opts = {}) {
           <div>
             <label class="field-label" for="${p}-an">AN<span class="req">*</span></label>
             <div class="input-clear-wrap">
-              <input id="${p}-an" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 6910234" maxlength="30" required />
+              <input id="${p}-an" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 690004948 หรือย่อ 69/4948" maxlength="30" required />
               <button type="button" id="${p}-an-clear" class="input-clear" aria-label="ล้าง AN" hidden>✕</button>
             </div>
           </div>

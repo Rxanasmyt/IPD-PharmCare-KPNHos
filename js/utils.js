@@ -110,8 +110,12 @@ export function isValidYmd(v) {
 
 /* ---------- Normalization ---------- */
 /** AN: ตัดช่องว่างทั้งหมด + ตัวพิมพ์ใหญ่ */
+export const AN_DIGITS = 9; // AN ของโรงพยาบาล = ปี พ.ศ. 2 หลัก + ลำดับ 7 หลัก (เช่น 690004948)
 export function normalizeAn(v) {
-  return str(v).replace(/\s+/g, "").toUpperCase().slice(0, 30);
+  const a = str(v).replace(/\s+/g, "").toUpperCase().slice(0, 30);
+  // พิมพ์ย่อ "ปี/ลำดับ" เช่น 69/4948 (หรือ 69.4948, 69-4948) → 690004948 (เติม 0 ให้ครบ 9 หลัก)
+  const m = /^(\d{2})[/.\-](\d{1,7})$/.exec(a);
+  return m ? m[1] + m[2].padStart(AN_DIGITS - 2, "0") : a;
 }
 /** ข้อความทั่วไป: trim + ยุบช่องว่างซ้ำ */
 export function normalizeText(v, max = 500) {

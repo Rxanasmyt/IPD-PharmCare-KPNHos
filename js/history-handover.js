@@ -17,7 +17,7 @@ import {
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { drugCatalog } from "./formulary.js";
-import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
+import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
 import { openAuditHistory } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
@@ -384,9 +384,11 @@ async function doResolve(log, status, btn) {
   if (!["Accepted", "Modified", "Rejected"].includes(status)) return;
   const key = `resolve:${log.id}`;
   if (!lock(key)) return;
-  setButtonLoading(btn, true, "…");
   try {
-    const res = await resolvePending(log.id, status, log);
+    const reason = status === "Accepted" ? "" : await resolveReasonDialog({ status, drugName: log.drugName, an: log.an });
+    if (reason === null) return;
+    setButtonLoading(btn, true, "…");
+    const res = await resolvePending(log.id, status, log, reason);
     toast(`อัปเดต AN ${log.an} เป็น ${outcomeMeta(status).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
   } catch (err) {
     toast(mapFirebaseError(err, "อัปเดตสถานะไม่สำเร็จ"), "error");

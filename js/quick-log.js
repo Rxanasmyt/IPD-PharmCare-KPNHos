@@ -25,7 +25,7 @@ import {
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
   outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
 } from "./utils.js";
-import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
+import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel } from "./formulary.js";
@@ -1652,9 +1652,11 @@ async function onPendClick(e) {
   if (!log || !canQuickResolve(log)) { toast("ไม่สามารถอัปเดตสถานะรายการนี้ได้", "error"); return; }
   const key = `resolve:${log.id}`;
   if (!lock(key)) return;
-  setButtonLoading(b, true, "…");
   try {
-    const res = await resolvePending(log.id, b.dataset.pres, log);
+    const reason = b.dataset.pres === "Accepted" ? "" : await resolveReasonDialog({ status: b.dataset.pres, drugName: log.drugName, an: log.an });
+    if (reason === null) return;
+    setButtonLoading(b, true, "…");
+    const res = await resolvePending(log.id, b.dataset.pres, log, reason);
     toast(`อัปเดตผล ${log.drugName} (AN ${log.an}) เป็น ${outcomeMeta(b.dataset.pres).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
     // ซ่อนทันที (ไม่ต้องรอ realtime) แล้วให้รายการต้องติดตามวันนี้อัปเดตตาม
     b.closest(".ql-pend-item")?.remove();

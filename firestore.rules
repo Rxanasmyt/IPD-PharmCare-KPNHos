@@ -160,6 +160,12 @@ service cloud.firestore {
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
     }
+    // clinicalNote ใหม่ต้องขึ้นต้นด้วยข้อความเดิมทั้งหมด (ต่อท้ายได้อย่างเดียว)
+    function noteAppendOnly() {
+      let oldNote = resource.data.get('clinicalNote', '');
+      let newNote = request.resource.data.get('clinicalNote', '');
+      return oldNote.size() == 0 || (newNote.size() >= oldNote.size() && newNote[0:oldNote.size()] == oldNote);
+    }
     // allowedWards ว่าง = ทุกวอร์ด
     function wardAllowed(ward) {
       return isActiveAdmin() || me().get('allowedWards', []).size() == 0 || ward in me().get('allowedWards', []);
@@ -191,9 +197,11 @@ service cloud.firestore {
           ((isActiveAdmin() || resource.data.recordedByUid == request.auth.uid || hasPerm('canEditOthers'))
             && (request.resource.data.ward == resource.data.ward || wardAllowed(request.resource.data.ward)))
           // อัปเดต Pending แตะเดียว: ผู้ใช้ active ทุกคน เปลี่ยนได้เฉพาะ outcomeStatus
+          // + ต่อท้ายเหตุผลใน clinicalNote ได้ (ข้อความเดิมต้องคงอยู่ครบ — แก้/ลบของเดิมไม่ได้)
           || (resource.data.outcomeStatus == 'Pending'
             && request.resource.data.outcomeStatus in ['Accepted', 'Modified', 'Rejected']
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outcomeStatus', 'updatedAt', 'updatedByUid', 'updatedByName']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outcomeStatus', 'clinicalNote', 'updatedAt', 'updatedByUid', 'updatedByName'])
+            && noteAppendOnly())
         );
 
       allow delete: if isActiveAdmin()

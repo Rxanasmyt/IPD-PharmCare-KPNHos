@@ -8,7 +8,7 @@
 
 import { state, on, lock, unlock } from "./state.js";
 import { escapeHtml, formatServiceDate, getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, adrAlerts, adrAlertText, outcomeMeta, str } from "./utils.js";
-import { $, toast, emptyState } from "./ui.js";
+import { $, toast, emptyState, resolveReasonDialog } from "./ui.js";
 import { subscribeSoapRecent, subscribeAdrLogs, resolvePending } from "./data-service.js";
 import { canQuickResolve, isActive } from "./auth-rbac.js";
 import { isDue } from "./soap-notes.js";
@@ -205,7 +205,9 @@ async function onClick(e) {
     const key = `resolve:${log.id}`;
     if (!lock(key)) return;
     try {
-      const res = await resolvePending(log.id, btn.dataset.status, log);
+      const reason = btn.dataset.status === "Accepted" ? "" : await resolveReasonDialog({ status: btn.dataset.status, drugName: log.drugName, an: log.an });
+      if (reason === null) return;
+      const res = await resolvePending(log.id, btn.dataset.status, log, reason);
       toast(`อัปเดต AN ${log.an} เป็น ${outcomeMeta(btn.dataset.status).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
     } catch (err) {
       toast(mapFirebaseError(err, "อัปเดตไม่สำเร็จ"), "error");

@@ -154,6 +154,49 @@ export function confirmDialog({ title = "ยืนยันการทำรา
   });
 }
 
+/** ถามเหตุผลก่อนอัปเดตผลเคส Pending เป็น ≈ บางส่วน / ✕ ไม่ยอมรับ
+ *  → Promise<string|null> (null = ยกเลิก, "" = บันทึกโดยไม่ระบุเหตุผล) */
+const RESOLVE_REASONS = {
+  Rejected: ["แพทย์ให้คงการรักษาเดิม", "มีข้อบ่งชี้เฉพาะของผู้ป่วย", "แพทย์จะติดตามอาการก่อน", "ผู้ป่วยจำหน่าย/ย้ายก่อนปรับยา", "ผู้ป่วย/ญาติไม่ประสงค์"],
+  Modified: ["ปรับขนาดยาต่างจากที่เสนอ", "เปลี่ยนเป็นยาอื่น", "ยอมรับบางข้อ", "ปรับเวลา/วิธีให้ยา", "หยุดยาแทนการปรับขนาด"],
+};
+export function resolveReasonDialog({ status, drugName = "", an = "" } = {}) {
+  const rej = status === "Rejected";
+  return new Promise((resolve) => {
+    let result = null;
+    const body = document.createElement("div");
+    body.className = "resolve-reason";
+    body.innerHTML = `<p class="text-sm text-slate-700">💊 <b>${escapeHtml(drugName || "-")}</b>${an ? ` <span class="text-slate-500">• AN ${escapeHtml(an)}</span>` : ""}</p>
+      <label class="block text-sm font-semibold text-slate-800 mt-3" for="rr-text">${rej ? "เหตุผลที่แพทย์ไม่ยอมรับ" : "แพทย์ปรับอย่างไร"} <span class="font-normal text-slate-500">(แนะนำให้ระบุ)</span></label>
+      <div class="rr-chips flex flex-wrap gap-1.5 mt-2" role="group" aria-label="เหตุผลที่พบบ่อย">${RESOLVE_REASONS[rej ? "Rejected" : "Modified"].map((r) => `<button type="button" class="chip" data-rr="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join("")}</div>
+      <textarea id="rr-text" class="field mt-2" rows="3" maxlength="300" placeholder="${rej ? "เช่น แพทย์ต้องการคงขนาดเดิมเพราะ…" : "เช่น ลดขนาดเป็น 2.5 mg แทน 5 mg"}" autofocus></textarea>
+      <p class="text-xs text-slate-500 mt-1.5">ข้อความจะต่อท้ายรายละเอียดเดิมของเคส (ข้อความเดิมไม่ถูกแก้) — ถ้าไม่ระบุ เคสจะอยู่ในตัวกรอง “ข้อมูลไม่ครบ”</p>`;
+    const footer = document.createElement("div");
+    footer.className = "flex flex-wrap gap-2 justify-end w-full";
+    footer.innerHTML = `<button type="button" class="btn btn-ghost" data-act="cancel">ยกเลิก</button>
+      <button type="button" class="btn btn-ghost" data-act="skip">ข้าม ไม่ระบุ</button>
+      <button type="button" class="btn ${rej ? "btn-danger" : "btn-primary"}" data-act="ok">${rej ? "✕ บันทึก ไม่ยอมรับ" : "≈ บันทึก บางส่วน"}</button>`;
+    const m = openModal({ title: rej ? "อัปเดตผล: ไม่ยอมรับ" : "อัปเดตผล: ยอมรับบางส่วน", size: "narrow", body, footer, onClose: () => resolve(result) });
+    const ta = body.querySelector("textarea");
+    body.addEventListener("click", (e) => {
+      const c = e.target.closest("[data-rr]");
+      if (!c) return;
+      const v = ta.value.trim();
+      ta.value = v ? `${v.replace(/[,;\s]+$/, "")}, ${c.dataset.rr}` : c.dataset.rr;
+      ta.focus();
+    });
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); result = ta.value.trim(); m.close("ok"); }
+    });
+    footer.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (!act) return;
+      result = act === "ok" ? ta.value.trim() : act === "skip" ? "" : null;
+      m.close(act);
+    });
+  });
+}
+
 /* ---------- Chip groups ---------- */
 /**
  * renderChipGroup(container, options, selected, cfg)

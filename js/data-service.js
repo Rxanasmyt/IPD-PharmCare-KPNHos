@@ -344,9 +344,21 @@ export async function updateLog(id, changes, prev = null, action = "update") {
   audit();
   return res;
 }
-export function resolvePending(id, status, prev = null) {
-  return updateLog(id, { outcomeStatus: status }, prev, "resolve");
+/** อัปเดตผลเคส Pending แบบแตะเดียว — reason (ถ้ามี) ต่อท้ายรายละเอียดเดิม (ไม่แก้ข้อความเดิม ตามกฎฐานข้อมูล) */
+export function resolvePending(id, status, prev = null, reason = "") {
+  const changes = { outcomeStatus: status };
+  const r = str(reason).replace(/\s+/g, " ").trim();
+  if (r) {
+    const before = prev ?? state.logs.find((l) => l.id === id) ?? state.pendingLogs.find((l) => l.id === id);
+    const note = str(before?.clinicalNote);
+    const d = new Date();
+    const head = `${note ? "\n" : ""}[ติดตามผล ${d.getDate()}/${d.getMonth() + 1}: ${status === "Rejected" ? "ไม่ยอมรับ" : "ยอมรับบางส่วน"}] `;
+    const room = RESOLVE_NOTE_MAX - note.length - head.length;
+    if (room > 0) changes.clinicalNote = note + head + r.slice(0, room);
+  }
+  return updateLog(id, changes, prev, "resolve");
 }
+const RESOLVE_NOTE_MAX = 1500;
 export async function deleteLog(id, prev = null) {
   const before = prev ?? state.logs.find((l) => l.id === id);
   const audit = () => writeAudit("logs", id, before?.an, "delete", before ? { snapshot: auditSnapshot(before) } : {});

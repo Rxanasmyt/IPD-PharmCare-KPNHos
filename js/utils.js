@@ -117,6 +117,11 @@ export function normalizeAn(v) {
   const m = /^(\d{2})[/.\-](\d{1,7})$/.exec(a);
   return m ? m[1] + m[2].padStart(AN_DIGITS - 2, "0") : a;
 }
+/** กำลังพิมพ์ AN แบบย่อ (เช่น "69/49") ยังไม่จบ — ห้ามค้นประวัติจาก AN ที่เติม 0 ระหว่างพิมพ์ (จะได้ AN ของผู้ป่วยคนอื่น) */
+export function isAnShorthand(v) { return /^\d{2}[/.\-]/.test(str(v).replace(/\s+/g, "")); }
+/** AN ช่องที่ยังโฟกัสและพิมพ์แบบย่ออยู่ → "" (รอออกจากช่อง/กด Enter ก่อน) */
+export function committedAn(input) { return input && document.activeElement === input && isAnShorthand(input.value) ? "" : normalizeAn(input?.value); }
+
 /** ข้อความทั่วไป: trim + ยุบช่องว่างซ้ำ */
 export function normalizeText(v, max = 500) {
   return str(v).replace(/\s+/g, " ").trim().slice(0, max);

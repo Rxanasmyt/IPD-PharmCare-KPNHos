@@ -23,7 +23,7 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
@@ -881,7 +881,8 @@ export function createLogForm(root, opts = {}) {
   /* ---------- events ---------- */
   bindClearButton(el.an, el.anClear, () => { el.anBanner.innerHTML = ""; });
   bindClearButton(el.drug, el.drugClear, updateHad);
-  el.an.addEventListener("blur", () => { const n = normalizeAn(el.an.value); if (n !== el.an.value) el.an.value = n; });
+  // ออกจากช่อง → ขยาย AN แบบย่อ (69/4948 → 690004948) แล้วแจ้ง input ให้ค้นประวัติด้วย AN เต็ม
+  el.an.addEventListener("blur", () => { const n = normalizeAn(el.an.value); if (n !== el.an.value) { el.an.value = n; el.an.dispatchEvent(new Event("input", { bubbles: true })); } });
   el.an.addEventListener("input", () => clearInvalid(el.an));
   el.drug.addEventListener("input", () => { updateHad(); clearInvalid(el.drug); renderTechSuggest(); if (!el.tech.hidden) renderTechPick(); });
   el.drug.addEventListener("change", () => {
@@ -1104,6 +1105,13 @@ export function init(appCtx) {
     lookedUpAn = "";
     scheduleFollow();
     if (!normalizeAn(fEl.an.value)) { fEl.anBanner.innerHTML = ""; runLookup.cancel(); return; }
+    // กำลังพิมพ์แบบย่อ (69/49…) → ยังไม่ค้นประวัติ (AN ที่เติม 0 ระหว่างพิมพ์เป็นของผู้ป่วยคนอื่น) แสดงแค่ AN เต็มที่จะได้
+    if (committedAn(fEl.an) === "" && isAnShorthand(fEl.an.value)) {
+      runLookup.cancel();
+      lookupSeq++;
+      fEl.anBanner.innerHTML = `<p class="an-expand" role="status"><span aria-hidden="true">↳</span> AN <b class="tabular-nums">${escapeHtml(normalizeAn(fEl.an.value))}</b> <span>— กด Enter หรือแตะช่องถัดไปเพื่อยืนยัน</span></p>`;
+      return;
+    }
     runLookup();
   });
   fEl.drug.addEventListener("change", checkAllergyDrug);
@@ -1599,7 +1607,7 @@ function openPendingOf(an, drugs = []) {
 function renderPend() {
   const box = form?.el.pend;
   if (!box) return;
-  const an = normalizeAn(form.el.an.value);
+  const an = committedAn(form.el.an);
   const list = openPendingOf(an).slice(0, 4);
   const drugs = form.drugList();
   // วาดใหม่เฉพาะเมื่อรายการ/ยาที่ตรงเปลี่ยน (ไม่ทำให้ปุ่มที่กำลังกดหาย)
@@ -1650,14 +1658,14 @@ function newAnCheck(an, ward = form?.el.ward.value) {
   return { format: anFormatIssue(an, known), near };
 }
 async function lookupAn() {
-  const an = normalizeAn(form.el.an.value);
+  const an = committedAn(form.el.an);
   const seq = ++lookupSeq;
   const banner = form.el.anBanner;
   if (!an) { banner.innerHTML = ""; return; }
   banner.innerHTML = `<div class="skeleton h-12 w-full"></div>`;
   let logs = [];
   try { logs = await fetchLogsByAn(an); } catch (err) { logs = []; }
-  if (seq !== lookupSeq || normalizeAn(form.el.an.value) !== an) return; // ผลลัพธ์เก่า
+  if (seq !== lookupSeq || committedAn(form.el.an) !== an) return; // ผลลัพธ์เก่า
   currentAlerts = adrAlerts(logs);
   currentAnLogs = logs;
   lookedUpAn = an;
@@ -1747,6 +1755,13 @@ async function submit() {
     }
     const payload = form.read();
     if (!isWardAllowed(payload.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
+    // กดบันทึกก่อนค้นประวัติ AN เสร็จ (พิมพ์เร็ว/ยังพิมพ์ AN แบบย่ออยู่) → ค้นก่อน ไม่งั้นพลาดเตือนแพ้ยา/เคสค้าง
+    if (lookedUpAn !== payload.an) {
+      if (form.el.an.value !== payload.an) form.el.an.value = payload.an;
+      setButtonLoading(btn, true, "กำลังตรวจประวัติ AN…");
+      await lookupAn();
+      setButtonLoading(btn, false);
+    }
     const warns = sanityWarnings(payload);
     if (warns.length) {
       const go = await confirmDialog({
@@ -1803,6 +1818,7 @@ async function submit() {
     form.reset({ keepContext: false });
     clearDraft();
     goStep(1, { scroll: false });
+    try { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(res.status === "local" ? [12, 60, 12] : 14); } catch { /* ไม่รองรับการสั่น */ }
     openSummaryModal(done.items, res, { history: done.history, problems: done.saves });
   } catch (err) {
     toast(mapFirebaseError(err, "บันทึกไม่สำเร็จ"), "error");
@@ -1820,8 +1836,8 @@ async function submit() {
 async function findSameDayDuplicates(payload, drugs = [payload.drugName]) {
   let logs = [];
   try { logs = await fetchLogsByAn(payload.an); } catch { logs = state.logs.filter((l) => l.an === payload.an); }
-  const set = new Set(drugs.map((d) => str(d).toLowerCase()));
-  return logs.filter((l) => l.serviceDate === payload.serviceDate && set.has(str(l.drugName).toLowerCase()));
+  // เทียบแบบ drugMatches (ทั้งคำ) — "Meropenem" กับ "Meropenem 1 g" ถือเป็นยาเดียวกัน
+  return logs.filter((l) => l.serviceDate === payload.serviceDate && drugs.some((d) => drugMatches(l.drugName, d)));
 }
 
 /**
@@ -1846,6 +1862,7 @@ export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
     subtitle: `AN ${log.an} • ${log.ward}${problems > 1 ? ` • รวม ${problems} ปัญหา` : ""}${list.length > problems ? ` • ${list.length} ยา` : ""}`,
     body: `
       <div class="space-y-3">
+        ${res.status === "local" ? "" : `<svg class="done-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37 19"/></svg>`}
         <div class="flex flex-wrap items-center gap-2">${statusHtml}</div>
         <div id="sumSeg" class="seg seg-wrap"></div>
         <p id="sumHint" class="text-xs text-slate-500"></p>

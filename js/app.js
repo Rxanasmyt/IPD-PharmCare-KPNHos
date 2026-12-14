@@ -565,6 +565,33 @@ export function switchTab(tab, { focus = true } = {}) {
   if (location.hash.replace("#", "") !== tab) history.replaceState(null, "", `#${tab}`);
   try { modules[tab].onShow?.(); } catch (err) { reportGlobalError(`show:${tab}`, err); }
   if (focus && prev !== tab) window.scrollTo({ top: 0, behavior: "auto" });
+  moveTabInk();
+}
+
+/* ---------- แถบไฮไลต์แท็บที่เลือก: เลื่อนไหลจากแท็บเดิมไปแท็บใหม่ ---------- */
+function moveTabInk({ instant = false } = {}) {
+  const nav = $("#tabNav");
+  const btn = $(`#tabbtn-${state.activeTab}`);
+  if (!nav || !btn) return;
+  let ink = nav.querySelector(".tab-ink");
+  if (!ink) {
+    ink = document.createElement("span");
+    ink.className = "tab-ink";
+    ink.setAttribute("aria-hidden", "true");
+    nav.prepend(ink);
+    nav.classList.add("has-ink");
+    instant = true;
+    // ขนาดปุ่มเปลี่ยนเมื่อหมุนจอ/ฟอนต์โหลดเสร็จ → วางตำแหน่งใหม่แบบไม่เคลื่อนไหว
+    if ("ResizeObserver" in window) new ResizeObserver(() => moveTabInk({ instant: true })).observe(nav);
+    document.fonts?.ready?.then(() => moveTabInk({ instant: true }));
+  }
+  if (!btn.offsetWidth) return; // ยังไม่แสดงผล (เช่น หน้าเข้าสู่ระบบ)
+  ink.classList.toggle("no-anim", instant);
+  ink.style.setProperty("--ink-x", `${btn.offsetLeft}px`);
+  ink.style.setProperty("--ink-y", `${btn.offsetTop}px`);
+  ink.style.setProperty("--ink-w", `${btn.offsetWidth}px`);
+  ink.style.setProperty("--ink-h", `${btn.offsetHeight}px`);
+  if (!instant) { ink.classList.remove("ink-pulse"); void ink.offsetWidth; ink.classList.add("ink-pulse"); }
 }
 
 /* ---------- Presentation mode ---------- */

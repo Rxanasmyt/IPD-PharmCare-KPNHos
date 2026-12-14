@@ -427,7 +427,8 @@ function openEdit(log) {
     body: wrap,
     footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="editSave">💾 บันทึกการแก้ไข</button>`,
     // เผลอแตะพื้นหลัง/กด Esc/ยกเลิก หลังแก้ไขไปแล้ว → ถามก่อนทิ้ง (เดิมปิดทันที การแก้ไขหายหมด)
-    beforeClose: () => JSON.stringify(f.read()) === initial || confirmDialog({
+    // (กำลังบันทึกอยู่ → ปิดได้เลย การบันทึกทำต่อจนเสร็จ)
+    beforeClose: () => saving || JSON.stringify(f.read()) === initial || confirmDialog({
       title: "ทิ้งการแก้ไข?",
       message: "มีการแก้ไขที่ยังไม่ได้บันทึก — ต้องการปิดโดยไม่บันทึกหรือไม่?",
       confirmText: "ทิ้งการแก้ไข", cancelText: "กลับไปแก้ไขต่อ", danger: true,
@@ -435,6 +436,7 @@ function openEdit(log) {
   });
   const f = createLogForm(wrap, { presets: false, anLookup: false, editingId: log.id, initial: log });
   const initial = JSON.stringify(f.read());
+  let saving = false;
   m.footer.querySelector("#editSave").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     if (!lock("edit")) return;
@@ -467,12 +469,14 @@ function openEdit(log) {
       }
       if (!Object.keys(changes).length) { toast("ไม่มีการเปลี่ยนแปลง", "info"); m.close(); return; }
       setButtonLoading(btn, true);
+      saving = true;
       const res = await updateLog(log.id, changes, current);
       m.close();
       toast(res.status === "local" ? "บันทึกการแก้ไขในเครื่องแล้ว (รอซิงค์)" : "บันทึกการแก้ไขแล้ว", res.status === "local" ? "warn" : "success");
     } catch (err) {
       toast(mapFirebaseError(err, "แก้ไขไม่สำเร็จ"), "error");
     } finally {
+      saving = false;
       setButtonLoading(btn, false);
       unlock("edit");
     }

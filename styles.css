@@ -1233,3 +1233,48 @@ ol.guide-list { list-style: decimal; }
   .done-check circle, .done-check path { animation: none; stroke-dashoffset: 0; }
   :is(.guide-box, .ql-preview, .naranjo, .soap-prev)::details-content { transition: none; }
 }
+
+/* ===== ⚡ บันทึกด่วนด้วยประโยคเดียว (Smart Entry) ===== */
+@property --se-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.smart-entry { position: relative; isolation: isolate; border: 1.5px solid transparent;
+  background: linear-gradient(#fff, #fff) padding-box,
+    conic-gradient(from var(--se-angle), #10A79E, #7dd3fc, #f5a98c, #a78bfa, #10A79E) border-box;
+  animation: seSpin 9s linear infinite; }
+.smart-entry:focus-within { animation-duration: 3.2s; box-shadow: 0 10px 30px -12px rgba(16, 167, 158, .45); }
+@keyframes seSpin { to { --se-angle: 360deg; } }
+.se-ico { background: linear-gradient(135deg, #fef3c7, #ccfbf1); }
+.se-box { position: relative; margin-top: .5rem; border-radius: 1rem; background: #f8fafc; border: 1px solid #e2e8f0; transition: border-color var(--dur-fast), background-color var(--dur-fast), box-shadow var(--dur-fast); }
+.se-box:focus-within { background: #fff; border-color: var(--c-primary); box-shadow: 0 0 0 4px rgba(16, 167, 158, .14); }
+.se-input { display: block; width: 100%; resize: none; border: 0; outline: 0; background: transparent; padding: .75rem .9rem 2.9rem; font-size: 1rem; line-height: 1.55; color: #0f172a; field-sizing: content; min-height: 4.6rem; max-height: 11rem; }
+.se-input::placeholder { color: #94a3b8; }
+.se-actions { position: absolute; right: .5rem; bottom: .5rem; display: flex; gap: .4rem; align-items: center; }
+.se-go:not(:disabled) { box-shadow: 0 6px 16px -8px rgba(14, 124, 120, .8); }
+.se-go:disabled { opacity: .45; }
+.se-mic { width: 2.25rem; height: 2.25rem; border-radius: 999px; display: grid; place-items: center; background: #fff; border: 1px solid #e2e8f0; font-size: 1.05rem; transition: transform var(--dur-fast) var(--ease-snappy), background-color var(--dur-fast); }
+.se-mic:active { transform: scale(.92); }
+.se-mic.is-rec { background: #fee2e2; border-color: #fca5a5; animation: seRec 1.1s ease-in-out infinite; }
+@keyframes seRec { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .45); } 50% { box-shadow: 0 0 0 9px rgba(239, 68, 68, 0); } }
+.se-help { margin-top: .45rem; font-size: .75rem; line-height: 1.5; color: #64748b; }
+.se-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .5rem; }
+.se-chips:empty { display: none; }
+.se-lead { font-size: .75rem; font-weight: 600; color: #64748b; margin-right: .15rem; }
+.se-lead.is-done { color: #047857; }
+.se-chip { display: inline-flex; align-items: baseline; gap: .3rem; max-width: 100%; padding: .2rem .6rem; border-radius: 999px; font-size: .78rem; line-height: 1.4; overflow-wrap: anywhere;
+  animation: seChipIn .32s var(--ease-spring, cubic-bezier(.34, 1.56, .64, 1)) both; animation-delay: calc(var(--i, 0) * 35ms); }
+.se-chip b { font-weight: 700; font-size: .68rem; letter-spacing: .02em; opacity: .75; }
+.se-chip.is-ghost { background: #f1f5f9; color: #334155; border: 1px dashed #cbd5e1; }
+.se-chip.is-done { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+@keyframes seChipIn { from { opacity: 0; transform: translateY(4px) scale(.9); } }
+.se-undo { margin-left: auto; font-size: .78rem; font-weight: 600; color: var(--c-primary); padding: .2rem .5rem; border-radius: .6rem; }
+.se-undo:hover { background: var(--c-brand-50); }
+/* ช่องที่ถูกเติมจากประโยค: เรืองแสงสั้น ๆ ให้เห็นว่าเติมตรงไหน */
+.se-filled { animation: seFilled 1.5s var(--ease-snappy) both; border-radius: .9rem; }
+@keyframes seFilled {
+  0% { box-shadow: 0 0 0 0 rgba(16, 167, 158, 0); background-color: rgba(204, 251, 241, .0); }
+  18% { box-shadow: 0 0 0 4px rgba(16, 167, 158, .35); background-color: rgba(204, 251, 241, .55); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 167, 158, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .smart-entry, .smart-entry:focus-within, .se-mic.is-rec, .se-chip, .se-filled { animation: none; }
+  .se-filled { box-shadow: 0 0 0 3px rgba(16, 167, 158, .35); }
+}

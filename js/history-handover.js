@@ -16,6 +16,7 @@ import {
   logQualityIssues,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
+import { drugCatalog } from "./formulary.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
 import { openAuditHistory } from "./audit-view.js";
@@ -277,7 +278,7 @@ function drpDetailsHtml(l) {
 }
 function isHadDrug(name) {
   const n = str(name).toLowerCase();
-  return !!state.masterData.drugs.find((d) => d.isHad && d.name.toLowerCase() === n);
+  return !!drugCatalog().find((d) => d.isHad && d.name.toLowerCase() === n);
 }
 function actionButtons(l, { compact = false } = {}) {
   const edit = canEditLog(l), del = canDeleteLog(l);

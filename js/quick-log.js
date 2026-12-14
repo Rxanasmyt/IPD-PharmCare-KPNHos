@@ -28,6 +28,7 @@ import {
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
+import { drugCatalog, drugInfo, drugLabel } from "./formulary.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
@@ -135,7 +136,7 @@ function openCrclCalc(input, model) {
 
 /* ---------- ชื่อยามาตรฐาน: สะกด/ตัวพิมพ์ตรงกับรายการยา เพื่อให้สถิติไม่แยกเป็นหลายชื่อ ---------- */
 const firstTok = (n) => str(n).trim().split(/[\s(]/)[0];
-function masterDrugs() { return arr(state.masterData?.drugs); }
+function masterDrugs() { return drugCatalog(); } // รายการยาในตั้งค่า + บัญชียา รพ.
 /** ตรงรายการยาทั้งชื่อ (ไม่สนตัวพิมพ์) → ใช้ชื่อในรายการ; คำแรกตรงชื่อยาในรายการ → ปรับตัวพิมพ์คำแรก */
 export function canonDrugName(name) {
   const n = normalizeDrugName(name);
@@ -260,9 +261,10 @@ export function createLogForm(root, opts = {}) {
         <div>
           <label class="field-label flex items-center gap-2" for="${p}-drug"><span>ชื่อยา<span class="req">*</span></span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
           <div class="input-clear-wrap">
-            <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" placeholder="พิมพ์เพื่อค้นหาจากรายการยา" maxlength="120" required />
+            <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" placeholder="พิมพ์ชื่อยา เช่น amlo, warf (มีบัญชียา รพ.)" maxlength="120" required />
             <button type="button" id="${p}-drug-clear" class="input-clear" aria-label="ล้างชื่อยา" hidden>✕</button>
           </div>
+          <p id="${p}-drug-info" class="drug-info" hidden></p>
           <p id="${p}-drug-dym" class="drug-dym" aria-live="polite" hidden></p>
           <datalist id="${p}-drug-list"></datalist>
           ${multiDrug ? `<div class="xdrug-row mt-2" aria-live="polite">
@@ -344,7 +346,7 @@ export function createLogForm(root, opts = {}) {
     date: $(`#${p}-date`, root), an: $(`#${p}-an`, root), anClear: $(`#${p}-an-clear`, root), anBanner: $(`#${p}-an-banner`, root), pend: $(`#${p}-pend`, root),
     ward: $(`#${p}-ward`, root), pharm: $(`#${p}-pharm`, root), pharmList: $(`#${p}-pharm-list`, root),
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
-    drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
+    drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), drugInfo: $(`#${p}-drug-info`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
     values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root), tpl: $(`#${p}-tpl`, root),
     outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hl: $(`#${p}-hl`, root),
     fav: $(`#${p}-fav`, root), myPresets: $(`#${p}-mypresets`, root),
@@ -708,7 +710,8 @@ export function createLogForm(root, opts = {}) {
     if (current && !list.includes(current)) list.push(current); // แสดงค่าเดิม (โหมดแก้ไข)
     el.ward.innerHTML = `<option value="">— เลือกหอผู้ป่วย —</option>` + list.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}${allowed.includes(w) ? "" : " (ไม่มีสิทธิ์)"}</option>`).join("");
     if (current && list.includes(current)) { el.ward.value = current; delete el.ward.dataset.pending; }
-    el.drugList.innerHTML = state.masterData.drugs.map((d) => `<option value="${escapeHtml(d.name)}"${d.isHad ? ' label="⚠️ HAD"' : ""}></option>`).join("");
+    // รายการยาในตั้งค่า + บัญชียา รพ. — คำใบ้แสดง HAD / นอกบัญชี / ความแรงที่มีใน รพ.
+    el.drugList.innerHTML = drugCatalog().map((d) => { const lab = drugLabel(d); return `<option value="${escapeHtml(d.name)}"${lab ? ` label="${escapeHtml(lab)}"` : ""}></option>`; }).join("");
     el.pharmList.innerHTML = (ctx.pharmacistOptions?.() ?? state.masterData.pharmacists).map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
     updateHad();
     renderFavorites();
@@ -729,12 +732,17 @@ export function createLogForm(root, opts = {}) {
     el.drug.dispatchEvent(new Event("input", { bubbles: true }));
     el.drug.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  function drugMeta(name) {
-    const n = normalizeDrugName(name).toLowerCase();
-    return n ? state.masterData.drugs.find((d) => d.name.toLowerCase() === n) : null;
-  }
+  function drugMeta(name) { return drugInfo(normalizeDrugName(name)); }
   function updateHad() {
-    el.had.hidden = !drugMeta(el.drug.value)?.isHad;
+    const d = drugMeta(el.drug.value);
+    el.had.hidden = !d?.isHad;
+    // ความแรง/รูปแบบที่มีใน รพ. + ยานอกบัญชี (ช่วยเลือก/ประเมินขนาดยาได้ทันที)
+    if (el.drugInfo) {
+      const txt = d ? [d.off ? "🚫 ไม่มีในบัญชียา รพ." : "", d.info ? `ใน รพ.: ${d.info}` : ""].filter(Boolean).join(" · ") : "";
+      el.drugInfo.textContent = txt;
+      el.drugInfo.hidden = !txt;
+      el.drugInfo.classList.toggle("is-off", !!d?.off);
+    }
   }
 
   /* ---------- snippets & presets ---------- */

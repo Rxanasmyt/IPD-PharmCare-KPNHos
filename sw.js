@@ -28,6 +28,7 @@ const APP_SHELL = [
   "./js/quick-log.js",
   "./js/prefs.js",
   "./js/formulary.js",
+  "./js/smart-entry.js",
   "./js/history-handover.js",
   "./js/soap-notes.js",
   "./js/today.js",

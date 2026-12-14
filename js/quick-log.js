@@ -29,6 +29,7 @@ import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmente
 import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel } from "./formulary.js";
+import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
@@ -1019,6 +1020,7 @@ export function createLogForm(root, opts = {}) {
     const keep = { serviceDate: (dateManual && el.date.value) || getTodayLocalDateString(), ward: el.ward.value, pharmacistName: el.pharm.value, an: keepContext ? el.an.value : "", detectionSource: keepContext ? model.detectionSource : "Proactive" };
     setValues(keep);
     if (!keepContext) el.anBanner.innerHTML = "";
+    root.querySelector(".se-chips")?.replaceChildren();
     [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int].forEach(clearInvalid);
   }
   /** เติมบางส่วน (ยา/แท็ก/DRP/การจัดการ/ที่มา) โดยไม่แตะวันที่ AN Ward เภสัชกร */
@@ -1056,6 +1058,159 @@ export function createLogForm(root, opts = {}) {
   let secRaf = 0;
   const scheduleSections = () => { cancelAnimationFrame(secRaf); secRaf = requestAnimationFrame(updateSections); };
   ["input", "change", "click"].forEach((t) => root.addEventListener(t, scheduleSections));
+
+  /* ---------- ⚡ บันทึกด่วนด้วยประโยคเดียว (พิมพ์/พูด แล้วเติมฟอร์มให้) ---------- */
+  if (opts.smart) {
+    root.insertAdjacentHTML("afterbegin", `
+    <section class="smart-entry card card-pad mb-3" aria-labelledby="${p}-se-title">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="${p}-se-title" class="section-title"><span class="sec-ico se-ico" aria-hidden="true">⚡</span>บันทึกด่วนด้วยประโยคเดียว</h3>
+        <span class="section-hint hidden sm:inline">Enter = เติมฟอร์ม</span>
+      </div>
+      <div class="se-box">
+        <textarea id="${p}-se" class="se-input" rows="2" maxlength="500" enterkeyhint="done" spellcheck="false" aria-describedby="${p}-se-help"
+          placeholder="เช่น 69/4948 อายุรกรรมชาย warfarin INR 4.2 ขนาดสูงเกิน เสนอลดขนาด แพทย์ยอมรับ"></textarea>
+        <div class="se-actions">
+          <button type="button" id="${p}-se-mic" class="se-mic" aria-label="พูดแทนการพิมพ์" title="พูดแทนการพิมพ์" hidden>🎤</button>
+          <button type="button" id="${p}-se-go" class="btn btn-teal btn-sm se-go" disabled>✨ เติมฟอร์ม</button>
+        </div>
+      </div>
+      <p id="${p}-se-help" class="se-help">พิมพ์หรือพูดเป็นประโยคเดียว: AN · หอผู้ป่วย · ชื่อยา · ค่าแล็บ (INR, CrCl, K…) · ปัญหา · สิ่งที่เสนอ · ผลการตอบรับ — ระบบเติมช่องให้ แล้วตรวจ/แก้ก่อนบันทึก</p>
+      <div id="${p}-se-chips" class="se-chips" aria-live="polite"></div>
+    </section>`);
+    const se = { input: $(`#${p}-se`, root), go: $(`#${p}-se-go`, root), mic: $(`#${p}-se-mic`, root), chips: $(`#${p}-se-chips`, root) };
+    let undoSnap = null, seTimer = 0;
+    const wardsList = () => [...el.ward.options].map((o) => o.value).filter(Boolean);
+    const parse = () => {
+      const r = parseSmartEntry(se.input.value, { drugs: masterDrugs(), wards: wardsList() });
+      if (r.drugs.some((d) => drugMeta(d)?.isHad)) r.riskKeys = [...new Set(["HAD", ...r.riskKeys])]; // ยา HAD → แท็ก HAD เหมือนเลือกยาเอง
+      return r;
+    };
+    const label = (list, key) => list.find((x) => x.key === key);
+    const chipsOf = (r) => {
+      const c = [];
+      if (r.an) c.push(["AN", normalizeAn(r.an)]);
+      if (r.serviceDate) c.push(["วันที่", formatServiceDate(r.serviceDate)]);
+      if (r.ward) c.push(["Ward", r.ward]);
+      r.drugs.forEach((d, i) => c.push([i ? (r.drpKeys.includes("DDI") ? "ยาคู่" : "ยา") : "ยา", d]));
+      r.clinicalValues.forEach((v) => c.push(["ค่า", v]));
+      r.drpKeys.forEach((k) => c.push(["DRP", label(DRP_CATEGORIES, k)?.short ?? k]));
+      r.intKeys.forEach((k) => c.push(["จัดการ", label(INTERVENTIONS, k)?.short ?? k]));
+      r.riskKeys.forEach((k) => c.push(["แท็ก", `${label(RISK_TAGS, k)?.icon ?? ""} ${label(RISK_TAGS, k)?.value.split(/\s[/(]/)[0] ?? k}`]));
+      if (r.detectionSource) c.push(["ที่มา", r.detectionSource]);
+      if (r.outcomeStatus) c.push(["ผล", outcomeMeta(r.outcomeStatus).th ?? r.outcomeStatus]);
+      if (r.severityLevel) c.push(["ระดับ", String(r.severityLevel)]);
+      if (r.isHighlight) c.push(["⭐", "เคสเด่น"]);
+      return c;
+    };
+    const chipHtml = (c, cls) => c.map(([k, v], i) => `<span class="se-chip ${cls}" style="--i:${i}"><b>${escapeHtml(k)}</b> ${escapeHtml(v)}</span>`).join("");
+    function previewSmart() {
+      const has = !!se.input.value.trim();
+      se.go.disabled = !has;
+      if (!has) { se.chips.innerHTML = undoSnap ? se.chips.innerHTML : ""; return; }
+      const c = chipsOf(parse());
+      se.chips.innerHTML = c.length ? `<span class="se-lead">จะเติม:</span>${chipHtml(c, "is-ghost")}` : `<span class="se-lead">ยังจับข้อมูลไม่ได้ — ลองใส่ AN, ชื่อยา หรือคำอย่าง “ขนาดสูงเกิน”, “ลดขนาด”, “ยอมรับ”</span>`;
+    }
+    const flash = (node) => {
+      if (!node) return;
+      node.classList.remove("se-filled"); void node.offsetWidth; node.classList.add("se-filled");
+      setTimeout(() => node.classList.remove("se-filled"), 1600);
+    };
+    function applySmart() {
+      const text = se.input.value.trim();
+      if (!text) return;
+      const r = parse();
+      const c = chipsOf(r);
+      if (!c.length) { previewSmart(); se.input.focus(); return; }
+      undoSnap = { ...read(), drugName: el.drug.value, extraDrugs: model.extraDrugs.slice(), an: el.an.value, wasManual: dateManual };
+      const filled = [];
+      if (r.an) { el.an.value = normalizeAn(r.an); el.an.dispatchEvent(new Event("input", { bubbles: true })); filled.push(el.an); }
+      if (r.serviceDate) { el.date.value = r.serviceDate; el.date.dispatchEvent(new Event("change", { bubbles: true })); filled.push(el.date); }
+      if (r.ward && wardsList().includes(r.ward)) { el.ward.value = r.ward; el.ward.dispatchEvent(new Event("change", { bubbles: true })); filled.push(el.ward); }
+      if (r.drugs.length) {
+        const [first, ...rest] = r.drugs;
+        el.drug.value = first;
+        if (rest.length && r.drpKeys.includes("DDI")) {
+          const det = model.drpDetails.DDI ?? (model.drpDetails.DDI = {});
+          if (!str(det.pairDrug).trim()) det.pairDrug = rest[0];
+        } else if (rest.length && multiDrug) {
+          for (const d of rest) if (!model.extraDrugs.some((x) => x.toLowerCase() === d.toLowerCase())) model.extraDrugs.push(d);
+        }
+        filled.push(el.drug);
+      }
+      if (r.clinicalValues.length) {
+        const cur = el.values.value.trim();
+        const add = r.clinicalValues.filter((v) => !cur.toLowerCase().includes(v.split(" ")[0].toLowerCase() + " "));
+        if (add.length) { el.values.value = [cur, ...add].filter(Boolean).join(", ").slice(0, 300); filled.push(el.values); }
+      }
+      if (!el.note.value.trim()) {
+        const note = noteFromEntry(text, r);
+        if (note) { el.note.value = note.slice(0, 1500); filled.push(el.note); }
+      }
+      const addKeys = (set, list, keys) => keys.forEach((k) => { const v = label(list, k)?.value; if (v) set.add(v); });
+      addKeys(model.riskTags, RISK_TAGS, r.riskKeys);
+      addKeys(model.drpCategories, DRP_CATEGORIES, r.drpKeys);
+      addKeys(model.interventions, INTERVENTIONS, r.intKeys);
+      if (r.detectionSource) model.detectionSource = r.detectionSource;
+      if (r.outcomeStatus) model.outcomeStatus = r.outcomeStatus;
+      if (r.severityLevel) model.severityLevel = r.severityLevel;
+      if (r.isHighlight) model.isHighlight = true;
+      detailsKey = "\u0000";
+      renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); renderExtraDrugs();
+      [el.date, el.an, el.ward, el.drug, el.drp, el.int].forEach(clearInvalid);
+      el.drug.dispatchEvent(new Event("input", { bubbles: true }));
+      updateSections();
+      if (r.riskKeys.length) filled.push(el.risk);
+      if (r.drpKeys.length) filled.push(el.drp);
+      if (r.intKeys.length) filled.push(el.int);
+      if (r.outcomeStatus) filled.push(el.outcome);
+      if (r.severityLevel) filled.push(el.sev);
+      filled.forEach(flash);
+      const done = chipsOf(r);
+      se.chips.innerHTML = `<span class="se-lead is-done">✓ เติมแล้ว ${done.length} รายการ</span>${chipHtml(done, "is-done")}<button type="button" class="se-undo" data-se="undo">↶ ย้อนกลับ</button>`;
+      se.input.value = "";
+      se.go.disabled = true;
+      root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: r }));
+      if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches && navigator.vibrate) try { navigator.vibrate(10); } catch { /* ignore */ }
+    }
+    function undoSmart() {
+      if (!undoSnap) return;
+      const { wasManual, ...v } = undoSnap;
+      setValues(v);
+      dateManual = wasManual;
+      undoSnap = null;
+      se.chips.innerHTML = `<span class="se-lead">ย้อนกลับแล้ว — ฟอร์มกลับเป็นเหมือนก่อนเติม</span>`;
+      root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: null }));
+    }
+    se.input.addEventListener("input", () => { clearTimeout(seTimer); seTimer = setTimeout(previewSmart, 160); });
+    se.input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); applySmart(); }
+    });
+    se.go.addEventListener("click", applySmart);
+    se.chips.addEventListener("click", (e) => { if (e.target.closest('[data-se="undo"]')) undoSmart(); });
+    // 🎤 พูดแทนพิมพ์ (Web Speech API — Chrome/Android/Safari ที่รองรับ)
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SR) {
+      se.mic.hidden = false;
+      let rec = null;
+      se.mic.addEventListener("click", () => {
+        if (rec) { rec.stop(); return; }
+        rec = new SR();
+        rec.lang = "th-TH"; rec.interimResults = true; rec.continuous = false;
+        const base = se.input.value.trim();
+        rec.onresult = (ev) => {
+          const t = [...ev.results].map((x) => x[0].transcript).join(" ");
+          se.input.value = [base, t].filter(Boolean).join(" ");
+          previewSmart();
+        };
+        rec.onerror = (ev) => { if (ev.error !== "aborted" && ev.error !== "no-speech") toast("ใช้ไมโครโฟนไม่ได้ — ตรวจสอบการอนุญาตไมโครโฟนของเบราว์เซอร์", "warn"); };
+        rec.onend = () => { se.mic.classList.remove("is-rec"); se.mic.setAttribute("aria-pressed", "false"); rec = null; previewSmart(); };
+        se.mic.classList.add("is-rec"); se.mic.setAttribute("aria-pressed", "true");
+        try { rec.start(); } catch { rec = null; se.mic.classList.remove("is-rec"); }
+      });
+    }
+    el.smart = se.input;
+  }
 
   renderAll();
   if (opts.initial) setValues(opts.initial);
@@ -1107,7 +1262,7 @@ export function init(appCtx) {
         <pre id="qlPreviewText" class="copy-preview mt-2"></pre>
       </details>
     </form>`;
-  form = createLogForm(document.getElementById("quickLogFields"), { presets: true, anLookup: true, multiDrug: true });
+  form = createLogForm(document.getElementById("quickLogFields"), { presets: true, anLookup: true, multiDrug: true, smart: true });
   const fEl = form.el;
 
   // AN lookup (debounced 220ms)

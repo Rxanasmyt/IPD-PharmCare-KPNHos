@@ -111,8 +111,8 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   const r = { an: "", ward: "", drugs: [], clinicalValues: [], drpKeys: [], intKeys: [], riskKeys: [], outcomeStatus: "", severityLevel: 0, detectionSource: "", serviceDate: "", isHighlight: false, age: null };
   if (!raw) return r;
 
-  // AN: "AN 690004948" / ย่อ 69/4948 / ตัวเลข 9 หลัก
-  const anM = /\ban\s*[:#]?\s*(\d{2}[/.\-]\d{1,7}|\d{6,10})\b/i.exec(raw) || /(?:^|\s)(\d{2}\/\d{1,7})(?=\s|$)/.exec(raw) || /(?:^|\s)(\d{9})(?=\s|$)/.exec(raw);
+  // AN: "AN 690004948" / ย่อ 69/4948 หรือ 69.4948 (แป้นตัวเลข) / ตัวเลข 9 หลัก
+  const anM = /\ban\s*[:#]?\s*(\d{2}[/.\-]\d{1,7}|\d{6,10})\b/i.exec(raw) || /(?:^|\s)(\d{2}\/\d{1,7}|\d{2}[.\-]\d{4,7})(?=\s|$)/.exec(raw) || /(?:^|\s)(\d{9})(?=\s|$)/.exec(raw);
   if (anM) r.an = anM[1];
 
   // วันที่: เมื่อวาน / วานซืน

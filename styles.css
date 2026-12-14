@@ -1278,3 +1278,13 @@ ol.guide-list { list-style: decimal; }
   .smart-entry, .smart-entry:focus-within, .se-mic.is-rec, .se-chip, .se-filled { animation: none; }
   .se-filled { box-shadow: 0 0 0 3px rgba(16, 167, 158, .35); }
 }
+
+/* ===== แป้นพิมพ์มือถือเปิดอยู่ (html.kb-open — ตั้งจาก quick-log.js) : ซ่อนเมนูล่าง ย่อแถบบันทึก ให้เห็นช่องที่กำลังพิมพ์ ===== */
+@media (max-width: 639px) {
+  html.kb-open #tabNav { transform: translateY(160%); opacity: 0; pointer-events: none; transition: transform .2s var(--ease-snappy), opacity .15s; animation: none; }
+  html.kb-open #quickLogForm .action-bar { bottom: 0; padding: .4rem .6rem calc(.4rem + var(--safe-bottom)); border-radius: .9rem .9rem 0 0; margin-bottom: 0; }
+  html.kb-open #quickLogForm .ql-progress { display: none; }
+  html.kb-open #qlSubmitPrimary { min-height: 2.6rem; padding-block: .4rem; font-size: .95rem; }
+  html.kb-open #qlCtxBar { display: none; }
+  html.kb-open #mainContent { padding-bottom: 1rem; }
+}

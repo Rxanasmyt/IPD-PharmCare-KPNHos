@@ -13,6 +13,7 @@ import {
   escapeHtml, debounce, normalizeAn, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatThreadText, formatHosxpNote,
   copyTextWithFeedback, outcomeMeta, severityMeta, sourceMeta, downloadCsv, fileStamp, mapFirebaseError, uniq, str,
   formatDrpDetailLines, formatTechCheckLines, adrAlerts,
+  logQualityIssues,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
@@ -207,6 +208,7 @@ function applyFilters(list, { ignoreQuick = false } = {}) {
     if (quick && quick.id !== "all") {
       if (quick.id === "pending" && l.outcomeStatus !== "Pending") return false;
       if (quick.id === "highlight" && !l.isHighlight) return false;
+      if (quick.id === "incomplete" && !logQualityIssues(l).length) return false;
       if (quick.risk && !l.riskTags.includes(quick.risk)) return false;
     }
     if (q) {
@@ -218,10 +220,13 @@ function applyFilters(list, { ignoreQuick = false } = {}) {
 }
 
 function renderQuickChips(baseList) {
-  const pendingCount = applyFilters(baseList, { ignoreQuick: true }).filter((l) => l.outcomeStatus === "Pending").length;
+  const base = applyFilters(baseList, { ignoreQuick: true });
+  // "ข้อมูลไม่ครบ" นับจากรายการเดียวกับที่จะแสดง (ไม่รวมเคส Pending เก่าที่ดึงมาเพิ่ม)
+  const shown = applyFilters(sourceLists({ withPending: false }), { ignoreQuick: true });
+  const counts = { pending: base.filter((l) => l.outcomeStatus === "Pending").length, incomplete: shown.filter((l) => logQualityIssues(l).length).length };
   el.quick.innerHTML = HISTORY_QUICK_FILTERS.map((f) => {
     const active = filters.quick === f.id;
-    return `<button type="button" class="chip chip-filter" data-quick="${f.id}" aria-pressed="${active}">${escapeHtml(f.label)}${f.withCount ? `<span class="count tabular-nums">${pendingCount}</span>` : ""}</button>`;
+    return `<button type="button" class="chip chip-filter" data-quick="${f.id}" aria-pressed="${active}">${escapeHtml(f.label)}${f.withCount ? `<span class="count tabular-nums">${counts[f.id] ?? 0}</span>` : ""}</button>`;
   }).join("");
 }
 
@@ -293,6 +298,12 @@ function resolveButtons(l) {
       <button type="button" class="btn btn-sm btn-danger" data-act="resolve" data-status="Rejected" data-id="${escapeHtml(l.id)}">✕ Rejected</button>
     </div>`;
 }
+/** แสดงสิ่งที่ยังขาดเฉพาะตอนเปิดตัวกรอง "ข้อมูลไม่ครบ" — กด ✏️ แก้ไข เพื่อเติมให้ครบ */
+function qualityHtml(l) {
+  if (filters.quick !== "incomplete") return "";
+  const issues = logQualityIssues(l);
+  return issues.length ? `<p class="quality-note">🧹 ${issues.map(escapeHtml).join(" · ")}</p>` : "";
+}
 function cardHtml(l) {
   const om = outcomeMeta(l.outcomeStatus);
   const sm = severityMeta(l.severityLevel);
@@ -319,6 +330,7 @@ function cardHtml(l) {
       ${l.clinicalValues ? `<p class="text-sm text-slate-700 tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
       ${l.clinicalNote ? `<p class="text-sm text-slate-600 line-clamp-2 whitespace-pre-line">📝 ${escapeHtml(l.clinicalNote)}</p>` : ""}
     </div>
+    ${qualityHtml(l)}
     ${resolveButtons(l)}
     <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
       <div class="text-xs text-slate-500 mr-auto min-w-0">

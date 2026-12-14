@@ -292,7 +292,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       </div>
       <div>
         <label class="field-label" for="soAn">AN<span class="req">*</span></label>
-        <input id="soAn" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" maxlength="30" autocapitalize="characters" spellcheck="false" placeholder="เช่น 6910234" required ${editing ? "readonly" : ""} />
+        <input id="soAn" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" maxlength="30" autocapitalize="characters" spellcheck="false" placeholder="เช่น 690004948 หรือย่อ 69/4948" required ${editing ? "readonly" : ""} />
       </div>
       <div>
         <label class="field-label" for="soWard">หอผู้ป่วย<span class="req">*</span></label>

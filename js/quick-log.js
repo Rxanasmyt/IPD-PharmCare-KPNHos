@@ -23,12 +23,12 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
-import { createLog, fetchLogsByAn } from "./data-service.js";
+import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
-import { getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
+import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
   loadMyPresets, saveMyPresets, MAX_MY_PRESETS,
@@ -41,6 +41,7 @@ let draftOffer = null;    // ฉบับร่างที่ยังรอผ
 let currentAlerts = [];   // ประวัติแพ้ยา/ADR ของ AN ที่กำลังกรอก
 let warnedDrug = "";      // ยาที่แจ้งเตือนแพ้ไปแล้ว (เตือนครั้งเดียวต่อยา)
 let currentAnLogs = [];   // ประวัติบันทึกของ AN ที่กำลังกรอก (ใช้หาประวัติแพ้ยาในสรุป HOSxP)
+let lookedUpAn = "";     // AN ที่ค้นประวัติเสร็จแล้ว (currentAnLogs เป็นของ AN นี้)
 // ปัญหาที่บันทึกต่อเนื่องของ AN เดียวกัน (ปุ่ม "➕ เพิ่มปัญหาของ AN นี้" ในหน้าสรุป) → รวมเป็นสรุปเดียวตอนบันทึกปัญหาสุดท้าย
 let batch = { an: "", items: [], history: [] };
 
@@ -58,6 +59,80 @@ let formSeq = 0;
  * @param {HTMLElement} root
  * @param {{ initial?: object, presets?: boolean, anLookup?: boolean, editingId?: string, compact?: boolean, multiDrug?: boolean }} opts
  */
+/* ---------- เครื่องคำนวณ CrCl (Cockcroft–Gault) → ใส่ค่าในช่องค่าทางคลินิก ---------- */
+export function crclCG({ age, weight, scr, female }) {
+  if (!(age > 0 && weight > 0 && scr > 0)) return null;
+  return ((140 - age) * weight) / (72 * scr) * (female ? 0.85 : 1);
+}
+function openCrclCalc(input, model) {
+  const t = input.value;
+  const num = (re) => { const m = t.match(re); return m ? m[1] : ""; };
+  const pre = {
+    age: num(/อายุ\s*(\d{1,3})/),
+    weight: num(/(?:น้ำหนัก|นน\.?|(?<![a-z])bw)\s*(\d{1,3}(?:\.\d+)?)/i),
+    scr: num(/(?<![a-z])(?:scr|cr)\s*(\d{1,2}(?:\.\d+)?)/i),
+  };
+  const peds = model?.riskTags?.has?.(RISK.PEDS);
+  const field = (id, label, unit, val, ph) => `<div><label class="field-label" for="cc-${id}">${label} <span class="font-normal text-slate-500">(${unit})</span></label>
+    <input id="cc-${id}" type="text" inputmode="decimal" class="field tabular-nums" autocomplete="off" placeholder="${ph}" value="${escapeHtml(val)}" /></div>`;
+  const m = openModal({
+    title: "🧮 คำนวณ CrCl (Cockcroft–Gault)",
+    size: "narrow",
+    body: `<div class="space-y-3">
+      <div class="grid grid-cols-2 gap-3">
+        ${field("age", "อายุ", "ปี", pre.age, "เช่น 70")}
+        ${field("wt", "น้ำหนัก", "kg", pre.weight, "เช่น 55")}
+        ${field("scr", "SCr", "mg/dL", pre.scr, "เช่น 1.4")}
+        <div><span class="field-label">เพศ</span>
+          <div class="seg" role="group" aria-label="เพศ"><button type="button" class="seg-btn" data-sex="M" aria-pressed="false">ชาย</button><button type="button" class="seg-btn" data-sex="F" aria-pressed="false">หญิง</button></div></div>
+      </div>
+      <div id="cc-out" class="crcl-out" aria-live="polite"></div>
+      <p class="text-xs text-slate-500 leading-relaxed">CrCl = (140 − อายุ) × น้ำหนัก ÷ (72 × SCr) × 0.85 ถ้าเป็นหญิง · ใช้น้ำหนักจริง — ผู้ป่วยอ้วนมากพิจารณาใช้ AdjBW · ไม่ใช้ในเด็ก &lt; 18 ปี (ใช้ Bedside Schwartz)${peds ? " · <b class=\"text-amber-700\">ผู้ป่วยมีแท็กเด็ก</b>" : ""}</p>
+    </div>`,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="cc-ok" disabled>ใส่ค่าในฟอร์ม</button>`,
+  });
+  const $m = (sel) => m.body.querySelector(sel);
+  let sex = "";
+  let result = null;
+  const val = (id) => Number(String($m(`#cc-${id}`).value).replace(",", "."));
+  const calc = () => {
+    const age = val("age"), weight = val("wt"), scr = val("scr");
+    const out = $m("#cc-out");
+    const ok = btn => m.footer.querySelector("#cc-ok").disabled = !btn;
+    const bad = (msg) => { out.innerHTML = `<span class="text-slate-500">${msg}</span>`; result = null; ok(false); };
+    if (!age || !weight || !scr || !sex) return bad("กรอกอายุ น้ำหนัก SCr และเลือกเพศ");
+    if (age < 18 || age > 120) return bad("อายุต้องอยู่ระหว่าง 18–120 ปี (เด็กใช้ Bedside Schwartz)");
+    if (weight < 20 || weight > 300) return bad("น้ำหนักควรอยู่ระหว่าง 20–300 kg");
+    if (scr < 0.1 || scr > 20) return bad("SCr ควรอยู่ระหว่าง 0.1–20 mg/dL (ตรวจหน่วย — ถ้าเป็น µmol/L ให้หาร 88.4)");
+    const v = Math.round(crclCG({ age, weight, scr, female: sex === "F" }));
+    result = { v, age, weight, scr };
+    const band = v < 15 ? "< 15" : v < 30 ? "15–29" : v < 60 ? "30–59" : v < 90 ? "60–89" : "≥ 90";
+    out.innerHTML = `<b class="tabular-nums">${v}</b> <span>mL/min</span><small>ช่วง ${band} mL/min</small>`;
+    ok(true);
+  };
+  m.body.addEventListener("input", calc);
+  m.body.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-sex]");
+    if (!b) return;
+    sex = b.dataset.sex;
+    m.body.querySelectorAll("[data-sex]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    calc();
+  });
+  m.footer.querySelector("#cc-ok").addEventListener("click", () => {
+    if (!result) return;
+    const txt = `CrCl ${result.v} ml/min (CG: อายุ ${result.age} ปี, BW ${result.weight} kg, SCr ${result.scr} mg/dL, ${sex === "F" ? "หญิง" : "ชาย"})`;
+    // แทนที่ "CrCl ... ml/min" ที่ยังไม่ได้กรอก (ถ้ามี) — ไม่งั้นต่อท้าย
+    const cur = input.value.trim();
+    const re = /CrCl\s*(\.\.\.|…)\s*ml\/min/i;
+    input.value = re.test(cur) ? cur.replace(re, txt) : cur ? `${cur}, ${txt}` : txt;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    m.close();
+    toast(`ใส่ค่า CrCl ${result.v} ml/min แล้ว`, "success", { duration: 1600 });
+  });
+  calc();
+  setTimeout(() => $m(pre.age ? (pre.weight ? (pre.scr ? "[data-sex]" : "#cc-scr") : "#cc-wt") : "#cc-age")?.focus(), 80);
+}
+
 /* ---------- ชื่อยามาตรฐาน: สะกด/ตัวพิมพ์ตรงกับรายการยา เพื่อให้สถิติไม่แยกเป็นหลายชื่อ ---------- */
 const firstTok = (n) => str(n).trim().split(/[\s(]/)[0];
 function masterDrugs() { return arr(state.masterData?.drugs); }
@@ -140,12 +215,13 @@ export function createLogForm(root, opts = {}) {
           <div>
             <label class="field-label" for="${p}-an">AN<span class="req">*</span></label>
             <div class="input-clear-wrap">
-              <input id="${p}-an" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 6910234" maxlength="30" required />
+              <input id="${p}-an" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 690004948 หรือย่อ 69/4948" maxlength="30" required />
               <button type="button" id="${p}-an-clear" class="input-clear" aria-label="ล้าง AN" hidden>✕</button>
             </div>
           </div>
         </div>
         <div id="${p}-an-banner" aria-live="polite"></div>
+        ${anLookup ? `<div id="${p}-pend" class="ql-pend" aria-live="polite" hidden></div>` : ""}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="field-label" for="${p}-ward">หอผู้ป่วย (Ward)<span class="req">*</span></label>
@@ -265,7 +341,7 @@ export function createLogForm(root, opts = {}) {
   </div>`;
 
   const el = {
-    date: $(`#${p}-date`, root), an: $(`#${p}-an`, root), anClear: $(`#${p}-an-clear`, root), anBanner: $(`#${p}-an-banner`, root),
+    date: $(`#${p}-date`, root), an: $(`#${p}-an`, root), anClear: $(`#${p}-an-clear`, root), anBanner: $(`#${p}-an-banner`, root), pend: $(`#${p}-pend`, root),
     ward: $(`#${p}-ward`, root), pharm: $(`#${p}-pharm`, root), pharmList: $(`#${p}-pharm-list`, root),
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
     drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
@@ -675,9 +751,12 @@ export function createLogForm(root, opts = {}) {
       try { input.setSelectionRange(next.length, next.length); } catch { /* ignore */ }
     }
   }
-  el.valuesSnips.innerHTML = VALUE_SNIPPETS.map((s) => `<button type="button" class="snippet-chip tabular-nums" data-snip="${escapeHtml(s)}">+ ${escapeHtml(s)}</button>`).join("");
+  el.valuesSnips.innerHTML = `<button type="button" class="snippet-chip snippet-calc" data-crcl>🧮 คำนวณ CrCl</button>` + VALUE_SNIPPETS.map((s) => `<button type="button" class="snippet-chip tabular-nums" data-snip="${escapeHtml(s)}">+ ${escapeHtml(s)}</button>`).join("");
   el.noteSnips.innerHTML = NOTE_SNIPPETS.map((s) => `<button type="button" class="snippet-chip" data-snip="${escapeHtml(s)}">+ ${escapeHtml(s)}</button>`).join("");
-  el.valuesSnips.addEventListener("click", (e) => { const b = e.target.closest("[data-snip]"); if (b) insertSnippet(el.values, b.dataset.snip, ", "); });
+  el.valuesSnips.addEventListener("click", (e) => {
+    if (e.target.closest("[data-crcl]")) { openCrclCalc(el.values, model); return; }
+    const b = e.target.closest("[data-snip]"); if (b) insertSnippet(el.values, b.dataset.snip, ", ");
+  });
   el.noteSnips.addEventListener("click", (e) => { const b = e.target.closest("[data-snip]"); if (b) insertSnippet(el.note, b.dataset.snip, " "); });
 
   if (el.presets) {
@@ -1022,6 +1101,7 @@ export function init(appCtx) {
   fEl.an.addEventListener("input", () => {
     currentAlerts = [];
     currentAnLogs = [];
+    lookedUpAn = "";
     scheduleFollow();
     if (!normalizeAn(fEl.an.value)) { fEl.anBanner.innerHTML = ""; runLookup.cancel(); return; }
     runLookup();
@@ -1050,6 +1130,8 @@ export function init(appCtx) {
   });
   // แตะป้ายช่องที่ขาด → ไปยังช่องนั้นโดยตรง; แตะส่วนอื่นของแถบ → ไปช่องแรกที่ขาด
   // แถบบริบทลอย (AN · Ward · ยา) — แสดงเมื่อเลื่อนผ่านการ์ด "ผู้ป่วย & บริบท" ไปแล้ว ให้รู้ตลอดว่ากำลังบันทึกเคสไหน
+  form.el.pend?.addEventListener("click", onPendClick);
+  on("pending-logs", () => renderPend());
   // ย้ายไปไว้ใต้ <body>: แท็บมีแอนิเมชัน transform ซึ่งทำให้ position: fixed อ้างอิงแท็บแทนหน้าจอ
   document.body.appendChild(document.getElementById("qlCtxBar"));
   const ctxSec = fields.querySelector('[data-sec="ctx"]');
@@ -1186,6 +1268,7 @@ function updateProgress() {
   const btn = document.getElementById("qlProgress");
   if (!btn || !form) return;
   updateCtxBar();
+  renderPend();
   const items = requiredStatus();
   const done = items.filter((i) => i.ok).length;
   const missing = items.filter((i) => !i.ok).map((i) => i.label);
@@ -1274,8 +1357,19 @@ function nextStep() {
 function sanityWarnings(v, { fm = form, history = true } = {}) {
   const f = fm.el;
   const out = [];
-  const text = `${v.clinicalValues} ${v.clinicalNote}`;
+  // ช่อง "..." จากแม่แบบที่ยังไม่ได้กรอก — ไม่นับเป็นค่าที่กรอกแล้ว (เช่น "CrCl ... ml/min")
+  const unfilled = (x) => /\.\.\.|…/.test(str(x));
+  const text = `${v.clinicalValues} ${v.clinicalNote}`.replace(/[^,;\n]*(\.\.\.|…)[^,;\n]*/g, " ");
   const note = str(v.clinicalNote).trim();
+  const ph = [];
+  if (unfilled(v.clinicalValues)) ph.push(["ค่าทางคลินิก", f.values]);
+  if (unfilled(v.clinicalNote)) ph.push(["รายละเอียดสั้น ๆ", f.note]);
+  for (const [k, rec] of Object.entries(v.drpDetails ?? {})) {
+    for (const [fid, val] of Object.entries(rec ?? {})) if (typeof val === "string" && unfilled(val)) ph.push([`แบบฟอร์ม DRP`, f.drpDet.querySelector(`[data-dk="${k}"][data-df="${fid}"]`) || f.drp]);
+  }
+  // ค่าที่เป็นไปไม่ได้ (ทศนิยม/หน่วยผิด) เช่น INR 35, K 45, SCr 120 (µmol/L)
+  for (const b of implausibleValues(v.clinicalValues)) out.push({ msg: `ค่า ${b.label} ${b.value} อยู่นอกช่วงที่เป็นไปได้ (${b.min}–${b.max}) — ตรวจจุดทศนิยม/หน่วย${b.hint ? ` (${b.hint})` : ""}`, node: f.values });
+  if (ph.length) out.push({ msg: `ยังมีช่อง “...” จากแม่แบบที่ยังไม่ได้กรอกใน${[...new Set(ph.map((x) => x[0]))].join(", ")} — กรอกค่าจริงหรือลบออก (ข้อความนี้จะไปอยู่ในสรุป HOSxP)`, node: ph[0][1] });
   if (v.severityLevel === 3 && !note) out.push({ msg: "เลือกระดับ 3 (ป้องกันอันตรายรุนแรง) แต่ยังไม่มีรายละเอียด — ควรระบุเหตุผลไว้อ้างอิงผลงาน", node: f.note });
   if (v.outcomeStatus === "Rejected" && !note) out.push({ msg: "ผลเป็น “ไม่ยอมรับ” — ควรระบุเหตุผลของแพทย์ในรายละเอียด", node: f.note });
   // ปรับขนาดตามไต (แท็ก Renal Dose หรือการจัดการ "คำนวณปรับขนาดตามไต/ตับ") → ควรมีค่าการทำงานของไต
@@ -1288,11 +1382,23 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
   const det = v.drpDetails ?? {};
   const hasTxt = (x) => !!str(x).trim();
   const detNode = (k, fid) => f.drpDet.querySelector(`[data-dk="${k}"][data-df="${fid}"]`) || f.drp;
-  const bare = !note && !str(v.clinicalValues).trim();
+  const bare = !note.replace(/[^,;\n]*(\.\.\.|…)[^,;\n]*/g, "").trim() && !text.trim();
   for (const [k, label] of [["OVERDOSE", "ขนาดยาสูงเกินไป"], ["SUBDOSE", "ขนาดยาต่ำเกินไป"]]) {
     if (v.drpCategories.includes(DRP[k]) && !hasTxt(det[k]?.recommended) && bare) out.push({ msg: `DRP ${label} แต่ยังไม่ระบุขนาดยาที่แนะนำ — ทีมจะไม่ทราบว่าเสนอให้ปรับเป็นเท่าไร`, node: detNode(k, "recommended") });
   }
   if (v.drpCategories.includes(DRP.DDI) && !hasTxt(det.DDI?.pairDrug) && !note) out.push({ msg: "DRP ปฏิกิริยาระหว่างยา แต่ยังไม่ระบุยาที่เกิดปฏิกิริยาด้วย", node: detNode("DDI", "pairDrug") });
+  if (v.outcomeStatus === "Pending" && !note) out.push({ msg: "ผลเป็น “รอติดตามผล” — ควรระบุสิ่งที่ต้องติดตามในรายละเอียด (เช่น รอผล trough / รอแพทย์ตอบ) ให้คนรับเวรต่อรู้", node: f.note });
+  // ยาเดียวกันมีเคส Pending ค้างอยู่ → อาจเป็นการติดตามผลเคสเดิม (บันทึกใหม่จะนับซ้ำ)
+  if (history) {
+    const open = openPendingOf(v.an, fm.drugList());
+    if (open.length) out.push({ msg: `${open[0].drugName} ของ AN นี้มีเคส “รอติดตามผล” ค้างอยู่ (${formatServiceDate(open[0].serviceDate)}) — ถ้าเป็นการติดตามผลเคสเดิม ให้อัปเดตผลในกล่อง ⏳ ใต้ช่อง AN แทนการบันทึกใหม่ (กันนับซ้ำ)`, node: f.pend || f.an });
+  }
+  // AN ใหม่ที่รูปแบบต่างจาก AN อื่น หรือคล้าย AN เดิม (ตัวเลขสลับ) → อาจพิมพ์ผิด (ประวัติจะแยกเป็นผู้ป่วยใหม่)
+  if (history && lookedUpAn === v.an && !currentAnLogs.length) {
+    const chk = newAnCheck(v.an, v.ward);
+    if (chk.format) out.unshift({ msg: `${chk.format} — ตรวจว่าพิมพ์ AN ถูก (ไม่ใช่ HN) มิฉะนั้นประวัติจะแยกเป็นผู้ป่วยใหม่`, node: f.an });
+    if (chk.near) out.unshift({ msg: `AN ${v.an} ยังไม่มีประวัติ แต่คล้าย AN ${chk.near.an}${chk.near.ward ? ` (${chk.near.ward})` : ""} ที่ตัวเลขสลับกัน — ตรวจ AN ก่อนบันทึก`, node: f.an });
+  }
   if (v.outcomeStatus === "Modified" && !note) out.push({ msg: "ผลเป็น “ยอมรับบางส่วน” — ควรระบุว่าแพทย์ปรับอย่างไรในรายละเอียด", node: f.note });
   // AN เดิมเคยบันทึกที่หอผู้ป่วยอื่น → อาจพิมพ์ AN/Ward ผิด (หรือย้ายหอผู้ป่วย)
   const prev = history && [...currentAnLogs].reverse().find((l) => normalizeAn(l.an) === v.an && l.ward);
@@ -1336,7 +1442,11 @@ function jumpTo(node) {
   node.scrollIntoView({ behavior: "smooth", block: "center" });
   node.classList.remove("jump-flash"); void node.offsetWidth; node.classList.add("jump-flash");
   setTimeout(() => node.classList.remove("jump-flash"), 1400);
-  if (["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => node.focus({ preventScroll: true }), 250);
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => {
+    node.focus({ preventScroll: true });
+    const i = typeof node.value === "string" ? node.value.indexOf("...") : -1; // เลือกช่อง "..." ให้พิมพ์ทับได้ทันที
+    if (i >= 0) try { node.setSelectionRange(i, i + 3); } catch { /* ignore */ }
+  }, 250);
 }
 
 /* ---------- ฉบับร่างอัตโนมัติ ---------- */
@@ -1420,6 +1530,7 @@ export function onSessionEnd() {
   lookupSeq++;
   batch = { an: "", items: [], history: [] };
   currentAnLogs = [];
+  lookedUpAn = "";
   if (!form) return;
   draftOffer = null;
   form.setValues({});
@@ -1432,6 +1543,7 @@ export function onSessionEnd() {
   const fb = document.getElementById("qlFollow");
   if (fb) { fb.hidden = true; fb.innerHTML = ""; }
   updateCtxBar();
+  renderPend();
 }
 export function onShow() {
   // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง
@@ -1478,6 +1590,65 @@ function checkAllergyDrug() {
   }
 }
 
+/* ---------- เคส Pending ของ AN นี้ → อัปเดตผลเคสเดิมได้ทันที (กันบันทึกเคสติดตามซ้ำเป็นเคสใหม่) ---------- */
+function openPendingOf(an, drugs = []) {
+  if (!an) return [];
+  const list = state.pendingLogs.filter((l) => normalizeAn(l.an) === an && l.outcomeStatus === "Pending" && canQuickResolve(l));
+  return drugs.length ? list.filter((l) => drugs.some((d) => drugMatches(l.drugName, d))) : list;
+}
+function renderPend() {
+  const box = form?.el.pend;
+  if (!box) return;
+  const an = normalizeAn(form.el.an.value);
+  const list = openPendingOf(an).slice(0, 4);
+  const drugs = form.drugList();
+  // วาดใหม่เฉพาะเมื่อรายการ/ยาที่ตรงเปลี่ยน (ไม่ทำให้ปุ่มที่กำลังกดหาย)
+  const key = list.map((l) => `${l.id}:${drugs.some((d) => drugMatches(l.drugName, d)) ? 1 : 0}`).join("|");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.hidden = !list.length;
+  if (!list.length) { box.innerHTML = ""; return; }
+  box.innerHTML = `<p class="ql-pend-title">⏳ เคสรอติดตามผลของ AN ${escapeHtml(an)} — ถ้าวันนี้เป็นการ<b>ติดตามผลเคสเดิม</b> ให้อัปเดตผลที่นี่ (ไม่ต้องบันทึกเคสใหม่ ป้องกันนับซ้ำ)</p>
+    <ul class="ql-pend-list">${list.map((l) => `<li class="ql-pend-item${drugs.some((d) => drugMatches(l.drugName, d)) ? " is-match" : ""}">
+      <span class="ql-pend-info"><b>💊 ${escapeHtml(l.drugName || "-")}</b> <span class="text-slate-500">• ${escapeHtml(formatServiceDate(l.serviceDate))} • ${escapeHtml(arr(l.drpCategories).map((d) => DRP_CATEGORIES.find((c) => c.value === d)?.short ?? d).join(", ") || "-")}</span></span>
+      <span class="ql-pend-acts" role="group" aria-label="อัปเดตผล ${escapeHtml(l.drugName || "")}">
+        <button type="button" class="btn btn-sm btn-soft" data-pres="Accepted" data-pid="${escapeHtml(l.id)}">✓ ยอมรับ</button>
+        <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-pres="Modified" data-pid="${escapeHtml(l.id)}">≈ บางส่วน</button>
+        <button type="button" class="btn btn-sm btn-danger" data-pres="Rejected" data-pid="${escapeHtml(l.id)}">✕ ไม่ยอมรับ</button>
+      </span></li>`).join("")}</ul>`;
+}
+async function onPendClick(e) {
+  const b = e.target.closest("[data-pres]");
+  if (!b) return;
+  const log = state.pendingLogs.find((l) => l.id === b.dataset.pid);
+  if (!log || !canQuickResolve(log)) { toast("ไม่สามารถอัปเดตสถานะรายการนี้ได้", "error"); return; }
+  const key = `resolve:${log.id}`;
+  if (!lock(key)) return;
+  setButtonLoading(b, true, "…");
+  try {
+    const res = await resolvePending(log.id, b.dataset.pres, log);
+    toast(`อัปเดตผล ${log.drugName} (AN ${log.an}) เป็น ${outcomeMeta(b.dataset.pres).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
+    // ซ่อนทันที (ไม่ต้องรอ realtime) แล้วให้รายการต้องติดตามวันนี้อัปเดตตาม
+    b.closest(".ql-pend-item")?.remove();
+    if (!form.el.pend.querySelector(".ql-pend-item")) form.el.pend.hidden = true;
+    scheduleFollow();
+  } catch (err) {
+    toast(mapFirebaseError(err, "อัปเดตสถานะไม่สำเร็จ"), "error");
+    setButtonLoading(b, false);
+  } finally {
+    unlock(key);
+  }
+}
+
+/** AN ใหม่ (ยังไม่มีประวัติ) → รูปแบบผิดจาก AN ส่วนใหญ่ / ตรงกับ AN เดิมที่ตัวเลขสลับกัน */
+function newAnCheck(an, ward = form?.el.ward.value) {
+  const logs = [...state.logs, ...arr(state.pendingLogs)];
+  const known = logs.map((l) => l.an);
+  // AN ใกล้เคียง: เทียบเฉพาะหอผู้ป่วยเดียวกันเมื่อเลือก Ward แล้ว (ลดเตือนผิดจาก AN ที่เลขติดกันของผู้ป่วยคนละราย)
+  const nearAn = anTransposeMatch(an, (ward ? logs.filter((l) => l.ward === ward) : logs).map((l) => l.an));
+  const near = nearAn ? logs.find((l) => normalizeAn(l.an) === nearAn) : null;
+  return { format: anFormatIssue(an, known), near };
+}
 async function lookupAn() {
   const an = normalizeAn(form.el.an.value);
   const seq = ++lookupSeq;
@@ -1489,9 +1660,22 @@ async function lookupAn() {
   if (seq !== lookupSeq || normalizeAn(form.el.an.value) !== an) return; // ผลลัพธ์เก่า
   currentAlerts = adrAlerts(logs);
   currentAnLogs = logs;
+  lookedUpAn = an;
   warnedDrug = "";
   if (!logs.length) {
-    banner.innerHTML = `<p class="text-xs text-slate-500 px-1">🆕 ยังไม่มีประวัติการบริบาลของ AN นี้</p>`;
+    const chk = newAnCheck(an);
+    const near = chk.near;
+    banner.innerHTML = `<p class="text-xs text-slate-500 px-1">🆕 ยังไม่มีประวัติการบริบาลของ AN นี้</p>${chk.format || near ? `
+      <div class="an-check anim-in" role="status">
+        ${chk.format ? `<p>⚠️ ${escapeHtml(chk.format)} — ตรวจว่าพิมพ์ AN ถูก (ไม่ใช่ HN)</p>` : ""}
+        ${near ? `<p>🤔 หมายถึง <b>AN ${escapeHtml(near.an)}</b>${near.ward ? ` (${escapeHtml(near.ward)}` : " ("}${near.drugName ? ` • ${escapeHtml(near.drugName)}` : ""} • ${escapeHtml(formatServiceDate(near.serviceDate))}) หรือไม่? (ตัวเลขสลับกัน)</p>
+        <button type="button" class="btn btn-amber btn-sm mt-1.5" data-act="use-an" data-an="${escapeHtml(near.an)}">ใช้ AN ${escapeHtml(near.an)}</button>` : ""}
+      </div>` : ""}`;
+    banner.querySelector('[data-act="use-an"]')?.addEventListener("click", (e) => {
+      form.el.an.value = e.currentTarget.dataset.an;
+      form.el.an.dispatchEvent(new Event("input", { bubbles: true }));
+      toast(`เปลี่ยนเป็น AN ${e.currentTarget.dataset.an} แล้ว`, "success", { duration: 1800 });
+    });
     return;
   }
   const latest = logs[logs.length - 1];

@@ -425,8 +425,15 @@ function openEdit(log) {
     size: "wide",
     body: wrap,
     footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="editSave">💾 บันทึกการแก้ไข</button>`,
+    // เผลอแตะพื้นหลัง/กด Esc/ยกเลิก หลังแก้ไขไปแล้ว → ถามก่อนทิ้ง (เดิมปิดทันที การแก้ไขหายหมด)
+    beforeClose: () => JSON.stringify(f.read()) === initial || confirmDialog({
+      title: "ทิ้งการแก้ไข?",
+      message: "มีการแก้ไขที่ยังไม่ได้บันทึก — ต้องการปิดโดยไม่บันทึกหรือไม่?",
+      confirmText: "ทิ้งการแก้ไข", cancelText: "กลับไปแก้ไขต่อ", danger: true,
+    }),
   });
   const f = createLogForm(wrap, { presets: false, anLookup: false, editingId: log.id, initial: log });
+  const initial = JSON.stringify(f.read());
   m.footer.querySelector("#editSave").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     if (!lock("edit")) return;

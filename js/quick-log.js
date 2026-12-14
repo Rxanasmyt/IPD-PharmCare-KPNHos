@@ -926,7 +926,11 @@ export function createLogForm(root, opts = {}) {
     el.drugDym.hidden = true;
     el.drug.focus();
   });
-  el.date.addEventListener("change", () => clearInvalid(el.date));
+  // วันที่: ผู้ใช้เลือกเองหรือไม่ — ถ้าไม่ได้เลือก หลังบันทึก/ล้างฟอร์มให้ใช้ "วันนี้" ปัจจุบันเสมอ (แอปเปิดค้างข้ามเที่ยงคืน)
+  let dateManual = false;
+  el.date.addEventListener("change", () => { clearInvalid(el.date); dateManual = !!el.date.value && el.date.value !== getTodayLocalDateString(); });
+  // เพดานของตัวเลือกวันที่ต้องเป็นวันนี้ (เดิมตั้งครั้งเดียว → ข้ามเที่ยงคืนแล้วเลือกวันนี้ไม่ได้)
+  ["focus", "pointerdown"].forEach((t) => el.date.addEventListener(t, () => { el.date.max = getTodayLocalDateString(); }));
   el.hl.addEventListener("click", () => { model.isHighlight = !model.isHighlight; renderHl(); });
 
   /* ---------- validation ---------- */
@@ -978,6 +982,7 @@ export function createLogForm(root, opts = {}) {
   function setValues(v = {}) {
     el.date.value = v.serviceDate || getTodayLocalDateString();
     el.date.max = getTodayLocalDateString();
+    dateManual = !!v.serviceDate && v.serviceDate !== getTodayLocalDateString();
     el.an.value = v.an ?? "";
     el.ward.dataset.pending = v.ward ?? "";
     el.ward.value = v.ward ?? "";
@@ -1003,7 +1008,7 @@ export function createLogForm(root, opts = {}) {
   }
   /** reset หลังบันทึก — keepContext=true คงวันที่/AN/Ward/เภสัชกร (เพิ่มปัญหาถัดไปของ AN เดิม) */
   function reset({ keepContext = false } = {}) {
-    const keep = { serviceDate: el.date.value || getTodayLocalDateString(), ward: el.ward.value, pharmacistName: el.pharm.value, an: keepContext ? el.an.value : "", detectionSource: keepContext ? model.detectionSource : "Proactive" };
+    const keep = { serviceDate: (dateManual && el.date.value) || getTodayLocalDateString(), ward: el.ward.value, pharmacistName: el.pharm.value, an: keepContext ? el.an.value : "", detectionSource: keepContext ? model.detectionSource : "Proactive" };
     setValues(keep);
     if (!keepContext) el.anBanner.innerHTML = "";
     [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int].forEach(clearInvalid);
@@ -1047,7 +1052,7 @@ export function createLogForm(root, opts = {}) {
   renderAll();
   if (opts.initial) setValues(opts.initial);
 
-  return { el, model, read, validate, reset, setValues, patch, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList };
+  return { el, model, read, validate, reset, setValues, patch, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, isDateManual: () => dateManual };
 }
 
 /* =====================================================================
@@ -1182,7 +1187,10 @@ export function init(appCtx) {
     submit();
   });
   updateProgress();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persistDraft.flush(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") persistDraft.flush();
+    else if (state.activeTab === "log") onShow(); // กลับมาเปิดแอปเช้าวันใหม่ (ไม่ได้สลับแท็บ) → วันที่ของฟอร์มว่างเป็นวันนี้
+  });
   window.addEventListener("pagehide", () => persistDraft.flush());
 
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
@@ -1555,7 +1563,11 @@ export function onSessionEnd() {
 }
 export function onShow() {
   // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง
-  if (form && !form.el.an.value && !form.el.drug.value) form.el.date.value = getTodayLocalDateString();
+  if (form && !form.isDateManual() && !form.el.an.value && !form.el.drug.value && form.el.date.value !== getTodayLocalDateString()) {
+    form.el.date.value = getTodayLocalDateString();
+    form.el.date.max = form.el.date.value;
+    updateProgress();
+  }
   renderFollow();
 }
 export function onProfileChanged() { form?.renderMasterOptions(); }
@@ -1762,6 +1774,8 @@ async function submit() {
       await lookupAn();
       setButtonLoading(btn, false);
     }
+    // เริ่มตรวจบันทึกซ้ำ (ต้องค้นจากเซิร์ฟเวอร์) ไปพร้อมกับที่ผู้ใช้อ่านคำเตือน → กดบันทึกแล้วรอน้อยลง
+    const dupsP = findSameDayDuplicates(payload, form.drugList());
     const warns = sanityWarnings(payload);
     if (warns.length) {
       const go = await confirmDialog({
@@ -1779,7 +1793,7 @@ async function submit() {
     // หลายยา ปัญหาเดียวกัน → บันทึกแยกยาละ 1 รายการ (ข้อมูลอื่นเหมือนกัน)
     const drugs = form.drugList();
     const payloads = drugs.map((d) => ({ ...payload, drugName: d }));
-    const dups = await findSameDayDuplicates(payload, drugs);
+    const dups = await dupsP;
     if (dups.length) {
       const lines = dups.slice(0, 3).map((l) => `• ${drugs.length > 1 ? `${l.drugName}: ` : ""}${l.pharmacistName || "-"} — ${l.drpCategories.join(", ") || "-"} (${outcomeMeta(l.outcomeStatus).short})`).join("\n");
       const ok = await confirmDialog({

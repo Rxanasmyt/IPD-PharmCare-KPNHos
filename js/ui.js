@@ -44,7 +44,8 @@ function focusables(root) {
  * openModal({ title, body: string|Node, footer?: string|Node, size?: "wide"|"narrow", onClose?, dismissible? })
  * คืน { root, body, footer, close }
  */
-export function openModal({ title = "", subtitle = "", body = "", footer = "", size = "", onClose, dismissible = true } = {}) {
+/** beforeClose: (reason) => boolean|Promise<boolean> — คืน false เพื่อไม่ปิด (เช่น มีการแก้ไขที่ยังไม่บันทึก) ใช้กับการปิดโดยผู้ใช้เท่านั้น */
+export function openModal({ title = "", subtitle = "", body = "", footer = "", size = "", onClose, dismissible = true, beforeClose } = {}) {
   const root = document.createElement("div");
   root.className = "modal-root";
   const titleId = `mt_${Math.random().toString(36).slice(2, 8)}`;
@@ -89,9 +90,22 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
     try { previouslyFocused?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
     try { onClose?.(reason); } catch (err) { console.error(err); }
   };
+  // ปิดโดยผู้ใช้ (✕ / ยกเลิก / แตะพื้นหลัง / Esc) → ถาม beforeClose ก่อน
+  let asking = false;
+  const userClose = async (reason) => {
+    if (closed || asking) return;
+    if (beforeClose) {
+      asking = true;
+      let ok = true;
+      try { ok = (await beforeClose(reason)) !== false; } catch { ok = true; }
+      asking = false;
+      if (!ok) return;
+    }
+    close(reason);
+  };
   const onKey = (e) => {
     if (modalStack[modalStack.length - 1] !== api) return;
-    if (e.key === "Escape" && dismissible) { e.preventDefault(); close("escape"); }
+    if (e.key === "Escape" && dismissible) { e.preventDefault(); userClose("escape"); }
     if (e.key === "Tab") {
       const f = focusables(root);
       if (!f.length) return;
@@ -101,7 +115,7 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
     }
   };
   root.addEventListener("click", (e) => {
-    if (dismissible && e.target.closest("[data-close]")) close("dismiss");
+    if (dismissible && e.target.closest("[data-close]")) userClose("dismiss");
   });
   document.addEventListener("keydown", onKey, true);
   const api = { root, body: bodyEl, footer: footEl, close, get closed() { return closed; } };

@@ -27,6 +27,7 @@ const APP_SHELL = [
   "./js/auth-rbac.js",
   "./js/quick-log.js",
   "./js/prefs.js",
+  "./js/formulary.js",
   "./js/history-handover.js",
   "./js/soap-notes.js",
   "./js/today.js",

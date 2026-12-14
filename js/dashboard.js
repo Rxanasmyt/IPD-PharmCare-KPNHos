@@ -6,6 +6,7 @@
  *  - Top 5 ยา + สรุป AMS, ⭐ Highlight Cases, โหมดนำเสนอ, พิมพ์, JSON Backup
  * ===================================================================== */
 
+import { drugCatalog } from "./formulary.js";
 import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore } from "./constants.js";
 import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
 import {
@@ -323,7 +324,7 @@ function computeStats(list) {
     if (isDrpLog(l) && ["Accepted", "Modified"].includes(l.outcomeStatus)) cur.accepted++;
     if (isDrpLog(l) && l.outcomeStatus !== "Pending") cur.responded++;
     if (l.riskTags.includes(RISK.AMS)) cur.ams++;
-    if (l.riskTags.includes(RISK.HAD) || state.masterData.drugs.some((x) => x.isHad && x.name.toLowerCase() === d.toLowerCase())) cur.had = true;
+    if (l.riskTags.includes(RISK.HAD) || drugCatalog().some((x) => x.isHad && x.name.toLowerCase() === d.toLowerCase())) cur.had = true;
     drugs.set(d, cur);
   });
   const amsList = list.filter(hasRisk(RISK.AMS));

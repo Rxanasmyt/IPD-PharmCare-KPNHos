@@ -23,11 +23,12 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
+import { drugCatalog, drugInfo, drugLabel } from "./formulary.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
@@ -135,7 +136,7 @@ function openCrclCalc(input, model) {
 
 /* ---------- ชื่อยามาตรฐาน: สะกด/ตัวพิมพ์ตรงกับรายการยา เพื่อให้สถิติไม่แยกเป็นหลายชื่อ ---------- */
 const firstTok = (n) => str(n).trim().split(/[\s(]/)[0];
-function masterDrugs() { return arr(state.masterData?.drugs); }
+function masterDrugs() { return drugCatalog(); } // รายการยาในตั้งค่า + บัญชียา รพ.
 /** ตรงรายการยาทั้งชื่อ (ไม่สนตัวพิมพ์) → ใช้ชื่อในรายการ; คำแรกตรงชื่อยาในรายการ → ปรับตัวพิมพ์คำแรก */
 export function canonDrugName(name) {
   const n = normalizeDrugName(name);
@@ -260,9 +261,10 @@ export function createLogForm(root, opts = {}) {
         <div>
           <label class="field-label flex items-center gap-2" for="${p}-drug"><span>ชื่อยา<span class="req">*</span></span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
           <div class="input-clear-wrap">
-            <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" placeholder="พิมพ์เพื่อค้นหาจากรายการยา" maxlength="120" required />
+            <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" placeholder="พิมพ์ชื่อยา เช่น amlo, warf (มีบัญชียา รพ.)" maxlength="120" required />
             <button type="button" id="${p}-drug-clear" class="input-clear" aria-label="ล้างชื่อยา" hidden>✕</button>
           </div>
+          <p id="${p}-drug-info" class="drug-info" hidden></p>
           <p id="${p}-drug-dym" class="drug-dym" aria-live="polite" hidden></p>
           <datalist id="${p}-drug-list"></datalist>
           ${multiDrug ? `<div class="xdrug-row mt-2" aria-live="polite">
@@ -344,7 +346,7 @@ export function createLogForm(root, opts = {}) {
     date: $(`#${p}-date`, root), an: $(`#${p}-an`, root), anClear: $(`#${p}-an-clear`, root), anBanner: $(`#${p}-an-banner`, root), pend: $(`#${p}-pend`, root),
     ward: $(`#${p}-ward`, root), pharm: $(`#${p}-pharm`, root), pharmList: $(`#${p}-pharm-list`, root),
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
-    drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
+    drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), drugInfo: $(`#${p}-drug-info`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
     values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root), tpl: $(`#${p}-tpl`, root),
     outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hl: $(`#${p}-hl`, root),
     fav: $(`#${p}-fav`, root), myPresets: $(`#${p}-mypresets`, root),
@@ -708,7 +710,8 @@ export function createLogForm(root, opts = {}) {
     if (current && !list.includes(current)) list.push(current); // แสดงค่าเดิม (โหมดแก้ไข)
     el.ward.innerHTML = `<option value="">— เลือกหอผู้ป่วย —</option>` + list.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}${allowed.includes(w) ? "" : " (ไม่มีสิทธิ์)"}</option>`).join("");
     if (current && list.includes(current)) { el.ward.value = current; delete el.ward.dataset.pending; }
-    el.drugList.innerHTML = state.masterData.drugs.map((d) => `<option value="${escapeHtml(d.name)}"${d.isHad ? ' label="⚠️ HAD"' : ""}></option>`).join("");
+    // รายการยาในตั้งค่า + บัญชียา รพ. — คำใบ้แสดง HAD / นอกบัญชี / ความแรงที่มีใน รพ.
+    el.drugList.innerHTML = drugCatalog().map((d) => { const lab = drugLabel(d); return `<option value="${escapeHtml(d.name)}"${lab ? ` label="${escapeHtml(lab)}"` : ""}></option>`; }).join("");
     el.pharmList.innerHTML = (ctx.pharmacistOptions?.() ?? state.masterData.pharmacists).map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
     updateHad();
     renderFavorites();
@@ -729,12 +732,17 @@ export function createLogForm(root, opts = {}) {
     el.drug.dispatchEvent(new Event("input", { bubbles: true }));
     el.drug.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  function drugMeta(name) {
-    const n = normalizeDrugName(name).toLowerCase();
-    return n ? state.masterData.drugs.find((d) => d.name.toLowerCase() === n) : null;
-  }
+  function drugMeta(name) { return drugInfo(normalizeDrugName(name)); }
   function updateHad() {
-    el.had.hidden = !drugMeta(el.drug.value)?.isHad;
+    const d = drugMeta(el.drug.value);
+    el.had.hidden = !d?.isHad;
+    // ความแรง/รูปแบบที่มีใน รพ. + ยานอกบัญชี (ช่วยเลือก/ประเมินขนาดยาได้ทันที)
+    if (el.drugInfo) {
+      const txt = d ? [d.off ? "🚫 ไม่มีในบัญชียา รพ." : "", d.info ? `ใน รพ.: ${d.info}` : ""].filter(Boolean).join(" · ") : "";
+      el.drugInfo.textContent = txt;
+      el.drugInfo.hidden = !txt;
+      el.drugInfo.classList.toggle("is-off", !!d?.off);
+    }
   }
 
   /* ---------- snippets & presets ---------- */
@@ -881,7 +889,8 @@ export function createLogForm(root, opts = {}) {
   /* ---------- events ---------- */
   bindClearButton(el.an, el.anClear, () => { el.anBanner.innerHTML = ""; });
   bindClearButton(el.drug, el.drugClear, updateHad);
-  el.an.addEventListener("blur", () => { const n = normalizeAn(el.an.value); if (n !== el.an.value) el.an.value = n; });
+  // ออกจากช่อง → ขยาย AN แบบย่อ (69/4948 → 690004948) แล้วแจ้ง input ให้ค้นประวัติด้วย AN เต็ม
+  el.an.addEventListener("blur", () => { const n = normalizeAn(el.an.value); if (n !== el.an.value) { el.an.value = n; el.an.dispatchEvent(new Event("input", { bubbles: true })); } });
   el.an.addEventListener("input", () => clearInvalid(el.an));
   el.drug.addEventListener("input", () => { updateHad(); clearInvalid(el.drug); renderTechSuggest(); if (!el.tech.hidden) renderTechPick(); });
   el.drug.addEventListener("change", () => {
@@ -925,7 +934,11 @@ export function createLogForm(root, opts = {}) {
     el.drugDym.hidden = true;
     el.drug.focus();
   });
-  el.date.addEventListener("change", () => clearInvalid(el.date));
+  // วันที่: ผู้ใช้เลือกเองหรือไม่ — ถ้าไม่ได้เลือก หลังบันทึก/ล้างฟอร์มให้ใช้ "วันนี้" ปัจจุบันเสมอ (แอปเปิดค้างข้ามเที่ยงคืน)
+  let dateManual = false;
+  el.date.addEventListener("change", () => { clearInvalid(el.date); dateManual = !!el.date.value && el.date.value !== getTodayLocalDateString(); });
+  // เพดานของตัวเลือกวันที่ต้องเป็นวันนี้ (เดิมตั้งครั้งเดียว → ข้ามเที่ยงคืนแล้วเลือกวันนี้ไม่ได้)
+  ["focus", "pointerdown"].forEach((t) => el.date.addEventListener(t, () => { el.date.max = getTodayLocalDateString(); }));
   el.hl.addEventListener("click", () => { model.isHighlight = !model.isHighlight; renderHl(); });
 
   /* ---------- validation ---------- */
@@ -977,6 +990,7 @@ export function createLogForm(root, opts = {}) {
   function setValues(v = {}) {
     el.date.value = v.serviceDate || getTodayLocalDateString();
     el.date.max = getTodayLocalDateString();
+    dateManual = !!v.serviceDate && v.serviceDate !== getTodayLocalDateString();
     el.an.value = v.an ?? "";
     el.ward.dataset.pending = v.ward ?? "";
     el.ward.value = v.ward ?? "";
@@ -1002,7 +1016,7 @@ export function createLogForm(root, opts = {}) {
   }
   /** reset หลังบันทึก — keepContext=true คงวันที่/AN/Ward/เภสัชกร (เพิ่มปัญหาถัดไปของ AN เดิม) */
   function reset({ keepContext = false } = {}) {
-    const keep = { serviceDate: el.date.value || getTodayLocalDateString(), ward: el.ward.value, pharmacistName: el.pharm.value, an: keepContext ? el.an.value : "", detectionSource: keepContext ? model.detectionSource : "Proactive" };
+    const keep = { serviceDate: (dateManual && el.date.value) || getTodayLocalDateString(), ward: el.ward.value, pharmacistName: el.pharm.value, an: keepContext ? el.an.value : "", detectionSource: keepContext ? model.detectionSource : "Proactive" };
     setValues(keep);
     if (!keepContext) el.anBanner.innerHTML = "";
     [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int].forEach(clearInvalid);
@@ -1046,7 +1060,7 @@ export function createLogForm(root, opts = {}) {
   renderAll();
   if (opts.initial) setValues(opts.initial);
 
-  return { el, model, read, validate, reset, setValues, patch, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList };
+  return { el, model, read, validate, reset, setValues, patch, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, isDateManual: () => dateManual };
 }
 
 /* =====================================================================
@@ -1104,6 +1118,13 @@ export function init(appCtx) {
     lookedUpAn = "";
     scheduleFollow();
     if (!normalizeAn(fEl.an.value)) { fEl.anBanner.innerHTML = ""; runLookup.cancel(); return; }
+    // กำลังพิมพ์แบบย่อ (69/49…) → ยังไม่ค้นประวัติ (AN ที่เติม 0 ระหว่างพิมพ์เป็นของผู้ป่วยคนอื่น) แสดงแค่ AN เต็มที่จะได้
+    if (committedAn(fEl.an) === "" && isAnShorthand(fEl.an.value)) {
+      runLookup.cancel();
+      lookupSeq++;
+      fEl.anBanner.innerHTML = `<p class="an-expand" role="status"><span aria-hidden="true">↳</span> AN <b class="tabular-nums">${escapeHtml(normalizeAn(fEl.an.value))}</b> <span>— กด Enter หรือแตะช่องถัดไปเพื่อยืนยัน</span></p>`;
+      return;
+    }
     runLookup();
   });
   fEl.drug.addEventListener("change", checkAllergyDrug);
@@ -1174,7 +1195,10 @@ export function init(appCtx) {
     submit();
   });
   updateProgress();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") persistDraft.flush(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") persistDraft.flush();
+    else if (state.activeTab === "log") onShow(); // กลับมาเปิดแอปเช้าวันใหม่ (ไม่ได้สลับแท็บ) → วันที่ของฟอร์มว่างเป็นวันนี้
+  });
   window.addEventListener("pagehide", () => persistDraft.flush());
 
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
@@ -1547,7 +1571,11 @@ export function onSessionEnd() {
 }
 export function onShow() {
   // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง
-  if (form && !form.el.an.value && !form.el.drug.value) form.el.date.value = getTodayLocalDateString();
+  if (form && !form.isDateManual() && !form.el.an.value && !form.el.drug.value && form.el.date.value !== getTodayLocalDateString()) {
+    form.el.date.value = getTodayLocalDateString();
+    form.el.date.max = form.el.date.value;
+    updateProgress();
+  }
   renderFollow();
 }
 export function onProfileChanged() { form?.renderMasterOptions(); }
@@ -1599,7 +1627,7 @@ function openPendingOf(an, drugs = []) {
 function renderPend() {
   const box = form?.el.pend;
   if (!box) return;
-  const an = normalizeAn(form.el.an.value);
+  const an = committedAn(form.el.an);
   const list = openPendingOf(an).slice(0, 4);
   const drugs = form.drugList();
   // วาดใหม่เฉพาะเมื่อรายการ/ยาที่ตรงเปลี่ยน (ไม่ทำให้ปุ่มที่กำลังกดหาย)
@@ -1650,14 +1678,14 @@ function newAnCheck(an, ward = form?.el.ward.value) {
   return { format: anFormatIssue(an, known), near };
 }
 async function lookupAn() {
-  const an = normalizeAn(form.el.an.value);
+  const an = committedAn(form.el.an);
   const seq = ++lookupSeq;
   const banner = form.el.anBanner;
   if (!an) { banner.innerHTML = ""; return; }
   banner.innerHTML = `<div class="skeleton h-12 w-full"></div>`;
   let logs = [];
   try { logs = await fetchLogsByAn(an); } catch (err) { logs = []; }
-  if (seq !== lookupSeq || normalizeAn(form.el.an.value) !== an) return; // ผลลัพธ์เก่า
+  if (seq !== lookupSeq || committedAn(form.el.an) !== an) return; // ผลลัพธ์เก่า
   currentAlerts = adrAlerts(logs);
   currentAnLogs = logs;
   lookedUpAn = an;
@@ -1747,6 +1775,15 @@ async function submit() {
     }
     const payload = form.read();
     if (!isWardAllowed(payload.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
+    // กดบันทึกก่อนค้นประวัติ AN เสร็จ (พิมพ์เร็ว/ยังพิมพ์ AN แบบย่ออยู่) → ค้นก่อน ไม่งั้นพลาดเตือนแพ้ยา/เคสค้าง
+    if (lookedUpAn !== payload.an) {
+      if (form.el.an.value !== payload.an) form.el.an.value = payload.an;
+      setButtonLoading(btn, true, "กำลังตรวจประวัติ AN…");
+      await lookupAn();
+      setButtonLoading(btn, false);
+    }
+    // เริ่มตรวจบันทึกซ้ำ (ต้องค้นจากเซิร์ฟเวอร์) ไปพร้อมกับที่ผู้ใช้อ่านคำเตือน → กดบันทึกแล้วรอน้อยลง
+    const dupsP = findSameDayDuplicates(payload, form.drugList());
     const warns = sanityWarnings(payload);
     if (warns.length) {
       const go = await confirmDialog({
@@ -1764,7 +1801,7 @@ async function submit() {
     // หลายยา ปัญหาเดียวกัน → บันทึกแยกยาละ 1 รายการ (ข้อมูลอื่นเหมือนกัน)
     const drugs = form.drugList();
     const payloads = drugs.map((d) => ({ ...payload, drugName: d }));
-    const dups = await findSameDayDuplicates(payload, drugs);
+    const dups = await dupsP;
     if (dups.length) {
       const lines = dups.slice(0, 3).map((l) => `• ${drugs.length > 1 ? `${l.drugName}: ` : ""}${l.pharmacistName || "-"} — ${l.drpCategories.join(", ") || "-"} (${outcomeMeta(l.outcomeStatus).short})`).join("\n");
       const ok = await confirmDialog({
@@ -1803,6 +1840,7 @@ async function submit() {
     form.reset({ keepContext: false });
     clearDraft();
     goStep(1, { scroll: false });
+    try { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(res.status === "local" ? [12, 60, 12] : 14); } catch { /* ไม่รองรับการสั่น */ }
     openSummaryModal(done.items, res, { history: done.history, problems: done.saves });
   } catch (err) {
     toast(mapFirebaseError(err, "บันทึกไม่สำเร็จ"), "error");
@@ -1820,8 +1858,8 @@ async function submit() {
 async function findSameDayDuplicates(payload, drugs = [payload.drugName]) {
   let logs = [];
   try { logs = await fetchLogsByAn(payload.an); } catch { logs = state.logs.filter((l) => l.an === payload.an); }
-  const set = new Set(drugs.map((d) => str(d).toLowerCase()));
-  return logs.filter((l) => l.serviceDate === payload.serviceDate && set.has(str(l.drugName).toLowerCase()));
+  // เทียบแบบ drugMatches (ทั้งคำ) — "Meropenem" กับ "Meropenem 1 g" ถือเป็นยาเดียวกัน
+  return logs.filter((l) => l.serviceDate === payload.serviceDate && drugs.some((d) => drugMatches(l.drugName, d)));
 }
 
 /**
@@ -1846,6 +1884,7 @@ export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
     subtitle: `AN ${log.an} • ${log.ward}${problems > 1 ? ` • รวม ${problems} ปัญหา` : ""}${list.length > problems ? ` • ${list.length} ยา` : ""}`,
     body: `
       <div class="space-y-3">
+        ${res.status === "local" ? "" : `<svg class="done-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37 19"/></svg>`}
         <div class="flex flex-wrap items-center gap-2">${statusHtml}</div>
         <div id="sumSeg" class="seg seg-wrap"></div>
         <p id="sumHint" class="text-xs text-slate-500"></p>

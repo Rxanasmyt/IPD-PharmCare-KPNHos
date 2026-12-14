@@ -8,6 +8,7 @@
  *  - ข้อมูลวินิจฉัยระบบ + PWA
  * ===================================================================== */
 
+import { FORMULARY } from "./formulary.js";
 import { DEFAULT_PERMISSIONS } from "./constants.js";
 import { state, on, lock, unlock, isDemo, activeListenerKeys } from "./state.js";
 import { escapeHtml, normalizeEmail, normalizeText, mapFirebaseError, copyTextWithFeedback, uniq, str, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
@@ -200,6 +201,7 @@ function renderMaster() {
         <button type="button" id="sDrugSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>✕</button>
       </div>
       <p class="text-xs text-slate-500 mt-2 tabular-nums">ทั้งหมด ${m.drugs.length} รายการ • HAD ${m.drugs.filter((d) => d.isHad).length} รายการ</p>
+      <p class="text-xs text-slate-500 mt-1">💡 ช่องชื่อยาในแบบบันทึกแนะนำจาก<b>บัญชียา รพ.กรงปินัง</b> (${FORMULARY.length} ชื่อยา ฝังในระบบ) ร่วมกับรายการนี้ — เพิ่มยาที่นี่เมื่อต้องการยาที่ไม่มีในบัญชี หรือกำหนด HAD เอง (ค่าในรายการนี้ใช้ก่อน)</p>
       <ul class="divide-y divide-slate-100 mt-1 max-h-[28rem] overflow-auto" id="sDrugList">
         ${list.map((d) => `
           <li class="flex items-center gap-2 py-1.5" data-drug="${escapeHtml(d.name.toLowerCase())}">

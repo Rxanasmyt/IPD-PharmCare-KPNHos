@@ -10,7 +10,7 @@
 import { SOAP_SNIPPETS } from "./constants.js";
 import { state, on, lock, unlock, getActivePharmacist, getLastWard, isDemo } from "./state.js";
 import {
-  escapeHtml, debounce, normalizeAn, normalizeText, normalizeMultiline, formatServiceDate, formatSoapText, isValidYmd,
+  escapeHtml, debounce, normalizeAn, committedAn, normalizeText, normalizeMultiline, formatServiceDate, formatSoapText, isValidYmd,
   getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
@@ -408,7 +408,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
   // SOAP ครั้งก่อนของ AN เดียวกัน
   let prevSeq = 0;
   async function lookupPrev() {
-    const an = normalizeAn(f.an.value);
+    const an = committedAn(f.an); // กำลังพิมพ์ AN แบบย่อ → รอออกจากช่องก่อน (กันแสดงประวัติผู้ป่วยคนอื่น)
     const seq = ++prevSeq;
     if (!AN_RE.test(an)) { f.prev.innerHTML = ""; return; }
     const [soaps, logs] = await Promise.all([fetchSoapByAn(an).catch(() => []), fetchLogsByAn(an).catch(() => [])]);
@@ -451,7 +451,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
   }
   const debouncedPrev = debounce(lookupPrev, 300);
   f.an.addEventListener("input", debouncedPrev);
-  f.an.addEventListener("blur", () => { const n = normalizeAn(f.an.value); if (n !== f.an.value) f.an.value = n; });
+  f.an.addEventListener("blur", () => { const n = normalizeAn(f.an.value); if (n !== f.an.value) { f.an.value = n; lookupPrev(); } });
   lookupPrev();
   setTimeout(() => (f.an.value ? f.text.subjective : f.an).focus(), 60);
 

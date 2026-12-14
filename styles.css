@@ -1144,6 +1144,8 @@ ol.guide-list { list-style: decimal; }
 .drug-dym { margin-top: .4rem; padding: .35rem .65rem; border-radius: .7rem; font-size: .8rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; animation: chipPop .22s var(--ease-spring); }
 .drug-dym-btn { font-weight: 700; color: var(--c-primary-2); text-decoration: underline; text-underline-offset: 2px; min-height: 24px; padding: 0 .15rem; }
 .drug-dym-btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; border-radius: .3rem; }
+.drug-info { margin-top: .35rem; font-size: .76rem; line-height: 1.45; color: #475569; padding-left: .15rem; }
+.drug-info.is-off { color: #9f1239; }
 @media (prefers-reduced-motion: reduce) { .drug-dym { animation: none; } }
 
 /* ---------- เครื่องคำนวณ CrCl ---------- */
@@ -1166,3 +1168,68 @@ ol.guide-list { list-style: decimal; }
 @media (prefers-reduced-motion: reduce) { .ql-pend { animation: none; } }
 .an-check { margin-top: .4rem; padding: .55rem .7rem; border-radius: .9rem; background: #fffbeb; border: 1px solid #fde68a; font-size: .8rem; line-height: 1.55; color: #78350f; }
 .an-check p + p { margin-top: .2rem; }
+
+/* =====================================================================
+   UI สมัยใหม่ (progressive enhancement — เบราว์เซอร์เก่าใช้ลักษณะเดิม)
+   ===================================================================== */
+/* 1) ไฮไลต์แท็บที่เลือกเลื่อนไหลจากแท็บเดิมไปแท็บใหม่ (มือถือ #tabNav ยังเป็น fixed เพราะ ID ชนะ) */
+.tabbar.has-ink { position: relative; }
+.tab-ink {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none;
+  width: var(--ink-w, 0); height: var(--ink-h, 0); translate: var(--ink-x, 0) var(--ink-y, 0);
+  border-radius: 999px; background: linear-gradient(135deg, var(--c-primary), var(--c-primary-2));
+  box-shadow: 0 8px 18px -10px rgba(14, 124, 120, .8);
+  transition: translate .5s var(--ease-spring), width .5s var(--ease-spring), height .3s ease-out;
+}
+.tab-ink.no-anim { transition: none; }
+.tab-ink.ink-pulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(closest-side, rgba(255, 255, 255, .5), transparent); animation: inkGlow .6s ease-out both; }
+@keyframes inkGlow { from { opacity: 1; scale: .55; } to { opacity: 0; scale: 1.2; } }
+.tabbar.has-ink .tab-btn { z-index: 1; }
+.tabbar.has-ink .tab-btn[aria-selected="true"] { background: transparent; box-shadow: none; }
+@media (max-width: 639px) { .tab-ink { border-radius: 1.05rem; } }
+
+/* 2) กล่องพับ/กาง (แนวทาง DRP, ตัวอย่าง HOSxP, Naranjo, SOAP ครั้งก่อน) กางออกนุ่ม ๆ ตามความสูงจริง */
+@supports selector(::details-content) {
+  :root { interpolate-size: allow-keywords; }
+  :is(.guide-box, .ql-preview, .naranjo, .soap-prev)::details-content {
+    block-size: 0; overflow: clip;
+    transition: block-size .34s var(--ease-out-expo), content-visibility .34s allow-discrete;
+  }
+  :is(.guide-box, .ql-preview, .naranjo, .soap-prev)[open]::details-content { block-size: auto; }
+}
+
+/* 3) การ์ดประวัติลอยขึ้นตามการเลื่อนจอ (scroll-driven animation) — ไม่จางสี ข้อความอ่านชัดตลอด */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    #hList > .log-card { animation: cardRise linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+  }
+}
+@keyframes cardRise { from { translate: 0 22px; scale: .97; } to { translate: none; scale: none; } }
+
+/* 4) AN แบบย่อ: แสดง AN เต็มที่จะได้ระหว่างพิมพ์ */
+.an-expand {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .4rem; margin-top: .4rem; padding: .45rem .7rem;
+  border-radius: .85rem; border: 1px dashed var(--c-brand-200); color: var(--c-primary-3); font-size: .8rem;
+  background: linear-gradient(100deg, var(--c-brand-50), #fff 70%); animation: chipPop .22s var(--ease-spring);
+}
+.an-expand b { font-size: 1rem; letter-spacing: .06em; }
+.an-expand span:last-child { color: #64748b; }
+
+/* 5) บันทึกสำเร็จ: วงกลม + เครื่องหมายถูกวาดเส้น */
+.done-check { width: 3rem; height: 3rem; margin: 0 auto .25rem; display: block; }
+.done-check circle { fill: var(--c-brand-50); stroke: var(--c-primary); stroke-width: 3; stroke-dasharray: 151; stroke-dashoffset: 151; animation: drawStroke .55s var(--ease-out-expo) forwards; }
+.done-check path { fill: none; stroke: var(--c-primary-2); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: drawStroke .35s var(--ease-out-expo) .4s forwards; }
+@keyframes drawStroke { to { stroke-dashoffset: 0; } }
+
+/* 6) ช่องกรอก: วงแหวนโฟกัสหดเข้าหาช่องนุ่ม ๆ เมื่อแตะ/กด Tab */
+@media (prefers-reduced-motion: no-preference) {
+  .log-form .field:focus, .soap-form .field:focus { animation: focusRing .45s var(--ease-out-expo); }
+}
+@keyframes focusRing { from { box-shadow: 0 0 0 12px color-mix(in srgb, var(--sec, #10a79e) 0%, transparent); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-ink { transition: none; }
+  .tab-ink.ink-pulse::after, .an-expand { animation: none; }
+  .done-check circle, .done-check path { animation: none; stroke-dashoffset: 0; }
+  :is(.guide-box, .ql-preview, .naranjo, .soap-prev)::details-content { transition: none; }
+}

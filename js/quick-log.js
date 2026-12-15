@@ -217,7 +217,7 @@ export function createLogForm(root, opts = {}) {
           <div>
             <label class="field-label" for="${p}-an">AN<span class="req">*</span></label>
             <div class="input-clear-wrap">
-              <input id="${p}-an" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 690004948 หรือย่อ 69/4948" maxlength="30" required />
+              <input id="${p}-an" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" inputmode="text" enterkeyhint="next" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 690004948 หรือย่อ 69/4948" maxlength="30" required />
               <button type="button" id="${p}-an-clear" class="input-clear" aria-label="ล้าง AN" hidden>✕</button>
             </div>
           </div>
@@ -231,7 +231,7 @@ export function createLogForm(root, opts = {}) {
           </div>
           <div>
             <label class="field-label" for="${p}-pharm">เภสัชกรผู้บันทึก<span class="req">*</span></label>
-            <input id="${p}-pharm" type="text" class="field" list="${p}-pharm-list" autocomplete="off" required />
+            <input id="${p}-pharm" type="text" class="field" list="${p}-pharm-list" autocomplete="off" enterkeyhint="next" required />
             <datalist id="${p}-pharm-list"></datalist>
           </div>
         </div>
@@ -262,7 +262,7 @@ export function createLogForm(root, opts = {}) {
         <div>
           <label class="field-label flex items-center gap-2" for="${p}-drug"><span>ชื่อยา<span class="req">*</span></span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
           <div class="input-clear-wrap">
-            <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" placeholder="พิมพ์ชื่อยา เช่น amlo, warf (มีบัญชียา รพ.)" maxlength="120" required />
+            <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" enterkeyhint="next" placeholder="พิมพ์ชื่อยา เช่น amlo, warf (มีบัญชียา รพ.)" maxlength="120" required />
             <button type="button" id="${p}-drug-clear" class="input-clear" aria-label="ล้างชื่อยา" hidden>✕</button>
           </div>
           <p id="${p}-drug-info" class="drug-info" hidden></p>
@@ -313,7 +313,7 @@ export function createLogForm(root, opts = {}) {
         <h3 id="${p}-val-title" class="section-title"><span class="sec-ico" aria-hidden="true">🔬</span>ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
         <div>
           <label class="field-label" for="${p}-values">ค่าอ้างอิง (CrCl / eGFR, INR, น้ำหนัก / อายุ)</label>
-          <input id="${p}-values" type="text" class="field tabular-nums" maxlength="300" placeholder="เช่น CrCl 28 ml/min, INR 3.8" autocomplete="off" />
+          <input id="${p}-values" type="text" class="field tabular-nums" maxlength="300" placeholder="เช่น CrCl 28 ml/min, INR 3.8" autocomplete="off" enterkeyhint="next" />
           <div id="${p}-values-snips" class="flex flex-wrap gap-1.5 mt-2"></div>
         </div>
         <div>
@@ -1068,7 +1068,7 @@ export function createLogForm(root, opts = {}) {
         <span class="section-hint hidden sm:inline">Enter = เติมฟอร์ม</span>
       </div>
       <div class="se-box">
-        <textarea id="${p}-se" class="se-input" rows="2" maxlength="500" enterkeyhint="done" spellcheck="false" aria-describedby="${p}-se-help"
+        <textarea id="${p}-se" class="se-input" rows="2" maxlength="500" enterkeyhint="done" spellcheck="false" aria-labelledby="${p}-se-title" aria-describedby="${p}-se-help"
           placeholder="เช่น 69/4948 อายุรกรรมชาย warfarin INR 4.2 ขนาดสูงเกิน เสนอลดขนาด แพทย์ยอมรับ"></textarea>
         <div class="se-actions">
           <button type="button" id="${p}-se-mic" class="se-mic" aria-label="พูดแทนการพิมพ์" title="พูดแทนการพิมพ์" hidden>🎤</button>
@@ -1182,7 +1182,16 @@ export function createLogForm(root, opts = {}) {
       se.chips.innerHTML = `<span class="se-lead">ย้อนกลับแล้ว — ฟอร์มกลับเป็นเหมือนก่อนเติม</span>`;
       root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: null }));
     }
-    se.input.addEventListener("input", () => { clearTimeout(seTimer); seTimer = setTimeout(previewSmart, 160); });
+    se.input.addEventListener("input", () => {
+      // แป้นพิมพ์ Android บางรุ่น (IME ภาษาไทย) ส่ง Enter เป็นการขึ้นบรรทัดใหม่ ไม่ใช่ keydown → ถือเป็นการกดเติมฟอร์ม
+      if (/\n/.test(se.input.value)) {
+        se.input.value = se.input.value.replace(/\s*\n+\s*/g, " ").trim();
+        clearTimeout(seTimer);
+        applySmart();
+        return;
+      }
+      clearTimeout(seTimer); seTimer = setTimeout(previewSmart, 160);
+    });
     se.input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); applySmart(); }
     });
@@ -1288,6 +1297,9 @@ export function init(appCtx) {
 
   // ฉบับร่างอัตโนมัติ: ทุกการพิมพ์/แตะชิปในฟอร์ม → บันทึกร่างในเครื่อง (หน่วง 500ms)
   const fields = document.getElementById("quickLogFields");
+  watchKeyboard(fields);
+  // ปรับแป้นพิมพ์ช่อง AN ก่อนแป้นเปิด (แตะ) — ใช้ข้อมูล AN ล่าสุดเสมอ
+  form.el.an.addEventListener("pointerdown", updateAnKeypad);
   ["input", "change", "click"].forEach((t) => fields.addEventListener(t, () => { persistDraft(); scheduleProgress(); schedulePreview(); }));
   document.getElementById("qlPreview").addEventListener("toggle", updatePreview);
   // Enter ในช่องข้อความบรรทัดเดียว = ไปช่องถัดไปที่ยังว่าง (ไม่บันทึกเคสโดยไม่ตั้งใจ — บันทึกใช้ Ctrl + Enter)
@@ -1724,7 +1736,39 @@ export function onSessionEnd() {
   updateCtxBar();
   renderPend();
 }
+/* ---------- แป้นพิมพ์มือถือเปิดอยู่ → ซ่อนเมนูล่าง/ย่อแถบบันทึก ให้เห็นช่องที่กำลังพิมพ์ ----------
+ * ตรวจจาก visualViewport ที่เตี้ยลง ≥ 25% ขณะโฟกัสช่องพิมพ์ในฟอร์มบันทึก (Android/iOS) */
+function watchKeyboard(fields) {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  let base = vv.height;
+  const typing = () => {
+    const a = document.activeElement;
+    if (!a || !document.getElementById("tab-log")?.contains(a)) return false;
+    return a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "date", "range"].includes(a.type));
+  };
+  const update = () => {
+    if (!typing()) base = Math.max(base, vv.height);
+    const open = typing() && vv.height < base * 0.75;
+    document.documentElement.classList.toggle("kb-open", open);
+  };
+  vv.addEventListener("resize", update);
+  window.addEventListener("orientationchange", () => { base = 0; setTimeout(() => { base = vv.height; update(); }, 400); });
+  fields.addEventListener("focusin", () => setTimeout(update, 250));
+  fields.addEventListener("focusout", () => setTimeout(update, 120));
+}
+/** AN ของ รพ. เป็นตัวเลขล้วน (≥ 95% จากบันทึกที่มี อย่างน้อย 10 ราย) → แป้นตัวเลข (พิมพ์ย่อด้วยจุดได้ เช่น 69.4948) */
+function updateAnKeypad() {
+  const an = form?.el.an;
+  if (!an) return;
+  const known = [...new Set([...state.logs, ...arr(state.pendingLogs)].map((l) => normalizeAn(l.an)).filter(Boolean))];
+  const numeric = known.length >= 10 && known.filter((x) => /^\d+$/.test(x)).length / known.length >= 0.95;
+  an.inputMode = numeric ? "decimal" : "text";
+  an.placeholder = numeric ? "เช่น 690004948 หรือย่อ 69.4948" : "เช่น 690004948 หรือย่อ 69/4948";
+}
+
 export function onShow() {
+  updateAnKeypad();
   // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง
   if (form && !form.isDateManual() && !form.el.an.value && !form.el.drug.value && form.el.date.value !== getTodayLocalDateString()) {
     form.el.date.value = getTodayLocalDateString();

@@ -114,11 +114,11 @@ export const AN_DIGITS = 9; // AN ของโรงพยาบาล = ปี 
 export function normalizeAn(v) {
   const a = str(v).replace(/\s+/g, "").toUpperCase().slice(0, 30);
   // พิมพ์ย่อ "ปี/ลำดับ" เช่น 69/4948 (หรือ 69.4948, 69-4948) → 690004948 (เติม 0 ให้ครบ 9 หลัก)
-  const m = /^(\d{2})[/.\-](\d{1,7})$/.exec(a);
+  const m = /^(\d{2})[/.,\-](\d{1,7})$/.exec(a); // , = แป้นตัวเลขบางเครื่องที่ใช้จุลภาคเป็นทศนิยม
   return m ? m[1] + m[2].padStart(AN_DIGITS - 2, "0") : a;
 }
 /** กำลังพิมพ์ AN แบบย่อ (เช่น "69/49") ยังไม่จบ — ห้ามค้นประวัติจาก AN ที่เติม 0 ระหว่างพิมพ์ (จะได้ AN ของผู้ป่วยคนอื่น) */
-export function isAnShorthand(v) { return /^\d{2}[/.\-]/.test(str(v).replace(/\s+/g, "")); }
+export function isAnShorthand(v) { return /^\d{2}[/.,\-]/.test(str(v).replace(/\s+/g, "")); }
 /** AN ช่องที่ยังโฟกัสและพิมพ์แบบย่ออยู่ → "" (รอออกจากช่อง/กด Enter ก่อน) */
 export function committedAn(input) { return input && document.activeElement === input && isAnShorthand(input.value) ? "" : normalizeAn(input?.value); }
 
@@ -630,6 +630,7 @@ const FIRESTORE_ERRORS = {
 };
 export function mapFirebaseError(err, fallback = "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง") {
   const code = str(err?.code).toLowerCase();
+  if (code === "already-resolved") return str(err?.message) || "เคสนี้มีผู้อัปเดตผลไปแล้ว";
   if (!code) {
     const msg = str(err?.message);
     if (/firebase-not-configured/.test(msg)) return "ยังไม่ได้ตั้งค่า firebaseConfig ใน js/firebase.js";

@@ -1182,7 +1182,16 @@ export function createLogForm(root, opts = {}) {
       se.chips.innerHTML = `<span class="se-lead">ย้อนกลับแล้ว — ฟอร์มกลับเป็นเหมือนก่อนเติม</span>`;
       root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: null }));
     }
-    se.input.addEventListener("input", () => { clearTimeout(seTimer); seTimer = setTimeout(previewSmart, 160); });
+    se.input.addEventListener("input", () => {
+      // แป้นพิมพ์ Android บางรุ่น (IME ภาษาไทย) ส่ง Enter เป็นการขึ้นบรรทัดใหม่ ไม่ใช่ keydown → ถือเป็นการกดเติมฟอร์ม
+      if (/\n/.test(se.input.value)) {
+        se.input.value = se.input.value.replace(/\s*\n+\s*/g, " ").trim();
+        clearTimeout(seTimer);
+        applySmart();
+        return;
+      }
+      clearTimeout(seTimer); seTimer = setTimeout(previewSmart, 160);
+    });
     se.input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); applySmart(); }
     });

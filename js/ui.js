@@ -186,7 +186,8 @@ export function resolveReasonDialog({ status, drugName = "", an = "" } = {}) {
       ta.focus();
     });
     ta.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); result = ta.value.trim(); m.close("ok"); }
+      // หยุดไม่ให้ Ctrl+Enter ไปถึงคีย์ลัด "บันทึกเคส" ของฟอร์มบันทึก (หน้าต่างปิดก่อน → คีย์ลัดจะเห็นว่าไม่มีหน้าต่างเปิด)
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); result = ta.value.trim(); m.close("ok"); }
     });
     footer.addEventListener("click", (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;

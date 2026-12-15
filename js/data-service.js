@@ -347,16 +347,21 @@ export async function updateLog(id, changes, prev = null, action = "update") {
 /** อัปเดตผลเคส Pending แบบแตะเดียว — reason (ถ้ามี) ต่อท้ายรายละเอียดเดิม (ไม่แก้ข้อความเดิม ตามกฎฐานข้อมูล) */
 export function resolvePending(id, status, prev = null, reason = "") {
   const changes = { outcomeStatus: status };
+  // ใช้ข้อมูลล่าสุด (realtime) ก่อนข้อมูลตอนเปิดหน้าต่าง — กันต่อท้ายรายละเอียดฉบับเก่า / อัปเดตซ้ำเคสที่ผู้อื่นปิดไปแล้ว
+  const fresh = state.pendingLogs.find((l) => l.id === id) ?? state.logs.find((l) => l.id === id);
+  if (fresh && fresh.outcomeStatus && fresh.outcomeStatus !== "Pending") {
+    return Promise.reject(Object.assign(new Error(`เคสนี้มีผู้อัปเดตผลเป็น “${fresh.outcomeStatus}” ไปแล้ว${fresh.updatedByName ? ` (โดย ${fresh.updatedByName})` : ""}`), { code: "already-resolved" }));
+  }
   const r = str(reason).replace(/\s+/g, " ").trim();
   if (r) {
-    const before = prev ?? state.logs.find((l) => l.id === id) ?? state.pendingLogs.find((l) => l.id === id);
+    const before = fresh ?? prev;
     const note = str(before?.clinicalNote);
     const d = new Date();
     const head = `${note ? "\n" : ""}[ติดตามผล ${d.getDate()}/${d.getMonth() + 1}: ${status === "Rejected" ? "ไม่ยอมรับ" : "ยอมรับบางส่วน"}] `;
     const room = RESOLVE_NOTE_MAX - note.length - head.length;
     if (room > 0) changes.clinicalNote = note + head + r.slice(0, room);
   }
-  return updateLog(id, changes, prev, "resolve");
+  return updateLog(id, changes, fresh ?? prev, "resolve");
 }
 const RESOLVE_NOTE_MAX = 1500;
 export async function deleteLog(id, prev = null) {

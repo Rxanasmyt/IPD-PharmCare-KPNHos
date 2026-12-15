@@ -85,6 +85,14 @@ const SOURCE_WORDS = [
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isLatin = (s) => /^[a-z0-9]/i.test(s);
 
+/* คำทั่วไป/ชื่อโรค/ค่าแล็บ ที่บังเอิญเป็นคำแรกหรือคำในวงเล็บของชื่อยา — ไม่ใช้เป็นชื่อเรียกย่อ
+ * (เช่น "hepatitis" → วัคซีน, "urea 40" → ครีม Urea) ยังจับได้ถ้าพิมพ์ชื่อยาเต็ม */
+const WEAK_ALIASES = new Set([
+  "insulin", "vitamin", "calcium", "sodium", "potassium", "magnesium", "ferrous", "gpo-vir", "zinc", "human", "milk", "olive", "silver",
+  "sterile", "activated", "hydrogen", "urea", "hepatitis", "influenza", "tetanus", "rabies", "covid-19", "meningococcal", "equine",
+  "tuberculin", "analgesic", "aromatic", "topical", "eye/ear", "antacid", "enteral nutrition", "bowel preparation", "prenatal vitamin",
+  "pfizer", "astrazeneca", "dextrose", "glycerin", "lactated", "folic", "salicylic", "benzyl", "alum",
+]);
 /** ชื่อเรียกที่ใช้จับคู่ชื่อยาในประโยค: ชื่อเต็ม, ชื่อก่อนวงเล็บ, ชื่อในวงเล็บ, คำแรก (≥4 ตัว) */
 function drugAliases(name) {
   const out = new Set();
@@ -94,10 +102,10 @@ function drugAliases(name) {
   if (base) out.add(base);
   for (const m of n.matchAll(/\(([^)]+)\)/g)) {
     const inner = m[1].trim();
-    if (inner.length >= 4 && !/oral|inj|nebule|regular/.test(inner)) out.add(inner);
+    if (inner.length >= 4 && !/oral|inj|nebule|regular/.test(inner) && !WEAK_ALIASES.has(inner)) out.add(inner);
   }
   const first = base.split(/[\s/]/)[0];
-  if (first.length >= 4 && !/^(insulin|vitamin|calcium|sodium|potassium|magnesium|ferrous|gpo-vir)$/.test(first)) out.add(first);
+  if (first.length >= 4 && !WEAK_ALIASES.has(first)) out.add(first);
   return [...out].filter((a) => a.length >= 3);
 }
 
@@ -112,7 +120,7 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   if (!raw) return r;
 
   // AN: "AN 690004948" / ย่อ 69/4948 หรือ 69.4948 (แป้นตัวเลข) / ตัวเลข 9 หลัก
-  const anM = /\ban\s*[:#]?\s*(\d{2}[/.\-]\d{1,7}|\d{6,10})\b/i.exec(raw) || /(?:^|\s)(\d{2}\/\d{1,7}|\d{2}[.\-]\d{4,7})(?=\s|$)/.exec(raw) || /(?:^|\s)(\d{9})(?=\s|$)/.exec(raw);
+  const anM = /\ban\s*[:#]?\s*(\d{2}[/.,\-]\d{1,7}|\d{6,10})\b/i.exec(raw) || /(?:^|\s)(\d{2}\/\d{1,7}|\d{2}[.,\-]\d{4,7})(?=\s|$)/.exec(raw) || /(?:^|\s)(\d{9})(?=\s|$)/.exec(raw);
   if (anM) r.an = anM[1];
 
   // วันที่: เมื่อวาน / วานซืน
@@ -156,7 +164,9 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
     if (rule.key === "age") r.age = Number(n);
   }
 
-  const pick = (list) => list.filter(([, re]) => re.test(low)).map(([k]) => k);
+  // ประโยคปฏิเสธการแพ้ (เช่น "ปฏิเสธแพ้ยา", "ไม่มีประวัติแพ้ยา", "NKDA") ไม่ใช่ ADR และไม่ใช่ผล "ไม่ยอมรับ"
+  const kw = low.replace(/(?:ไม่มี|ปฏิเสธ|ไม่)\s*(?:ประวัติ)?\s*(?:การ)?แพ้(?:ยา)?(?:ใด ?ๆ|อะไร)?|\bnkda\b|\bnka\b|no known (?:drug )?allerg\w*|denie[sd] (?:drug )?allerg\w*/g, " ");
+  const pick = (list) => list.filter(([, re]) => re.test(kw)).map(([k]) => k);
   r.drpKeys = pick(DRP_WORDS);
   r.intKeys = pick(INT_WORDS);
   // IV→PO ครอบคลุม "เปลี่ยนยา" อยู่แล้ว

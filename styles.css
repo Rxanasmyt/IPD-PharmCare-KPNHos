@@ -1288,3 +1288,10 @@ ol.guide-list { list-style: decimal; }
   html.kb-open #qlCtxBar { display: none; }
   html.kb-open #mainContent { padding-bottom: 1rem; }
 }
+
+/* มือถือ: เมนูแท็บลอยด้านล่าง + หัวแอปด้านบน บังเนื้อหาได้ — ให้การเลื่อนไปยังปุ่ม/ช่อง (Tab, โฟกัส, scrollIntoView)
+   เว้นระยะพ้นแถบทั้งสอง ไม่ให้สิ่งที่โฟกัสถูกบัง (WCAG 2.4.11) */
+@media (max-width: 639px) {
+  html { scroll-padding-top: 4.75rem; scroll-padding-bottom: calc(var(--nav-h) + 1.25rem + var(--safe-bottom)); }
+  html.kb-open { scroll-padding-bottom: 4rem; }
+}

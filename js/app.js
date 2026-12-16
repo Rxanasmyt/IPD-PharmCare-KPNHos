@@ -55,8 +55,10 @@ function registerServiceWorker() {
   if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
   navigator.serviceWorker.register("./sw.js", { scope: "./" }).then((reg) => {
     if (!reg) return;
+    let updateToast = null;
     const promptUpdate = (worker) => {
-      toastAction("มีเวอร์ชันใหม่ของแอป", "อัปเดตเลย", () => { updateRequested = true; worker.postMessage({ type: "SKIP_WAITING" }); });
+      updateToast?.remove(); // มีเวอร์ชันใหม่ซ้อนกัน → แสดงแจ้งเตือนอันเดียว (ของเวอร์ชันล่าสุด)
+      updateToast = toastAction("มีเวอร์ชันใหม่ของแอป", "อัปเดตเลย", () => { updateRequested = true; worker.postMessage({ type: "SKIP_WAITING" }); });
     };
     if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
     reg.addEventListener("updatefound", () => {
@@ -65,6 +67,15 @@ function registerServiceWorker() {
         if (nw.state === "installed" && navigator.serviceWorker.controller) promptUpdate(nw);
       });
     });
+    // เครื่องที่เปิดแอปค้างไว้หลายวัน (เช่น คอมฯ บนหอผู้ป่วย) — ตรวจเวอร์ชันใหม่เมื่อกลับมาที่แอป (ห่างกัน ≥ 30 นาที) และทุก 1 ชั่วโมง
+    let lastCheck = Date.now();
+    const checkUpdate = () => {
+      if (!navigator.onLine || Date.now() - lastCheck < 30 * 60 * 1000) return;
+      lastCheck = Date.now();
+      reg.update().catch(() => { /* ออฟไลน์/เครือข่ายสะดุด — ลองใหม่รอบหน้า */ });
+    };
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+    setInterval(checkUpdate, 60 * 60 * 1000);
   }).catch((err) => logDiagnostic("sw.register", err));
   let reloading = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -83,6 +94,7 @@ function toastAction(message, actionLabel, onAction) {
   el.querySelector("[data-act]").addEventListener("click", () => { onAction(); el.remove(); });
   el.querySelector("[data-x]").addEventListener("click", () => el.remove());
   c.appendChild(el);
+  return el;
 }
 
 function setupInstall() {

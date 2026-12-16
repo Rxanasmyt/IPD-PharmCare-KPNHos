@@ -1179,7 +1179,7 @@ ol.guide-list { list-style: decimal; }
   width: var(--ink-w, 0); height: var(--ink-h, 0); translate: var(--ink-x, 0) var(--ink-y, 0);
   border-radius: 999px; background: linear-gradient(135deg, var(--c-primary), var(--c-primary-2));
   box-shadow: 0 8px 18px -10px rgba(14, 124, 120, .8);
-  transition: translate .5s var(--ease-spring), width .5s var(--ease-spring), height .3s ease-out;
+  transition: translate .34s var(--ease-spring), width .34s var(--ease-spring), height .25s ease-out;
 }
 .tab-ink.no-anim { transition: none; }
 .tab-ink.ink-pulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(closest-side, rgba(255, 255, 255, .5), transparent); animation: inkGlow .6s ease-out both; }
@@ -1390,4 +1390,31 @@ body.report-open { overflow: hidden; }
   .ql-miss-pill { min-height: 2rem; padding-inline: .75rem; }
   .an-acts > .btn { min-height: 2.75rem; }
   .ql-pend-acts .btn { min-height: 2.5rem; }
+}
+
+/* ===== ปรับทั้งระบบ (ตรวจ UX รอบ 2 ธ.ค. 69) ===== */
+/* ประวัติ: การ์ดที่อยู่นอกจอยังไม่ต้องวาด — เปิดแท็บ/ค้นหาเร็วขึ้นราว 2 เท่าบนมือถือรุ่นประหยัด */
+#hList > .log-card { content-visibility: auto; contain-intrinsic-block-size: auto 340px; }
+@media print { #hList > .log-card { content-visibility: visible; } }
+/* จอสัมผัส: ปุ่มเล็ก/ลิงก์ AN ใหญ่พอสำหรับนิ้วทั้งระบบ */
+@media (pointer: coarse) {
+  .btn-sm { min-height: 2.5rem; }
+  .an-link { min-height: 2.5rem; }
+  .rp-bar .btn { min-height: 2.75rem; }
+}
+/* มือถือ: แท็บข้อมูลมาตรฐานแสดงครบ 4 แท็บ (เดิมแท็บที่ 4 ล้นขอบโดยไม่รู้ว่าเลื่อนได้) */
+@media (max-width: 639px) {
+  #sMasterSeg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 1.1rem; width: 100%; }
+  #sMasterSeg .seg-btn { justify-content: center; border-radius: .85rem; }
+}
+/* จอเล็กมาก (≤ 359px): ซ่อนป้าย DEMO ในหัวแอป (มีแถบ Demo ด้านบนอยู่แล้ว) ให้ชื่อแอปไม่ถูกตัด */
+@media (max-width: 359px) { #demoBadge { display: none !important; } }
+/* มือถือแนวนอน / จอเตี้ย: หัวแอปกระชับลง ให้เหลือพื้นที่กรอกมากขึ้น */
+@media (min-width: 640px) and (max-height: 500px) {
+  #appHeader .py-2 { padding-block: .2rem; }
+  #appHeader .app-logo { width: 1.75rem; height: 1.75rem; }
+  #appHeader #syncStatus { min-height: 18px; }
+  #appHeader .tab-btn { padding-block: .3rem; min-height: 2.25rem; }
+  #appHeader #tabNav { padding-bottom: .2rem; }
+  #demoBanner { padding-block: .1rem; font-size: .72rem; }
 }

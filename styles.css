@@ -1421,3 +1421,8 @@ body.report-open { overflow: hidden; }
 
 /* หน้าเข้าสู่ระบบ: หยุดแอนิเมชันตกแต่งหลังเล่นไป 9 วินาที (ยกเว้นตัวหมุนแสดงสถานะกำลังเข้าสู่ระบบ) */
 #loginScreen.lx-calm *:not(.spinner), #loginScreen.lx-calm *:not(.spinner)::before, #loginScreen.lx-calm *:not(.spinner)::after { animation-play-state: paused !important; }
+/* คำยาวไม่มีช่องว่าง (ชื่อยา/โน้ตที่วางมาจากระบบอื่น, ชื่อผู้ใช้ยาว) ต้องไม่ดันหน้าจอให้กว้างกว่าจอ
+   (มือถือจะย่อทั้งหน้าและเมนูล่างหลุดจอ) — ตัดคำได้ทุกจุดเมื่อจำเป็น ยกเว้นตาราง (คอลัมน์ไม่ยุบ) */
+#appShell, .modal-root, #reportView, #qlCtxBar, #toastContainer { overflow-wrap: anywhere; }
+#appShell table, .modal-root table, #reportView table { overflow-wrap: break-word; }
+.snippet-chip, .chip, .badge, .co-tag { max-width: 100%; }

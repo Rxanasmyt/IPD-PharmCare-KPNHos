@@ -7,13 +7,25 @@
 
 import { DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, CLINICAL_OUTCOMES, SEVERITY_LEVELS } from "./constants.js";
 import { escapeHtml, formatServiceDate, formatPercent, fmtInt, fmtBaht, outcomeMeta, copyTextWithFeedback } from "./utils.js";
-import { toast } from "./ui.js";
+import { toast, pushBackLayer } from "./ui.js";
 import { indicatorSummaryLines, fmtHours } from "./dashboard.js";
 
 let view = null;
 let prevFocus = null;
+let releaseBack = null; // ปุ่มย้อนกลับของมือถือ = ปิดรายงาน
+let inerted = []; // ส่วนอื่นของหน้าที่ปิดการโต้ตอบไว้ระหว่างเปิดรายงาน (Tab ไม่หลุดไปข้างหลัง)
 // Esc ปิดรายงาน (ดักที่ document — โฟกัสอาจไม่อยู่ในรายงาน เช่น หลังปิดหน้าต่างพิมพ์)
-function onKey(e) { if (e.key === "Escape" && view) { e.preventDefault(); e.stopPropagation(); closeReport(); } }
+function onKey(e) {
+  if (!view) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeReport(); return; }
+  if (e.key !== "Tab") return;
+  // วน Tab อยู่ในรายงาน (ไม่หลุดไปแถบที่อยู่ของเบราว์เซอร์/หน้าด้านหลัง)
+  const f = [...view.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])')].filter((n) => !n.disabled && n.offsetParent !== null);
+  if (!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); }
+  else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+}
 
 const pct = (a, b) => formatPercent(a, b);
 const dec = (v, d = 2) => (v === null || v === undefined ? "–" : v.toLocaleString("th-TH", { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -156,7 +168,7 @@ export function openReport(opts) {
       <b class="mr-auto">📄 รายงานพร้อมพิมพ์ <span class="font-normal text-slate-500 hidden sm:inline">— ขนาด A4 • เลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์เพื่อได้ไฟล์ PDF</span></b>
       <button type="button" class="btn btn-ghost btn-sm" data-rp="copy">📋 คัดลอกข้อความ</button>
       <button type="button" class="btn btn-primary btn-sm" data-rp="print">🖨️ พิมพ์ / บันทึก PDF</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-rp="close" aria-label="ปิดรายงาน">✕ ปิด</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-rp="close" title="ปิดรายงาน"><span aria-hidden="true">✕</span> ปิด</button>
     </div>
     <article class="rp-sheet">${reportHtml(opts)}</article>`;
   document.body.appendChild(view);
@@ -177,13 +189,20 @@ export function openReport(opts) {
     }
   });
   document.addEventListener("keydown", onKey, true);
+  inerted = [...document.body.children].filter((e) => e !== view && e.id !== "toastContainer" && !e.inert && e.tagName !== "SCRIPT");
+  inerted.forEach((e) => { e.inert = true; });
+  releaseBack = pushBackLayer(closeReport);
   view.querySelector('[data-rp="print"]').focus();
 }
 export function closeReport() {
   if (!view) return;
   document.removeEventListener("keydown", onKey, true);
+  releaseBack?.();
+  releaseBack = null;
   view.remove();
   view = null;
+  inerted.forEach((e) => { e.inert = false; });
+  inerted = [];
   document.body.classList.remove("report-open");
   prevFocus?.focus?.();
   prevFocus = null;

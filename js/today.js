@@ -160,7 +160,7 @@ function anCard(g) {
       ${canQuickResolve(l) ? `<div class="flex flex-wrap gap-1 no-print">
         <button type="button" class="btn btn-sm btn-soft" data-tact="resolve" data-status="Accepted" data-id="${escapeHtml(l.id)}">✓ Accepted</button>
         <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-tact="resolve" data-status="Modified" data-id="${escapeHtml(l.id)}">≈ Modified</button>
-        <button type="button" class="btn btn-sm btn-danger" data-tact="resolve" data-status="Rejected" data-id="${escapeHtml(l.id)}">✕</button>
+        <button type="button" class="btn btn-sm btn-danger" data-tact="resolve" data-status="Rejected" data-id="${escapeHtml(l.id)}">✕ Rejected</button>
       </div>` : ""}
     </li>`;
   }).join("");

@@ -55,8 +55,10 @@ function registerServiceWorker() {
   if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
   navigator.serviceWorker.register("./sw.js", { scope: "./" }).then((reg) => {
     if (!reg) return;
+    let updateToast = null;
     const promptUpdate = (worker) => {
-      toastAction("มีเวอร์ชันใหม่ของแอป", "อัปเดตเลย", () => { updateRequested = true; worker.postMessage({ type: "SKIP_WAITING" }); });
+      updateToast?.remove(); // มีเวอร์ชันใหม่ซ้อนกัน → แสดงแจ้งเตือนอันเดียว (ของเวอร์ชันล่าสุด)
+      updateToast = toastAction("มีเวอร์ชันใหม่ของแอป", "อัปเดตเลย", () => { updateRequested = true; worker.postMessage({ type: "SKIP_WAITING" }); });
     };
     if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
     reg.addEventListener("updatefound", () => {
@@ -65,6 +67,15 @@ function registerServiceWorker() {
         if (nw.state === "installed" && navigator.serviceWorker.controller) promptUpdate(nw);
       });
     });
+    // เครื่องที่เปิดแอปค้างไว้หลายวัน (เช่น คอมฯ บนหอผู้ป่วย) — ตรวจเวอร์ชันใหม่เมื่อกลับมาที่แอป (ห่างกัน ≥ 30 นาที) และทุก 1 ชั่วโมง
+    let lastCheck = Date.now();
+    const checkUpdate = () => {
+      if (!navigator.onLine || Date.now() - lastCheck < 30 * 60 * 1000) return;
+      lastCheck = Date.now();
+      reg.update().catch(() => { /* ออฟไลน์/เครือข่ายสะดุด — ลองใหม่รอบหน้า */ });
+    };
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+    setInterval(checkUpdate, 60 * 60 * 1000);
   }).catch((err) => logDiagnostic("sw.register", err));
   let reloading = false;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -83,6 +94,7 @@ function toastAction(message, actionLabel, onAction) {
   el.querySelector("[data-act]").addEventListener("click", () => { onAction(); el.remove(); });
   el.querySelector("[data-x]").addEventListener("click", () => el.remove());
   c.appendChild(el);
+  return el;
 }
 
 function setupInstall() {
@@ -202,9 +214,14 @@ function renderSyncStatus() {
 /* =====================================================================
  * 4) Screens
  * ===================================================================== */
+let loginCalmTimer = 0;
 function showScreen(name) {
   $("#bootScreen").hidden = name !== "boot";
   $("#loginScreen").hidden = name !== "login";
+  // หน้าเข้าสู่ระบบ: แอนิเมชันตกแต่งเล่นช่วงแรกแล้วหยุดนิ่ง (เปิดค้างไว้ เช่น หลังออกจากระบบอัตโนมัติ จะไม่วาดจอซ้ำตลอดเวลา)
+  clearTimeout(loginCalmTimer);
+  $("#loginScreen").classList.remove("lx-calm");
+  if (name === "login") loginCalmTimer = setTimeout(() => $("#loginScreen").classList.add("lx-calm"), 9000);
   $("#pendingScreen").hidden = name !== "pending";
   $("#appShell").hidden = name !== "app";
   document.body.classList.toggle("has-actionbar", name === "app" && state.activeTab === "log");
@@ -472,6 +489,7 @@ function openSignupModal() {
   const m = openModal({
     title: "🆕 สมัครบัญชีเภสัชกร",
     size: "narrow",
+    guardDirty: true,
     body: `
       <form id="suForm" class="space-y-3" novalidate>
         <div>
@@ -557,6 +575,8 @@ export function switchTab(tab, { focus = true } = {}) {
   if (!TABS.includes(tab)) tab = "log";
   const prev = state.activeTab;
   state.activeTab = tab;
+  // ทิศทางการเลื่อนหน้าแท็บ: ไปแท็บขวา = เลื่อนเข้าจากขวา / ไปแท็บซ้าย = เลื่อนเข้าจากซ้าย
+  if (prev && prev !== tab) document.documentElement.dataset.tabDir = TABS.indexOf(tab) > TABS.indexOf(prev) ? "fwd" : "back";
   for (const t of TABS) {
     const btn = $(`#tabbtn-${t}`);
     const panel = $(`#tab-${t}`);
@@ -569,7 +589,39 @@ export function switchTab(tab, { focus = true } = {}) {
   if (location.hash.replace("#", "") !== tab) history.replaceState(null, "", `#${tab}`);
   try { modules[tab].onShow?.(); } catch (err) { reportGlobalError(`show:${tab}`, err); }
   if (focus && prev !== tab) window.scrollTo({ top: 0, behavior: "auto" });
+  toTopUpdate?.();
   moveTabInk();
+}
+
+/* ---------- ปุ่มกลับขึ้นด้านบน (รายการยาว ๆ เช่น ประวัติ / SOAP) ---------- */
+let toTopUpdate = null;
+function setupToTop() {
+  if ($("#toTopBtn")) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "toTopBtn";
+  btn.className = "to-top no-print no-present";
+  btn.setAttribute("aria-label", "กลับขึ้นด้านบน");
+  btn.title = "กลับขึ้นด้านบน";
+  btn.innerHTML = `<span aria-hidden="true">↑</span>`;
+  btn.hidden = true;
+  document.body.appendChild(btn);
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    // ไม่แสดงที่แท็บบันทึก (มีแถบบันทึกเคสอยู่แล้ว) และแสดงเมื่อเลื่อนลงเกิน ~1.5 หน้าจอ
+    const show = state.mode !== "login" && state.activeTab !== "log" && window.scrollY > window.innerHeight * 1.5;
+    if (btn.hidden === !show) return;
+    btn.hidden = !show;
+  };
+  window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  btn.addEventListener("click", () => {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    try { $("#mainContent")?.focus({ preventScroll: true }); } catch { /* ignore */ }
+    btn.hidden = true;
+  });
+  toTopUpdate = update;
 }
 
 /* ---------- แถบไฮไลต์แท็บที่เลือก: เลื่อนไหลจากแท็บเดิมไปแท็บใหม่ ---------- */
@@ -649,6 +701,7 @@ function bindShell() {
     }
   });
   $("#exitPresentBtn").addEventListener("click", exitPresentation);
+  setupToTop();
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") exitPresentation(); });
   document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) exitPresentation(); });
   window.addEventListener("hashchange", () => {

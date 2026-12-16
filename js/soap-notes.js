@@ -157,7 +157,20 @@ export function init(appCtx) {
   el.newBtn.addEventListener("click", () => openSoapForm());
   el.exportBtn.addEventListener("click", exportCsv);
   el.loadMore.addEventListener("click", () => { setButtonLoading(el.loadMore, true, "กำลังโหลด…"); loadMoreSoap(); });
-  el.list.addEventListener("click", (e) => handleAction(e, () => lastFiltered)); // รวมโน้ตถึงกำหนดที่เก่ากว่ารายการล่าสุด
+  el.list.addEventListener("click", (e) => {
+    if (e.target.closest("[data-empty-reset]")) {
+      // ล้างตัวกรองทั้งหมดของ SOAP (ค้นหา / เดือน / ถึงกำหนด / ขอบเขต)
+      Object.assign(filters, { scope: "all", search: "", month: "", due: false });
+      el.search.value = ""; el.searchClear.hidden = true; remote = { an: "", list: [] };
+      el.due.setAttribute("aria-pressed", "false");
+      if (el.month.value) { el.month.value = ""; setSoapMonth(""); }
+      renderSegmented(el.scope, [{ value: "all", label: "👥 ทั้งหมดในฝ่าย" }, { value: "mine", label: "🙋 เฉพาะของฉัน" }], "all", (v) => { filters.scope = v; render(); });
+      render();
+      toast("ล้างตัวกรองทั้งหมดแล้ว", "info", { duration: 1400 });
+      return;
+    }
+    handleAction(e, () => lastFiltered);
+  }); // รวมโน้ตถึงกำหนดที่เก่ากว่ารายการล่าสุด
   on("soap", () => { setButtonLoading(el.loadMore, false); if (remote.an) fetchRemote(true); if (state.activeTab === "soap") render(); });
   on("profile", () => { if (state.activeTab === "soap") render(); });
   on("soap-recent", () => { if (state.activeTab === "soap") render(); });
@@ -225,7 +238,7 @@ function render() {
   el.list.innerHTML = list.length
     ? list.map((n) => cardHtml(n, duePool)).join("")
     : all.length
-      ? emptyState("🔍", "ไม่พบ SOAP Note ตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วย AN")
+      ? emptyState("🔍", "ไม่พบ SOAP Note ตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วย AN", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>↺ ล้างตัวกรองทั้งหมด</button>`)
       : emptyState("📝", "ยังไม่มี SOAP Note", "กด “➕ เขียน SOAP Note” เพื่อเริ่มบันทึกการติดตามผู้ป่วย");
   el.loadMore.hidden = !(state.soapHasMore && !filters.month);
 }
@@ -324,7 +337,14 @@ export function openSoapForm({ note = null, preset = null } = {}) {
         ${[1, 2, 3, 7].map((d) => `<button type="button" class="snippet-chip" data-fu="${d}">+${d} วัน</button>`).join("")}
       </div>
     </div>`;
+  let soInitial = null, soSaving = false;
   const m = openModal({
+    // แก้ไข SOAP เดิม (ไม่มีฉบับร่าง) → เผลอกด Esc/แตะพื้นหลัง/ยกเลิก หลังแก้แล้ว ถามก่อนทิ้ง
+    beforeClose: () => !editing || soSaving || soInitial === null || JSON.stringify(read()) === soInitial || confirmDialog({
+      title: "ทิ้งการแก้ไข?",
+      message: "มีการแก้ไข SOAP Note ที่ยังไม่ได้บันทึก — ต้องการปิดโดยไม่บันทึกหรือไม่?",
+      confirmText: "ทิ้งการแก้ไข", cancelText: "กลับไปแก้ไขต่อ", danger: true,
+    }),
     title: editing ? `✏️ แก้ไข SOAP Note — AN ${note.an}` : "📝 เขียน SOAP Note",
     subtitle: editing ? `บันทึกโดย ${note.pharmacistName} • ${formatServiceDate(note.serviceDate)}` : "S/O/A/P อย่างน้อย 1 ช่อง • ฉบับร่างบันทึกอัตโนมัติในเครื่องนี้",
     size: "wide",
@@ -365,7 +385,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
   });
 
   // ค่าเริ่มต้น / ฉบับร่าง
-  if (editing) setForm(note);
+  if (editing) { setForm(note); soInitial = JSON.stringify(read()); }
   else {
     const base = { ward: preset?.ward || getLastWard(), an: preset?.an || "", problem: preset?.problem || "" };
     const d = loadDraft();
@@ -478,6 +498,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       }
       if ((!editing || v.ward !== note.ward) && !isWardAllowed(v.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
       setButtonLoading(f.save, true);
+      soSaving = true;
       let res;
       if (editing) {
         const changes = {};
@@ -493,6 +514,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
     } catch (err) {
       toast(mapFirebaseError(err, "บันทึก SOAP Note ไม่สำเร็จ"), "error");
     } finally {
+      soSaving = false;
       setButtonLoading(f.save, false);
       unlock("soap");
     }

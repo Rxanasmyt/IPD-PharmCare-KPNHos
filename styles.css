@@ -1179,7 +1179,7 @@ ol.guide-list { list-style: decimal; }
   width: var(--ink-w, 0); height: var(--ink-h, 0); translate: var(--ink-x, 0) var(--ink-y, 0);
   border-radius: 999px; background: linear-gradient(135deg, var(--c-primary), var(--c-primary-2));
   box-shadow: 0 8px 18px -10px rgba(14, 124, 120, .8);
-  transition: translate .5s var(--ease-spring), width .5s var(--ease-spring), height .3s ease-out;
+  transition: translate .34s var(--ease-spring), width .34s var(--ease-spring), height .25s ease-out;
 }
 .tab-ink.no-anim { transition: none; }
 .tab-ink.ink-pulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(closest-side, rgba(255, 255, 255, .5), transparent); animation: inkGlow .6s ease-out both; }
@@ -1391,3 +1391,109 @@ body.report-open { overflow: hidden; }
   .an-acts > .btn { min-height: 2.75rem; }
   .ql-pend-acts .btn { min-height: 2.5rem; }
 }
+
+/* ===== ปรับทั้งระบบ (ตรวจ UX รอบ 2 ธ.ค. 69) ===== */
+/* ประวัติ: การ์ดที่อยู่นอกจอยังไม่ต้องวาด — เปิดแท็บ/ค้นหาเร็วขึ้นราว 2 เท่าบนมือถือรุ่นประหยัด */
+#hList > .log-card { content-visibility: auto; contain-intrinsic-block-size: auto 340px; }
+@media print { #hList > .log-card { content-visibility: visible; } }
+/* จอสัมผัส: ปุ่มเล็ก/ลิงก์ AN ใหญ่พอสำหรับนิ้วทั้งระบบ */
+@media (pointer: coarse) {
+  .btn-sm { min-height: 2.5rem; }
+  .an-link { min-height: 2.5rem; }
+  .rp-bar .btn { min-height: 2.75rem; }
+}
+/* มือถือ: แท็บข้อมูลมาตรฐานแสดงครบ 4 แท็บ (เดิมแท็บที่ 4 ล้นขอบโดยไม่รู้ว่าเลื่อนได้) */
+@media (max-width: 639px) {
+  #sMasterSeg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 1.1rem; width: 100%; }
+  #sMasterSeg .seg-btn { justify-content: center; border-radius: .85rem; }
+}
+/* จอเล็กมาก (≤ 359px): ซ่อนป้าย DEMO ในหัวแอป (มีแถบ Demo ด้านบนอยู่แล้ว) ให้ชื่อแอปไม่ถูกตัด */
+/* จอแคบ: ป้าย DEMO บนหัวซ่อน (แถบสีส้ม "DEMO MODE" ด้านบนบอกอยู่แล้ว) ให้ชื่อแอปแสดงครบ */
+@media (max-width: 419px) { #demoBadge { display: none !important; } }
+@media (max-width: 359px) { #appHeader .py-2 { gap: .3rem; } #appHeader .btn-icon { width: 40px; height: 40px; } }
+/* มือถือแนวนอน / จอเตี้ย: หัวแอปกระชับลง ให้เหลือพื้นที่กรอกมากขึ้น */
+@media (min-width: 640px) and (max-height: 500px) {
+  #appHeader .py-2 { padding-block: .2rem; }
+  #appHeader .app-logo { width: 1.75rem; height: 1.75rem; }
+  #appHeader #syncStatus { min-height: 18px; }
+  #appHeader .tab-btn { padding-block: .3rem; min-height: 2.25rem; }
+  #appHeader #tabNav { padding-bottom: .2rem; }
+  #demoBanner { padding-block: .1rem; font-size: .72rem; }
+}
+
+/* หน้าเข้าสู่ระบบ: หยุดแอนิเมชันตกแต่งหลังเล่นไป 9 วินาที (ยกเว้นตัวหมุนแสดงสถานะกำลังเข้าสู่ระบบ) */
+#loginScreen.lx-calm *:not(.spinner), #loginScreen.lx-calm *:not(.spinner)::before, #loginScreen.lx-calm *:not(.spinner)::after { animation-play-state: paused !important; }
+/* คำยาวไม่มีช่องว่าง (ชื่อยา/โน้ตที่วางมาจากระบบอื่น, ชื่อผู้ใช้ยาว) ต้องไม่ดันหน้าจอให้กว้างกว่าจอ
+   (มือถือจะย่อทั้งหน้าและเมนูล่างหลุดจอ) — ตัดคำได้ทุกจุดเมื่อจำเป็น ยกเว้นตาราง (คอลัมน์ไม่ยุบ) */
+#appShell, .modal-root, #reportView, #qlCtxBar, #toastContainer { overflow-wrap: anywhere; }
+#appShell table, .modal-root table, #reportView table { overflow-wrap: break-word; }
+.snippet-chip, .chip, .badge, .co-tag { max-width: 100%; }
+
+/* ตัวอักษรใหญ่ (ตั้งค่าขนาดตัวอักษรของเครื่อง) — ปุ่มกลมบนหัวไม่ถูกบีบเป็นวงรี และอักษรย่อชื่อไม่ตกบรรทัด */
+#appHeader .btn-icon { flex-shrink: 0; }
+#accountInitials { white-space: nowrap; }
+#appHeader .app-logo + .min-w-0 { overflow: hidden; } /* พื้นที่ชื่อแอปเหลือน้อย → ตัดป้าย DEMO แทนการทับปุ่ม */
+
+/* โหมดความคมชัดสูง (Windows High Contrast / forced colors) — สีพื้นหลังถูกล้าง จึงต้องบอกสถานะ "ที่เลือกอยู่" ด้วยสีระบบ */
+@media (forced-colors: active) {
+  .tab-btn[aria-selected="true"], .seg-btn[aria-pressed="true"], .seg-btn[aria-selected="true"], .chip[aria-pressed="true"], .chip.is-active {
+    forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight !important;
+  }
+  .tab-btn[aria-selected="true"] *:not(.badge) { color: HighlightText !important; }
+  .tab-btn[aria-selected="true"] .badge { forced-color-adjust: none; background: Canvas !important; color: CanvasText !important; border: 1px solid CanvasText; }
+  .switch { border: 1px solid ButtonText; }
+  .switch[aria-checked="true"] { forced-color-adjust: none; background: Highlight; }
+}
+
+/* พิมพ์หน้าประวัติ / SOAP (Ctrl+P): Chrome ตัดหน้ารายการแบบ grid ทีละการ์ด (76 รายการ = 35 หน้า)
+ * → พิมพ์เป็นรายการต่อเนื่อง ซ่อนตัวกรอง/ปุ่ม แสดงข้อความเต็ม และไม่พิมพ์แอนิเมชันค้างกลางทาง */
+@media print {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  #hList, #sList { display: block !important; zoom: .8; }
+  #hList > *, #sList > * { margin-bottom: 8px; }
+  #tab-history .card:has(#hSearch), #tab-soap .card:has(#sSearch),
+  #tab-history button:not(.an-link), #tab-soap button:not(.an-link) { display: none !important; }
+  .an-link { text-decoration: none !important; color: inherit !important; }
+  .soap-text.is-clamped, #tab-history .line-clamp-2 { display: block !important; -webkit-line-clamp: unset !important; overflow: visible !important; }
+}
+
+/* =====================================================================
+ * Motion v3 — การเปลี่ยนหน้าแบบมีทิศทาง, หัวแอปยกตัวตามการเลื่อน, ปุ่มกลับขึ้นด้านบน
+ * (ทั้งหมดหยุดนิ่งเมื่อเครื่องตั้งค่าลดการเคลื่อนไหว)
+ * ===================================================================== */
+#mainContent { overflow-x: clip; } /* กันแถบเลื่อนแนวนอนชั่วขณะระหว่างหน้าแท็บเลื่อนเข้า */
+@keyframes panelInFwd { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes panelInBack { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-tab-dir="fwd"] .tab-panel:not([hidden]) { animation: panelInFwd .26s var(--ease-out-expo) both; }
+  [data-tab-dir="back"] .tab-panel:not([hidden]) { animation: panelInBack .26s var(--ease-out-expo) both; }
+  /* หัวแอปเงาเข้มขึ้นเมื่อเลื่อนจอลง — scroll-driven animation ไม่ใช้ JavaScript */
+  @supports (animation-timeline: scroll()) {
+    #appHeader { animation: headerLift linear both; animation-timeline: scroll(root); animation-range: 0 140px; }
+  }
+}
+@keyframes headerLift {
+  from { box-shadow: 0 8px 24px -22px rgba(10, 90, 87, .55); }
+  to { box-shadow: 0 12px 32px -16px rgba(10, 90, 87, .5); }
+}
+
+.to-top {
+  position: fixed; right: max(1rem, env(safe-area-inset-right)); bottom: calc(1.25rem + var(--safe-bottom)); z-index: 25;
+  width: 48px; height: 48px; border-radius: 999px; border: 1px solid var(--c-brand-200);
+  display: grid; place-items: center; font-size: 1.25rem; font-weight: 800; color: var(--c-primary-2);
+  background: rgba(255, 255, 255, .9); backdrop-filter: blur(10px) saturate(1.4); -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  box-shadow: 0 10px 26px -12px rgba(10, 90, 87, .55); cursor: pointer;
+  transition: transform .18s var(--ease-out-expo), box-shadow .18s, opacity .2s;
+}
+.to-top[hidden] { display: none; }
+.to-top:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -12px rgba(10, 90, 87, .6); }
+.to-top:active { transform: scale(.94); }
+.to-top:focus-visible { outline: 3px solid var(--c-brand); outline-offset: 3px; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .to-top:not([hidden]) { animation: toTopIn .28s var(--ease-spring, var(--ease-out-expo)) both; }
+}
+@keyframes toTopIn { from { opacity: 0; transform: translateY(12px) scale(.8); } to { opacity: 1; transform: none; } }
+@media (max-width: 639px) { .to-top { bottom: calc(var(--nav-h) + 1.4rem + var(--safe-bottom)); } }
+body:has(#appShell[hidden]) .to-top, body.presentation-mode .to-top, body.report-open .to-top, body:has(.modal-root) .to-top { display: none; }
+@media print { .to-top { display: none !important; } }
+@media (forced-colors: active) { .to-top { border: 2px solid ButtonText; } }

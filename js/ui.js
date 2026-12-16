@@ -46,7 +46,55 @@ function focusables(root) {
  * คืน { root, body, footer, close }
  */
 /** beforeClose: (reason) => boolean|Promise<boolean> — คืน false เพื่อไม่ปิด (เช่น มีการแก้ไขที่ยังไม่บันทึก) ใช้กับการปิดโดยผู้ใช้เท่านั้น */
-export function openModal({ title = "", subtitle = "", body = "", footer = "", size = "", onClose, dismissible = true, beforeClose } = {}) {
+/** guardDirty: true — ถ้าผู้ใช้แก้ช่องในหน้าต่างแล้วกดปิด/Esc/แตะพื้นหลัง → ถามก่อนทิ้ง (ใช้กับฟอร์มที่ไม่มีฉบับร่าง) */
+/* ---------- ปุ่มย้อนกลับของมือถือ (Android / ปัดย้อน) ----------
+ * ระหว่างเปิดหน้าต่าง/รายงาน จะมีประวัติกันไว้ 1 ชั้น → กดย้อนกลับ = ปิดชั้นบนสุด (ยังถามก่อนทิ้งการแก้ไข)
+ * แทนการหลุดออกจากแอป */
+const backLayers = [];
+let backGuard = false;
+let ignorePop = null; // hash ที่ต้องคงไว้ตอนถอยประวัติกันเอง
+let unguardTimer = 0;
+function guardHistory() {
+  if (backGuard) return;
+  try { history.pushState({ wrxBack: 1 }, ""); backGuard = true; } catch { /* ignore */ }
+}
+/** ลงทะเบียนชั้นที่ปิดได้ด้วยปุ่มย้อนกลับ — คืนฟังก์ชันถอนออก (เรียกตอนชั้นนั้นปิด) */
+export function pushBackLayer(onBack) {
+  const layer = { onBack };
+  backLayers.push(layer);
+  clearTimeout(unguardTimer);
+  guardHistory();
+  return () => {
+    const i = backLayers.indexOf(layer);
+    if (i >= 0) backLayers.splice(i, 1);
+    if (backLayers.length || !backGuard) return;
+    clearTimeout(unguardTimer);
+    // รอเล็กน้อย: ปิดหน้าต่างหนึ่งแล้วเปิดอีกหน้าต่างต่อทันที (เช่น ยืนยัน → ฟอร์ม) จะใช้ประวัติกันชั้นเดิม
+    unguardTimer = setTimeout(() => {
+      if (backLayers.length || !backGuard) return;
+      backGuard = false;
+      ignorePop = location.hash;
+      try { history.back(); } catch { ignorePop = null; }
+    }, 300);
+  };
+}
+window.addEventListener("popstate", () => {
+  if (ignorePop !== null) {
+    // ถอยประวัติกันของเราเอง — คงแท็บปัจจุบันไว้ (ถ้าระหว่างนั้นสลับแท็บ) และกันใหม่ถ้ามีหน้าต่างเปิดขึ้นมาแล้ว
+    if (location.hash !== ignorePop) history.replaceState(null, "", ignorePop || location.pathname + location.search);
+    ignorePop = null;
+    if (backLayers.length) guardHistory();
+    return;
+  }
+  if (!backGuard) return;
+  backGuard = false;
+  const top = backLayers[backLayers.length - 1];
+  if (!top) return;
+  guardHistory(); // กันไว้ใหม่ก่อน — ถ้ายกเลิกการปิด/ยังเหลือชั้นอื่น กดย้อนครั้งต่อไปก็ยังไม่หลุดจากแอป
+  try { top.onBack(); } catch (err) { console.error(err); }
+});
+
+export function openModal({ title = "", subtitle = "", body = "", footer = "", size = "", onClose, dismissible = true, beforeClose, guardDirty = false } = {}) {
   const root = document.createElement("div");
   root.className = "modal-root";
   const titleId = `mt_${Math.random().toString(36).slice(2, 8)}`;
@@ -75,6 +123,7 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
   const close = (reason) => {
     if (closed) return;
     closed = true;
+    releaseBack();
     document.removeEventListener("keydown", onKey, true);
     const i = modalStack.indexOf(api);
     if (i >= 0) modalStack.splice(i, 1);
@@ -91,6 +140,20 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
     try { previouslyFocused?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
     try { onClose?.(reason); } catch (err) { console.error(err); }
   };
+  // ภาพรวมค่าทุกช่องในหน้าต่าง — เทียบกับตอนเปิด (ถ่ายหลังผู้เรียกเติมค่าเริ่มต้นเสร็จ)
+  const snapshot = () => JSON.stringify([
+    ...[...bodyEl.querySelectorAll("input, select, textarea")].filter((e) => e.type !== "file").map((e) => (e.type === "checkbox" || e.type === "radio" ? e.checked : e.value)),
+    ...[...bodyEl.querySelectorAll("[aria-pressed], [role=switch][aria-checked]")].map((e) => e.getAttribute("aria-pressed") ?? e.getAttribute("aria-checked")),
+  ]);
+  let initialSnap = null;
+  if (guardDirty) setTimeout(() => { if (!closed) initialSnap = snapshot(); }, 0);
+  if (guardDirty && !beforeClose) {
+    beforeClose = () => initialSnap === null || snapshot() === initialSnap || confirmDialog({
+      title: "ทิ้งการแก้ไข?",
+      message: "มีข้อมูลที่กรอก/แก้ไขแล้วยังไม่ได้บันทึก — ต้องการปิดโดยไม่บันทึกหรือไม่?",
+      confirmText: "ทิ้งการแก้ไข", cancelText: "กลับไปแก้ไขต่อ", danger: true,
+    });
+  }
   // ปิดโดยผู้ใช้ (✕ / ยกเลิก / แตะพื้นหลัง / Esc) → ถาม beforeClose ก่อน
   let asking = false;
   const userClose = async (reason) => {
@@ -121,9 +184,12 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
   document.addEventListener("keydown", onKey, true);
   const api = { root, body: bodyEl, footer: footEl, close, get closed() { return closed; } };
   modalStack.push(api);
+  const releaseBack = pushBackLayer(() => { if (dismissible && modalStack[modalStack.length - 1] === api) userClose("back"); });
   document.body.appendChild(root);
   document.body.style.overflow = "hidden";
   requestAnimationFrame(() => {
+    // หน้าต่างที่มีแต่ข้อความยาว (เช่น วิธีใช้) — ให้เลื่อนอ่านด้วยคีย์บอร์ดได้
+    if (!focusables(bodyEl).length && bodyEl.scrollHeight > bodyEl.clientHeight) bodyEl.tabIndex = 0;
     const target = root.querySelector("[autofocus]") || focusables(bodyEl)[0] || root.querySelector(".modal-head [data-close]");
     try { target?.focus({ preventScroll: true }); } catch { /* ignore */ }
   });
@@ -346,11 +412,13 @@ export function setButtonLoading(btn, loading, text = "กำลังบัน�
 }
 
 /** HTML ของ badge ผลลัพธ์/ระดับ */
-export function emptyState(icon, title, hint = "") {
+/** action: HTML ปุ่มทางลัด (เช่น ล้างตัวกรอง) — สร้างโดยโค้ดของแอปเท่านั้น */
+export function emptyState(icon, title, hint = "", action = "") {
   return `<div class="card card-pad text-center py-10 anim-in empty-state">
     <div class="empty-ico" aria-hidden="true">${icon}</div>
     <p class="font-semibold text-slate-700">${escapeHtml(title)}</p>
     ${hint ? `<p class="text-sm text-slate-500 mt-1">${escapeHtml(hint)}</p>` : ""}
+    ${action ? `<div class="mt-3">${action}</div>` : ""}
   </div>`;
 }
 

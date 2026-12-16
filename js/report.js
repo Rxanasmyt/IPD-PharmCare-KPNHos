@@ -168,7 +168,7 @@ export function openReport(opts) {
       <b class="mr-auto">📄 รายงานพร้อมพิมพ์ <span class="font-normal text-slate-500 hidden sm:inline">— ขนาด A4 • เลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์เพื่อได้ไฟล์ PDF</span></b>
       <button type="button" class="btn btn-ghost btn-sm" data-rp="copy">📋 คัดลอกข้อความ</button>
       <button type="button" class="btn btn-primary btn-sm" data-rp="print">🖨️ พิมพ์ / บันทึก PDF</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-rp="close" aria-label="ปิดรายงาน">✕ ปิด</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-rp="close" title="ปิดรายงาน"><span aria-hidden="true">✕</span> ปิด</button>
     </div>
     <article class="rp-sheet">${reportHtml(opts)}</article>`;
   document.body.appendChild(view);

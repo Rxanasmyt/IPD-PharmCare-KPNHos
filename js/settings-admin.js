@@ -473,14 +473,14 @@ function openUserModal(user) {
       </div>` : ""}
     </div>
     ${self ? `<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2">ป้องกันการล็อกตัวเองออก: ไม่สามารถเปลี่ยนบทบาท/สถานะ/สิทธิ์ของบัญชีตัวเองได้</p>` : ""}
-    <div class="${self ? "opacity-50 pointer-events-none" : ""} space-y-4">
+    <div class="${self ? "opacity-50 pointer-events-none" : ""} space-y-4" ${self ? "inert" : ""}>
       <div><span class="field-label">บทบาท (role)</span><div id="uRole" class="seg"></div></div>
       <div><span class="field-label">สถานะ (status)</span><div id="uStatus" class="seg"></div></div>
       <div>
         <span class="field-label">สิทธิ์ย่อย (permissions) <span class="font-normal text-slate-400">— Admin มีทุกสิทธิ์อยู่แล้ว</span></span>
         <div class="rounded-xl border border-slate-200 divide-y divide-slate-100">
           ${[["canEditOthers", "แก้ไขบันทึกของเภสัชกรคนอื่น"], ["canDeleteLogs", "ลบบันทึกของผู้อื่น"], ["canExportData", "Export CSV / สำรองข้อมูล JSON"]].map(([k, label]) => `
-            <div class="switch-row px-3"><span class="text-sm">${label} <code class="text-xs text-slate-400">${k}</code></span><button type="button" role="switch" class="switch" data-perm="${k}" aria-checked="${!!model.perms[k]}" aria-label="${label}"></button></div>`).join("")}
+            <div class="switch-row px-3"><span class="text-sm">${label} <code class="text-xs text-slate-500">${k}</code></span><button type="button" role="switch" class="switch" data-perm="${k}" aria-checked="${!!model.perms[k]}" aria-label="${label}"></button></div>`).join("")}
         </div>
       </div>
       <div>

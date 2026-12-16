@@ -49,7 +49,7 @@
 
   <!-- ================= Login ================= -->
   <!-- รูปแบบเดียวกับหน้าเข้าสู่ระบบของแอป Emergency Box Notify (โรงพยาบาลกรงปินัง) -->
-  <section id="loginScreen" class="lx-wrap" hidden>
+  <section id="loginScreen" class="lx-wrap" role="main" aria-label="เข้าสู่ระบบ WardRx" hidden>
     <div class="lx-noise" aria-hidden="true"></div>
     <!-- ฉากหลังเพดานล็อบบี้โรงพยาบาล (ตกแต่งอย่างเดียว) -->
     <div class="lx-art" aria-hidden="true" style="position: absolute; inset: 0; overflow: hidden; pointer-events: none; -webkit-mask-image: radial-gradient(160% 160% at 50% 0%, #000 60%, transparent 100%); mask-image: radial-gradient(160% 160% at 50% 0%, #000 60%, transparent 100%); opacity: .7;">
@@ -285,6 +285,7 @@
     </div>
 
     <header id="appHeader" class="sticky top-0 backdrop-blur-md bg-white/85 z-30 border-b border-slate-200/80">
+      <h1 class="sr-only">WardRx — บันทึกการบริบาลทางเภสัชกรรมผู้ป่วยใน</h1>
       <div class="max-w-6xl mx-auto px-3 sm:px-5">
         <div class="flex items-center gap-2 py-2">
           <img src="./icons/favicon.svg" alt="" width="36" height="36" class="app-logo w-9 h-9 rounded-xl shrink-0" />

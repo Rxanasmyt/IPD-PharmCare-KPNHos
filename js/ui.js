@@ -188,6 +188,8 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
   document.body.appendChild(root);
   document.body.style.overflow = "hidden";
   requestAnimationFrame(() => {
+    // หน้าต่างที่มีแต่ข้อความยาว (เช่น วิธีใช้) — ให้เลื่อนอ่านด้วยคีย์บอร์ดได้
+    if (!focusables(bodyEl).length && bodyEl.scrollHeight > bodyEl.clientHeight) bodyEl.tabIndex = 0;
     const target = root.querySelector("[autofocus]") || focusables(bodyEl)[0] || root.querySelector(".modal-head [data-close]");
     try { target?.focus({ preventScroll: true }); } catch { /* ignore */ }
   });

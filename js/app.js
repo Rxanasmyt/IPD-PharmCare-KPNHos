@@ -575,6 +575,8 @@ export function switchTab(tab, { focus = true } = {}) {
   if (!TABS.includes(tab)) tab = "log";
   const prev = state.activeTab;
   state.activeTab = tab;
+  // ทิศทางการเลื่อนหน้าแท็บ: ไปแท็บขวา = เลื่อนเข้าจากขวา / ไปแท็บซ้าย = เลื่อนเข้าจากซ้าย
+  if (prev && prev !== tab) document.documentElement.dataset.tabDir = TABS.indexOf(tab) > TABS.indexOf(prev) ? "fwd" : "back";
   for (const t of TABS) {
     const btn = $(`#tabbtn-${t}`);
     const panel = $(`#tab-${t}`);
@@ -587,7 +589,39 @@ export function switchTab(tab, { focus = true } = {}) {
   if (location.hash.replace("#", "") !== tab) history.replaceState(null, "", `#${tab}`);
   try { modules[tab].onShow?.(); } catch (err) { reportGlobalError(`show:${tab}`, err); }
   if (focus && prev !== tab) window.scrollTo({ top: 0, behavior: "auto" });
+  toTopUpdate?.();
   moveTabInk();
+}
+
+/* ---------- ปุ่มกลับขึ้นด้านบน (รายการยาว ๆ เช่น ประวัติ / SOAP) ---------- */
+let toTopUpdate = null;
+function setupToTop() {
+  if ($("#toTopBtn")) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "toTopBtn";
+  btn.className = "to-top no-print no-present";
+  btn.setAttribute("aria-label", "กลับขึ้นด้านบน");
+  btn.title = "กลับขึ้นด้านบน";
+  btn.innerHTML = `<span aria-hidden="true">↑</span>`;
+  btn.hidden = true;
+  document.body.appendChild(btn);
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    // ไม่แสดงที่แท็บบันทึก (มีแถบบันทึกเคสอยู่แล้ว) และแสดงเมื่อเลื่อนลงเกิน ~1.5 หน้าจอ
+    const show = state.mode !== "login" && state.activeTab !== "log" && window.scrollY > window.innerHeight * 1.5;
+    if (btn.hidden === !show) return;
+    btn.hidden = !show;
+  };
+  window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+  btn.addEventListener("click", () => {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    try { $("#mainContent")?.focus({ preventScroll: true }); } catch { /* ignore */ }
+    btn.hidden = true;
+  });
+  toTopUpdate = update;
 }
 
 /* ---------- แถบไฮไลต์แท็บที่เลือก: เลื่อนไหลจากแท็บเดิมไปแท็บใหม่ ---------- */
@@ -667,6 +701,7 @@ function bindShell() {
     }
   });
   $("#exitPresentBtn").addEventListener("click", exitPresentation);
+  setupToTop();
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") exitPresentation(); });
   document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) exitPresentation(); });
   window.addEventListener("hashchange", () => {

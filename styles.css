@@ -610,7 +610,7 @@ body {
 .action-bar { background: rgba(255, 255, 255, .86); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); }
 .ql-progress { grid-column: 1 / -1; display: flex; align-items: center; gap: .6rem; min-height: 28px; font-size: .78rem; color: #475569; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 .ql-progress-track { flex: 0 0 5.5rem; height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
-.ql-progress-fill { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--c-brand), var(--c-primary)); transition: width .3s var(--ease-snappy); }
+.ql-progress-fill { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--c-brand), var(--c-primary)); width: 100%; transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ease-snappy); }
 .ql-progress.is-complete { color: var(--c-ok); font-weight: 700; }
 .ql-progress.is-complete .ql-progress-fill { background: var(--c-ok); }
 .ql-progress-track { flex-shrink: 1; min-width: 2.5rem; }
@@ -695,8 +695,8 @@ body { text-rendering: optimizeLegibility; }
 :focus-visible { outline: 3px solid rgba(14, 124, 120, .45); outline-offset: 2px; }
 
 /* เปลี่ยนแท็บ: ค่อย ๆ ชัดขึ้นพร้อมเลื่อนขึ้นเล็กน้อย */
-@keyframes panelIn { from { opacity: 0; transform: translateY(12px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
-.tab-panel:not([hidden]) { animation: panelIn .42s var(--ease-out-expo) both; }
+@keyframes panelIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.tab-panel:not([hidden]) { animation: panelIn .2s var(--ease-out-expo) both; }
 
 /* แท็บ (จอใหญ่) */
 .tab-btn { display: inline-flex; align-items: center; gap: .4rem; position: relative; }
@@ -1066,7 +1066,7 @@ body { text-rendering: optimizeLegibility; }
 .ql-follow-chip { flex: 0 0 auto; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: .05rem; min-height: 2.75rem; padding: .35rem .65rem; border-radius: .8rem; border: 1px solid #fcd34d; background: #fff; text-align: left; transition: background-color .15s, border-color .15s, transform .1s; }
 .ql-follow-chip:active { transform: scale(0.97); }
 .ql-follow-an { font-size: .85rem; font-weight: 800; color: #1e293b; }
-.ql-follow-meta { font-size: .7rem; color: #64748b; white-space: nowrap; }
+.ql-follow-meta { font-size: .7rem; color: #475569; white-space: nowrap; }
 .ql-follow-chip.has-adr { border-color: #fda4af; }
 .ql-follow-chip.is-current { background: var(--c-brand-50); border-color: var(--c-primary); box-shadow: 0 0 0 2px var(--c-brand-200); }
 .ql-follow-more { justify-content: center; font-size: .8rem; font-weight: 700; color: var(--c-primary-2); }
@@ -1239,8 +1239,9 @@ ol.guide-list { list-style: decimal; }
 .smart-entry { position: relative; isolation: isolate; border: 1.5px solid transparent;
   background: linear-gradient(#fff, #fff) padding-box,
     conic-gradient(from var(--se-angle), #10A79E, #7dd3fc, #f5a98c, #a78bfa, #10A79E) border-box;
-  animation: seSpin 9s linear infinite; }
-.smart-entry:focus-within { animation-duration: 3.2s; box-shadow: 0 10px 30px -12px rgba(16, 167, 158, .45); }
+  animation: seSpin 3.2s linear infinite paused; }
+/* หมุนกรอบเฉพาะตอนกำลังใช้กล่อง — ตอนว่างหยุดนิ่ง (ไม่วาดจอซ้ำตลอดเวลา ประหยัดแบต/CPU) */
+.smart-entry:focus-within { animation-play-state: running; box-shadow: 0 10px 30px -12px rgba(16, 167, 158, .45); }
 @keyframes seSpin { to { --se-angle: 360deg; } }
 .se-ico { background: linear-gradient(135deg, #fef3c7, #ccfbf1); }
 .se-box { position: relative; margin-top: .5rem; border-radius: 1rem; background: #f8fafc; border: 1px solid #e2e8f0; transition: border-color var(--dur-fast), background-color var(--dur-fast), box-shadow var(--dur-fast); }
@@ -1362,3 +1363,31 @@ body.report-open { overflow: hidden; }
   .rp-sheet { width: auto; margin: 0; padding: 0; box-shadow: none; border-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) { #reportView { animation: none; } .co-box > summary::before { transition: none; } }
+
+/* ===== บันทึกเร็ว & ถูกต้อง (ตรวจ UX รอบ ธ.ค. 69) ===== */
+/* เปิดแป้นมือถือ / แถบบันทึกลอย: เผื่อพื้นที่ด้านล่างไม่ให้ช่องที่กำลังกรอกถูกบัง */
+@media (max-width: 639px) {
+  html:has(#tab-log:not([hidden])) { scroll-padding-bottom: calc(var(--nav-h) + 8.5rem + var(--safe-bottom)); }
+  html.kb-open:has(#tab-log:not([hidden])) { scroll-padding-bottom: 5rem; }
+  /* กล่องประวัติ AN: ปุ่มเรียงแถวเดียวเลื่อนข้างได้ (ไม่ดันช่อง Ward/ยา ลงไปไกล) */
+  .an-acts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -.25rem; padding: .1rem .25rem .2rem; scroll-snap-type: x proximity; }
+  .an-acts::-webkit-scrollbar { display: none; }
+  .an-acts > .btn { flex: none; scroll-snap-align: start; }
+  /* เคสรอติดตาม: แสดง 1 รายการ (ตัวที่ตรงกับยาที่กรอกขึ้นก่อน) + ปุ่มดูทั้งหมด */
+  .ql-pend:not(.show-all) .ql-pend-item:nth-child(n+2) { display: none; }
+}
+.ql-pend-more { display: none; margin-top: .4rem; min-height: 2.5rem; width: 100%; border-radius: .7rem; border: 1px dashed #fcd34d; background: #fff; font-size: .8rem; font-weight: 700; color: #92400e; }
+@media (max-width: 639px) { .ql-pend-more { display: block; } }
+.an-ward-note { margin-top: .35rem; font-size: .8rem; font-weight: 600; color: #065f46; }
+/* สวิตช์: ขยายพื้นที่แตะเป็น ~44px โดยไม่เปลี่ยนขนาดที่เห็น */
+.switch::before { content: ""; position: absolute; inset: -9px -6px; }
+/* จอสัมผัส: ปุ่มที่ใช้บ่อยในฟอร์มบันทึกใหญ่พอสำหรับนิ้ว */
+@media (pointer: coarse) {
+  .log-form .snippet-chip, #tab-log .snippet-chip { min-height: 2.5rem; }
+  .log-form .seg-btn { min-height: 2.75rem; }
+  #qlStepToggle, #qlResetBtn, .smart-entry .btn, .se-mic { min-height: 2.75rem; }
+  .se-mic { width: 2.75rem; }
+  .ql-miss-pill { min-height: 2rem; padding-inline: .75rem; }
+  .an-acts > .btn { min-height: 2.75rem; }
+  .ql-pend-acts .btn { min-height: 2.5rem; }
+}

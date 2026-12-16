@@ -215,7 +215,7 @@ export function createLogForm(root, opts = {}) {
         <div class="ctx-pair grid grid-cols-2 gap-3">
           <div>
             <label class="field-label" for="${p}-date">วันที่ให้บริการ<span class="req">*</span></label>
-            <input id="${p}-date" type="date" class="field tabular-nums" required />
+            <input id="${p}-date" type="date" class="field tabular-nums" enterkeyhint="next" required />
           </div>
           <div>
             <label class="field-label" for="${p}-an">AN<span class="req">*</span></label>
@@ -356,12 +356,12 @@ export function createLogForm(root, opts = {}) {
             </div>
             <div>
               <label class="field-label" for="${p}-conote">หลักฐาน / ค่าที่ติดตาม</label>
-              <input id="${p}-conote" type="text" class="field" maxlength="200" autocomplete="off" placeholder="เช่น INR 2.6 เข้าเป้า, DTX 140–180, ผื่นยุบใน 3 วัน" />
+              <input id="${p}-conote" type="text" class="field" maxlength="200" autocomplete="off" enterkeyhint="next" placeholder="เช่น INR 2.6 เข้าเป้า, DTX 140–180, ผื่นยุบใน 3 วัน" />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="field-label" for="${p}-cost">มูลค่าที่ประหยัดได้ <span class="font-normal text-slate-500">(บาท)</span></label>
-                <input id="${p}-cost" type="text" inputmode="numeric" class="field tabular-nums" maxlength="10" autocomplete="off" placeholder="เช่น 1200" />
+                <input id="${p}-cost" type="text" inputmode="numeric" class="field tabular-nums" maxlength="10" autocomplete="off" enterkeyhint="done" placeholder="เช่น 1200" />
               </div>
               <div>
                 <span class="field-label">ประเภท</span>
@@ -410,6 +410,7 @@ export function createLogForm(root, opts = {}) {
       inp.removeAttribute("aria-invalid");
       filled.push(k);
     }
+    if (filled.length) setTimeout(() => afterPointer(refreshRiskSuggest), 0);
     if (filled.length && source === "history") {
       el.ptHint.textContent = "↺ เติมอายุ/น้ำหนัก/CrCl จากบันทึกล่าสุดของ AN นี้ — ตรวจสอบค่าก่อนบันทึก";
       el.ptHint.hidden = false;
@@ -438,6 +439,7 @@ export function createLogForm(root, opts = {}) {
     if (!el.xdrugs) return;
     el.xdrugs.innerHTML = model.extraDrugs.map((d, i) => `<button type="button" class="snippet-chip xdrug-chip" data-xdel="${i}" title="แตะเพื่อนำ ${escapeHtml(d)} ออก" aria-label="นำ ${escapeHtml(d)} ออก">💊 ${escapeHtml(d)} <span aria-hidden="true">✕</span></button>`).join("");
     el.xdrugAdd.textContent = model.extraDrugs.length ? "＋ เพิ่มยาอีก" : "＋ เพิ่มยาอื่น (ปัญหาเดียวกัน)";
+    setTimeout(() => afterPointer(refreshRiskSuggest), 0);
   }
   /** ย้ายยาในช่องชื่อยาไปเป็นรายการ แล้วล้างช่องให้พิมพ์ยาตัวถัดไป */
   function addExtraDrug() {
@@ -469,7 +471,30 @@ export function createLogForm(root, opts = {}) {
     for (const t of [...model.riskTags, ...model.drpCategories]) (SUGGESTED_INTERVENTIONS[t] ?? []).forEach((v) => s.add(v));
     return s;
   };
-  const renderRisk = () => renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", onChange: () => { renderInt(); renderTech(); renderDetails(); } });
+  /* แท็กความเสี่ยงที่แนะนำจากข้อมูลที่กรอก (อายุ / CrCl / ชื่อยา) — แสดงเส้นประ "แนะนำ" ไม่เลือกให้เอง */
+  const RISK_DRUG_HINTS = [
+    ["WARFARIN", /warfarin|orfarin|enoxaparin|clexane|heparin|fondaparinux|rivaroxaban|apixaban|dabigatran|edoxaban/i],
+    ["INSULIN", /insulin|actrapid|mixtard|humulin|novorapid|novomix|lantus|levemir|glargine|detemir|aspart|lispro|\bnph\b|\bri\b/i],
+    ["AMS", /cillin|\bcef|ceph|penem|mycin|micin|floxacin|cycline|metronidazole|co-?trimoxazole|bactrim|colistin|fosfomycin|linezolid|tazobactam|sulbactam|tazocin|vancomycin|teicoplanin|tigecycline|aztreonam/i],
+    ["NTI", /digoxin|phenytoin|theophylline|aminophylline|lithium|vancomycin|gentamicin|amikacin|carbamazepine|valpro|cyclosporin|ciclosporin|tacrolimus|warfarin|phenobarb/i],
+  ];
+  function riskSuggest() {
+    const out = new Set();
+    const age = ptVal("age"), crcl = ptVal("crcl");
+    if (age !== null) { if (age >= 60) out.add(RISK.GERI); if (age < 15) out.add(RISK.PEDS); }
+    if (crcl !== null && crcl < 60) out.add(RISK.RENAL);
+    const names = drugList().join(" ");
+    if (names) for (const [k, re] of RISK_DRUG_HINTS) if (re.test(names)) out.add(RISK[k]);
+    return out;
+  }
+  let riskSugKey = "";
+  const renderRisk = () => {
+    const sug = riskSuggest();
+    riskSugKey = [...sug].sort().join("|");
+    renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", suggested: sug, onChange: () => { renderInt(); renderTech(); renderDetails(); } });
+  };
+  /** วาดแท็กใหม่เฉพาะเมื่อชุดที่แนะนำเปลี่ยน (ไม่วาดทุกการพิมพ์) */
+  const refreshRiskSuggest = () => { if ([...riskSuggest()].sort().join("|") !== riskSugKey) renderRisk(); };
   const renderDrp = () => { renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); renderDetails(); renderTemplates(); } }); renderDetails(); renderTemplates(); };
 
   /* ---------- แม่แบบข้อความตาม DRP ที่เลือก ---------- */
@@ -1008,6 +1033,10 @@ export function createLogForm(root, opts = {}) {
     el.drugDym.innerHTML = sug ? `หมายถึง <button type="button" class="drug-dym-btn" data-dym="${escapeHtml(sug)}">${escapeHtml(sug)}</button> ใช่ไหม? <span class="text-slate-500">(แตะเพื่อแก้ — ชื่อตรงรายการช่วยให้สถิติไม่แยก)</span>` : "";
   };
   el.drug.addEventListener("input", debounce(renderDym, 300));
+  // แท็กแนะนำ: อัปเดตเมื่อชื่อยา / อายุ / CrCl เปลี่ยน
+  const riskSugDebounced = debounce(() => afterPointer(refreshRiskSuggest), 250);
+  [el.drug, el.age, el.crcl].forEach((n) => n.addEventListener("input", riskSugDebounced));
+  el.drug.addEventListener("change", riskSugDebounced);
   el.drug.addEventListener("blur", () => {
     const c = canonDrugName(el.drug.value);
     if (c && c !== el.drug.value) { el.drug.value = c; el.drug.dispatchEvent(new Event("input", { bubbles: true })); }
@@ -1091,6 +1120,7 @@ export function createLogForm(root, opts = {}) {
     dateManual = !!v.serviceDate && v.serviceDate !== getTodayLocalDateString();
     el.an.value = v.an ?? "";
     el.ward.dataset.pending = v.ward ?? "";
+    delete el.ward.dataset.auto;
     el.ward.value = v.ward ?? "";
     el.pharm.value = v.pharmacistName ?? "";
     el.drug.value = v.drugName ?? "";
@@ -1404,7 +1434,7 @@ export function init(appCtx) {
   });
   fEl.drug.addEventListener("change", checkAllergyDrug);
   fEl.drug.addEventListener("input", debounce(checkAllergyDrug, 400));
-  fEl.ward.addEventListener("change", () => { if (fEl.ward.value) setLastWard(fEl.ward.value); scheduleFollow(); });
+  fEl.ward.addEventListener("change", () => { delete fEl.ward.dataset.auto; if (fEl.ward.value) setLastWard(fEl.ward.value); scheduleFollow(); });
 
   // ฉบับร่างอัตโนมัติ: ทุกการพิมพ์/แตะชิปในฟอร์ม → บันทึกร่างในเครื่อง (หน่วง 500ms)
   const fields = document.getElementById("quickLogFields");
@@ -1419,6 +1449,8 @@ export function init(appCtx) {
     const t = e.target;
     if (!(t instanceof HTMLInputElement) || ["checkbox", "radio", "button", "submit"].includes(t.type)) return;
     e.preventDefault();
+    if (t === fEl.coNote) { fEl.cost?.focus(); return; }
+    if (t === fEl.cost) { t.blur(); return; }
     const order = [fEl.date, fEl.an, fEl.ward, fEl.pharm, fEl.drug, fEl.values, fEl.note];
     const i = order.indexOf(t);
     if (i < 0) return;
@@ -1574,7 +1606,7 @@ function updateProgress() {
   const items = requiredStatus();
   const done = items.filter((i) => i.ok).length;
   const missing = items.filter((i) => !i.ok).map((i) => i.label);
-  btn.querySelector(".ql-progress-fill").style.width = `${Math.round((done / items.length) * 100)}%`;
+  btn.querySelector(".ql-progress-fill").style.transform = `scaleX(${(done / items.length).toFixed(3)})`;
   btn.querySelector(".ql-progress-text").textContent = missing.length ? `ครบ ${done}/${items.length} · ขาด` : "✓ ครบทุกช่องบังคับ — พร้อมบันทึก";
   const box = btn.querySelector(".ql-miss");
   const key = missing.join("|");
@@ -1813,6 +1845,7 @@ function applyDefaults({ onlyEmpty = false } = {}) {
   if ((!onlyEmpty || !f.ward.value) && last && isWardAllowed(last)) {
     f.ward.dataset.pending = last;
     form.renderMasterOptions();
+    f.ward.dataset.auto = "last"; // เติมจาก Ward ที่ใช้ครั้งก่อน — ประวัติ AN แทนที่ได้
   }
 }
 
@@ -1866,7 +1899,45 @@ function watchKeyboard(fields) {
   vv.addEventListener("resize", update);
   window.addEventListener("orientationchange", () => { base = 0; setTimeout(() => { base = vv.height; update(); }, 400); });
   fields.addEventListener("focusin", () => setTimeout(update, 250));
+  // ช่องที่กำลังกรอกต้องไม่ถูกแถบบันทึก/เมนูล่าง/หัวแอปบัง (รอแป้นพิมพ์เปิดเสร็จก่อน)
+  fields.addEventListener("focusin", (e) => keepInViewSoon(e.target, 320));
   fields.addEventListener("focusout", () => setTimeout(update, 120));
+}
+/** เหมือน keepInView แต่รอให้จอหยุดเลื่อนก่อน (ไม่ขัดการเลื่อนนุ่ม ๆ ที่กำลังทำอยู่ เช่น พาไปช่องที่ขาด) */
+function keepInViewSoon(node, delay = 0) {
+  let last = NaN, tries = 0;
+  const tick = () => {
+    if (document.activeElement !== node) return;
+    if (window.scrollY !== last && tries++ < 12) { last = window.scrollY; setTimeout(tick, 110); return; }
+    keepInView(node);
+  };
+  setTimeout(tick, delay);
+}
+/** เลื่อนจอให้เห็นช่อง node ทั้งช่อง เมื่อถูกแถบลอย (หัวแอป / แถบบริบท / แถบบันทึก / เมนูล่าง) บังอยู่ */
+function keepInView(node) {
+  if (!node?.isConnected || state.activeTab !== "log") return;
+  const r = node.getBoundingClientRect();
+  if (!r.height) return;
+  const vv = window.visualViewport;
+  const vTop = vv ? vv.offsetTop : 0;
+  let top = vTop, bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  for (const sel of ["#appHeader", "#qlCtxBar", "#quickLogForm .action-bar", "#tabNav"]) {
+    const bar = document.querySelector(sel);
+    if (!bar || bar.hidden) continue;
+    const pos = getComputedStyle(bar).position;
+    if (pos !== "fixed" && pos !== "sticky") continue;
+    const c = bar.getBoundingClientRect();
+    if (!c.height || getComputedStyle(bar).opacity === "0" || getComputedStyle(bar).visibility === "hidden") continue;
+    const mid = vTop + (vv ? vv.height : window.innerHeight) / 2;
+    if (c.top < mid) top = Math.max(top, c.bottom); // แถบด้านบน (หัวแอป / แถบบริบท)
+    else bottom = Math.min(bottom, c.top); // แถบด้านล่าง (แถบบันทึก / เมนูล่าง)
+  }
+  const pad = 12;
+  const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  let dy = 0;
+  if (r.bottom > bottom - pad) dy = r.bottom - bottom + pad;
+  if (r.top - dy < top + pad) dy = r.top - top - pad;
+  if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: smooth ? "smooth" : "auto" });
 }
 /** AN ของ รพ. เป็นตัวเลขล้วน (≥ 95% จากบันทึกที่มี อย่างน้อย 10 ราย) → แป้นตัวเลข (พิมพ์ย่อด้วยจุดได้ เช่น 69.4948) */
 function updateAnKeypad() {
@@ -1938,12 +2009,14 @@ function renderPend() {
   const box = form?.el.pend;
   if (!box) return;
   const an = committedAn(form.el.an);
-  const list = openPendingOf(an).slice(0, 4);
   const drugs = form.drugList();
+  const isMatch = (l) => drugs.some((d) => drugMatches(l.drugName, d));
+  const list = openPendingOf(an).slice(0, 4).sort((a, b) => Number(isMatch(b)) - Number(isMatch(a)));
   // วาดใหม่เฉพาะเมื่อรายการ/ยาที่ตรงเปลี่ยน (ไม่ทำให้ปุ่มที่กำลังกดหาย)
   const key = list.map((l) => `${l.id}:${drugs.some((d) => drugMatches(l.drugName, d)) ? 1 : 0}`).join("|");
   if (box.dataset.key === key) return;
   box.dataset.key = key;
+  box.classList.remove("show-all");
   box.hidden = !list.length;
   if (!list.length) { box.innerHTML = ""; return; }
   box.innerHTML = `<p class="ql-pend-title">⏳ เคสรอติดตามผลของ AN ${escapeHtml(an)} — ถ้าวันนี้เป็นการ<b>ติดตามผลเคสเดิม</b> ให้อัปเดตผลที่นี่ (ไม่ต้องบันทึกเคสใหม่ ป้องกันนับซ้ำ)</p>
@@ -1953,9 +2026,17 @@ function renderPend() {
         <button type="button" class="btn btn-sm btn-soft" data-pres="Accepted" data-pid="${escapeHtml(l.id)}">✓ ยอมรับ</button>
         <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-pres="Modified" data-pid="${escapeHtml(l.id)}">≈ บางส่วน</button>
         <button type="button" class="btn btn-sm btn-danger" data-pres="Rejected" data-pid="${escapeHtml(l.id)}">✕ ไม่ยอมรับ</button>
-      </span></li>`).join("")}</ul>`;
+      </span></li>`).join("")}</ul>${list.length > 1 ? `<button type="button" class="ql-pend-more" data-pmore aria-expanded="false">ดูเคสรอติดตามทั้งหมด (${list.length})</button>` : ""}`;
 }
 async function onPendClick(e) {
+  const more = e.target.closest("[data-pmore]");
+  if (more) {
+    const box = form.el.pend;
+    const open = !box.classList.toggle("show-all") ? false : true;
+    more.setAttribute("aria-expanded", String(open));
+    more.textContent = open ? "ย่อรายการ" : `ดูเคสรอติดตามทั้งหมด (${box.querySelectorAll(".ql-pend-item").length})`;
+    return;
+  }
   const b = e.target.closest("[data-pres]");
   if (!b) return;
   const log = state.pendingLogs.find((l) => l.id === b.dataset.pid);
@@ -2022,6 +2103,25 @@ async function lookupAn() {
     return;
   }
   const latest = logs[logs.length - 1];
+  // Ward ว่าง (หรือเป็นแค่ Ward ที่ใช้ครั้งก่อนซึ่งระบบเติมไว้) → ใช้ Ward ล่าสุดของ AN นี้ให้เลย
+  const wEl = form.el.ward;
+  let wardNote = "";
+  if (latest.ward && isWardAllowed(latest.ward) && wEl.value !== latest.ward && (!wEl.value || wEl.dataset.auto === "last")) {
+    const wasFocused = document.activeElement === wEl;
+    wEl.value = "";
+    wEl.dataset.pending = latest.ward;
+    form.renderMasterOptions();
+    wEl.dataset.auto = "history";
+    wEl.removeAttribute("aria-invalid");
+    setLastWard(latest.ward);
+    wEl.dispatchEvent(new Event("input", { bubbles: true })); // อัปเดตความคืบหน้า/ฉบับร่าง (ไม่ใช่ change: ไม่นับเป็นผู้ใช้เลือกเอง)
+    scheduleFollow();
+    wardNote = `<p class="an-ward-note">✓ เติม Ward เดิมให้แล้ว: <b>${escapeHtml(latest.ward)}</b> — เปลี่ยนได้ถ้าผู้ป่วยย้ายหอ</p>`;
+    if (wasFocused) {
+      const f = form.el;
+      [f.pharm, f.drug].find((n) => !n.value.trim())?.focus();
+    }
+  }
   const pending = logs.filter((l) => l.outcomeStatus === "Pending").length;
   const today = getTodayLocalDateString();
   const todayCount = logs.filter((l) => l.serviceDate === today).length;
@@ -2037,10 +2137,10 @@ async function lookupAn() {
             ล่าสุด ${escapeHtml(formatServiceDate(latest.serviceDate))} • ${escapeHtml(latest.ward || "-")} • ${escapeHtml(latest.pharmacistName || "-")}<br />
             ${escapeHtml(latest.drugName || "-")} — ${escapeHtml(latest.drpCategories.join(", ") || "-")}
             <span class="badge ${om.badge} ml-1">${escapeHtml(om.short)}</span>
-          </p>
+          </p>${wardNote}
         </div>
       </div>
-      <div class="mt-2 flex flex-wrap gap-2">
+      <div class="an-acts mt-2 flex flex-wrap gap-2">
         <button type="button" class="btn btn-amber btn-sm" data-act="thread">🧵 ดูประวัติเคสนี้ (AN Thread)</button>
         <button type="button" class="btn btn-ghost btn-sm" data-act="soap">📝 เขียน SOAP ของ AN นี้</button>
         ${latest.drugName ? `<button type="button" class="btn btn-ghost btn-sm" data-act="copy">📋 ใช้ข้อมูลเดิม: ${escapeHtml(latest.drugName)}${latest.drpCategories.length ? " + DRP" : ""}</button>` : ""}
@@ -2048,6 +2148,8 @@ async function lookupAn() {
       </div>
     </div>`;
   banner.querySelector('[data-act="thread"]')?.addEventListener("click", () => ctx.openAnThread?.(an));
+  // กล่องประวัติโผล่ทีหลัง → ดันช่องที่กำลังกรอกลงไปใต้แถบบันทึกได้ จึงเลื่อนให้เห็นอีกครั้ง
+  { const a = document.activeElement; if (a && document.getElementById("quickLogFields")?.contains(a)) keepInViewSoon(a, 60); }
   banner.querySelector('[data-act="soap"]')?.addEventListener("click", () => ctx.openSoapForm?.({ preset: { an, ward: form.el.ward.value || latest.ward } }));
   checkAllergyDrug();
   banner.querySelector('[data-act="copy"]')?.addEventListener("click", () => {

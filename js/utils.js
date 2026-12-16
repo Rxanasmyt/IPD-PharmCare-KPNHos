@@ -630,7 +630,7 @@ const FIRESTORE_ERRORS = {
 };
 export function mapFirebaseError(err, fallback = "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง") {
   const code = str(err?.code).toLowerCase();
-  if (code === "already-resolved") return str(err?.message) || "เคสนี้มีผู้อัปเดตผลไปแล้ว";
+  if (code === "already-resolved" || code === "note-full") return str(err?.message) || fallback;
   if (!code) {
     const msg = str(err?.message);
     if (/firebase-not-configured/.test(msg)) return "ยังไม่ได้ตั้งค่า firebaseConfig ใน js/firebase.js";

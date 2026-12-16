@@ -359,7 +359,13 @@ export function resolvePending(id, status, prev = null, reason = "") {
     const d = new Date();
     const head = `${note ? "\n" : ""}[ติดตามผล ${d.getDate()}/${d.getMonth() + 1}: ${status === "Rejected" ? "ไม่ยอมรับ" : "ยอมรับบางส่วน"}] `;
     const room = RESOLVE_NOTE_MAX - note.length - head.length;
-    if (room > 0) changes.clinicalNote = note + head + r.slice(0, room);
+    // รายละเอียดเดิมเกือบเต็ม → แจ้งผู้ใช้ (เดิมเหตุผลถูกตัด/ทิ้งเงียบ ๆ แต่สถานะยังถูกอัปเดต)
+    if (room < r.length) {
+      return Promise.reject(Object.assign(new Error(room > 0
+        ? `รายละเอียดของเคสนี้เหลือที่ว่างอีก ${room} ตัวอักษร — กรุณาย่อเหตุผล (ยังไม่ได้อัปเดตผล)`
+        : `รายละเอียดของเคสนี้เต็ม ${RESOLVE_NOTE_MAX.toLocaleString()} ตัวอักษรแล้ว — กด ✏️ แก้ไข เพื่อย่อรายละเอียดก่อน หรืออัปเดตผลโดยไม่ระบุเหตุผล (ยังไม่ได้อัปเดตผล)`), { code: "note-full" }));
+    }
+    changes.clinicalNote = note + head + r;
   }
   return updateLog(id, changes, fresh ?? prev, "resolve");
 }

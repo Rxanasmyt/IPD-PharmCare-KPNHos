@@ -1426,3 +1426,19 @@ body.report-open { overflow: hidden; }
 #appShell, .modal-root, #reportView, #qlCtxBar, #toastContainer { overflow-wrap: anywhere; }
 #appShell table, .modal-root table, #reportView table { overflow-wrap: break-word; }
 .snippet-chip, .chip, .badge, .co-tag { max-width: 100%; }
+
+/* ตัวอักษรใหญ่ (ตั้งค่าขนาดตัวอักษรของเครื่อง) — ปุ่มกลมบนหัวไม่ถูกบีบเป็นวงรี และอักษรย่อชื่อไม่ตกบรรทัด */
+#appHeader .btn-icon { flex-shrink: 0; }
+#accountInitials { white-space: nowrap; }
+#appHeader .app-logo + .min-w-0 { overflow: hidden; } /* พื้นที่ชื่อแอปเหลือน้อย → ตัดป้าย DEMO แทนการทับปุ่ม */
+
+/* โหมดความคมชัดสูง (Windows High Contrast / forced colors) — สีพื้นหลังถูกล้าง จึงต้องบอกสถานะ "ที่เลือกอยู่" ด้วยสีระบบ */
+@media (forced-colors: active) {
+  .tab-btn[aria-selected="true"], .seg-btn[aria-pressed="true"], .seg-btn[aria-selected="true"], .chip[aria-pressed="true"], .chip.is-active {
+    forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight !important;
+  }
+  .tab-btn[aria-selected="true"] *:not(.badge) { color: HighlightText !important; }
+  .tab-btn[aria-selected="true"] .badge { forced-color-adjust: none; background: Canvas !important; color: CanvasText !important; border: 1px solid CanvasText; }
+  .switch { border: 1px solid ButtonText; }
+  .switch[aria-checked="true"] { forced-color-adjust: none; background: Highlight; }
+}

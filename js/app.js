@@ -24,6 +24,7 @@ import * as Today from "./today.js";
 import { startIdleWatch, stopIdleWatch } from "./idle-logout.js";
 import * as Dashboard from "./dashboard.js";
 import * as Settings from "./settings-admin.js";
+import * as Notify from "./notify.js";
 
 const TABS = ["log", "today", "history", "soap", "dashboard", "settings"];
 const modules = { log: QuickLog, today: Today, history: History, soap: Soap, dashboard: Dashboard, settings: Settings };
@@ -289,6 +290,7 @@ function initModulesOnce() {
   for (const key of TABS) {
     try { modules[key].init?.(appCtx); } catch (err) { reportGlobalError(`init:${key}`, err); }
   }
+  try { Notify.init(); } catch (err) { reportGlobalError("init:notify", err); }
 }
 
 /** ล้างทุกอย่างของ session ปัจจุบัน (listener, state, modal, chart, form) */
@@ -300,6 +302,7 @@ function teardownSession(opts = {}) {
   for (const key of TABS) {
     try { modules[key].onSessionEnd?.(); } catch (err) { logDiagnostic(`sessionEnd:${key}`, err); }
   }
+  try { Notify.onSessionEnd(); } catch (err) { logDiagnostic("sessionEnd:notify", err); }
   resetSessionState();
   emit("logs");
   emit("master");
@@ -317,6 +320,7 @@ function startSession() {
   for (const key of TABS) {
     try { modules[key].onSessionStart?.(); } catch (err) { reportGlobalError(`sessionStart:${key}`, err); }
   }
+  try { Notify.onSessionStart(); } catch (err) { reportGlobalError("sessionStart:notify", err); }
   const fromHash = location.hash.replace("#", "");
   switchTab(TABS.includes(fromHash) ? fromHash : state.activeTab || "log", { focus: false });
   renderSyncStatus();

@@ -8,11 +8,11 @@
  * ===================================================================== */
 
 import { fb } from "./firebase.js";
-import { COLLECTIONS, MASTER_DOC_ID, DEFAULT_MASTER_DATA, HISTORY_PAGE_SIZE, DEFAULT_PERMISSIONS, DRP_CATEGORIES } from "./constants.js";
+import { COLLECTIONS, MASTER_DOC_ID, DEFAULT_MASTER_DATA, HISTORY_PAGE_SIZE, DEFAULT_PERMISSIONS, DRP_CATEGORIES, CLINICAL_OUTCOMES, COST_TYPES, COST_MAX, PATIENT_LIMITS } from "./constants.js";
 import {
   state, emit, on, registerListener, unregisterListener, isDemo, demoStore, logDiagnostic,
 } from "./state.js";
-import { arr, str, bool, obj, settleWithin, normalizeEmail, uniq, shortId, getPeriodRange, cleanDrpDetails, cleanTechChecks } from "./utils.js";
+import { arr, str, bool, obj, settleWithin, normalizeEmail, uniq, shortId, getPeriodRange, cleanDrpDetails, cleanTechChecks, cleanRangeNum } from "./utils.js";
 import { toDateSafe } from "./firebase.js";
 
 const WRITE_ACK_TIMEOUT = 2500;
@@ -40,13 +40,29 @@ export function normalizeLog(id, data = {}, pending = false) {
     outcomeStatus: str(d.outcomeStatus) || "Pending",
     severityLevel: [1, 2, 3].includes(Number(d.severityLevel)) ? Number(d.severityLevel) : 1,
     isHighlight: bool(d.isHighlight),
+    // ตัวชี้วัดเพิ่มเติม (ไม่บังคับ — ข้อมูลเก่าไม่มีฟิลด์เหล่านี้)
+    patientAge: cleanRangeNum(d.patientAge, PATIENT_LIMITS.patientAge, 0),
+    patientWeight: cleanRangeNum(d.patientWeight, PATIENT_LIMITS.patientWeight, 1),
+    crcl: cleanRangeNum(d.crcl, PATIENT_LIMITS.crcl, 1),
+    clinicalOutcome: CLINICAL_OUTCOMES.some((o) => o.value === d.clinicalOutcome) ? d.clinicalOutcome : "",
+    clinicalOutcomeNote: str(d.clinicalOutcomeNote),
+    costSaving: cleanRangeNum(d.costSaving, [0, COST_MAX], 0),
+    costType: COST_TYPES.some((o) => o.value === d.costType) ? d.costType : "",
+    resolvedAt: d.resolvedAt ?? null,
     createdAt: d.createdAt ?? null,
     updatedAt: d.updatedAt ?? null,
     updatedByUid: str(d.updatedByUid),
     updatedByName: str(d.updatedByName),
     _pending: !!pending,
     _createdMs: toDateSafe(d.createdAt)?.getTime() ?? Date.now(),
+    _resolvedMs: toDateSafe(d.resolvedAt)?.getTime() ?? null,
   };
+}
+/** ฟิลด์เสริมที่ว่าง/null ไม่ต้องส่ง (บันทึกได้แม้ฐานข้อมูลยังใช้ rules รุ่นก่อน) */
+const OPTIONAL_LOG_FIELDS = ["patientAge", "patientWeight", "crcl", "clinicalOutcome", "clinicalOutcomeNote", "costSaving", "costType", "resolvedAt"];
+function stripEmptyOptional(payload) {
+  for (const k of OPTIONAL_LOG_FIELDS) if (payload[k] === null || payload[k] === undefined || payload[k] === "") delete payload[k];
+  return payload;
 }
 export function normalizeSoap(id, data = {}, pending = false) {
   const d = obj(data);
@@ -81,7 +97,17 @@ export function normalizeMaster(data) {
     wards: uniq(arr(d.wards).map(String)),
     pharmacists: uniq(arr(d.pharmacists).map(String)),
     drugs: drugs.filter((x, i) => drugs.findIndex((y) => y.name.toLowerCase() === x.name.toLowerCase()) === i),
+    admissions: cleanAdmissions(d.admissions),
   };
+}
+/** ยอดผู้ป่วยรับใหม่รายเดือน { "YYYY-MM": จำนวน } (ใช้คำนวณความครอบคลุม) */
+export function cleanAdmissions(raw) {
+  const out = {};
+  for (const [k, v] of Object.entries(obj(raw))) {
+    const n = Number(v);
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && Number.isInteger(n) && n >= 0 && n <= 100000) out[k] = n;
+  }
+  return Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
 }
 export function normalizeUser(id, data = {}) {
   const d = obj(data);
@@ -300,6 +326,8 @@ export async function createLog(input) {
   const payload = { ...input };
   if (!Object.keys(payload.drpDetails ?? {}).length) delete payload.drpDetails;
   if (!arr(payload.techChecks).length) delete payload.techChecks;
+  delete payload.resolvedAt; // เวลาได้ผลตอบรับนับเฉพาะเคสที่เริ่มจาก Pending
+  stripEmptyOptional(payload);
   const audit = (id) => writeAudit("logs", id, payload.an, "create");
   if (isDemo()) {
     const now = new Date();
@@ -330,17 +358,26 @@ export async function updateLog(id, changes, prev = null, action = "update") {
   const actor = actorInfo();
   const stamp = { updatedByUid: actor.uid, updatedByName: actor.name };
   const before = prev ?? state.logs.find((l) => l.id === id) ?? state.pendingLogs.find((l) => l.id === id);
+  // ระยะเวลาติดตามผล: บันทึกเวลาที่เคส Pending ได้ผลตอบรับ (ครั้งแรกเท่านั้น)
+  const resolving = before?.outcomeStatus === "Pending" && changes.outcomeStatus && changes.outcomeStatus !== "Pending" && !before?.resolvedAt;
+  changes = { ...changes };
+  delete changes.resolvedAt;
+  // ช่องเสริมที่ถูกล้างในการแก้ไข → ลบออกจากเอกสาร (ไม่ต้องแตะถ้าเดิมก็ไม่มี)
+  const cleared = OPTIONAL_LOG_FIELDS.filter((k) => k !== "resolvedAt" && k in changes && (changes[k] === null || changes[k] === "") );
+  cleared.forEach((k) => { if (before?.[k] === null || before?.[k] === "" || before?.[k] === undefined) delete changes[k]; });
   const audit = () => writeAudit("logs", id, before?.an ?? changes.an, action, { changes: auditChanges(changes, before) });
   if (isDemo()) {
     const i = demoStore.logs.findIndex((l) => l.id === id);
     if (i < 0) throw Object.assign(new Error("not found"), { code: "not-found" });
-    demoStore.logs[i] = { ...demoStore.logs[i], ...changes, ...stamp, updatedAt: new Date() };
+    demoStore.logs[i] = { ...demoStore.logs[i], ...changes, ...stamp, updatedAt: new Date(), ...(resolving ? { resolvedAt: new Date() } : {}) };
     emit("demo:logs-changed");
     audit();
     return { id, status: "synced" };
   }
-  const { doc, updateDoc, serverTimestamp } = F();
-  const res = await trackWrite(updateDoc(doc(fb.db, COLLECTIONS.LOGS, id), { ...changes, ...stamp, updatedAt: serverTimestamp() }), id, "แก้ไขเคส");
+  const { doc, updateDoc, serverTimestamp, deleteField } = F();
+  const fsChanges = { ...changes };
+  for (const k of Object.keys(fsChanges)) if (OPTIONAL_LOG_FIELDS.includes(k) && (fsChanges[k] === null || fsChanges[k] === "")) fsChanges[k] = deleteField();
+  const res = await trackWrite(updateDoc(doc(fb.db, COLLECTIONS.LOGS, id), { ...fsChanges, ...stamp, updatedAt: serverTimestamp(), ...(resolving ? { resolvedAt: serverTimestamp() } : {}) }), id, "แก้ไขเคส");
   audit();
   return res;
 }
@@ -686,6 +723,10 @@ function restoreRecord(kind, raw) {
     if (!["Accepted", "Modified", "Rejected", "Pending"].includes(rest.outcomeStatus)) return null;
     if (!Object.keys(rest.drpDetails ?? {}).length) delete rest.drpDetails;
     if (!rest.techChecks.length) delete rest.techChecks;
+    const ra = toDateSafe(rest.resolvedAt);
+    delete rest._resolvedMs;
+    stripEmptyOptional(rest);
+    if (ra) rest.resolvedAt = ra; else delete rest.resolvedAt;
   } else if (rest.followUpDate && !RESTORE_DATE_RE.test(rest.followUpDate)) return null;
   const c = toDateSafe(createdAt) ?? new Date(`${rest.serviceDate}T12:00:00`);
   const u = toDateSafe(updatedAt) ?? c;
@@ -718,7 +759,7 @@ export async function restoreFromBackup(backup, onProgress) {
     const colName = kind === "logs" ? COLLECTIONS.LOGS : COLLECTIONS.SOAP;
     const existing = new Set((await getDocs(collection(fb.db, colName))).docs.map((d) => d.id));
     const todo = recs.filter((x) => (existing.has(x.id) ? (r.exists++, false) : true));
-    const toFs = (x) => ({ ...x.data, createdAt: Timestamp.fromDate(x.data.createdAt), updatedAt: Timestamp.fromDate(x.data.updatedAt) });
+    const toFs = (x) => ({ ...x.data, createdAt: Timestamp.fromDate(x.data.createdAt), updatedAt: Timestamp.fromDate(x.data.updatedAt), ...(x.data.resolvedAt ? { resolvedAt: Timestamp.fromDate(x.data.resolvedAt) } : {}) });
     for (let i = 0; i < todo.length; i += 400) {
       const chunk = todo.slice(i, i + 400);
       const batch = writeBatch(fb.db);
@@ -766,6 +807,8 @@ export function subscribeMaster() {
 }
 export async function saveMasterData(master) {
   const clean = normalizeMaster(master);
+  // ยอดรับใหม่ว่างและเดิมก็ไม่มี → ไม่ส่งฟิลด์ (บันทึกได้แม้ฐานข้อมูลยังใช้ rules รุ่นก่อน)
+  if (!Object.keys(clean.admissions).length && !Object.keys(state.masterData?.admissions ?? {}).length) delete clean.admissions;
   if (isDemo()) {
     demoStore.master = clean;
     emit("demo:master-changed");
@@ -773,7 +816,8 @@ export async function saveMasterData(master) {
   }
   const { doc, setDoc, serverTimestamp } = F();
   return trackWrite(
-    setDoc(doc(fb.db, COLLECTIONS.SETTINGS, MASTER_DOC_ID), { ...clean, updatedAt: serverTimestamp(), updatedBy: actorInfo().email }, { merge: true }),
+    // mergeFields: แทนที่ทั้งฟิลด์ (ลบเดือนออกจากยอดรับใหม่ได้ — merge ธรรมดาจะรวม map ซ้อน)
+    setDoc(doc(fb.db, COLLECTIONS.SETTINGS, MASTER_DOC_ID), { ...clean, updatedAt: serverTimestamp(), updatedBy: actorInfo().email }, { mergeFields: [...Object.keys(clean), "updatedAt", "updatedBy"] }),
     MASTER_DOC_ID, "บันทึกข้อมูลมาตรฐาน",
   );
 }

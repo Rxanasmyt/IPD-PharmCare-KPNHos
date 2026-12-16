@@ -7,13 +7,14 @@
  * ===================================================================== */
 
 import { drugCatalog } from "./formulary.js";
-import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore } from "./constants.js";
+import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore, DETECTION_SOURCES, CLINICAL_OUTCOMES, COST_TYPES, AGE_GROUPS, PENDING_OVERDUE_HOURS, SEVERITY_LEVELS } from "./constants.js";
 import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
 import {
   escapeHtml, getPeriodRange, getCurrentLocalMonthString, currentFiscalYear, currentFiscalQuarter, safePercent, formatPercent, fmtInt, uniq,
-  copyTextWithFeedback, downloadJson, fileStamp, formatServiceDate, formatHandoverLogText, outcomeMeta, mapFirebaseError,
+  copyTextWithFeedback, downloadJson, fileStamp, formatServiceDate, formatHandoverLogText, outcomeMeta, mapFirebaseError, fmtBaht, sourceMeta,
 } from "./utils.js";
 import { $, toast, renderSegmented, emptyState, setButtonLoading } from "./ui.js";
+import { openReport, closeReport } from "./report.js";
 import { watchRange, watchSoapRange, fetchAllLogs, fetchAllSoapNotes } from "./data-service.js";
 import { canExport } from "./auth-rbac.js";
 
@@ -54,6 +55,7 @@ export function init(appCtx) {
       <div class="dash-actions flex flex-wrap gap-2 no-present no-print">
         <button type="button" id="dCopy" class="btn btn-primary btn-sm">📋 คัดลอกสรุปตัวเลขรายงาน</button>
         <button type="button" id="dPresent" class="btn btn-ghost btn-sm">🖥️ โหมดนำเสนอ<span class="hidden sm:inline"> (Presentation Mode)</span></button>
+        <button type="button" id="dReport" class="btn btn-soft btn-sm">📄 รายงานพร้อมพิมพ์<span class="hidden sm:inline"> / PDF</span></button>
         <button type="button" id="dPrint" class="btn btn-ghost btn-sm">🖨️ พิมพ์</button>
         <button type="button" id="dBackup" class="btn btn-ghost btn-sm" hidden>💾 สำรองข้อมูล<span class="hidden sm:inline"> JSON (Backup)</span></button>
       </div>
@@ -87,9 +89,15 @@ export function init(appCtx) {
   });
   el.present.addEventListener("click", () => ctx.enterPresentation?.());
   el.print.addEventListener("click", () => window.print());
+  $("#dReport").addEventListener("click", () => {
+    if (!lastStats) { toast("ยังไม่มีข้อมูลสำหรับรายงาน", "warn"); return; }
+    const r = currentRange();
+    openReport({ stats: lastStats, range: r, filters: { ...filters }, demo: isDemo(), by: state.profile?.fullName || state.profile?.email || "" });
+  });
   el.backup.addEventListener("click", backupJson);
   window.addEventListener("resize", () => charts.forEach((c) => { try { c.resize(); } catch { /* ignore */ } }));
-  on("master", () => { if (state.activeTab === "dashboard") renderFilterOptions(); });
+  // ข้อมูลมาตรฐานเปลี่ยน (เช่น ยอดผู้ป่วยรับใหม่) → คำนวณความครอบคลุมใหม่
+  on("master", () => { if (state.activeTab === "dashboard") { if (rangeLoaded) renderBody(); else renderFilterOptions(); } else dirty = true; });
   on("profile", () => { if (el.backup) el.backup.hidden = !canExport(); });
 }
 
@@ -157,6 +165,7 @@ export function onSessionStart() {
   if (el.backup) el.backup.hidden = !canExport();
 }
 export function onSessionEnd() {
+  closeReport();
   unregisterListener("dashboard");
   unregisterListener("dashboardSoap");
   destroyAllCharts();
@@ -355,6 +364,137 @@ function computeStats(list) {
   };
 }
 
+/* ---------- ตัวชี้วัดคุณภาพการบริบาล (หน่วยงาน) ---------- */
+const HOUR = 3600000;
+const median = (xs) => { if (!xs.length) return null; const a = [...xs].sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+/** เดือน (YYYY-MM) ในช่วง start–end ที่เริ่มแล้ว (ไม่นับเดือนในอนาคต) */
+function monthsInRange(start, end) {
+  const out = [];
+  const now = getCurrentLocalMonthString();
+  let y = Number(start.slice(0, 4)), m = Number(start.slice(5, 7));
+  const ey = Number(end.slice(0, 4)), em = Number(end.slice(5, 7));
+  while (y < ey || (y === ey && m <= em)) {
+    const k = `${y}-${String(m).padStart(2, "0")}`;
+    if (k <= now) out.push(k);
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+export function computeIndicators(list, r, { wardFiltered = false, pharmFiltered = false, now = Date.now() } = {}) {
+  const ans = new Set(list.map((l) => l.an));
+  const drpLogs = list.filter((l) => l.drpCategories.length > 0);
+  const drpCount = drpLogs.reduce((a, l) => a + l.drpCategories.length, 0);
+  const drpAns = new Set(drpLogs.map((l) => l.an));
+  // 2) ระยะเวลาตั้งแต่บันทึก (Pending) จนได้ผลตอบรับ
+  const waits = list.filter((l) => l._resolvedMs && l._createdMs && l._resolvedMs >= l._createdMs).map((l) => (l._resolvedMs - l._createdMs) / HOUR);
+  const pending = list.filter((l) => l.outcomeStatus === "Pending");
+  const overdue = Object.fromEntries(PENDING_OVERDUE_HOURS.map((h) => [h, pending.filter((l) => !l._pending && now - l._createdMs > h * HOUR).length]));
+  // 3) ช่องทางที่พบปัญหา
+  const sources = DETECTION_SOURCES.map((x) => ({ ...x, n: list.filter((l) => l.detectionSource === x.value).length }));
+  // 4) ความครอบคลุม = ผู้ป่วย (AN) ที่ได้รับการบริบาล ÷ ยอดรับใหม่ในช่วงเดียวกัน
+  const months = monthsInRange(r.start, r.end);
+  const adm = state.masterData?.admissions ?? {};
+  const missingMonths = months.filter((k) => adm[k] === undefined);
+  const admissions = months.reduce((a, k) => a + (adm[k] ?? 0), 0);
+  const coverage = wardFiltered || pharmFiltered || !months.length || missingMonths.length === months.length ? null : safePercent(ans.size, admissions);
+  // 7) ผลลัพธ์ทางคลินิก (เฉพาะเคสที่มี DRP และได้ผลตอบรับแล้ว)
+  const coBase = drpLogs.filter((l) => l.outcomeStatus !== "Pending");
+  const co = Object.fromEntries(CLINICAL_OUTCOMES.map((o) => [o.value, coBase.filter((l) => l.clinicalOutcome === o.value).length]));
+  const coNone = coBase.filter((l) => !l.clinicalOutcome).length;
+  const coAssessed = co.Improved + co.Unchanged + co.Worsened;
+  // 8) มูลค่าที่ประหยัดได้
+  const costLogs = list.filter((l) => l.costSaving > 0);
+  const costBy = Object.fromEntries(COST_TYPES.map((t) => [t.value, costLogs.filter((l) => l.costType === t.value).reduce((a, l) => a + l.costSaving, 0)]));
+  const costTotal = costLogs.reduce((a, l) => a + l.costSaving, 0);
+  // 11) กลุ่มอายุ (ผู้ป่วยไม่ซ้ำ — ใช้อายุล่าสุดที่บันทึกของแต่ละ AN)
+  const ageByAn = new Map();
+  [...list].sort((a, b) => a._createdMs - b._createdMs).forEach((l) => { if (l.patientAge !== null && l.patientAge !== undefined) ageByAn.set(l.an, l.patientAge); });
+  const ageGroups = AGE_GROUPS.map((g) => ({ ...g, n: [...ageByAn.values()].filter(g.test).length }));
+  const ageList = [...ageByAn.values()];
+  const crclLow = new Set(list.filter((l) => l.crcl !== null && l.crcl !== undefined && l.crcl < 30).map((l) => l.an)).size;
+  // 9) Med Rec & ให้คำปรึกษาก่อนจำหน่าย (แบบฟอร์มกิจกรรม)
+  const medrec = list.filter((l) => l.drpDetails?.MEDREC);
+  const disc = list.filter((l) => l.drpDetails?.DISCHARGE);
+  const sum = (xs, f) => xs.reduce((a, x) => a + (Number(x) || 0), 0);
+  const tb = disc.map((l) => l.drpDetails.DISCHARGE.teachBack).filter(Boolean);
+  return {
+    patients: ans.size, drpCount, drpLogs: drpLogs.length, drpPatients: drpAns.size,
+    drpPerPatient: ans.size ? drpCount / ans.size : null,
+    drpPerDrpPatient: drpAns.size ? drpCount / drpAns.size : null,
+    waitN: waits.length, waitAvg: waits.length ? waits.reduce((a, b) => a + b, 0) / waits.length : null, waitMedian: median(waits),
+    within24: waits.filter((h) => h <= 24).length,
+    pending: pending.length, overdue,
+    sources,
+    months, missingMonths, admissions, coverage, wardFiltered: wardFiltered || pharmFiltered,
+    co, coNone, coAssessed, coBase: coBase.length, improvedRate: safePercent(co.Improved, coAssessed),
+    costTotal, costBy, costCases: costLogs.length,
+    ageGroups, ageKnown: ageByAn.size, ageMedian: median(ageList), crclLow,
+    medrec: { n: medrec.length, homeMeds: sum(medrec.map((l) => l.drpDetails.MEDREC.homeMeds)), disc: sum(medrec.map((l) => l.drpDetails.MEDREC.discrepancies)), withDisc: medrec.filter((l) => Number(l.drpDetails.MEDREC.discrepancies) > 0).length },
+    discharge: { n: disc.length, meds: sum(disc.map((l) => l.drpDetails.DISCHARGE.dischargeMeds)), tbN: tb.length, tbOk: tb.filter((t) => t.startsWith("อธิบายกลับได้ถูกต้อง")).length },
+  };
+}
+const fmtDec = (v, d = 2) => (v === null || v === undefined ? "–" : v.toLocaleString("th-TH", { minimumFractionDigits: d, maximumFractionDigits: d }));
+export function fmtHours(h) {
+  if (h === null || h === undefined) return "–";
+  if (h < 1) return `${Math.max(1, Math.round(h * 60))} นาที`;
+  if (h < 48) return `${h.toFixed(h < 10 ? 1 : 0)} ชม.`;
+  return `${(h / 24).toFixed(1)} วัน`;
+}
+function indicatorsHtml(x) {
+  const tile = (color, icon, label, value, sub, extra = "") => `
+      <div class="card card-pad anim-in kpi-card ind-tile" style="--kpi:${color}">
+        <span class="kpi-ico" aria-hidden="true">${icon}</span>
+        <p class="text-xs font-semibold text-slate-500">${label}</p>
+        <p class="kpi-value ind-value mt-1">${value}</p>
+        ${extra}
+        <p class="text-xs text-slate-500 mt-1 tabular-nums">${sub}</p>
+      </div>`;
+  const covSub = x.wardFiltered ? "คิดทั้งโรงพยาบาล — เลือก “ทุกหอผู้ป่วย / เภสัชกรทุกคน”"
+    : !x.months.length ? "ช่วงเวลานี้ยังไม่เริ่ม"
+    : x.missingMonths.length === x.months.length ? "ยังไม่ได้กรอกยอดผู้ป่วยรับใหม่ (ตั้งค่า → ยอดรับใหม่)"
+    : `${fmtInt(x.patients)} AN ÷ รับใหม่ ${fmtInt(x.admissions)} ราย${x.missingMonths.length ? ` • ⚠️ ขาดยอด ${x.missingMonths.length} เดือน` : ""}`;
+  const srcTotal = x.sources.reduce((a, s) => a + s.n, 0);
+  return `
+    <h3 class="section-title mb-2 mt-1">🎯 ตัวชี้วัดคุณภาพการบริบาล</h3>
+    <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-3" id="dIndicators">
+      ${tile("#0E7C78", "🧩", "DRP ต่อผู้ป่วย 1 ราย", x.drpPerPatient === null ? "–" : `<span data-count="${x.drpPerPatient.toFixed(2)}" data-dec="2">${fmtDec(x.drpPerPatient)}</span>`, `${fmtInt(x.drpCount)} DRP ÷ ${fmtInt(x.patients)} AN • ผู้ป่วยที่พบ DRP ${fmtDec(x.drpPerDrpPatient)} ต่อราย`)}
+      ${tile("#0284C7", "🏥", "ความครอบคลุมการบริบาล", x.coverage === null ? "–" : `<span data-count="${x.coverage.toFixed(1)}" data-dec="1">${x.coverage.toFixed(1)}</span>%`, covSub, x.coverage === null ? "" : `<div class="kpi-meter" aria-hidden="true"><span style="width:${Math.min(100, x.coverage).toFixed(1)}%"></span></div>`)}
+      ${tile("#7C3AED", "⏱️", "เวลาเฉลี่ยจนได้ผลตอบรับ", fmtHours(x.waitAvg), x.waitN ? `มัธยฐาน ${fmtHours(x.waitMedian)} • ภายใน 24 ชม. ${formatPercent(x.within24, x.waitN)} (${x.waitN} เคส)` : "ยังไม่มีเคสที่อัปเดตจาก Pending")}
+      ${tile("#D97706", "⏳", "เคส Pending ค้างนาน", `<span class="${x.overdue[48] ? "text-rose-600" : ""}">${fmtInt(x.overdue[24])}</span> <span class="text-lg text-slate-400">/</span> <span class="${x.overdue[48] ? "text-rose-600" : ""}">${fmtInt(x.overdue[48])}</span>`, `เกิน 24 ชม. / เกิน 48 ชม. • Pending ทั้งหมด ${fmtInt(x.pending)}`)}
+      ${tile("#15803D", "📈", "ผู้ป่วยดีขึ้นหลังการบริบาล", x.improvedRate === null ? "–" : `<span data-count="${x.improvedRate.toFixed(1)}" data-dec="1">${x.improvedRate.toFixed(1)}</span>%`, x.coAssessed ? `ดีขึ้น ${x.co.Improved} จาก ${x.coAssessed} เคสที่ประเมิน • ยังไม่ประเมิน ${x.coNone}` : `ยังไม่มีการบันทึกผลลัพธ์ทางคลินิก (${x.coBase} เคสรอประเมิน)`)}
+      ${tile("#A16207", "💰", "มูลค่าที่ประหยัดได้", x.costTotal ? `<span data-count="${Math.round(x.costTotal)}">${fmtInt(Math.round(x.costTotal))}</span> <span class="text-sm font-normal text-slate-500">บาท</span>` : "–", x.costCases ? `${x.costCases} เคส • ลดค่ายา ${fmtInt(x.costBy.Direct)} • หลีกเลี่ยงค่ารักษา ${fmtInt(x.costBy.Avoidance)}` : "ยังไม่มีการบันทึกมูลค่า")}
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
+      <div class="card card-pad">
+        <h3 class="section-title mb-2">🔎 สัดส่วนช่องทางที่พบปัญหา</h3>
+        <div class="chart-box chart-box-sm"><canvas id="chSrc" role="img" aria-label="กราฟโดนัทสัดส่วนช่องทางที่พบปัญหา: ${x.sources.map((s) => `${s.short} ${s.n}`).join(", ")}"></canvas></div>
+        <p class="text-xs text-slate-500 mt-2 tabular-nums">${x.sources.map((s) => `${escapeHtml(s.short)} ${formatPercent(s.n, srcTotal)}`).join(" • ")}</p>
+      </div>
+      <div class="card card-pad">
+        <h3 class="section-title mb-1">📈 ผลลัพธ์ทางคลินิก</h3>
+        <p class="text-xs text-slate-500 mb-2 tabular-nums">เคสที่มี DRP และได้ผลตอบรับแล้ว ${fmtInt(x.coBase)} เคส</p>
+        ${miniBars([...CLINICAL_OUTCOMES.map((o) => [`${o.icon} ${o.short}`, x.co[o.value], o.color]), ["ยังไม่ประเมิน", x.coNone, "#CBD5E1"]])}
+      </div>
+      <div class="card card-pad">
+        <h3 class="section-title mb-1">🧑 กลุ่มอายุผู้ป่วย</h3>
+        <p class="text-xs text-slate-500 mb-2 tabular-nums">ระบุอายุ ${fmtInt(x.ageKnown)} จาก ${fmtInt(x.patients)} AN${x.ageMedian !== null ? ` • มัธยฐาน ${Math.round(x.ageMedian)} ปี` : ""} • CrCl &lt; 30: ${fmtInt(x.crclLow)} AN</p>
+        ${miniBars([...x.ageGroups.map((g, i) => [g.label, g.n, ["#0891B2", "#0E8E88", "#F59E0B", "#E11D48"][i]]), ["ไม่ระบุอายุ", x.patients - x.ageKnown, "#CBD5E1"]])}
+      </div>
+      ${x.medrec.n || x.discharge.n ? `
+      <div class="card card-pad lg:col-span-3">
+        <h3 class="section-title mb-2">📋 Med Rec & ให้คำปรึกษาก่อนจำหน่าย</h3>
+        <div class="flex flex-wrap gap-2 text-sm tabular-nums">
+          <span class="stat-chip"><span>🔁 Med Rec</span><b>${fmtInt(x.medrec.n)}</b></span>
+          <span class="stat-chip"><span>ยาเดิมที่ทบทวน</span><b>${fmtInt(x.medrec.homeMeds)}</b></span>
+          <span class="stat-chip"><span>ความคลาดเคลื่อนที่พบ</span><b>${fmtInt(x.medrec.disc)}</b></span>
+          <span class="stat-chip"><span>% เคสที่พบความคลาดเคลื่อน</span><b>${formatPercent(x.medrec.withDisc, x.medrec.n)}</b></span>
+          <span class="stat-chip"><span>📦 ให้คำปรึกษาก่อนจำหน่าย</span><b>${fmtInt(x.discharge.n)}</b></span>
+          <span class="stat-chip"><span>ยากลับบ้าน</span><b>${fmtInt(x.discharge.meds)}</b></span>
+          <span class="stat-chip"><span>Teach-back ถูกต้อง</span><b>${formatPercent(x.discharge.tbOk, x.discharge.tbN)}</b></span>
+        </div>
+      </div>` : ""}
+    </div>`;
+}
 function kpiSummaryText(s) {
   const r = currentRange();
   return [
@@ -368,7 +508,21 @@ function kpiSummaryText(s) {
     `• ADR/แพ้ยา: ${s.insights.adr} เคส (Naranjo: Definite ${s.insights.levels.Definite}, Probable ${s.insights.levels.Probable}, Possible ${s.insights.levels.Possible}, Doubtful ${s.insights.levels.Doubtful}) | ออกบัตรแพ้ยา ${s.insights.actions.get("ออกบัตรแพ้ยา") ?? 0} | รายงาน HPVC ${s.insights.actions.get("รายงาน ADR (HPVC)") ?? 0}`,
     `• DDI: ${s.insights.ddi} เคส (${[...s.insights.ddiLevels.entries()].map(([k, v]) => `${k} ${v}`).join(", ")})`,
     `• SOAP Note: ${s.insights.soap} ครั้ง (ผู้ป่วย ${s.insights.soapAn} AN)`,
+    ...indicatorSummaryLines(s.ind),
   ].join("\n");
+}
+export function indicatorSummaryLines(x) {
+  if (!x) return [];
+  const srcTotal = x.sources.reduce((a, s) => a + s.n, 0);
+  return [
+    `• DRP ต่อผู้ป่วย 1 ราย: ${fmtDec(x.drpPerPatient)} (${x.drpCount} DRP ÷ ${x.patients} AN)`,
+    `• ความครอบคลุมการบริบาล: ${x.coverage === null ? "– (ยังไม่มียอดผู้ป่วยรับใหม่ / มีตัวกรอง)" : `${x.coverage.toFixed(1)}% (${x.patients} AN ÷ รับใหม่ ${x.admissions} ราย${x.missingMonths.length ? `; ขาดยอด ${x.missingMonths.length} เดือน` : ""})`}`,
+    `• เวลาเฉลี่ยจนได้ผลตอบรับ: ${fmtHours(x.waitAvg)} (มัธยฐาน ${fmtHours(x.waitMedian)}, ${x.waitN} เคส) | Pending ค้าง > 24 ชม. ${x.overdue[24]} • > 48 ชม. ${x.overdue[48]}`,
+    `• ช่องทางที่พบปัญหา: ${x.sources.map((s) => `${s.short} ${s.n} (${formatPercent(s.n, srcTotal)})`).join(", ")}`,
+    `• ผลลัพธ์ทางคลินิก: ดีขึ้น ${x.co.Improved} • คงที่ ${x.co.Unchanged} • แย่ลง ${x.co.Worsened} • ติดตามไม่ได้ ${x.co.Unknown} • ยังไม่ประเมิน ${x.coNone}${x.improvedRate === null ? "" : ` (ดีขึ้น ${x.improvedRate.toFixed(1)}%)`}`,
+    `• มูลค่าที่ประหยัดได้: ${fmtBaht(x.costTotal)} (${x.costCases} เคส; ลดค่ายา ${fmtBaht(x.costBy.Direct)}, หลีกเลี่ยงค่ารักษา ${fmtBaht(x.costBy.Avoidance)})`,
+    ...(x.medrec.n || x.discharge.n ? [`• Med Rec ${x.medrec.n} ครั้ง (พบความคลาดเคลื่อน ${x.medrec.disc} รายการ) | ให้คำปรึกษาก่อนจำหน่าย ${x.discharge.n} ครั้ง (Teach-back ถูกต้อง ${formatPercent(x.discharge.tbOk, x.discharge.tbN)})`] : []),
+  ];
 }
 
 /* ---------- Render ---------- */
@@ -389,6 +543,8 @@ function renderBody() {
   const s = computeStats(list);
   const soaps = rangeSoaps.filter((n) => (!filters.ward || n.ward === filters.ward) && (!filters.pharmacist || n.pharmacistName === filters.pharmacist));
   s.insights = computeInsights(list, soaps);
+  s.ind = computeIndicators(list, r, { wardFiltered: !!filters.ward, pharmFiltered: !!filters.pharmacist });
+  s.list = list;
   lastStats = s;
   destroyAllCharts();
   if (!s.total) {
@@ -425,6 +581,9 @@ function renderBody() {
         <p class="text-xs text-slate-500 mt-1 tabular-nums">${formatPercent(s.sev3, s.total)} ของทั้งหมด • ระดับ 2: ${s.sev2}</p>
       </div>
     </div>
+
+    <!-- ตัวชี้วัดคุณภาพการบริบาล -->
+    ${indicatorsHtml(s.ind)}
 
     <!-- Risk strip -->
     <div class="card card-pad mb-3">
@@ -658,6 +817,19 @@ function renderCharts(s) {
     type: "bar",
     data: { labels: intOrder.map((d) => d.short), datasets: [{ label: "จำนวนครั้ง", data: intOrder.map((d) => d.n), backgroundColor: grad("#0E7C78", "#A8DDD7", true), hoverBackgroundColor: "#0E7C78", borderRadius: 8, borderSkipped: "start", maxBarThickness: 26 }] },
     options: baseOptions({ indexAxis: "y", scales: axis(true), plugins: { ...baseOptions().plugins, legend: { display: false }, tooltip: { ...baseOptions().plugins.tooltip, callbacks: { title: (items) => intOrder[items[0].dataIndex]?.value ?? "" } } } }),
+  });
+
+  // 5) ช่องทางที่พบปัญหา (doughnut — สีคงที่ตามลำดับช่องทาง)
+  const src = s.ind.sources.filter((x) => x.n > 0);
+  const SRC_COLORS = { Proactive: "#0E8E88", Consult: "#F08A64", MedRec: "#0284C7" };
+  makeChart("src", "chSrc", {
+    type: "doughnut",
+    data: { labels: src.map((x) => x.short), datasets: [{ data: src.map((x) => x.n), backgroundColor: src.map((x) => SRC_COLORS[x.value]), borderColor: "#fff", borderWidth: 3, borderRadius: 6, hoverOffset: 8 }] },
+    options: baseOptions({
+      cutout: "62%",
+      plugins: { ...baseOptions().plugins, legend: { position: "right", labels: { color: INK, boxWidth: 12, usePointStyle: true, pointStyle: "rectRounded", font: { size: 11 } } },
+        tooltip: { ...baseOptions().plugins.tooltip, callbacks: { label: (c) => ` ${c.label}: ${c.parsed} (${formatPercent(c.parsed, s.total)})` } } },
+    }),
   });
 
   // 4) Workload by pharmacist (stacked, สีสถานะผลลัพธ์)

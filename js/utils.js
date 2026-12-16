@@ -5,8 +5,8 @@
 
 import {
   DETECTION_SOURCES, OUTCOMES, SEVERITY_LEVELS, RISK, USERNAME_EMAIL_DOMAIN,
-  DRP_CATEGORIES, DRP_DETAIL_FORMS, NARANJO_QUESTIONS, naranjoScore, naranjoLevel,
-  TECH_DEVICES, MAX_TECH_CHECKS, techScore,
+  DRP_CATEGORIES, DRP_DETAIL_FORMS, ACTIVITY_FORMS, NARANJO_QUESTIONS, naranjoScore, naranjoLevel,
+  TECH_DEVICES, MAX_TECH_CHECKS, techScore, CLINICAL_OUTCOMES, COST_TYPES, PATIENT_LIMITS,
 } from "./constants.js";
 
 /* ---------- ความปลอดภัย (XSS) ---------- */
@@ -284,6 +284,33 @@ export const outcomeMeta = (v) => OUTCOMES.find((o) => o.value === v) ?? { value
 export const severityMeta = (v) => SEVERITY_LEVELS.find((s) => s.value === Number(v)) ?? { value: 0, label: "-", short: "-", badge: "badge-sev1" };
 export const sourceMeta = (v) => DETECTION_SOURCES.find((s) => s.value === v) ?? { value: str(v), label: str(v) || "-", short: str(v) || "-" };
 
+/* ---------- ข้อมูลผู้ป่วยแบบโครงสร้าง / ผลลัพธ์ทางคลินิก / มูลค่า ---------- */
+/** ตัวเลขในช่วงที่กำหนด → number (ปัดทศนิยม) หรือ null ถ้าว่าง/ไม่ถูกต้อง */
+export function cleanRangeNum(v, [min, max], dec = 1) {
+  if (v === null || v === undefined || str(v).trim() === "") return null;
+  const n = Number(str(v).trim().replace(/,/g, ""));
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  const k = 10 ** dec;
+  return Math.round(n * k) / k;
+}
+export const clinicalOutcomeMeta = (v) => CLINICAL_OUTCOMES.find((o) => o.value === v) ?? null;
+export const costTypeMeta = (v) => COST_TYPES.find((o) => o.value === v) ?? null;
+export const fmtBaht = (n) => `${num(n).toLocaleString("th-TH", { maximumFractionDigits: 0 })} บาท`;
+/** ข้อความสั้นของข้อมูลผู้ป่วย เช่น "อายุ 72 ปี • 55 kg • CrCl 28" */
+export function patientInfoText(l) {
+  return [l?.patientAge != null ? `อายุ ${l.patientAge} ปี` : "", l?.patientWeight != null ? `${l.patientWeight} kg` : "", l?.crcl != null ? `CrCl ${l.crcl} mL/min` : ""].filter(Boolean).join(" • ");
+}
+/** ดึง อายุ / น้ำหนัก / CrCl จากข้อความค่าทางคลินิก (ใช้เติมช่องอัตโนมัติ + ข้อมูลเก่า) */
+export function patientInfoFromText(text) {
+  const t = str(text);
+  const pick = (re) => { const m = t.match(re); return m ? m[1] : ""; };
+  return {
+    patientAge: cleanRangeNum(pick(/(?:อายุ|age)\s*[:=]?\s*(\d{1,3})(?:\s*(?:ปี|y|yr|yrs|years?)\b)?/i) || pick(/(?:^|[\s,])(\d{1,3})\s*(?:ปี|yr?s?|years?)(?=[\s,]|$)/i), PATIENT_LIMITS.patientAge, 0),
+    patientWeight: cleanRangeNum(pick(/(?:น้ำหนัก|นน\.?|BW|wt|weight)\s*[:=]?\s*(\d{1,3}(?:\.\d)?)/i) || pick(/(\d{1,3}(?:\.\d)?)\s*kg\b/i), PATIENT_LIMITS.patientWeight, 1),
+    crcl: cleanRangeNum(pick(/CrCl\s*[:=]?\s*(\d{1,3}(?:\.\d)?)/i), PATIENT_LIMITS.crcl, 1),
+  };
+}
+
 /* ---------- Summary text generators ---------- */
 const dash = (v) => (str(v).trim() ? str(v).trim() : "-");
 const joinList = (list, sep = ", ") => (arr(list).length ? arr(list).join(sep) : "-");
@@ -294,18 +321,25 @@ const DRP_BY_KEY = Object.fromEntries(DRP_CATEGORIES.map((d) => [d.key, d]));
  * ทำความสะอาด drpDetails ให้อยู่ในรูปแบบเดียวกันเสมอ (ลำดับคีย์คงที่ ตัดค่าว่าง/ค่าที่ไม่รู้จัก)
  * selected = รายการ DRP (value) ที่เลือก — ถ้าให้มา จะเก็บเฉพาะของ DRP ที่เลือก
  */
-export function cleanDrpDetails(raw, selected = null) {
+export function cleanDrpDetails(raw, selected = null, activities = null) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const sel = selected ? new Set(arr(selected)) : null;
+  const act = activities ? new Set(arr(activities)) : null;
   const out = {};
-  for (const d of DRP_CATEGORIES) {
+  // DRP ตามลำดับหมวด แล้วตามด้วยแบบฟอร์มกิจกรรม (Med Rec / ให้คำปรึกษาก่อนจำหน่าย)
+  const keys = [...DRP_CATEGORIES.map((d) => ({ key: d.key, value: d.value })), ...Object.keys(ACTIVITY_FORMS).map((k) => ({ key: k, activity: true }))];
+  for (const d of keys) {
     const form = DRP_DETAIL_FORMS[d.key];
     const v = src[d.key];
     if (!form || !v || typeof v !== "object") continue;
-    if (sel && !sel.has(d.value)) continue;
+    if (d.activity ? (selected && act && !act.has(d.key)) || (selected && !act) : sel && !sel.has(d.value)) continue;
     const rec = {};
     for (const f of form.fields) {
-      if (f.type === "text") {
+      if (f.type === "number") {
+        const raw = str(v[f.id]).trim();
+        const n = raw === "" ? NaN : Number(raw.replace(",", "."));
+        if (Number.isFinite(n) && n >= (f.min ?? 0) && n <= (f.max ?? 9999)) rec[f.id] = Math.round(n);
+      } else if (f.type === "text") {
         const t = str(v[f.id]).replace(/\s+/g, " ").trim().slice(0, f.max ?? 200);
         if (t) rec[f.id] = t;
       } else if (f.type === "seg") {
@@ -337,10 +371,10 @@ export function formatDrpDetailLines(log) {
           parts.push(`Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})`);
         }
       } else if (rec[f.id] !== undefined) {
-        parts.push(`${f.label}: ${Array.isArray(rec[f.id]) ? rec[f.id].join(", ") : rec[f.id]}`);
+        parts.push(`${f.label}: ${Array.isArray(rec[f.id]) ? rec[f.id].join(", ") : rec[f.id]}${f.unit ? ` ${f.unit}` : ""}`);
       }
     }
-    if (parts.length) lines.push(`${DRP_BY_KEY[key]?.short ?? key} — ${parts.join(" • ")}`);
+    if (parts.length) lines.push(`${DRP_BY_KEY[key]?.short ?? form.short ?? key} — ${parts.join(" • ")}`);
   }
   return lines;
 }
@@ -444,13 +478,24 @@ export function formatGeneralLogText(log) {
     `ปัญหา: ${joinList(l.drpCategories)} (ยา: ${dash(l.drugName)})`,
     `การจัดการ: ${joinList(l.interventions)}`,
     `ค่าอ้างอิง: ${dash(l.clinicalValues)}`,
+    ...(patientInfoText(l) ? [`ผู้ป่วย: ${patientInfoText(l)}`] : []),
     ...formatDrpDetailLines(l),
     ...formatTechCheckLines(l),
     `รายละเอียด: ${dash(str(l.clinicalNote).replace(/\s*\n\s*/g, " "))}`,
     `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label}`,
+    ...extraOutcomeLines(l),
   ].join(" | ");
 }
 
+/** ผลลัพธ์ทางคลินิก / มูลค่าที่ประหยัดได้ (แสดงเฉพาะเมื่อกรอก) */
+export function extraOutcomeLines(l) {
+  const out = [];
+  const co = clinicalOutcomeMeta(l?.clinicalOutcome);
+  if (co) out.push(`ผลทางคลินิก: ${co.label}${str(l.clinicalOutcomeNote).trim() ? ` (${str(l.clinicalOutcomeNote).trim()})` : ""}`);
+  else if (str(l?.clinicalOutcomeNote).trim()) out.push(`ผลทางคลินิก: ${str(l.clinicalOutcomeNote).trim()}`);
+  if (num(l?.costSaving) > 0) out.push(`มูลค่าที่ประหยัดได้: ${fmtBaht(l.costSaving)}${costTypeMeta(l.costType) ? ` (${costTypeMeta(l.costType).short})` : ""}`);
+  return out;
+}
 /** จุดติดตามต่อ (ใช้ในรูปแบบส่งต่อ) */
 function followUpPoints(l) {
   const points = [];
@@ -490,7 +535,9 @@ export function formatHandoverLogText(log) {
     ...formatTechCheckLines(l).map((t) => `  • ${t}`),
     `การจัดการ: ${joinList(l.interventions)}`,
     `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label} | ${sev.label}${l.isHighlight ? " | ⭐ เคสเด่น" : ""}`,
+    ...extraOutcomeLines(l),
   ];
+  if (patientInfoText(l)) lines.splice(6, 0, `ผู้ป่วย: ${patientInfoText(l)}`);
   if (str(l.clinicalNote).trim()) lines.push(`รายละเอียด: ${str(l.clinicalNote).trim()}`);
   lines.push(`ประเด็นติดตาม: ${fu.length ? "\n" + fu.map((p) => `  • ${p}`).join("\n") : "-"}`);
   return lines.join("\n");

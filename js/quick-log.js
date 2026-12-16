@@ -15,7 +15,7 @@ import {
   SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, VALUE_SNIPPETS, NOTE_SNIPPETS, RISK, INT,
   DRP_DETAIL_FORMS, NARANJO_QUESTIONS, NARANJO_ANSWERS, naranjoScore, naranjoLevel, DRP,
   TECH_DEVICES, TECH_DEVICE_GROUPS, MAX_TECH_CHECKS, techScore, guessTechDevice, DRP_NOTE_TEMPLATES,
-  DRP_GUIDES, TECH_GUIDE, TECH_DEVICE_TIPS,
+  DRP_GUIDES, TECH_GUIDE, TECH_DEVICE_TIPS, ACTIVITY_FORMS, CLINICAL_OUTCOMES, COST_TYPES, COST_MAX, PATIENT_LIMITS,
 } from "./constants.js";
 import {
   state, on, lock, unlock, getActivePharmacist, getLastWard, setLastWard, isDemo, lsGet, lsSet,
@@ -23,7 +23,7 @@ import {
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
+  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, cleanRangeNum, patientInfoFromText, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
@@ -66,7 +66,7 @@ export function crclCG({ age, weight, scr, female }) {
   if (!(age > 0 && weight > 0 && scr > 0)) return null;
   return ((140 - age) * weight) / (72 * scr) * (female ? 0.85 : 1);
 }
-function openCrclCalc(input, model) {
+function openCrclCalc(input, model, onResult) {
   const t = input.value;
   const num = (re) => { const m = t.match(re); return m ? m[1] : ""; };
   const pre = {
@@ -128,6 +128,7 @@ function openCrclCalc(input, model) {
     const re = /CrCl\s*(\.\.\.|…)\s*ml\/min/i;
     input.value = re.test(cur) ? cur.replace(re, txt) : cur ? `${cur}, ${txt}` : txt;
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    onResult?.(result);
     m.close();
     toast(`ใส่ค่า CrCl ${result.v} ml/min แล้ว`, "success", { duration: 1600 });
   });
@@ -201,6 +202,8 @@ export function createLogForm(root, opts = {}) {
     isHighlight: false,
     drpDetails: {},          // แบบฟอร์มรายละเอียดตาม DRP (เก็บไว้แม้ยกเลิกชิป เผื่อเลือกกลับ)
     techChecks: [],          // เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ [{ device, product, pre[], post[] }]
+    clinicalOutcome: "",     // ผลลัพธ์ทางคลินิก (ไม่บังคับ — กรอกภายหลังได้)
+    costType: "",
   };
 
   root.innerHTML = `
@@ -311,6 +314,15 @@ export function createLogForm(root, opts = {}) {
       <!-- ค่าทางคลินิก -->
       <section class="card card-pad space-y-3" data-step="3" aria-labelledby="${p}-val-title">
         <h3 id="${p}-val-title" class="section-title"><span class="sec-ico" aria-hidden="true">🔬</span>ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
+        <div class="pt-grid grid grid-cols-3 gap-2" role="group" aria-label="ข้อมูลผู้ป่วย">
+          <div><label class="field-label" for="${p}-age">อายุ <span class="font-normal text-slate-500">(ปี)</span></label>
+            <input id="${p}-age" type="text" inputmode="numeric" class="field tabular-nums" maxlength="3" autocomplete="off" enterkeyhint="next" placeholder="เช่น 72" /></div>
+          <div><label class="field-label" for="${p}-wt">น้ำหนัก <span class="font-normal text-slate-500">(kg)</span></label>
+            <input id="${p}-wt" type="text" inputmode="decimal" class="field tabular-nums" maxlength="5" autocomplete="off" enterkeyhint="next" placeholder="เช่น 55" /></div>
+          <div><label class="field-label" for="${p}-crcl">CrCl <span class="font-normal text-slate-500">(mL/min)</span></label>
+            <input id="${p}-crcl" type="text" inputmode="decimal" class="field tabular-nums" maxlength="5" autocomplete="off" enterkeyhint="next" placeholder="เช่น 28" /></div>
+        </div>
+        <p id="${p}-pt-hint" class="text-xs text-slate-500 -mt-1" hidden></p>
         <div>
           <label class="field-label" for="${p}-values">ค่าอ้างอิง (CrCl / eGFR, INR, น้ำหนัก / อายุ)</label>
           <input id="${p}-values" type="text" class="field tabular-nums" maxlength="300" placeholder="เช่น CrCl 28 ml/min, INR 3.8" autocomplete="off" enterkeyhint="next" />
@@ -335,6 +347,29 @@ export function createLogForm(root, opts = {}) {
           <span class="field-label">ระดับความรุนแรงที่ป้องกันได้<span class="req">*</span></span>
           <div id="${p}-sev" class="seg seg-wrap seg-sev w-full grid grid-cols-1 sm:grid-cols-3"></div>
         </div>
+        <details id="${p}-co" class="co-box">
+          <summary><span class="font-bold">📈 ผลลัพธ์ทางคลินิก & มูลค่าที่ประหยัดได้</span> <span class="font-normal text-slate-400">(ไม่บังคับ — กลับมากรอกภายหลังได้)</span><span id="${p}-co-sum" class="co-sum"></span></summary>
+          <div class="space-y-3 pt-3">
+            <div>
+              <span class="field-label">ผู้ป่วยดีขึ้นจริงไหม <span class="font-normal text-slate-400">(แตะซ้ำเพื่อยกเลิก)</span></span>
+              <div id="${p}-cout" class="seg seg-wrap w-full grid grid-cols-2 sm:grid-cols-4" role="group" aria-label="ผลลัพธ์ทางคลินิก">${CLINICAL_OUTCOMES.map((o) => `<button type="button" class="seg-btn" data-cout="${o.value}" aria-pressed="false">${o.icon} ${escapeHtml(o.short)}</button>`).join("")}</div>
+            </div>
+            <div>
+              <label class="field-label" for="${p}-conote">หลักฐาน / ค่าที่ติดตาม</label>
+              <input id="${p}-conote" type="text" class="field" maxlength="200" autocomplete="off" placeholder="เช่น INR 2.6 เข้าเป้า, DTX 140–180, ผื่นยุบใน 3 วัน" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="field-label" for="${p}-cost">มูลค่าที่ประหยัดได้ <span class="font-normal text-slate-500">(บาท)</span></label>
+                <input id="${p}-cost" type="text" inputmode="numeric" class="field tabular-nums" maxlength="10" autocomplete="off" placeholder="เช่น 1200" />
+              </div>
+              <div>
+                <span class="field-label">ประเภท</span>
+                <div id="${p}-ctype" class="seg seg-wrap w-full grid grid-cols-2" role="group" aria-label="ประเภทมูลค่า">${COST_TYPES.map((o) => `<button type="button" class="seg-btn" data-ctype="${o.value}" aria-pressed="false" title="${escapeHtml(o.label)}">${escapeHtml(o.short)}</button>`).join("")}</div>
+              </div>
+            </div>
+          </div>
+        </details>
         <div class="switch-row rounded-xl bg-amber-50/60 border border-amber-100 px-3 py-1">
           <label id="${p}-hl-label" for="${p}-hl" class="text-sm font-semibold text-amber-900 cursor-pointer">⭐ ปักหมุดเป็นเคสผลงานเด่นของฝ่าย</label>
           <button id="${p}-hl" type="button" role="switch" class="switch" aria-checked="false" aria-labelledby="${p}-hl-label"></button>
@@ -354,7 +389,49 @@ export function createLogForm(root, opts = {}) {
     tech: $(`#${p}-tech`, root), techPick: $(`#${p}-tech-pick`, root), techList: $(`#${p}-tech-list`, root), techSug: $(`#${p}-techsug`, root),
     myPresetSave: $(`#${p}-mypreset-save`, root), myPresetManage: $(`#${p}-mypreset-manage`, root),
     xdrugs: $(`#${p}-xdrugs`, root), xdrugAdd: $(`#${p}-xdrug-add`, root),
+    age: $(`#${p}-age`, root), wt: $(`#${p}-wt`, root), crcl: $(`#${p}-crcl`, root), ptHint: $(`#${p}-pt-hint`, root),
+    co: $(`#${p}-co`, root), coSum: $(`#${p}-co-sum`, root), cout: $(`#${p}-cout`, root), coNote: $(`#${p}-conote`, root), cost: $(`#${p}-cost`, root), ctype: $(`#${p}-ctype`, root),
   };
+
+  /* ---------- ข้อมูลผู้ป่วย (อายุ / น้ำหนัก / CrCl) ---------- */
+  const PT = [["age", "patientAge", 0], ["wt", "patientWeight", 1], ["crcl", "crcl", 1]];
+  const ptVal = (k) => cleanRangeNum(el[k].value, PATIENT_LIMITS[PT.find((x) => x[0] === k)[1]], PT.find((x) => x[0] === k)[2]);
+  /** เติมช่องที่ยังว่าง (หรือเคยเติมอัตโนมัติ) จากข้อความ/ข้อมูลเดิม — ไม่ทับค่าที่ผู้ใช้พิมพ์เอง */
+  function fillPatient(info, source = "text") {
+    const filled = [];
+    for (const [k, f] of PT) {
+      const v = info?.[f];
+      if (v === null || v === undefined) continue;
+      const inp = el[k];
+      if (inp.value.trim() && inp.dataset.auto !== source && !(source === "text" && inp.dataset.auto)) continue;
+      if (inp.value.trim() === String(v)) continue;
+      inp.value = String(v);
+      inp.dataset.auto = source;
+      inp.removeAttribute("aria-invalid");
+      filled.push(k);
+    }
+    if (filled.length && source === "history") {
+      el.ptHint.textContent = "↺ เติมอายุ/น้ำหนัก/CrCl จากบันทึกล่าสุดของ AN นี้ — ตรวจสอบค่าก่อนบันทึก";
+      el.ptHint.hidden = false;
+    }
+    return filled;
+  }
+  PT.forEach(([k]) => el[k].addEventListener("input", () => { delete el[k].dataset.auto; el[k].removeAttribute("aria-invalid"); el.ptHint.hidden = true; }));
+  el.values.addEventListener("input", () => fillPatient(patientInfoFromText(el.values.value), "text"));
+
+  /* ---------- ผลลัพธ์ทางคลินิก & มูลค่า ---------- */
+  function renderCo() {
+    el.cout.querySelectorAll("[data-cout]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cout === model.clinicalOutcome)));
+    el.ctype.querySelectorAll("[data-ctype]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ctype === model.costType)));
+    const o = CLINICAL_OUTCOMES.find((x) => x.value === model.clinicalOutcome);
+    const cost = cleanRangeNum(el.cost.value, [0, COST_MAX], 0);
+    el.coSum.textContent = [o ? `${o.icon} ${o.short}` : "", cost ? `💰 ${cost.toLocaleString("th-TH")} บาท` : ""].filter(Boolean).join(" • ");
+  }
+  el.cout.addEventListener("click", (e) => { const b = e.target.closest("[data-cout]"); if (!b) return; model.clinicalOutcome = model.clinicalOutcome === b.dataset.cout ? "" : b.dataset.cout; renderCo(); });
+  el.ctype.addEventListener("click", (e) => { const b = e.target.closest("[data-ctype]"); if (!b) return; model.costType = model.costType === b.dataset.ctype ? "" : b.dataset.ctype; renderCo(); });
+  el.cost.addEventListener("input", () => { el.cost.removeAttribute("aria-invalid"); renderCo(); });
+  /** แบบฟอร์มกิจกรรมที่แสดงอยู่ (Med Rec / ให้คำปรึกษาก่อนจำหน่าย) */
+  const activeActivities = () => Object.keys(ACTIVITY_FORMS).filter((k) => ACTIVITY_FORMS[k].when(model));
 
   /* ---------- หลายยา ปัญหาเดียวกัน ---------- */
   function renderExtraDrugs() {
@@ -392,7 +469,7 @@ export function createLogForm(root, opts = {}) {
     for (const t of [...model.riskTags, ...model.drpCategories]) (SUGGESTED_INTERVENTIONS[t] ?? []).forEach((v) => s.add(v));
     return s;
   };
-  const renderRisk = () => renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", onChange: () => { renderInt(); renderTech(); } });
+  const renderRisk = () => renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", onChange: () => { renderInt(); renderTech(); renderDetails(); } });
   const renderDrp = () => { renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); renderDetails(); renderTemplates(); } }); renderDetails(); renderTemplates(); };
 
   /* ---------- แม่แบบข้อความตาม DRP ที่เลือก ---------- */
@@ -435,6 +512,10 @@ export function createLogForm(root, opts = {}) {
   function fieldHtml(key, f) {
     const rec = model.drpDetails[key] ?? {};
     const id = `${p}-d-${key}-${f.id}`;
+    if (f.type === "number") {
+      return `<div><label class="field-label" for="${id}">${escapeHtml(f.label)}${f.unit ? ` <span class="font-normal text-slate-500">(${escapeHtml(f.unit)})</span>` : ""}</label>
+        <input id="${id}" type="text" inputmode="numeric" class="field tabular-nums" data-dk="${key}" data-df="${f.id}" maxlength="3" autocomplete="off" value="${escapeHtml(rec[f.id] ?? "")}" /></div>`;
+    }
     if (f.type === "text") {
       return `<div><label class="field-label" for="${id}">${escapeHtml(f.label)}</label>
         <input id="${id}" type="text" class="field" data-dk="${key}" data-df="${f.id}" maxlength="${f.max ?? 200}" placeholder="${escapeHtml(f.placeholder ?? "")}" ${f.drugList ? `list="${p}-drug-list"` : ""} autocomplete="off" value="${escapeHtml(rec[f.id] ?? "")}" /></div>`;
@@ -462,16 +543,16 @@ export function createLogForm(root, opts = {}) {
   }
   /** วาดใหม่เฉพาะเมื่อชุด DRP ที่เลือกเปลี่ยน (ไม่ให้ช่องที่กำลังพิมพ์เสียโฟกัส) */
   function renderDetails(force = false) {
-    const keys = DRP_CATEGORIES.filter((d) => model.drpCategories.has(d.value) && DRP_DETAIL_FORMS[d.key]).map((d) => d.key);
+    const keys = [...DRP_CATEGORIES.filter((d) => model.drpCategories.has(d.value) && DRP_DETAIL_FORMS[d.key]).map((d) => d.key), ...activeActivities()];
     const sig = keys.join(",");
     if (!force && sig === detailsKey) return;
     detailsKey = sig;
     el.drpDet.innerHTML = keys.map((key) => {
       const form = DRP_DETAIL_FORMS[key];
-      return `<div class="drp-detail" data-detail="${key}">
+      return `<div class="drp-detail${form.activity ? " is-activity" : ""}" data-detail="${key}">
         <p class="drp-detail-title">📝 ${escapeHtml(form.title)} <span class="font-normal text-slate-400">(ไม่บังคับ)</span></p>
         ${DRP_GUIDES[key] ? guideHtml("แนวทางการประเมิน", { def: DRP_GUIDES[key].def, sections: [{ head: "ประเมินอย่างไร", items: DRP_GUIDES[key].check }, { head: "ควรบันทึก", items: [DRP_GUIDES[key].record].filter(Boolean) }] }) : ""}
-        <div class="grid gap-3 sm:grid-cols-2">${form.fields.map((f) => `<div class="${f.type === "text" ? "" : "sm:col-span-2"}">${fieldHtml(key, f)}</div>`).join("")}</div>
+        <div class="grid gap-3 sm:grid-cols-2">${form.fields.map((f) => `<div class="${f.type === "text" || f.type === "number" ? "" : "sm:col-span-2"}">${fieldHtml(key, f)}</div>`).join("")}</div>
       </div>`;
     }).join("");
   }
@@ -698,7 +779,7 @@ export function createLogForm(root, opts = {}) {
   function renderInt() {
     renderChipGroup(el.int, INTERVENTIONS.map((t) => ({ value: t.value })), model.interventions, { variant: "int", suggested: suggestedSet(), sortSuggestedFirst: true, onChange: () => clearInvalid(el.int) });
   }
-  const renderSource = () => renderSegmented(el.source, DETECTION_SOURCES.map((s) => ({ value: s.value, label: s.label })), model.detectionSource, (v) => { model.detectionSource = v; });
+  const renderSource = () => renderSegmented(el.source, DETECTION_SOURCES.map((s) => ({ value: s.value, label: s.label })), model.detectionSource, (v) => { model.detectionSource = v; renderDetails(); });
   const renderOutcome = () => renderSegmented(el.outcome, OUTCOMES.map((o) => ({ value: o.value, label: o.label })), model.outcomeStatus, (v) => { model.outcomeStatus = v; });
   const renderSev = () => renderSegmented(el.sev, SEVERITY_LEVELS.map((s) => ({ value: s.value, label: s.label })), model.severityLevel, (v) => { model.severityLevel = Number(v); });
   const renderHl = () => el.hl.setAttribute("aria-checked", String(model.isHighlight));
@@ -763,7 +844,12 @@ export function createLogForm(root, opts = {}) {
   el.valuesSnips.innerHTML = `<button type="button" class="snippet-chip snippet-calc" data-crcl>🧮 คำนวณ CrCl</button>` + VALUE_SNIPPETS.map((s) => `<button type="button" class="snippet-chip tabular-nums" data-snip="${escapeHtml(s)}">+ ${escapeHtml(s)}</button>`).join("");
   el.noteSnips.innerHTML = NOTE_SNIPPETS.map((s) => `<button type="button" class="snippet-chip" data-snip="${escapeHtml(s)}">+ ${escapeHtml(s)}</button>`).join("");
   el.valuesSnips.addEventListener("click", (e) => {
-    if (e.target.closest("[data-crcl]")) { openCrclCalc(el.values, model); return; }
+    if (e.target.closest("[data-crcl]")) { openCrclCalc(el.values, model, (r) => {
+      // ผลจากเครื่องคำนวณ = ค่าที่ผู้ใช้ตั้งใจ → ใส่ช่อง CrCl เสมอ (อายุ/น้ำหนัก เติมเมื่อยังว่าง)
+      el.crcl.value = String(r.v); delete el.crcl.dataset.auto; el.crcl.removeAttribute("aria-invalid");
+      if (!el.age.value.trim()) el.age.value = String(r.age);
+      if (!el.wt.value.trim()) el.wt.value = String(r.weight);
+    }); return; }
     const b = e.target.closest("[data-snip]"); if (b) insertSnippet(el.values, b.dataset.snip, ", ");
   });
   el.noteSnips.addEventListener("click", (e) => { const b = e.target.closest("[data-snip]"); if (b) insertSnippet(el.note, b.dataset.snip, " "); });
@@ -948,7 +1034,7 @@ export function createLogForm(root, opts = {}) {
   function validate() {
     const errors = [];
     const v = read();
-    [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int].forEach(clearInvalid);
+    [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int, el.age, el.wt, el.crcl, el.cost].forEach(clearInvalid);
     // วันที่ต้องไม่อยู่ในอนาคต (กันพิมพ์ปี พ.ศ. ลงช่อง ค.ศ.) และไม่เก่ากว่า 2000
     const today = getTodayLocalDateString();
     if (!isValidYmd(v.serviceDate)) { errors.push("วันที่ให้บริการ"); markInvalid(el.date); }
@@ -961,6 +1047,10 @@ export function createLogForm(root, opts = {}) {
     // DRP ไม่บังคับเมื่อเป็นการประเมินเทคนิคการใช้ยาอย่างเดียวที่ผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน
     if (!v.drpCategories.length && !techOnlyOk(v)) { errors.push(v.techChecks.length ? "ประเภทปัญหา DRP (ก่อนสอนมีขั้นตอนที่ทำไม่ถูก)" : "ประเภทปัญหา DRP (หรือประเมินเทคนิคการใช้ยา)"); markInvalid(el.drp); }
     if (!v.interventions.length) { errors.push("การจัดการ"); markInvalid(el.int); }
+    // ข้อมูลผู้ป่วย/มูลค่า: ไม่บังคับ แต่ถ้ากรอกต้องอยู่ในช่วงที่เป็นไปได้ (กันพิมพ์ผิดช่อง)
+    const ptLabel = { age: "อายุ (0–130 ปี)", wt: "น้ำหนัก (0.3–400 kg)", crcl: "CrCl (0–300 mL/min)" };
+    for (const [k] of PT) if (el[k].value.trim() && ptVal(k) === null) { errors.push(ptLabel[k]); markInvalid(el[k]); }
+    if (el.cost.value.trim() && cleanRangeNum(el.cost.value, [0, COST_MAX], 0) === null) { errors.push("มูลค่าที่ประหยัดได้ (ตัวเลขบาท)"); markInvalid(el.cost); el.co.open = true; }
     const first = root.querySelector('[aria-invalid="true"]');
     return { ok: !errors.length, errors, first };
   }
@@ -981,11 +1071,18 @@ export function createLogForm(root, opts = {}) {
       interventions: ordered(model.interventions, INTERVENTIONS),
       clinicalValues: normalizeText(el.values.value, 300),
       clinicalNote: normalizeMultiline(el.note.value, 1500),
-      drpDetails: cleanDrpDetails(model.drpDetails, ordered(model.drpCategories, DRP_CATEGORIES)),
+      drpDetails: cleanDrpDetails(model.drpDetails, ordered(model.drpCategories, DRP_CATEGORIES), activeActivities()),
       techChecks: cleanTechChecks(model.techChecks),
       outcomeStatus: model.outcomeStatus,
       severityLevel: model.severityLevel,
       isHighlight: model.isHighlight,
+      patientAge: ptVal("age"),
+      patientWeight: ptVal("wt"),
+      crcl: ptVal("crcl"),
+      clinicalOutcome: model.clinicalOutcome,
+      clinicalOutcomeNote: normalizeText(el.coNote.value, 200),
+      costSaving: cleanRangeNum(el.cost.value, [0, COST_MAX], 0) || null,
+      costType: cleanRangeNum(el.cost.value, [0, COST_MAX], 0) ? model.costType : "",
     };
   }
   function setValues(v = {}) {
@@ -1012,12 +1109,23 @@ export function createLogForm(root, opts = {}) {
     model.outcomeStatus = v.outcomeStatus || "Accepted";
     model.severityLevel = [1, 2, 3].includes(Number(v.severityLevel)) ? Number(v.severityLevel) : 1;
     model.isHighlight = v.isHighlight === true;
+    for (const [k, f] of PT) { el[k].value = v[f] === null || v[f] === undefined ? "" : String(v[f]); delete el[k].dataset.auto; el[k].removeAttribute("aria-invalid"); }
+    el.ptHint.hidden = true;
+    model.clinicalOutcome = CLINICAL_OUTCOMES.some((o) => o.value === v.clinicalOutcome) ? v.clinicalOutcome : "";
+    model.costType = COST_TYPES.some((o) => o.value === v.costType) ? v.costType : "";
+    el.coNote.value = v.clinicalOutcomeNote ?? "";
+    el.cost.value = v.costSaving ? String(v.costSaving) : "";
+    el.cost.removeAttribute("aria-invalid");
+    el.co.open = !!(model.clinicalOutcome || el.coNote.value || el.cost.value);
+    renderCo();
     renderAll();
     $$(`#${el.an.id}, #${el.drug.id}`, root).forEach((i) => i.dispatchEvent(new Event("input")));
   }
   /** reset หลังบันทึก — keepContext=true คงวันที่/AN/Ward/เภสัชกร (เพิ่มปัญหาถัดไปของ AN เดิม) */
   function reset({ keepContext = false } = {}) {
-    const keep = { serviceDate: (dateManual && el.date.value) || getTodayLocalDateString(), ward: el.ward.value, pharmacistName: el.pharm.value, an: keepContext ? el.an.value : "", detectionSource: keepContext ? model.detectionSource : "Proactive" };
+    const keep = { serviceDate: (dateManual && el.date.value) || getTodayLocalDateString(), ward: el.ward.value, pharmacistName: el.pharm.value, an: keepContext ? el.an.value : "", detectionSource: keepContext ? model.detectionSource : "Proactive",
+      // ปัญหาถัดไปของผู้ป่วยรายเดิม → คงอายุ/น้ำหนัก/CrCl
+      ...(keepContext ? { patientAge: ptVal("age"), patientWeight: ptVal("wt"), crcl: ptVal("crcl") } : {}) };
     setValues(keep);
     if (!keepContext) el.anBanner.innerHTML = "";
     root.querySelector(".se-chips")?.replaceChildren();
@@ -1141,7 +1249,10 @@ export function createLogForm(root, opts = {}) {
       if (r.clinicalValues.length) {
         const cur = el.values.value.trim();
         const add = r.clinicalValues.filter((v) => !cur.toLowerCase().includes(v.split(" ")[0].toLowerCase() + " "));
-        if (add.length) { el.values.value = [cur, ...add].filter(Boolean).join(", ").slice(0, 300); filled.push(el.values); }
+        if (add.length) {
+          el.values.value = [cur, ...add].filter(Boolean).join(", ").slice(0, 300); filled.push(el.values);
+          fillPatient(patientInfoFromText(el.values.value), "text").forEach((k) => filled.push(el[k]));
+        }
       }
       if (!el.note.value.trim()) {
         const note = noteFromEntry(text, r);
@@ -1224,7 +1335,7 @@ export function createLogForm(root, opts = {}) {
   renderAll();
   if (opts.initial) setValues(opts.initial);
 
-  return { el, model, read, validate, reset, setValues, patch, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, isDateManual: () => dateManual };
+  return { el, model, read, validate, reset, setValues, patch, fillPatient, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, isDateManual: () => dateManual };
 }
 
 /* =====================================================================
@@ -1891,6 +2002,9 @@ async function lookupAn() {
   currentAnLogs = logs;
   lookedUpAn = an;
   warnedDrug = "";
+  // ข้อมูลผู้ป่วยล่าสุดของ AN นี้ (อายุ/น้ำหนัก/CrCl) → เติมช่องที่ยังว่าง
+  const latestPt = (f) => [...logs].sort((a, b) => (b._createdMs ?? 0) - (a._createdMs ?? 0)).find((l) => l[f] !== null && l[f] !== undefined)?.[f] ?? null;
+  if (logs.length) form.fillPatient({ patientAge: latestPt("patientAge"), patientWeight: latestPt("patientWeight"), crcl: latestPt("crcl") }, "history");
   if (!logs.length) {
     const chk = newAnCheck(an);
     const near = chk.near;

@@ -1295,3 +1295,70 @@ ol.guide-list { list-style: decimal; }
   html { scroll-padding-top: 4.75rem; scroll-padding-bottom: calc(var(--nav-h) + 1.25rem + var(--safe-bottom)); }
   html.kb-open { scroll-padding-bottom: 4rem; }
 }
+
+/* ===== ตัวชี้วัดเพิ่มเติม: ข้อมูลผู้ป่วย / ผลลัพธ์ทางคลินิก / มูลค่า / แบบฟอร์มกิจกรรม ===== */
+.pt-grid .field { text-align: center; }
+.co-box { border: 1px dashed #cfe3e1; border-radius: 1rem; padding: .55rem .8rem; background: linear-gradient(180deg, #f8fcfb, #fff); transition: border-color .2s, box-shadow .25s var(--ease-snappy); }
+.co-box[open] { border-style: solid; border-color: #bfe0dc; box-shadow: 0 6px 18px -12px rgba(14, 124, 120, .35); }
+.co-box > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-size: .9rem; min-height: 2.25rem; }
+.co-box > summary::-webkit-details-marker { display: none; }
+.co-box > summary::before { content: "▸"; color: var(--c-primary); transition: transform .2s var(--ease-snappy); }
+.co-box[open] > summary::before { transform: rotate(90deg); }
+.co-sum { margin-left: auto; font-size: .8rem; font-weight: 700; color: var(--c-primary-3, #0b5f5c); }
+.co-tag { display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem; font-weight: 600; padding: .2rem .55rem; border-radius: 999px; background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; max-width: 100%; }
+.co-tag.co-Improved { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+.co-tag.co-Worsened { background: #fff1f2; color: #9f1239; border-color: #fecdd3; }
+.co-tag.co-Unknown { background: #fefce8; color: #854d0e; border-color: #fef08a; }
+.co-tag.co-cost { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+.co-chip[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--c-primary) inset; }
+.drp-detail.is-activity { border-color: #c7d2fe; background: linear-gradient(180deg, #f5f7ff, #fff); }
+.drp-detail.is-activity .drp-detail-title { color: #3730a3; }
+.ind-tile .ind-value { font-size: 1.85rem; }
+.chart-box.chart-box-sm { height: 200px; }
+.timeline-item.is-soap .card { border-left: 3px solid #7c3aed; }
+.pt-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .5rem; }
+.pt-summary > div { border: 1px solid #e6eeef; border-radius: .9rem; padding: .5rem .7rem; background: #fff; }
+.pt-summary span { display: block; font-size: .72rem; color: #64748b; font-weight: 600; }
+.pt-summary b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.adm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .5rem; }
+.adm-grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; font-weight: 600; color: #475569; }
+.adm-grid .is-future { opacity: .55; }
+
+/* ===== รายงานพร้อมพิมพ์ (js/report.js) ===== */
+#reportView { position: fixed; inset: 0; z-index: 80; overflow: auto; background: #e9eff0; overscroll-behavior: contain; animation: rpIn .22s var(--ease-snappy) both; }
+@keyframes rpIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+body.report-open { overflow: hidden; }
+.rp-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem max(1rem, env(safe-area-inset-left)); background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px); border-bottom: 1px solid #dbe5e6; }
+.rp-sheet { width: min(210mm, 100% - 1.5rem); margin: 1rem auto 2rem; background: #fff; color: #0f172a; padding: 14mm 13mm; border-radius: .6rem; box-shadow: 0 10px 30px -18px rgba(15, 23, 42, .45); font-size: 10.5pt; line-height: 1.45; }
+.rp-head { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 2px solid #0e7c78; padding-bottom: .6rem; margin-bottom: .8rem; }
+.rp-head h1 { font-size: 15pt; font-weight: 800; margin: .1rem 0; }
+.rp-org { font-size: 9.5pt; color: #0e7c78; font-weight: 700; }
+.rp-sub { font-size: 9.5pt; color: #334155; }
+.rp-meta { font-size: 8.5pt; color: #64748b; text-align: right; white-space: nowrap; }
+.rp-demo { font-size: 9pt; color: #b45309; border: 1px solid #f59e0b; border-radius: .3rem; padding: 0 .3rem; vertical-align: middle; }
+.rp-sec { margin-bottom: .8rem; break-inside: avoid; }
+.rp-sec h2 { font-size: 11.5pt; font-weight: 800; color: #0b5f5c; margin: 0 0 .35rem; }
+.rp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+@media (max-width: 639px) { .rp-cols { grid-template-columns: 1fr; } .rp-sheet { padding: 1rem; } .rp-head { flex-direction: column; } .rp-meta { text-align: left; } }
+.rp-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; }
+.rp-kpis > div { border: 1px solid #cbd5e1; border-radius: .4rem; padding: .4rem .55rem; }
+.rp-kpis span { display: block; font-size: 8.5pt; color: #475569; }
+.rp-kpis b { display: block; font-size: 15pt; font-variant-numeric: tabular-nums; }
+.rp-kpis small { font-size: 8pt; color: #64748b; }
+.rp-table { width: 100%; border-collapse: collapse; margin-bottom: .45rem; font-size: 9.5pt; }
+.rp-table th, .rp-table td { border: 1px solid #cbd5e1; padding: .22rem .4rem; text-align: left; vertical-align: top; }
+.rp-table th { background: #eef6f5; font-weight: 700; }
+.rp-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-table tfoot td { font-weight: 700; background: #f8fafc; }
+.rp-empty { color: #94a3b8; text-align: center !important; }
+.rp-case { border-left: 3px solid #f59e0b; padding: .15rem .55rem; margin-bottom: .4rem; font-size: 9.5pt; break-inside: avoid; }
+.rp-note { color: #475569; white-space: pre-line; }
+.rp-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-top: 1.6rem; text-align: center; font-size: 9.5pt; break-inside: avoid; }
+.rp-sign span { display: block; border-bottom: 1px dotted #475569; height: 2.2rem; margin: 0 1.5rem .3rem; }
+@media print {
+  body.report-open > *:not(#reportView) { display: none !important; }
+  body.report-open { overflow: visible; background: #fff !important; }
+  #reportView { position: static; overflow: visible; background: #fff; animation: none; }
+  .rp-sheet { width: auto; margin: 0; padding: 0; box-shadow: none; border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) { #reportView { animation: none; } .co-box > summary::before { transition: none; } }

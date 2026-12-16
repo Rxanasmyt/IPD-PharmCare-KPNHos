@@ -29,6 +29,8 @@ const APP_SHELL = [
   "./js/prefs.js",
   "./js/formulary.js",
   "./js/smart-entry.js",
+  "./js/report.js",
+  "./js/notify.js",
   "./js/history-handover.js",
   "./js/soap-notes.js",
   "./js/today.js",
@@ -72,6 +74,19 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+// แตะการแจ้งเตือนเคสค้างติดตาม → เปิด/โฟกัสแอปที่แท็บ "งานวันนี้"
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "./#today", self.registration.scope).href;
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of all) {
+      if (c.url.startsWith(self.registration.scope)) { await c.focus(); try { await c.navigate(url); } catch { /* ignore */ } return; }
+    }
+    await self.clients.openWindow(url);
+  })());
 });
 
 self.addEventListener("fetch", (event) => {

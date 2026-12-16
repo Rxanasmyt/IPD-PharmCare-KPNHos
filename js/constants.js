@@ -215,8 +215,64 @@ export const DRP_DETAIL_FORMS = Object.freeze({
       { id: "event", type: "text", label: "เหตุการณ์ที่พบ", placeholder: "เช่น จ่าย Glipizide แทน Glibenclamide", max: 200 },
       { id: "prevention", type: "text", label: "การแก้ไข / ป้องกัน", placeholder: "เช่น แยกชั้นวางยาชื่อคล้าย (LASA)", max: 200 },
     ],
+  },  /* ---- แบบฟอร์มกิจกรรม (ไม่ใช่ DRP): แสดงตามบริบท — ดู ACTIVITY_FORMS ---- */
+  MEDREC: {
+    title: "แบบบันทึก Medication Reconciliation (Med Rec)",
+    activity: true, short: "Med Rec",
+    fields: [
+      { id: "stage", type: "seg", label: "ช่วงที่ทำ", options: ["แรกรับ (Admission)", "ย้ายหอผู้ป่วย (Transfer)", "ก่อนจำหน่าย (Discharge)"] },
+      { id: "sources", type: "chips", label: "แหล่งข้อมูลยาเดิม", options: ["สัมภาษณ์ผู้ป่วย", "สัมภาษณ์ญาติ/ผู้ดูแล", "ยาที่นำมาด้วย", "สมุดประจำตัว/ใบนัด", "ประวัติใน HOSxP", "สอบถาม รพ./ร้านยาอื่น"] },
+      { id: "homeMeds", type: "number", label: "จำนวนรายการยาเดิม", unit: "รายการ", min: 0, max: 99 },
+      { id: "discrepancies", type: "number", label: "จำนวนความคลาดเคลื่อนที่พบ", unit: "รายการ", min: 0, max: 99 },
+      { id: "discType", type: "chips", label: "ลักษณะความคลาดเคลื่อน", options: ["ไม่ได้สั่งยาเดิม (Omission)", "ขนาด/ความถี่ต่างจากเดิม", "สั่งยาซ้ำซ้อน", "สั่งยาที่ผู้ป่วยหยุดไปแล้ว", "ไม่มีเหตุผลบันทึก (Undocumented)"] },
+      { id: "intent", type: "seg", label: "ความคลาดเคลื่อนส่วนใหญ่", options: ["ไม่ตั้งใจ (Unintentional)", "ตั้งใจ แต่ไม่ได้บันทึกเหตุผล", "ตั้งใจ มีเหตุผลชัดเจน"] },
+    ],
+  },
+  DISCHARGE: {
+    title: "แบบบันทึกการให้คำปรึกษาก่อนจำหน่าย",
+    activity: true, short: "ให้คำปรึกษาก่อนจำหน่าย",
+    fields: [
+      { id: "recipient", type: "chips", label: "ผู้รับคำปรึกษา", options: ["ผู้ป่วย", "ญาติ/ผู้ดูแล", "อสม./รพ.สต."] },
+      { id: "dischargeMeds", type: "number", label: "จำนวนรายการยากลับบ้าน", unit: "รายการ", min: 0, max: 99 },
+      { id: "topics", type: "chips", label: "หัวข้อที่ให้คำปรึกษา", options: ["ข้อบ่งใช้ของยา", "วิธีใช้/เวลาให้ยา", "ยาใหม่ / ยาที่เปลี่ยนแปลง / ยาที่หยุด", "อาการไม่พึงประสงค์ที่ต้องสังเกต", "การเก็บรักษายา", "เทคนิคการใช้ยาเทคนิคพิเศษ", "อาหาร/ยาที่ต้องหลีกเลี่ยง", "การมาตามนัด / เจาะเลือด"] },
+      { id: "materials", type: "chips", label: "สื่อที่ให้", options: ["ฉลากช่วย/ตารางการใช้ยา", "เอกสารความรู้", "บัตรแพ้ยา", "สมุดประจำตัว Warfarin"] },
+      { id: "teachBack", type: "seg", label: "ทวนกลับ (Teach-back)", options: ["อธิบายกลับได้ถูกต้อง", "ถูกบางส่วน (สอนซ้ำแล้ว)", "ยังไม่เข้าใจ (ส่งต่อติดตาม)"] },
+      { id: "followUp", type: "chips", label: "การส่งต่อ", options: ["ส่งต่อเยี่ยมบ้าน/รพ.สต.", "นัดคลินิกเภสัชกรรม", "แจ้ง รพ.แม่ข่าย/รพ.ที่รับต่อ"] },
+    ],
   },
 });
+/** แบบฟอร์มกิจกรรม → เงื่อนไขที่แสดง (Med Rec: ที่มา = Med Rec, ก่อนจำหน่าย: แท็ก Discharge) */
+export const ACTIVITY_FORMS = Object.freeze({
+  MEDREC: { when: (v) => v.detectionSource === "MedRec" },
+  DISCHARGE: { when: (v) => arr0(v.riskTags).includes("เตรียมจำหน่าย / ส่งต่อ (Discharge)") },
+});
+const arr0 = (v) => (v instanceof Set ? [...v] : Array.isArray(v) ? v : []);
+
+/* =====================================================================
+ * ผลลัพธ์ทางคลินิก (ผู้ป่วยดีขึ้นจริงไหม) — clinicalOutcome
+ * ===================================================================== */
+export const CLINICAL_OUTCOMES = Object.freeze([
+  { value: "Improved", label: "ดีขึ้น / เข้าเป้าหมาย", short: "ดีขึ้น", icon: "📈", color: "#15803d" },
+  { value: "Unchanged", label: "คงที่ / ยังไม่เปลี่ยนแปลง", short: "คงที่", icon: "➖", color: "#64748b" },
+  { value: "Worsened", label: "แย่ลง", short: "แย่ลง", icon: "📉", color: "#e11d48" },
+  { value: "Unknown", label: "ติดตามไม่ได้ (จำหน่าย/ส่งต่อก่อน)", short: "ติดตามไม่ได้", icon: "❔", color: "#a16207" },
+]);
+/* มูลค่าที่ประหยัดได้ — costType */
+export const COST_TYPES = Object.freeze([
+  { value: "Direct", label: "ลดค่ายาโดยตรง (Cost saving)", short: "ลดค่ายา" },
+  { value: "Avoidance", label: "หลีกเลี่ยงค่ารักษาจากอันตราย (Cost avoidance)", short: "หลีกเลี่ยงค่ารักษา" },
+]);
+export const COST_MAX = 10000000;
+/* ข้อมูลผู้ป่วยแบบโครงสร้าง (ช่วงค่าที่ยอมรับ — ต้องตรงกับ firestore.rules) */
+export const PATIENT_LIMITS = Object.freeze({ patientAge: [0, 130], patientWeight: [0.3, 400], crcl: [0, 300] });
+export const AGE_GROUPS = Object.freeze([
+  { key: "peds", label: "เด็ก (< 15 ปี)", test: (a) => a < 15 },
+  { key: "adult", label: "ผู้ใหญ่ (15–59 ปี)", test: (a) => a >= 15 && a < 60 },
+  { key: "geri", label: "ผู้สูงอายุ (60–79 ปี)", test: (a) => a >= 60 && a < 80 },
+  { key: "old", label: "ผู้สูงอายุ (≥ 80 ปี)", test: (a) => a >= 80 },
+]);
+/* เคส Pending ค้างนานเกิน (ชั่วโมง) */
+export const PENDING_OVERDUE_HOURS = Object.freeze([24, 48]);
 
 /* =====================================================================
  * เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ (บันทึกใน techChecks[])

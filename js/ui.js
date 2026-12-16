@@ -4,6 +4,7 @@
  * ===================================================================== */
 
 import { escapeHtml, drugMatches } from "./utils.js";
+import { CLINICAL_OUTCOMES } from "./constants.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -193,6 +194,42 @@ export function resolveReasonDialog({ status, drugName = "", an = "" } = {}) {
       const act = e.target.closest("[data-act]")?.dataset.act;
       if (!act) return;
       result = act === "ok" ? ta.value.trim() : act === "skip" ? "" : null;
+      m.close(act);
+    });
+  });
+}
+
+/** บันทึก/แก้ไขผลลัพธ์ทางคลินิก (ผู้ป่วยดีขึ้นจริงไหม) → Promise<{clinicalOutcome, clinicalOutcomeNote}|null> */
+export function clinicalOutcomeDialog({ drugName = "", an = "", current = "", note = "" } = {}) {
+  return new Promise((resolve) => {
+    let result = null;
+    let pick = current;
+    const body = document.createElement("div");
+    body.innerHTML = `<p class="text-sm text-slate-700">💊 <b>${escapeHtml(drugName || "-")}</b>${an ? ` <span class="text-slate-500">• AN ${escapeHtml(an)}</span>` : ""}</p>
+      <p class="text-sm font-semibold text-slate-800 mt-3">หลังให้คำแนะนำ ผู้ป่วยดีขึ้นจริงไหม</p>
+      <div class="grid grid-cols-2 gap-2 mt-2" role="group" aria-label="ผลลัพธ์ทางคลินิก">${CLINICAL_OUTCOMES.map((o) => `<button type="button" class="chip co-chip justify-center" data-co="${o.value}" aria-pressed="${o.value === current}">${o.icon} ${escapeHtml(o.label)}</button>`).join("")}</div>
+      <label class="block text-sm font-semibold text-slate-800 mt-3" for="co-note">หลักฐาน / ค่าที่ติดตาม <span class="font-normal text-slate-500">(ไม่บังคับ)</span></label>
+      <input id="co-note" class="field mt-1" maxlength="200" autocomplete="off" placeholder="เช่น INR 2.6 เข้าเป้า, DTX 140–180, ผื่นยุบใน 3 วัน" value="${escapeHtml(note)}" />
+      <p class="text-xs text-slate-500 mt-1.5">ผู้ใช้ทุกคนบันทึกผลลัพธ์ทางคลินิกได้ (ไม่แก้ส่วนอื่นของเคส) — ใช้คำนวณตัวชี้วัด “ผู้ป่วยดีขึ้นหลังการบริบาล” ใน Dashboard</p>`;
+    const footer = document.createElement("div");
+    footer.className = "flex flex-wrap gap-2 justify-end w-full";
+    footer.innerHTML = `<button type="button" class="btn btn-ghost" data-act="cancel">ยกเลิก</button>
+      ${current || note ? `<button type="button" class="btn btn-ghost !text-rose-700" data-act="clear">ล้างผล</button>` : ""}
+      <button type="button" class="btn btn-primary" data-act="ok">บันทึกผลลัพธ์</button>`;
+    const m = openModal({ title: "📈 ผลลัพธ์ทางคลินิก", size: "narrow", body, footer, onClose: () => resolve(result) });
+    const inp = body.querySelector("#co-note");
+    body.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-co]");
+      if (!b) return;
+      pick = pick === b.dataset.co ? "" : b.dataset.co;
+      body.querySelectorAll("[data-co]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.co === pick)));
+    });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); footer.querySelector('[data-act="ok"]').click(); } });
+    footer.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-act]")?.dataset.act;
+      if (!act) return;
+      if (act === "ok" && !pick && !inp.value.trim()) { toast("เลือกผลลัพธ์ หรือระบุหลักฐานก่อนบันทึก", "warn"); return; }
+      result = act === "ok" ? { clinicalOutcome: pick, clinicalOutcomeNote: inp.value.replace(/\s+/g, " ").trim().slice(0, 200) } : act === "clear" ? { clinicalOutcome: "", clinicalOutcomeNote: "" } : null;
       m.close(act);
     });
   });

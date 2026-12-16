@@ -539,12 +539,12 @@ export function mountSoapThread(container, an, { onCount, closeParent } = {}) {
   });
   return watchSoapByAn(an, (list) => {
     notes = list;
-    onCount?.(list.length);
+    onCount?.(list.length, list);
     listEl.innerHTML = list.length
       ? list.map((n) => `<div class="timeline-item">${cardHtml(n, list, { inThread: true })}</div>`).join("")
       : `<p class="text-sm text-slate-500">ยังไม่มี SOAP Note ของ AN นี้</p>`;
   }, (err) => {
-    onCount?.(0);
+    onCount?.(0, []);
     listEl.innerHTML = `<p class="text-sm text-rose-700">${escapeHtml(err?.code === "permission-denied"
       ? "ฐานข้อมูลยังไม่อนุญาตส่วน SOAP Note — ผู้ดูแลระบบต้อง Publish firestore.rules ฉบับล่าสุด"
       : mapFirebaseError(err, "โหลด SOAP Note ไม่สำเร็จ"))}</p>`;

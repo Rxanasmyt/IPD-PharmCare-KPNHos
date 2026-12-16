@@ -296,7 +296,31 @@ export function buildDemoDataset() {
     clinicalValues: "CrCl 30 ml/min", clinicalNote: "ขอปรับขนาดยาตาม CrCl เป็น 1 g q12h", outcomeStatus: "Pending", severityLevel: 2,
     isHighlight: false, createdAt: new Date(now - 3600000), updatedAt: new Date(now - 3600000), updatedByUid: "", updatedByName: pharmacists[3],
   });
+  // ตัวชี้วัดเพิ่มเติม (ชุดสุ่มแยก — ไม่เปลี่ยนข้อมูลตัวอย่างเดิม): ข้อมูลผู้ป่วย / เวลาได้ผลตอบรับ / ผลลัพธ์ทางคลินิก / มูลค่า / Med Rec
+  const rnd2 = seeded(20261216);
+  const ageByAn = new Map();
+  logs.forEach((l) => {
+    if (!ageByAn.has(l.an)) ageByAn.set(l.an, { age: l.riskTags.includes(RISK.GERI) ? 62 + Math.floor(rnd2() * 28) : l.riskTags.includes(RISK.PEDS) ? 3 + Math.floor(rnd2() * 10) : 22 + Math.floor(rnd2() * 50), wt: 42 + Math.floor(rnd2() * 38) });
+    const pt = ageByAn.get(l.an);
+    if (rnd2() < 0.8) { l.patientAge = pt.age; l.patientWeight = pt.wt; }
+    const cr = /CrCl\s*(\d+)/i.exec(l.clinicalValues);
+    if (cr) l.crcl = Number(cr[1]);
+    if (l.outcomeStatus !== "Pending" && rnd2() < 0.75) l.resolvedAt = new Date(l.createdAt.getTime() + (1 + Math.floor(rnd2() * 40)) * 3600000);
+    if (l.outcomeStatus === "Accepted" || l.outcomeStatus === "Modified") {
+      const r = rnd2();
+      if (r < 0.45) l.clinicalOutcome = "Improved"; else if (r < 0.58) l.clinicalOutcome = "Unchanged"; else if (r < 0.62) l.clinicalOutcome = "Worsened"; else if (r < 0.68) l.clinicalOutcome = "Unknown";
+      if (l.clinicalOutcome === "Improved" && /INR/.test(l.clinicalValues)) l.clinicalOutcomeNote = "INR 2.4 เข้าเป้าหมาย";
+      if (rnd2() < 0.3) { l.costSaving = [150, 320, 480, 900, 1500, 2400, 4800][Math.floor(rnd2() * 7)]; l.costType = rnd2() < 0.55 ? "Direct" : "Avoidance"; }
+    }
+    if (l.detectionSource === "MedRec") l.drpDetails = { ...(l.drpDetails ?? {}), MEDREC: { stage: "แรกรับ (Admission)", sources: ["สัมภาษณ์ผู้ป่วย", "ยาที่นำมาด้วย"], homeMeds: 3 + Math.floor(rnd2() * 7), discrepancies: Math.floor(rnd2() * 3), intent: "ไม่ตั้งใจ (Unintentional)" } };
+    if (l.riskTags.includes(RISK.DISCHARGE)) l.drpDetails = { ...(l.drpDetails ?? {}), DISCHARGE: { recipient: ["ผู้ป่วย", "ญาติ/ผู้ดูแล"], dischargeMeds: 2 + Math.floor(rnd2() * 6), topics: ["วิธีใช้/เวลาให้ยา", "อาการไม่พึงประสงค์ที่ต้องสังเกต"], teachBack: rnd2() < 0.8 ? "อธิบายกลับได้ถูกต้อง" : "ถูกบางส่วน (สอนซ้ำแล้ว)" } };
+  });
   logs.sort((a, b) => b.createdAt - a.createdAt);
+  const admissions = {};
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
+    admissions[`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`] = 95 + Math.floor(rnd2() * 50);
+  }
 
   // SOAP Note ตัวอย่าง (AN Thread เดียวกัน)
   const soaps = [
@@ -324,7 +348,7 @@ export function buildDemoDataset() {
   return {
     logs,
     soaps,
-    master: { wards: [...DEFAULT_MASTER_DATA.wards], pharmacists: [...pharmacists], drugs },
+    master: { wards: [...DEFAULT_MASTER_DATA.wards], pharmacists: [...pharmacists], drugs, admissions },
     users,
   };
 }

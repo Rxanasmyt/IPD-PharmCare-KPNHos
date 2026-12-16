@@ -457,9 +457,12 @@ export function drugCatalog() {
   return list;
 }
 /** ข้อมูลยาตามชื่อ (ไม่สนตัวพิมพ์) หรือ null */
+/** ชื่อเดิมก่อนเปลี่ยนเป็น "ชื่อการค้า (ชื่อสามัญ)" — บันทึกเก่าที่ใช้ชื่อเดิมยังหาเจอในบัญชียา */
+const RENAMED = { "gpo-l-one": "gpo-l-one (deferiprone)", "gpo-vir t": "gpo-vir t (emtricitabine/tenofovir/efavirenz)" };
 export function drugInfo(name) {
-  const n = String(name ?? "").trim().toLowerCase();
-  return n ? drugCatalog().find((d) => d.name.toLowerCase() === n) ?? null : null;
+  const raw = String(name ?? "").trim().toLowerCase();
+  const n = RENAMED[raw] ?? raw;
+  return n ? drugCatalog().find((d) => d.name.toLowerCase() === n || d.name.toLowerCase() === raw) ?? null : null;
 }
 /** คำใบ้ใน datalist: HAD / นอกบัญชี / ความแรงที่มีใน รพ. */
 export function drugLabel(d) {

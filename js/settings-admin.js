@@ -11,17 +11,19 @@
 import { FORMULARY } from "./formulary.js";
 import { DEFAULT_PERMISSIONS } from "./constants.js";
 import { state, on, lock, unlock, isDemo, activeListenerKeys } from "./state.js";
-import { escapeHtml, normalizeEmail, normalizeText, mapFirebaseError, copyTextWithFeedback, uniq, str, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
+import { escapeHtml, normalizeEmail, normalizeText, mapFirebaseError, copyTextWithFeedback, uniq, str, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE, currentFiscalYear, getCurrentLocalMonthString, fmtInt } from "./utils.js";
 import { USERNAME_EMAIL_DOMAIN } from "./constants.js";
 import { fb, isFirebaseConfigured, formatFirestoreDate, FIREBASE_SDK_VERSION } from "./firebase.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, renderChipGroup, setButtonLoading, bindClearButton } from "./ui.js";
 import { saveMasterData, seedMasterData, saveUserProfile, deleteUserDoc, updateOwnName, restoreFromBackup } from "./data-service.js";
 import { isAdmin, canManageMaster, sendReset } from "./auth-rbac.js";
+import { notifyPermission, isNotifyOn, setNotify, checkNow, pendingSummary } from "./notify.js";
 
 let ctx = {};
 let el = {};
 let masterTab = "wards";
 let drugQuery = "";
+let admFy = 0; // ปีงบประมาณที่แสดงในแท็บยอดรับใหม่
 
 const APP_VERSION = "1.0.0";
 /** เลขเวอร์ชันที่ประทับตอน deploy — ใช้แสดงในหน้าเข้าสู่ระบบด้วย */
@@ -89,7 +91,7 @@ export function init(appCtx) {
     usersSection: $("#sUsersSection"), usersList: $("#sUsersList"), addUser: $("#sAddUser"), guide: $("#sGuide"),
     me: $("#sMe"), sys: $("#sSys"), diag: $("#sDiag"),
   };
-  renderSegmented(el.seg, [{ value: "wards", label: "🏥 หอผู้ป่วย" }, { value: "pharmacists", label: "👤 เภสัชกร" }, { value: "drugs", label: "💊 ยา" }], masterTab, (v) => { masterTab = v; drugQuery = ""; renderMaster(); });
+  renderSegmented(el.seg, [{ value: "wards", label: "🏥 หอผู้ป่วย" }, { value: "pharmacists", label: "👤 เภสัชกร" }, { value: "drugs", label: "💊 ยา" }, { value: "admissions", label: "📈 ยอดรับใหม่" }], masterTab, (v) => { masterTab = v; drugQuery = ""; renderMaster(); });
   el.seed.addEventListener("click", doSeed);
   el.addUser.addEventListener("click", () => openUserModal(null));
   el.guide.addEventListener("click", showFirebaseGuide);
@@ -118,7 +120,7 @@ export function onShow() { renderAll(); }
 export function onProfileChanged() { if (state.activeTab === "settings") renderAll(); }
 
 function renderAll() {
-  renderSegmented(el.seg, [{ value: "wards", label: "🏥 หอผู้ป่วย" }, { value: "pharmacists", label: "👤 เภสัชกร" }, { value: "drugs", label: "💊 ยา" }], masterTab, (v) => { masterTab = v; drugQuery = ""; renderMaster(); });
+  renderSegmented(el.seg, [{ value: "wards", label: "🏥 หอผู้ป่วย" }, { value: "pharmacists", label: "👤 เภสัชกร" }, { value: "drugs", label: "💊 ยา" }, { value: "admissions", label: "📈 ยอดรับใหม่" }], masterTab, (v) => { masterTab = v; drugQuery = ""; renderMaster(); });
   renderMaster();
   renderUsers();
   renderMe();
@@ -190,6 +192,7 @@ function renderMaster() {
       <button type="submit" class="btn btn-primary shrink-0">เพิ่ม</button>
     </form>` : "";
 
+  if (masterTab === "admissions") { renderAdmissions(editable); return; }
   if (masterTab === "drugs") {
     const q = drugQuery.toLowerCase();
     const list = m.drugs.filter((d) => !q || d.name.toLowerCase().includes(q));
@@ -239,6 +242,52 @@ function renderMaster() {
     if (!value) { input.focus(); return; }
     const isHad = $("#sAddHad")?.checked === true;
     addMasterItem(value, isHad).then((ok) => { if (ok) { input.value = ""; input.focus(); } });
+  });
+}
+
+/* ---------- ยอดผู้ป่วยรับใหม่รายเดือน (ใช้คำนวณความครอบคลุมการบริบาลใน Dashboard) ---------- */
+const TH_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+function fyMonths(fy) {
+  return Array.from({ length: 12 }, (_, i) => { const m = ((i + 9) % 12) + 1; const y = m >= 10 ? fy - 1 : fy; return { key: `${y}-${String(m).padStart(2, "0")}`, label: `${TH_MONTHS[m - 1]} ${String(y + 543).slice(-2)}` }; });
+}
+function renderAdmissions(editable) {
+  const cur = currentFiscalYear();
+  if (!admFy) admFy = cur;
+  const adm = state.masterData.admissions ?? {};
+  const now = getCurrentLocalMonthString();
+  const months = fyMonths(admFy);
+  const total = months.reduce((a, m) => a + (adm[m.key] ?? 0), 0);
+  const filled = months.filter((m) => adm[m.key] !== undefined).length;
+  el.masterBody.innerHTML = `
+    <p class="text-sm text-slate-600">จำนวน<b>ผู้ป่วยรับใหม่ (admit)</b> ของโรงพยาบาลในแต่ละเดือน — ใช้คำนวณ <b>ความครอบคลุมการบริบาล</b> = ผู้ป่วย (AN) ที่เภสัชกรบริบาล ÷ ยอดรับใหม่ ในหน้า Dashboard${editable ? "" : " (ดูได้อย่างเดียว)"}</p>
+    <div class="flex flex-wrap items-center gap-2 mt-3">
+      <label class="sr-only" for="sAdmFy">ปีงบประมาณ</label>
+      <select id="sAdmFy" class="field !w-auto">${Array.from({ length: 6 }, (_, i) => cur - i).map((fy) => `<option value="${fy}" ${fy === admFy ? "selected" : ""}>ปีงบประมาณ ${fy + 543}</option>`).join("")}</select>
+      <span class="text-xs text-slate-500 tabular-nums">กรอกแล้ว ${filled}/12 เดือน • รวม ${fmtInt(total)} ราย</span>
+    </div>
+    <form id="sAdmForm" class="mt-3">
+      <div class="adm-grid">${months.map((m) => `
+        <label class="${m.key > now ? "is-future" : ""}">${escapeHtml(m.label)}
+          <input type="text" inputmode="numeric" class="field tabular-nums" data-adm="${m.key}" maxlength="6" autocomplete="off" placeholder="${m.key > now ? "ยังไม่ถึง" : "ราย"}" value="${adm[m.key] ?? ""}" ${editable ? "" : "disabled"} aria-label="ยอดรับใหม่ ${escapeHtml(m.label)}" /></label>`).join("")}</div>
+      ${editable ? `<div class="flex flex-wrap items-center gap-2 mt-3"><button type="submit" class="btn btn-primary">💾 บันทึกยอดรับใหม่</button><span class="text-xs text-slate-500">เว้นว่าง = ยังไม่มีข้อมูล (ไม่นำเดือนนั้นมาคำนวณ)</span></div>` : ""}
+    </form>`;
+  $("#sAdmFy").addEventListener("change", (e) => { admFy = Number(e.target.value); renderAdmissions(editable); });
+  if (!editable) return;
+  $("#sAdmForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const next = structuredClone(state.masterData);
+    next.admissions = { ...(next.admissions ?? {}) };
+    let bad = null;
+    $$("[data-adm]", el.masterBody).forEach((inp) => {
+      const v = inp.value.replace(/[,\s]/g, "");
+      inp.removeAttribute("aria-invalid");
+      if (!v) { delete next.admissions[inp.dataset.adm]; return; }
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 0 || n > 100000) { inp.setAttribute("aria-invalid", "true"); bad ??= inp; return; }
+      next.admissions[inp.dataset.adm] = n;
+    });
+    if (bad) { toast("ยอดรับใหม่ต้องเป็นจำนวนเต็ม 0–100,000", "warn"); bad.focus(); return; }
+    await persistMaster(next, `บันทึกยอดรับใหม่ปีงบประมาณ ${admFy + 543} แล้ว`);
   });
 }
 
@@ -571,6 +620,7 @@ function renderMe() {
       <dt class="text-slate-500">สิทธิ์ย่อย</dt><dd class="col-span-2">${escapeHtml(perms.join(", ") || "-")}</dd>
       <dt class="text-slate-500">วอร์ด</dt><dd class="col-span-2">${escapeHtml(p.allowedWards?.length ? p.allowedWards.join(", ") : "ทุกวอร์ด")}</dd>
     </dl>`;
+  renderNotify();
   $("#sMeForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = normalizeText($("#sMeName").value, 120);
@@ -580,6 +630,35 @@ function renderMe() {
     try { const res = await updateOwnName(name); toast(res.status === "local" ? "บันทึกชื่อแล้ว (รอซิงค์)" : "บันทึกชื่อแล้ว", "success"); }
     catch (err) { toast(mapFirebaseError(err), "error"); }
     finally { unlock("me"); }
+  });
+}
+/* ---------- แจ้งเตือนเคสค้างติดตาม ---------- */
+function renderNotify() {
+  const box = document.createElement("div");
+  box.className = "notify-box mt-3 pt-3 border-t border-slate-100 space-y-2";
+  const perm = notifyPermission();
+  const on = isNotifyOn();
+  const ps = pendingSummary();
+  box.innerHTML = `
+    <div class="switch-row">
+      <label id="sNotifyLabel" for="sNotify" class="text-sm font-semibold cursor-pointer">🔔 แจ้งเตือนเคสค้างติดตาม</label>
+      <button id="sNotify" type="button" role="switch" class="switch" aria-checked="${on}" aria-labelledby="sNotifyLabel" ${perm === "unsupported" ? "disabled" : ""}></button>
+    </div>
+    <p class="text-xs text-slate-500">${perm === "unsupported" ? "อุปกรณ์/เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน (iPhone/iPad: ติดตั้งแอปลงหน้าจอโฮมก่อน — iOS 16.4 ขึ้นไป)"
+      : perm === "denied" ? "⚠️ เบราว์เซอร์บล็อกการแจ้งเตือนของเว็บนี้ — เปิดอนุญาตในการตั้งค่าเว็บไซต์ของเบราว์เซอร์ แล้วกดสวิตช์อีกครั้ง"
+      : `แจ้งเมื่อมีเคส Pending ค้างเกิน 24 ชม. (ตรวจเมื่อเปิดแอปและทุก 30 นาทีระหว่างที่แอปเปิดอยู่) • แสดงจำนวนเคสรอติดตามบนไอคอนแอป — ตอนนี้ Pending ${ps.total} • ค้าง > 24 ชม. ${ps.overdue}`}</p>
+    ${on ? `<button type="button" id="sNotifyTest" class="btn btn-ghost btn-sm">🔔 ทดสอบการแจ้งเตือน</button>` : ""}`;
+  el.me.appendChild(box);
+  box.querySelector("#sNotify").addEventListener("click", async (e) => {
+    const want = e.currentTarget.getAttribute("aria-checked") !== "true";
+    const res = await setNotify(want);
+    if (want && !res) toast(notifyPermission() === "denied" ? "เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน — เปิดอนุญาตในการตั้งค่าเว็บไซต์" : "เปิดการแจ้งเตือนไม่สำเร็จ", "warn");
+    else toast(res ? "เปิดการแจ้งเตือนเคสค้างติดตามแล้ว" : "ปิดการแจ้งเตือนแล้ว", res ? "success" : "info");
+    renderMe();
+  });
+  box.querySelector("#sNotifyTest")?.addEventListener("click", async () => {
+    const ok = await checkNow({ force: true });
+    toast(ok ? "ส่งการแจ้งเตือนทดสอบแล้ว" : "ส่งการแจ้งเตือนไม่สำเร็จ", ok ? "success" : "warn");
   });
 }
 function renderSys() {

@@ -128,7 +128,8 @@ service cloud.firestore {
       return d.keys().hasOnly([
           'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'recordedByEmail', 'detectionSource',
           'drugName', 'riskTags', 'drpCategories', 'interventions', 'clinicalValues', 'clinicalNote', 'drpDetails', 'techChecks',
-          'outcomeStatus', 'severityLevel', 'isHighlight', 'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName'])
+          'outcomeStatus', 'severityLevel', 'isHighlight', 'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName',
+          'patientAge', 'patientWeight', 'crcl', 'clinicalOutcome', 'clinicalOutcomeNote', 'costSaving', 'costType', 'resolvedAt'])
         && d.keys().hasAll([
           'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'detectionSource', 'drugName',
           'riskTags', 'drpCategories', 'interventions', 'outcomeStatus', 'severityLevel', 'isHighlight',
@@ -157,8 +158,21 @@ service cloud.firestore {
         && d.outcomeStatus in ['Accepted', 'Modified', 'Rejected', 'Pending']
         && d.severityLevel in [1, 2, 3]
         && d.isHighlight is bool
+        // ตัวชี้วัดเพิ่มเติม (ไม่บังคับ): ข้อมูลผู้ป่วย / ผลลัพธ์ทางคลินิก / มูลค่าที่ประหยัดได้ / เวลาได้ผลตอบรับ
+        // ⚠️ ช่วงค่าต้องตรงกับ PATIENT_LIMITS / COST_MAX / CLINICAL_OUTCOMES / COST_TYPES ใน js/constants.js
+        && optNum(d, 'patientAge', 0, 130)
+        && optNum(d, 'patientWeight', 0.3, 400)
+        && optNum(d, 'crcl', 0, 300)
+        && d.get('clinicalOutcome', '') in ['', 'Improved', 'Unchanged', 'Worsened', 'Unknown']
+        && isStr(d.get('clinicalOutcomeNote', ''), 200)
+        && optNum(d, 'costSaving', 0, 10000000)
+        && d.get('costType', '') in ['', 'Direct', 'Avoidance']
+        && (d.get('resolvedAt', null) == null || d.resolvedAt is timestamp)
         && d.createdAt is timestamp
         && d.updatedAt is timestamp;
+    }
+    function optNum(d, k, lo, hi) {
+      return d.get(k, null) == null || (d[k] is number && d[k] >= lo && d[k] <= hi);
     }
     // clinicalNote ใหม่ต้องขึ้นต้นด้วยข้อความเดิมทั้งหมด (ต่อท้ายได้อย่างเดียว)
     function noteAppendOnly() {
@@ -200,8 +214,11 @@ service cloud.firestore {
           // + ต่อท้ายเหตุผลใน clinicalNote ได้ (ข้อความเดิมต้องคงอยู่ครบ — แก้/ลบของเดิมไม่ได้)
           || (resource.data.outcomeStatus == 'Pending'
             && request.resource.data.outcomeStatus in ['Accepted', 'Modified', 'Rejected']
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outcomeStatus', 'clinicalNote', 'updatedAt', 'updatedByUid', 'updatedByName'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outcomeStatus', 'clinicalNote', 'resolvedAt', 'updatedAt', 'updatedByUid', 'updatedByName'])
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['resolvedAt']) || request.resource.data.resolvedAt == request.time)
             && noteAppendOnly())
+          // ติดตามผลลัพธ์ทางคลินิก: ผู้ใช้ active ทุกคน เปลี่ยนได้เฉพาะผลลัพธ์ทางคลินิก
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clinicalOutcome', 'clinicalOutcomeNote', 'updatedAt', 'updatedByUid', 'updatedByName'])
         );
 
       allow delete: if isActiveAdmin()
@@ -281,7 +298,9 @@ service cloud.firestore {
     // ipd_pharm_settings/master_data
     // =================================================================
     function validMaster(d) {
-      return d.keys().hasOnly(['wards', 'pharmacists', 'drugs', 'updatedAt', 'updatedBy'])
+      return d.keys().hasOnly(['wards', 'pharmacists', 'drugs', 'admissions', 'updatedAt', 'updatedBy'])
+        // ยอดผู้ป่วยรับใหม่รายเดือน { "YYYY-MM": จำนวน } สำหรับคำนวณความครอบคลุม
+        && d.get('admissions', {}) is map && d.get('admissions', {}).size() <= 600
         && isStrList(d.get('wards', []), 200)
         && isStrList(d.get('pharmacists', []), 200)
         && isStrList(d.get('drugs', []), 3000);

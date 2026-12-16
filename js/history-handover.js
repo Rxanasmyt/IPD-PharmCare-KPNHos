@@ -13,11 +13,11 @@ import {
   escapeHtml, debounce, normalizeAn, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatThreadText, formatHosxpNote,
   copyTextWithFeedback, outcomeMeta, severityMeta, sourceMeta, downloadCsv, fileStamp, mapFirebaseError, uniq, str,
   formatDrpDetailLines, formatTechCheckLines, adrAlerts,
-  logQualityIssues,
+  logQualityIssues, patientInfoText, clinicalOutcomeMeta, costTypeMeta, fmtBaht, fmtInt as fmtIntTh,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { drugCatalog } from "./formulary.js";
-import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
+import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
 import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
 import { openAuditHistory } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
@@ -276,6 +276,15 @@ function drpDetailsHtml(l) {
   if (!lines.length && !tech.length) return "";
   return `<div class="drp-detail-view">${lines.map((t) => `<p>📋 ${escapeHtml(t)}</p>`).join("")}${tech.map((t) => `<p>🫁 ${escapeHtml(t)}</p>`).join("")}</div>`;
 }
+/** ข้อมูลผู้ป่วย + ผลลัพธ์ทางคลินิก + มูลค่าที่ประหยัดได้ (แสดงเฉพาะที่กรอก) */
+function extraInfoHtml(l) {
+  const pt = patientInfoText(l);
+  const co = clinicalOutcomeMeta(l.clinicalOutcome);
+  const parts = [];
+  if (co || l.clinicalOutcomeNote) parts.push(`<span class="co-tag co-${escapeHtml(l.clinicalOutcome || "none")}">${co ? `${co.icon} ${escapeHtml(co.short)}` : "📈"}${l.clinicalOutcomeNote ? ` — ${escapeHtml(l.clinicalOutcomeNote)}` : ""}</span>`);
+  if (l.costSaving) parts.push(`<span class="co-tag co-cost">💰 ${escapeHtml(fmtBaht(l.costSaving))}${costTypeMeta(l.costType) ? ` <small>(${escapeHtml(costTypeMeta(l.costType).short)})</small>` : ""}</span>`);
+  return `${pt ? `<p class="text-xs text-slate-600 tabular-nums">🧑 ${escapeHtml(pt)}</p>` : ""}${parts.length ? `<div class="flex flex-wrap gap-1.5">${parts.join("")}</div>` : ""}`;
+}
 function isHadDrug(name) {
   const n = str(name).toLowerCase();
   return !!drugCatalog().find((d) => d.isHad && d.name.toLowerCase() === n);
@@ -286,6 +295,7 @@ function actionButtons(l, { compact = false } = {}) {
     <button type="button" class="btn btn-ghost btn-sm" data-act="copy-general" data-id="${escapeHtml(l.id)}" title="คัดลอกรูปแบบบันทึกทั่วไป">📋 ทั่วไป</button>
     <button type="button" class="btn btn-ghost btn-sm" data-act="copy-handover" data-id="${escapeHtml(l.id)}" title="คัดลอกรูปแบบสรุปส่งต่อ/ปรึกษาทีม">📨 ส่งต่อ</button>
     ${compact ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">🧵 AN Thread</button>`}
+    ${isActive() && l.outcomeStatus !== "Pending" ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-act="cout" data-id="${escapeHtml(l.id)}" title="บันทึกผลลัพธ์ทางคลินิก (ผู้ป่วยดีขึ้นจริงไหม)">📈 ผลทางคลินิก</button>` : ""}
     ${edit ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-act="edit" data-id="${escapeHtml(l.id)}" title="แก้ไขเคส">✏️ แก้ไข</button>` : ""}
     <button type="button" class="btn btn-ghost btn-sm no-present" data-act="audit" data-id="${escapeHtml(l.id)}" title="ประวัติการแก้ไข">🕘 ประวัติ</button>
     ${del ? `<button type="button" class="btn btn-danger btn-sm no-present" data-act="delete" data-id="${escapeHtml(l.id)}" title="ลบ" aria-label="ลบรายการ">🗑️</button>` : ""}`;
@@ -330,6 +340,7 @@ function cardHtml(l) {
       ${drpDetailsHtml(l)}
       ${l.clinicalValues ? `<p class="text-sm text-slate-700 tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
       ${l.clinicalNote ? `<p class="text-sm text-slate-600 line-clamp-2 whitespace-pre-line">📝 ${escapeHtml(l.clinicalNote)}</p>` : ""}
+      ${extraInfoHtml(l)}
     </div>
     ${qualityHtml(l)}
     ${resolveButtons(l)}
@@ -365,6 +376,7 @@ async function handleAction(btn, pool) {
     case "edit": if (log) openEdit(log); break;
     case "delete": if (log) doDelete(log); break;
     case "resolve": if (log) doResolve(log, btn.dataset.status, btn); break;
+    case "cout": if (log) doClinicalOutcome(log, btn); break;
     case "audit": if (log) openAuditHistory(log, "บันทึก DRP"); break;
     case "followup": if (log) { ctx.prefillQuickLog?.(log); } break;
     default: break;
@@ -394,6 +406,26 @@ async function doResolve(log, status, btn) {
     toast(mapFirebaseError(err, "อัปเดตสถานะไม่สำเร็จ"), "error");
     setButtonLoading(btn, false);
   } finally {
+    unlock(key);
+  }
+}
+
+async function doClinicalOutcome(log, btn) {
+  if (!isActive()) return;
+  if (!guardPending(log, "บันทึกผลลัพธ์")) return;
+  const key = `cout:${log.id}`;
+  if (!lock(key)) return;
+  try {
+    const v = await clinicalOutcomeDialog({ drugName: log.drugName, an: log.an, current: log.clinicalOutcome, note: log.clinicalOutcomeNote });
+    if (!v) return;
+    if (v.clinicalOutcome === log.clinicalOutcome && v.clinicalOutcomeNote === log.clinicalOutcomeNote) { toast("ไม่มีการเปลี่ยนแปลง", "info"); return; }
+    setButtonLoading(btn, true, "…");
+    const res = await updateLog(log.id, v, log);
+    toast(`${v.clinicalOutcome || v.clinicalOutcomeNote ? "บันทึกผลลัพธ์ทางคลินิก" : "ล้างผลลัพธ์ทางคลินิก"}ของ AN ${log.an} แล้ว${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
+  } catch (err) {
+    toast(mapFirebaseError(err, "บันทึกผลลัพธ์ไม่สำเร็จ"), "error");
+  } finally {
+    setButtonLoading(btn, false);
     unlock(key);
   }
 }
@@ -494,7 +526,8 @@ export function openAnThread(anRaw, opts = {}) {
   const body = document.createElement("div");
   body.innerHTML = `
     <div id="thAdr" class="mb-3 empty:hidden"></div>
-    <div id="thView" class="seg mb-3" role="group" aria-label="มุมมอง AN Thread">
+    <div id="thView" class="seg seg-wrap mb-3" role="group" aria-label="มุมมอง AN Thread">
+      <button type="button" class="seg-btn" data-view="overview" aria-pressed="false">🧑 ภาพรวมผู้ป่วย</button>
       <button type="button" class="seg-btn" data-view="drp" aria-pressed="true">💊 บันทึก DRP <span id="thDrpCount" class="tabular-nums"></span></button>
       <button type="button" class="seg-btn" data-view="soap" aria-pressed="false">📝 SOAP Note <span id="thSoapCount" class="tabular-nums"></span></button>
     </div>
@@ -507,11 +540,14 @@ export function openAnThread(anRaw, opts = {}) {
       <div id="thSummary" class="text-xs text-slate-500 mb-2 tabular-nums"></div>
       <div id="thList" class="timeline space-y-3">${skeletonCards(2)}</div>
     </div>
-    <div id="thSoapView" hidden></div>`;
+    <div id="thSoapView" hidden></div>
+    <div id="thOverview" hidden><div class="skeleton h-24 w-full"></div></div>`;
   const unsubscribeHolder = { fn: null, soap: null };
+  let soapNotes = [];
+  let soapLoaded = false, logsLoaded = false;
   const m = openModal({
     title: `🧵 AN Thread: ${an}`,
-    subtitle: "ไทม์ไลน์ทุกบันทึกของผู้ป่วยรายนี้ จากเภสัชกรทุกคน (เก่า → ใหม่)",
+    subtitle: "ผู้ป่วยรายบุคคล — ไทม์ไลน์ทุกบันทึกและ SOAP จากเภสัชกรทุกคน (เก่า → ใหม่)",
     size: "wide",
     body,
     onClose: () => { unsubscribeHolder.fn?.(); unsubscribeHolder.soap?.(); threadCache = []; },
@@ -520,13 +556,70 @@ export function openAnThread(anRaw, opts = {}) {
     body.querySelectorAll("#thView [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
     body.querySelector("#thDrpView").hidden = v !== "drp";
     body.querySelector("#thSoapView").hidden = v !== "soap";
+    body.querySelector("#thOverview").hidden = v !== "overview";
+  };
+  /* ---------- ภาพรวมผู้ป่วยรายบุคคล: สรุป + ไทม์ไลน์รวมบันทึก DRP และ SOAP ---------- */
+  const renderOverview = () => {
+    const box = body.querySelector("#thOverview");
+    if (!box || !logsLoaded) return;
+    const pts = (f) => [...logs].reverse().find((l) => l[f] !== null && l[f] !== undefined)?.[f] ?? null;
+    const dates = [...logs.map((l) => l.serviceDate), ...soapNotes.map((n) => n.serviceDate)].filter(Boolean).sort();
+    const first = dates[0], last = dates[dates.length - 1];
+    const days = first && last ? Math.round((new Date(`${last}T00:00:00`) - new Date(`${first}T00:00:00`)) / 86400000) + 1 : 0;
+    const wards = uniq([...logs.map((l) => l.ward), ...soapNotes.map((n) => n.ward)].filter(Boolean));
+    const drp = logs.reduce((a, l) => a + l.drpCategories.length, 0);
+    const resp = logs.filter((l) => l.drpCategories.length && l.outcomeStatus !== "Pending");
+    const acc = resp.filter((l) => ["Accepted", "Modified"].includes(l.outcomeStatus)).length;
+    const pending = logs.filter((l) => l.outcomeStatus === "Pending").length;
+    const cos = logs.map((l) => clinicalOutcomeMeta(l.clinicalOutcome)).filter(Boolean);
+    const cost = logs.reduce((a, l) => a + (l.costSaving || 0), 0);
+    const pt = patientInfoText({ patientAge: pts("patientAge"), patientWeight: pts("patientWeight"), crcl: pts("crcl") });
+    const risks = uniq(logs.flatMap((l) => l.riskTags));
+    const tile = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
+    const items = [
+      ...logs.map((l) => ({ t: l._createdMs, d: l.serviceDate, kind: "drp", l })),
+      ...soapNotes.map((n) => ({ t: n._createdMs, d: n.serviceDate, kind: "soap", n })),
+    ].sort((a, b) => (a.d === b.d ? a.t - b.t : a.d < b.d ? -1 : 1));
+    if (!items.length) { box.innerHTML = `<p class="text-sm text-slate-500">ยังไม่มีบันทึกของ AN นี้</p>`; return; }
+    box.innerHTML = `
+      <div class="pt-summary mb-3">
+        ${tile("ช่วงที่ได้รับการบริบาล", first ? `${escapeHtml(formatServiceDate(first))}${last !== first ? ` – ${escapeHtml(formatServiceDate(last))}` : ""}` : "-")}
+        ${tile("จำนวนวัน", `${fmtIntTh(days)} วัน`)}
+        ${tile("หอผู้ป่วย", escapeHtml(wards.join(" → ") || "-"))}
+        ${tile("ข้อมูลผู้ป่วยล่าสุด", escapeHtml(pt || "ยังไม่ระบุ"))}
+        ${tile("DRP / การบริบาล", `${fmtIntTh(drp)} / ${fmtIntTh(logs.length)} ครั้ง`)}
+        ${tile("แพทย์ยอมรับ", resp.length ? `${Math.round((acc / resp.length) * 100)}% (${acc}/${resp.length})` : "–")}
+        ${tile("รอติดตาม", pending ? `<span class="text-amber-600">${pending} เคส</span>` : "0")}
+        ${tile("SOAP Note", soapLoaded ? `${soapNotes.length} ครั้ง` : "…")}
+        ${cos.length ? tile("ผลลัพธ์ทางคลินิก", cos.map((c) => c.icon).join(" ") + ` <small class="text-slate-500">${escapeHtml(cos[cos.length - 1].short)}</small>`) : ""}
+        ${cost ? tile("มูลค่าที่ประหยัดได้", escapeHtml(fmtBaht(cost))) : ""}
+      </div>
+      ${risks.length ? `<div class="flex flex-wrap gap-1 mb-3">${risks.map((t) => `<span class="tag-mini risk">${escapeHtml(RISK_ICON[t] ?? "")} ${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+      <div class="timeline space-y-3">${items.map((it) => it.kind === "drp" ? `
+        <div class="timeline-item ${it.l.outcomeStatus === "Pending" ? "pending" : it.l.outcomeStatus === "Rejected" ? "rejected" : ""}">
+          <div class="card p-3 space-y-1">
+            <div class="flex flex-wrap items-center gap-2 text-sm"><span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(it.l.serviceDate))}</span><span class="badge badge-modified">💊 DRP</span><span class="text-slate-500">${escapeHtml(it.l.ward)} • 👤 ${escapeHtml(it.l.pharmacistName)}</span><span class="ml-auto badge ${outcomeMeta(it.l.outcomeStatus).badge}">${escapeHtml(outcomeMeta(it.l.outcomeStatus).short)}</span></div>
+            <p class="font-semibold">${escapeHtml(it.l.drugName)} <span class="text-sm font-normal text-slate-600">— ${escapeHtml(it.l.drpCategories.map((d) => DRP_SHORT[d] ?? d).join(", ") || (it.l.techChecks?.length ? "ประเมินเทคนิคการใช้ยา" : "-"))}</span></p>
+            <p class="text-sm text-slate-600">→ ${escapeHtml(it.l.interventions.map((d) => INT_SHORT[d] ?? d).join(", ") || "-")}</p>
+            ${extraInfoHtml(it.l)}
+          </div>
+        </div>` : `
+        <div class="timeline-item is-soap">
+          <div class="card p-3 space-y-1">
+            <div class="flex flex-wrap items-center gap-2 text-sm"><span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(it.n.serviceDate))}</span><span class="badge badge-accepted">📝 SOAP</span><span class="text-slate-500">${escapeHtml(it.n.ward)} • 👤 ${escapeHtml(it.n.pharmacistName)}</span>${it.n.followUpDate ? `<span class="ml-auto text-xs text-slate-500">นัดติดตาม ${escapeHtml(formatServiceDate(it.n.followUpDate))}</span>` : ""}</div>
+            ${it.n.problem ? `<p class="font-semibold">${escapeHtml(it.n.problem)}</p>` : ""}
+            ${it.n.assessment ? `<p class="text-sm text-slate-600 line-clamp-2"><b>A:</b> ${escapeHtml(it.n.assessment)}</p>` : ""}
+            ${it.n.plan ? `<p class="text-sm text-slate-600 line-clamp-2"><b>P:</b> ${escapeHtml(it.n.plan)}</p>` : ""}
+          </div>
+        </div>`).join("")}</div>
+      <p class="text-xs text-slate-500 mt-2">ดูรายละเอียด/แก้ไขแต่ละรายการได้ที่แท็บ “💊 บันทึก DRP” และ “📝 SOAP Note”</p>`;
   };
   body.querySelector("#thView").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
   unsubscribeHolder.soap = mountSoapThread(body.querySelector("#thSoapView"), an, {
-    onCount: (n) => { const c = body.querySelector("#thSoapCount"); if (c) c.textContent = `(${n})`; },
+    onCount: (n, list = []) => { const c = body.querySelector("#thSoapCount"); if (c) c.textContent = `(${n})`; soapNotes = list; soapLoaded = true; renderOverview(); },
     closeParent: () => m.close(),
   });
-  if (opts.view === "soap") setView("soap");
+  setView(opts.view === "soap" ? "soap" : opts.view === "drp" ? "drp" : "overview");
   renderSegmented(body.querySelector("#thSeg"), [
     { value: "hosxp", label: "🏥 สรุปทั้งเคสสำหรับ HOSxP" },
     { value: "general", label: "รูปแบบบันทึกทั่วไป" },
@@ -552,6 +645,8 @@ export function openAnThread(anRaw, opts = {}) {
   const renderThread = (list) => {
     logs = list;
     threadCache = list;
+    logsLoaded = true;
+    renderOverview();
     const listEl = body.querySelector("#thList");
     if (!listEl) return;
     const cnt = body.querySelector("#thDrpCount");
@@ -584,6 +679,7 @@ export function openAnThread(anRaw, opts = {}) {
           ${drpDetailsHtml(l)}
           ${l.clinicalValues ? `<p class="text-sm tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
           ${l.clinicalNote ? `<p class="text-sm text-slate-600 whitespace-pre-line">📝 ${escapeHtml(l.clinicalNote)}</p>` : ""}
+          ${extraInfoHtml(l)}
           ${resolveButtons(l)}
           <div class="flex flex-wrap items-center gap-1.5 pt-1">
             <span class="text-xs text-slate-400 mr-auto tabular-nums">แก้ไขล่าสุด ${escapeHtml(l.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(l.updatedAt))}${l._pending ? ` <span class="badge badge-sync">⏳ รอซิงค์ขึ้นระบบ</span>` : ""}</span>
@@ -618,9 +714,17 @@ function exportCsv() {
     { label: "รายละเอียด DRP (แบบฟอร์ม)", get: (r) => formatDrpDetailLines(r).join(" | ") },
     { label: "ประเมินเทคนิคการใช้ยา", get: (r) => formatTechCheckLines(r).join(" | ") },
     { label: "ค่าทางคลินิก", key: "clinicalValues" },
+    { label: "อายุ (ปี)", get: (r) => r.patientAge ?? "" },
+    { label: "น้ำหนัก (kg)", get: (r) => r.patientWeight ?? "" },
+    { label: "CrCl (mL/min)", get: (r) => r.crcl ?? "" },
     { label: "รายละเอียด", key: "clinicalNote" },
     { label: "ผลลัพธ์", get: (r) => outcomeMeta(r.outcomeStatus).label },
     { label: "ระดับความรุนแรง", key: "severityLevel" },
+    { label: "ผลลัพธ์ทางคลินิก", get: (r) => clinicalOutcomeMeta(r.clinicalOutcome)?.label ?? "" },
+    { label: "หลักฐานผลลัพธ์ทางคลินิก", key: "clinicalOutcomeNote" },
+    { label: "มูลค่าที่ประหยัดได้ (บาท)", get: (r) => r.costSaving ?? "" },
+    { label: "ประเภทมูลค่า", get: (r) => costTypeMeta(r.costType)?.label ?? "" },
+    { label: "ได้ผลตอบรับเมื่อ", get: (r) => formatFirestoreDate(r.resolvedAt, { fallback: "", short: false }) },
     { label: "เคสเด่น", get: (r) => (r.isHighlight ? "Y" : "") },
     { label: "บันทึกเมื่อ", get: (r) => formatFirestoreDate(r.createdAt, { fallback: "", short: false }) },
     { label: "แก้ไขล่าสุดโดย", key: "updatedByName" },

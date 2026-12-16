@@ -47,6 +47,53 @@ function focusables(root) {
  */
 /** beforeClose: (reason) => boolean|Promise<boolean> — คืน false เพื่อไม่ปิด (เช่น มีการแก้ไขที่ยังไม่บันทึก) ใช้กับการปิดโดยผู้ใช้เท่านั้น */
 /** guardDirty: true — ถ้าผู้ใช้แก้ช่องในหน้าต่างแล้วกดปิด/Esc/แตะพื้นหลัง → ถามก่อนทิ้ง (ใช้กับฟอร์มที่ไม่มีฉบับร่าง) */
+/* ---------- ปุ่มย้อนกลับของมือถือ (Android / ปัดย้อน) ----------
+ * ระหว่างเปิดหน้าต่าง/รายงาน จะมีประวัติกันไว้ 1 ชั้น → กดย้อนกลับ = ปิดชั้นบนสุด (ยังถามก่อนทิ้งการแก้ไข)
+ * แทนการหลุดออกจากแอป */
+const backLayers = [];
+let backGuard = false;
+let ignorePop = null; // hash ที่ต้องคงไว้ตอนถอยประวัติกันเอง
+let unguardTimer = 0;
+function guardHistory() {
+  if (backGuard) return;
+  try { history.pushState({ wrxBack: 1 }, ""); backGuard = true; } catch { /* ignore */ }
+}
+/** ลงทะเบียนชั้นที่ปิดได้ด้วยปุ่มย้อนกลับ — คืนฟังก์ชันถอนออก (เรียกตอนชั้นนั้นปิด) */
+export function pushBackLayer(onBack) {
+  const layer = { onBack };
+  backLayers.push(layer);
+  clearTimeout(unguardTimer);
+  guardHistory();
+  return () => {
+    const i = backLayers.indexOf(layer);
+    if (i >= 0) backLayers.splice(i, 1);
+    if (backLayers.length || !backGuard) return;
+    clearTimeout(unguardTimer);
+    // รอเล็กน้อย: ปิดหน้าต่างหนึ่งแล้วเปิดอีกหน้าต่างต่อทันที (เช่น ยืนยัน → ฟอร์ม) จะใช้ประวัติกันชั้นเดิม
+    unguardTimer = setTimeout(() => {
+      if (backLayers.length || !backGuard) return;
+      backGuard = false;
+      ignorePop = location.hash;
+      try { history.back(); } catch { ignorePop = null; }
+    }, 300);
+  };
+}
+window.addEventListener("popstate", () => {
+  if (ignorePop !== null) {
+    // ถอยประวัติกันของเราเอง — คงแท็บปัจจุบันไว้ (ถ้าระหว่างนั้นสลับแท็บ) และกันใหม่ถ้ามีหน้าต่างเปิดขึ้นมาแล้ว
+    if (location.hash !== ignorePop) history.replaceState(null, "", ignorePop || location.pathname + location.search);
+    ignorePop = null;
+    if (backLayers.length) guardHistory();
+    return;
+  }
+  if (!backGuard) return;
+  backGuard = false;
+  const top = backLayers[backLayers.length - 1];
+  if (!top) return;
+  guardHistory(); // กันไว้ใหม่ก่อน — ถ้ายกเลิกการปิด/ยังเหลือชั้นอื่น กดย้อนครั้งต่อไปก็ยังไม่หลุดจากแอป
+  try { top.onBack(); } catch (err) { console.error(err); }
+});
+
 export function openModal({ title = "", subtitle = "", body = "", footer = "", size = "", onClose, dismissible = true, beforeClose, guardDirty = false } = {}) {
   const root = document.createElement("div");
   root.className = "modal-root";
@@ -76,6 +123,7 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
   const close = (reason) => {
     if (closed) return;
     closed = true;
+    releaseBack();
     document.removeEventListener("keydown", onKey, true);
     const i = modalStack.indexOf(api);
     if (i >= 0) modalStack.splice(i, 1);
@@ -136,6 +184,7 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
   document.addEventListener("keydown", onKey, true);
   const api = { root, body: bodyEl, footer: footEl, close, get closed() { return closed; } };
   modalStack.push(api);
+  const releaseBack = pushBackLayer(() => { if (dismissible && modalStack[modalStack.length - 1] === api) userClose("back"); });
   document.body.appendChild(root);
   document.body.style.overflow = "hidden";
   requestAnimationFrame(() => {

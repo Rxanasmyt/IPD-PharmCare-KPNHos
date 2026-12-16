@@ -7,11 +7,12 @@
 
 import { DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, CLINICAL_OUTCOMES, SEVERITY_LEVELS } from "./constants.js";
 import { escapeHtml, formatServiceDate, formatPercent, fmtInt, fmtBaht, outcomeMeta, copyTextWithFeedback } from "./utils.js";
-import { toast } from "./ui.js";
+import { toast, pushBackLayer } from "./ui.js";
 import { indicatorSummaryLines, fmtHours } from "./dashboard.js";
 
 let view = null;
 let prevFocus = null;
+let releaseBack = null; // ปุ่มย้อนกลับของมือถือ = ปิดรายงาน
 let inerted = []; // ส่วนอื่นของหน้าที่ปิดการโต้ตอบไว้ระหว่างเปิดรายงาน (Tab ไม่หลุดไปข้างหลัง)
 // Esc ปิดรายงาน (ดักที่ document — โฟกัสอาจไม่อยู่ในรายงาน เช่น หลังปิดหน้าต่างพิมพ์)
 function onKey(e) {
@@ -190,11 +191,14 @@ export function openReport(opts) {
   document.addEventListener("keydown", onKey, true);
   inerted = [...document.body.children].filter((e) => e !== view && e.id !== "toastContainer" && !e.inert && e.tagName !== "SCRIPT");
   inerted.forEach((e) => { e.inert = true; });
+  releaseBack = pushBackLayer(closeReport);
   view.querySelector('[data-rp="print"]').focus();
 }
 export function closeReport() {
   if (!view) return;
   document.removeEventListener("keydown", onKey, true);
+  releaseBack?.();
+  releaseBack = null;
   view.remove();
   view = null;
   inerted.forEach((e) => { e.inert = false; });

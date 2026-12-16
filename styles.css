@@ -1442,3 +1442,15 @@ body.report-open { overflow: hidden; }
   .switch { border: 1px solid ButtonText; }
   .switch[aria-checked="true"] { forced-color-adjust: none; background: Highlight; }
 }
+
+/* พิมพ์หน้าประวัติ / SOAP (Ctrl+P): Chrome ตัดหน้ารายการแบบ grid ทีละการ์ด (76 รายการ = 35 หน้า)
+ * → พิมพ์เป็นรายการต่อเนื่อง ซ่อนตัวกรอง/ปุ่ม แสดงข้อความเต็ม และไม่พิมพ์แอนิเมชันค้างกลางทาง */
+@media print {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  #hList, #sList { display: block !important; zoom: .8; }
+  #hList > *, #sList > * { margin-bottom: 8px; }
+  #tab-history .card:has(#hSearch), #tab-soap .card:has(#sSearch),
+  #tab-history button:not(.an-link), #tab-soap button:not(.an-link) { display: none !important; }
+  .an-link { text-decoration: none !important; color: inherit !important; }
+  .soap-text.is-clamped, #tab-history .line-clamp-2 { display: block !important; -webkit-line-clamp: unset !important; overflow: visible !important; }
+}

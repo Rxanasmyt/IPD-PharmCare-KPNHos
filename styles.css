@@ -1418,3 +1418,6 @@ body.report-open { overflow: hidden; }
   #appHeader #tabNav { padding-bottom: .2rem; }
   #demoBanner { padding-block: .1rem; font-size: .72rem; }
 }
+
+/* หน้าเข้าสู่ระบบ: หยุดแอนิเมชันตกแต่งหลังเล่นไป 9 วินาที (ยกเว้นตัวหมุนแสดงสถานะกำลังเข้าสู่ระบบ) */
+#loginScreen.lx-calm *:not(.spinner), #loginScreen.lx-calm *:not(.spinner)::before, #loginScreen.lx-calm *:not(.spinner)::after { animation-play-state: paused !important; }

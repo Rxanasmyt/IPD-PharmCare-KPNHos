@@ -202,9 +202,14 @@ function renderSyncStatus() {
 /* =====================================================================
  * 4) Screens
  * ===================================================================== */
+let loginCalmTimer = 0;
 function showScreen(name) {
   $("#bootScreen").hidden = name !== "boot";
   $("#loginScreen").hidden = name !== "login";
+  // หน้าเข้าสู่ระบบ: แอนิเมชันตกแต่งเล่นช่วงแรกแล้วหยุดนิ่ง (เปิดค้างไว้ เช่น หลังออกจากระบบอัตโนมัติ จะไม่วาดจอซ้ำตลอดเวลา)
+  clearTimeout(loginCalmTimer);
+  $("#loginScreen").classList.remove("lx-calm");
+  if (name === "login") loginCalmTimer = setTimeout(() => $("#loginScreen").classList.add("lx-calm"), 9000);
   $("#pendingScreen").hidden = name !== "pending";
   $("#appShell").hidden = name !== "app";
   document.body.classList.toggle("has-actionbar", name === "app" && state.activeTab === "log");
@@ -472,6 +477,7 @@ function openSignupModal() {
   const m = openModal({
     title: "🆕 สมัครบัญชีเภสัชกร",
     size: "narrow",
+    guardDirty: true,
     body: `
       <form id="suForm" class="space-y-3" novalidate>
         <div>

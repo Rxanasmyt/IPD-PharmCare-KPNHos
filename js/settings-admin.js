@@ -491,6 +491,7 @@ function openUserModal(user) {
   const m = openModal({
     title: isNew ? "เพิ่มผู้ใช้ใหม่" : `แก้ไขผู้ใช้: ${u.fullName || u.email}`,
     size: "wide", body,
+    guardDirty: true,
     footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="uSave">💾 บันทึก</button>`,
   });
   if (isNew) {

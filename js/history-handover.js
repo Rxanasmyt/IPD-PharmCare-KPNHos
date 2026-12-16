@@ -254,7 +254,7 @@ function render() {
     + (anRemote.an && anRemote.an === anQuery() ? ` + ประวัติทั้งหมดของ AN ${anRemote.an}` : "");
   if (!filtered.length) {
     el.list.innerHTML = state.logs.length
-      ? emptyState("🔍", "ไม่พบรายการตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วยคำอื่น")
+      ? emptyState("🔍", "ไม่พบรายการตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วยคำอื่น", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>↺ ล้างตัวกรองทั้งหมด</button>`)
       : emptyState("📭", "ยังไม่มีบันทึกการบริบาล", "เริ่มบันทึกเคสแรกได้ที่แท็บ “บันทึกการบริบาล”");
   } else {
     el.list.innerHTML = shown.map(cardHtml).join("");
@@ -360,6 +360,7 @@ const findLog = (id, pool = state.logs) => pool.find((l) => l.id === id) ?? thre
 let threadCache = [];
 
 async function onListClick(e) {
+  if (e.target.closest("[data-empty-reset]")) { resetFilters(); return; }
   const btn = e.target.closest("[data-act]");
   if (!btn) return;
   // การ์ดอาจมาจากเคส Pending ทั้งหมด หรือผลค้นหา AN ย้อนหลัง (ไม่อยู่ใน state.logs) → หาในรายการที่แสดงอยู่

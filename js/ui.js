@@ -153,6 +153,7 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
     typeof footer === "string" ? (footEl.innerHTML = footer) : footEl.appendChild(footer);
   }
   const previouslyFocused = document.activeElement;
+  const openerSig = focusSig(previouslyFocused); // ปุ่มที่เปิดหน้าต่างอาจถูกวาดใหม่ระหว่างนั้น (ข้อมูล realtime) → หาตัวใหม่ตอนปิด
   let closed = false;
   const close = (reason) => {
     if (closed) return;
@@ -171,7 +172,13 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
       setTimeout(() => root.remove(), 170);
     }
     if (!modalStack.length) document.body.style.overflow = "";
-    try { previouslyFocused?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
+    const backTo = () => {
+      const t = previouslyFocused?.isConnected ? previouslyFocused : openerSig ? findBySig(openerSig) : null;
+      try { t?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
+    };
+    backTo();
+    // บันทึกแล้วรายการวาดใหม่ตามมา (ปุ่มเดิมหาย) → ลองคืนโฟกัสอีกครั้ง ถ้ายังไม่มีใครรับโฟกัส
+    if (openerSig) setTimeout(() => { if (!modalStack.length && (document.activeElement === document.body || !document.activeElement)) backTo(); }, 400);
     try { onClose?.(reason); } catch (err) { console.error(err); }
   };
   // ภาพรวมค่าทุกช่องในหน้าต่าง — เทียบกับตอนเปิด (ถ่ายหลังผู้เรียกเติมค่าเริ่มต้นเสร็จ)

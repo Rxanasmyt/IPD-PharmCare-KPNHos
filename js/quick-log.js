@@ -28,7 +28,7 @@ import {
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
-import { drugCatalog, drugInfo, drugLabel, drugStrengths } from "./formulary.js";
+import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
@@ -1041,7 +1041,7 @@ export function createLogForm(root, opts = {}) {
     el.drug.value = normalizeDrugName(el.drug.value);
     const meta = drugMeta(el.drug.value);
     // ใช้ชื่อมาตรฐานจาก master (คงความแรงที่พิมพ์ต่อท้ายไว้ เช่น "amlodipine 5 mg tab" → "Amlodipine 5 mg tab")
-    if (meta) { const v = el.drug.value; el.drug.value = v.toLowerCase().startsWith(`${meta.name.toLowerCase()} `) ? meta.name + v.slice(meta.name.length) : meta.name; }
+    if (meta) el.drug.value = drugCanonName(el.drug.value);
     updateHad();
     if (meta?.isHad && !model.riskTags.has(RISK.HAD)) afterPointer(() => { model.riskTags.add(RISK.HAD); renderRisk(); renderInt(); });
   });

@@ -468,8 +468,20 @@ export function drugInfo(name) {
   if (exact) return exact;
   // ชื่อยา + ความแรง เช่น "Amlodipine 5 mg tab" → Amlodipine (ชื่อยาในรายการที่ยาวที่สุดที่เป็นคำนำหน้า)
   let best = null;
-  for (const d of cat) { const k = d.name.toLowerCase(); if (raw.startsWith(`${k} `) && (!best || k.length > best.name.length)) best = d; }
+  const old = Object.keys(RENAMED).find((k) => raw.startsWith(`${k} `)); // ชื่อเดิม + ความแรง
+  const q = old ? RENAMED[old] + raw.slice(old.length) : raw;
+  for (const d of cat) { const k = d.name.toLowerCase(); if (q.startsWith(`${k} `) && (!best || k.length > best.name.length)) best = d; }
   return best;
+}
+/** ชื่อมาตรฐานจากรายการยา โดยคงความแรงที่ต่อท้ายไว้ ("amlodipine 5 mg tab" → "Amlodipine 5 mg tab", ชื่อเดิม "gpo-l-one 500 mg" → "GPO-L-ONE (Deferiprone) 500 mg") */
+export function drugCanonName(name) {
+  const raw = String(name ?? "").trim();
+  const d = drugInfo(raw);
+  if (!d) return raw;
+  const low = raw.toLowerCase(), k = d.name.toLowerCase();
+  if (low.startsWith(`${k} `)) return d.name + raw.slice(k.length);
+  const old = Object.keys(RENAMED).find((o) => low.startsWith(`${o} `));
+  return old ? d.name + raw.slice(old.length) : d.name;
 }
 /** ความแรง/รูปแบบที่มีใน รพ. แยกเป็นรายการ: [{ s: "5 mg tab", off: false }] */
 export function drugStrengths(d) {

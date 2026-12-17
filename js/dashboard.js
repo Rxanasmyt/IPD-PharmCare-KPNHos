@@ -6,7 +6,7 @@
  *  - Top 5 ยา + สรุป AMS, ⭐ Highlight Cases, โหมดนำเสนอ, พิมพ์, JSON Backup
  * ===================================================================== */
 
-import { drugCatalog } from "./formulary.js";
+import { drugInfo } from "./formulary.js";
 import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore, DETECTION_SOURCES, CLINICAL_OUTCOMES, COST_TYPES, AGE_GROUPS, PENDING_OVERDUE_HOURS, SEVERITY_LEVELS } from "./constants.js";
 import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
 import {
@@ -327,19 +327,21 @@ function computeStats(list) {
   });
   const drugs = new Map();
   list.forEach((l) => {
-    const d = l.drugName || "ไม่ระบุ";
+    // รวมตามชื่อยา (ไม่แยกความแรง) — "Amlodipine 5 mg tab" นับรวมกับ Amlodipine
+    const meta = l.drugName ? drugInfo(l.drugName) : null;
+    const d = meta?.name ?? (l.drugName || "ไม่ระบุ");
     const cur = drugs.get(d) ?? { total: 0, accepted: 0, responded: 0, ams: 0, had: false };
     cur.total++;
     if (isDrpLog(l) && ["Accepted", "Modified"].includes(l.outcomeStatus)) cur.accepted++;
     if (isDrpLog(l) && l.outcomeStatus !== "Pending") cur.responded++;
     if (l.riskTags.includes(RISK.AMS)) cur.ams++;
-    if (l.riskTags.includes(RISK.HAD) || drugCatalog().some((x) => x.isHad && x.name.toLowerCase() === d.toLowerCase())) cur.had = true;
+    if (l.riskTags.includes(RISK.HAD) || meta?.isHad) cur.had = true;
     drugs.set(d, cur);
   });
   const amsList = list.filter(hasRisk(RISK.AMS));
   const amsResponded = amsList.filter((l) => isDrpLog(l) && l.outcomeStatus !== "Pending").length;
   const amsAccepted = amsList.filter((l) => isDrpLog(l) && ["Accepted", "Modified"].includes(l.outcomeStatus)).length;
-  const amsDrugs = [...tally((l) => (l.riskTags.includes(RISK.AMS) ? [l.drugName] : [])).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const amsDrugs = [...tally((l) => (l.riskTags.includes(RISK.AMS) ? [drugInfo(l.drugName)?.name ?? l.drugName] : [])).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
   return {
     total: list.length,
     byOutcome, responded, accepted,

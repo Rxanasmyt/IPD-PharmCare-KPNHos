@@ -28,7 +28,7 @@ import {
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
-import { drugCatalog, drugInfo, drugLabel } from "./formulary.js";
+import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
@@ -818,7 +818,9 @@ export function createLogForm(root, opts = {}) {
     el.ward.innerHTML = `<option value="">— เลือกหอผู้ป่วย —</option>` + list.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}${allowed.includes(w) ? "" : " (ไม่มีสิทธิ์)"}</option>`).join("");
     if (current && list.includes(current)) { el.ward.value = current; delete el.ward.dataset.pending; }
     // รายการยาในตั้งค่า + บัญชียา รพ. — คำใบ้แสดง HAD / นอกบัญชี / ความแรงที่มีใน รพ.
-    el.drugList.innerHTML = drugCatalog().map((d) => { const lab = drugLabel(d); return `<option value="${escapeHtml(d.name)}"${lab ? ` label="${escapeHtml(lab)}"` : ""}></option>`; }).join("");
+    // แต่ละยามีตัวเลือก "ชื่อยา + ความแรง" ต่อท้าย เพื่อเลือกขนาดยาที่มีใน รพ. ได้ทันที
+    const opt = (v, lab) => `<option value="${escapeHtml(v)}"${lab ? ` label="${escapeHtml(lab)}"` : ""}></option>`;
+    el.drugList.innerHTML = drugCatalog().map((d) => opt(d.name, drugLabel(d)) + drugStrengths(d).map((x) => opt(`${d.name} ${x.s}`, [d.isHad ? "⚠️ HAD" : "", x.off ? "นอกบัญชี รพ." : ""].filter(Boolean).join(" · "))).join("")).join("");
     el.pharmList.innerHTML = (ctx.pharmacistOptions?.() ?? state.masterData.pharmacists).map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
     updateHad();
     renderFavorites();
@@ -844,10 +846,29 @@ export function createLogForm(root, opts = {}) {
     const d = drugMeta(el.drug.value);
     el.had.hidden = !d?.isHad;
     // ความแรง/รูปแบบที่มีใน รพ. + ยานอกบัญชี (ช่วยเลือก/ประเมินขนาดยาได้ทันที)
+    // แตะปุ่มความแรงเพื่อเลือกขนาดยา (ยาชื่อเดียวกันหลายความแรง) — ชื่อที่บันทึกเป็น "ชื่อยา ความแรง"
     if (el.drugInfo) {
-      const txt = d ? [d.off ? "🚫 ไม่มีในบัญชียา รพ." : "", d.info ? `ใน รพ.: ${d.info}` : ""].filter(Boolean).join(" · ") : "";
-      el.drugInfo.textContent = txt;
-      el.drugInfo.hidden = !txt;
+      const cur = normalizeDrugName(el.drug.value).toLowerCase();
+      // ไม่ตรงชื่อยาใด แต่เป็นคำนำหน้าของยาใน รพ. (เช่น "morphine" → Morphine (oral), Morphine inj.) → แสดงความแรงของทุกตัวให้เลือก
+      const rel = d || cur.length < 3 ? [] : drugCatalog().filter((x) => x.name.toLowerCase().startsWith(`${cur} `));
+      const group = d ? [d] : rel.length <= 4 ? rel : [];
+      const many = group.length > 1;
+      const key = `${group.map((x) => x.name).join("|")}|${d?.off}|${cur}`;
+      let n = 0;
+      if (el.drugInfo.dataset.key !== key) {
+        el.drugInfo.dataset.key = key;
+        const off = d?.off ? `<span>🚫 ไม่มีในบัญชียา รพ.</span>` : "";
+        const chips = group.flatMap((g) => drugStrengths(g).map((x) => {
+          const v = `${g.name} ${x.s}`; const on = v.toLowerCase() === cur;
+          // หลายยาชื่อขึ้นต้นเหมือนกัน → ใส่ส่วนท้ายชื่อยา (เช่น "(oral)", "inj.") ไว้หน้าความแรง
+          const tag = many ? `${g.isHad ? "⚠️ " : ""}${g.name.slice(cur.length).trim()} ` : "";
+          return `<button type="button" class="dose-chip${on ? " is-on" : ""}${x.off ? " is-off" : ""}" data-dose="${escapeHtml(v)}" aria-pressed="${on}" title="${escapeHtml(x.off ? `${v} (นอกบัญชี รพ.)` : v)}">${escapeHtml(tag + x.s)}${x.off ? " ·นอกบัญชี" : ""}</button>`;
+        }));
+        n = chips.length;
+        el.drugInfo.dataset.n = String(n);
+        el.drugInfo.innerHTML = [off, n ? `<span class="dose-label">ใน รพ. (แตะเลือกขนาด):</span>${chips.join("")}` : ""].filter(Boolean).join(" ");
+      } else n = Number(el.drugInfo.dataset.n || 0);
+      el.drugInfo.hidden = !d?.off && !n;
       el.drugInfo.classList.toggle("is-off", !!d?.off);
     }
   }
@@ -1005,10 +1026,22 @@ export function createLogForm(root, opts = {}) {
   el.an.addEventListener("blur", () => { const n = normalizeAn(el.an.value); if (n !== el.an.value) { el.an.value = n; el.an.dispatchEvent(new Event("input", { bubbles: true })); } });
   el.an.addEventListener("input", () => clearInvalid(el.an));
   el.drug.addEventListener("input", () => { updateHad(); clearInvalid(el.drug); renderTechSuggest(); if (!el.tech.hidden) renderTechPick(); });
+  el.drugInfo?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-dose]");
+    if (!b) return;
+    // แตะซ้ำที่ขนาดที่เลือกอยู่ = ยกเลิกขนาด (เหลือชื่อยา)
+    const same = b.getAttribute("aria-pressed") === "true";
+    el.drug.value = same ? drugMeta(b.dataset.dose)?.name ?? b.dataset.dose : b.dataset.dose;
+    el.drug.dispatchEvent(new Event("input", { bubbles: true }));
+    el.drug.dispatchEvent(new Event("change", { bubbles: true }));
+    // ปุ่มถูกวาดใหม่ → คืนโฟกัสไปที่ปุ่มความแรงเดิม (ใช้คีย์บอร์ดต่อได้)
+    [...el.drugInfo.querySelectorAll("[data-dose]")].find((x) => x.dataset.dose === b.dataset.dose)?.focus({ preventScroll: true });
+  });
   el.drug.addEventListener("change", () => {
     el.drug.value = normalizeDrugName(el.drug.value);
     const meta = drugMeta(el.drug.value);
-    if (meta) el.drug.value = meta.name; // ใช้ชื่อมาตรฐานจาก master
+    // ใช้ชื่อมาตรฐานจาก master (คงความแรงที่พิมพ์ต่อท้ายไว้ เช่น "amlodipine 5 mg tab" → "Amlodipine 5 mg tab")
+    if (meta) el.drug.value = drugCanonName(el.drug.value);
     updateHad();
     if (meta?.isHad && !model.riskTags.has(RISK.HAD)) afterPointer(() => { model.riskTags.add(RISK.HAD); renderRisk(); renderInt(); });
   });

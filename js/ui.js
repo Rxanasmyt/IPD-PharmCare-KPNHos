@@ -47,6 +47,40 @@ function focusables(root) {
  */
 /** beforeClose: (reason) => boolean|Promise<boolean> — คืน false เพื่อไม่ปิด (เช่น มีการแก้ไขที่ยังไม่บันทึก) ใช้กับการปิดโดยผู้ใช้เท่านั้น */
 /** guardDirty: true — ถ้าผู้ใช้แก้ช่องในหน้าต่างแล้วกดปิด/Esc/แตะพื้นหลัง → ถามก่อนทิ้ง (ใช้กับฟอร์มที่ไม่มีฉบับร่าง) */
+/* ---------- คงตำแหน่งโฟกัสคีย์บอร์ดเมื่อส่วนของหน้าถูกวาดใหม่ ----------
+ * เช่น กดชิปตัวกรอง / ปุ่มช่วงเวลา แล้วรายการถูกสร้างใหม่ทั้งชุด → ปุ่มเดิมหายไป โฟกัสหลุดไปบนสุดของหน้า
+ * → ย้ายโฟกัสไปที่ปุ่มตัวใหม่ที่ตรงกัน (id เดียวกัน หรือ data-* และข้อความเดียวกัน) โดยไม่เลื่อนจอ */
+const FOCUS_ATTRS = ["data-act", "data-sact", "data-id", "data-value", "data-status", "data-quick", "data-an", "data-tab", "data-view", "data-outcome"];
+let lastFocusEl = null;
+let lastFocusSig = null;
+function focusSig(el) {
+  if (!el || el === document.body || !el.closest?.("#mainContent")) return null; // เฉพาะเนื้อหาหลัก (หน้าต่างจัดการโฟกัสเอง)
+  const attrs = FOCUS_ATTRS.filter((a) => el.hasAttribute(a)).map((a) => [a, el.getAttribute(a)]);
+  if (!el.id && !attrs.length) return null;
+  return { id: el.id, tag: el.tagName, attrs, text: el.textContent.trim().replace(/\s+/g, " ").slice(0, 60), panel: el.closest(".tab-panel")?.id || "" };
+}
+function findBySig(sig) {
+  const usable = (e) => e && e.isConnected && !e.disabled && !e.closest("[inert], [hidden]") && e.getClientRects().length > 0;
+  if (sig.id) { const e = document.getElementById(sig.id); return usable(e) ? e : null; }
+  const scope = (sig.panel && document.getElementById(sig.panel)) || document.getElementById("mainContent");
+  const sel = sig.tag.toLowerCase() + sig.attrs.map(([a, v]) => `[${a}="${CSS.escape(v)}"]`).join("");
+  const all = [...scope.querySelectorAll(sel)].filter(usable);
+  // ข้อความบนปุ่มเปลี่ยนได้ (เช่น ตัวเลขนับ) → ใช้เทียบเฉพาะเมื่อมีหลายตัวให้เลือก
+  return all.length === 1 ? all[0] : all.find((e) => e.textContent.trim().replace(/\s+/g, " ").slice(0, 60) === sig.text) || null;
+}
+document.addEventListener("focusin", (e) => { lastFocusEl = e.target; lastFocusSig = focusSig(e.target); }, true);
+if (typeof MutationObserver === "function") {
+  new MutationObserver(() => {
+    if (!lastFocusEl || lastFocusEl.isConnected || !lastFocusSig) return;
+    const ae = document.activeElement;
+    if (ae && ae !== document.body) return; // ผู้ใช้/โค้ดย้ายโฟกัสไปที่อื่นแล้ว
+    const sig = lastFocusSig;
+    lastFocusEl = null;
+    const next = findBySig(sig);
+    if (next) { try { next.focus({ preventScroll: true }); } catch { /* ignore */ } }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+}
+
 /* ---------- ปุ่มย้อนกลับของมือถือ (Android / ปัดย้อน) ----------
  * ระหว่างเปิดหน้าต่าง/รายงาน จะมีประวัติกันไว้ 1 ชั้น → กดย้อนกลับ = ปิดชั้นบนสุด (ยังถามก่อนทิ้งการแก้ไข)
  * แทนการหลุดออกจากแอป */
@@ -119,6 +153,7 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
     typeof footer === "string" ? (footEl.innerHTML = footer) : footEl.appendChild(footer);
   }
   const previouslyFocused = document.activeElement;
+  const openerSig = focusSig(previouslyFocused); // ปุ่มที่เปิดหน้าต่างอาจถูกวาดใหม่ระหว่างนั้น (ข้อมูล realtime) → หาตัวใหม่ตอนปิด
   let closed = false;
   const close = (reason) => {
     if (closed) return;
@@ -137,7 +172,13 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
       setTimeout(() => root.remove(), 170);
     }
     if (!modalStack.length) document.body.style.overflow = "";
-    try { previouslyFocused?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
+    const backTo = () => {
+      const t = previouslyFocused?.isConnected ? previouslyFocused : openerSig ? findBySig(openerSig) : null;
+      try { t?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
+    };
+    backTo();
+    // บันทึกแล้วรายการวาดใหม่ตามมา (ปุ่มเดิมหาย) → ลองคืนโฟกัสอีกครั้ง ถ้ายังไม่มีใครรับโฟกัส
+    if (openerSig) setTimeout(() => { if (!modalStack.length && (document.activeElement === document.body || !document.activeElement)) backTo(); }, 400);
     try { onClose?.(reason); } catch (err) { console.error(err); }
   };
   // ภาพรวมค่าทุกช่องในหน้าต่าง — เทียบกับตอนเปิด (ถ่ายหลังผู้เรียกเติมค่าเริ่มต้นเสร็จ)

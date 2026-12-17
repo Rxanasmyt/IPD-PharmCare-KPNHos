@@ -204,6 +204,7 @@ export async function copyText(text) {
       return true;
     }
   } catch { /* ตกไปใช้ fallback */ }
+  const prevFocus = document.activeElement; // ช่องคัดลอกชั่วคราวแย่งโฟกัส → คืนให้ปุ่มเดิมหลังคัดลอก
   try {
     const ta = document.createElement("textarea");
     ta.value = value;
@@ -217,6 +218,8 @@ export async function copyText(text) {
     return ok;
   } catch {
     return false;
+  } finally {
+    try { if (prevFocus?.isConnected && prevFocus !== document.body) prevFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
   }
 }
 /**

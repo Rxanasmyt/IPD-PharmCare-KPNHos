@@ -1209,7 +1209,7 @@ export function createLogForm(root, opts = {}) {
         <textarea id="${p}-se" class="se-input" rows="2" maxlength="500" enterkeyhint="done" spellcheck="false" aria-labelledby="${p}-se-title" aria-describedby="${p}-se-help"
           placeholder="เช่น 69/4948 อายุรกรรมชาย warfarin INR 4.2 ขนาดสูงเกิน เสนอลดขนาด แพทย์ยอมรับ"></textarea>
         <div class="se-actions">
-          <button type="button" id="${p}-se-mic" class="se-mic" aria-label="พูดแทนการพิมพ์" title="พูดแทนการพิมพ์" hidden>🎤</button>
+          <button type="button" id="${p}-se-mic" class="se-mic" aria-pressed="false" aria-label="พูดแทนการพิมพ์" title="พูดแทนการพิมพ์" hidden>🎤</button>
           <button type="button" id="${p}-se-go" class="btn btn-teal btn-sm se-go" disabled>✨ เติมฟอร์ม</button>
         </div>
       </div>
@@ -1353,10 +1353,17 @@ export function createLogForm(root, opts = {}) {
           se.input.value = [base, t].filter(Boolean).join(" ");
           previewSmart();
         };
-        rec.onerror = (ev) => { if (ev.error !== "aborted" && ev.error !== "no-speech") toast("ใช้ไมโครโฟนไม่ได้ — ตรวจสอบการอนุญาตไมโครโฟนของเบราว์เซอร์", "warn"); };
+        rec.onerror = (ev) => {
+          if (ev.error === "aborted" || ev.error === "no-speech") return;
+          // แจ้งสาเหตุให้ตรง: แปลงเสียงต้องใช้อินเทอร์เน็ต / ไม่พบไมโครโฟน / ไม่ได้อนุญาต
+          const msg = ev.error === "network" || !navigator.onLine ? "พูดแทนพิมพ์ต้องเชื่อมต่ออินเทอร์เน็ต — ตอนนี้พิมพ์แทนได้ก่อน"
+            : ev.error === "audio-capture" ? "ไม่พบไมโครโฟนในเครื่องนี้"
+            : "ใช้ไมโครโฟนไม่ได้ — ตรวจสอบการอนุญาตไมโครโฟนของเบราว์เซอร์";
+          toast(msg, "warn");
+        };
         rec.onend = () => { se.mic.classList.remove("is-rec"); se.mic.setAttribute("aria-pressed", "false"); rec = null; previewSmart(); };
         se.mic.classList.add("is-rec"); se.mic.setAttribute("aria-pressed", "true");
-        try { rec.start(); } catch { rec = null; se.mic.classList.remove("is-rec"); }
+        try { rec.start(); } catch { rec = null; se.mic.classList.remove("is-rec"); se.mic.setAttribute("aria-pressed", "false"); }
       });
     }
     el.smart = se.input;

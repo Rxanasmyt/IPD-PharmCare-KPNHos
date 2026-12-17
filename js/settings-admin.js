@@ -269,7 +269,7 @@ function renderAdmissions(editable) {
       <div class="adm-grid">${months.map((m) => `
         <label class="${m.key > now ? "is-future" : ""}">${escapeHtml(m.label)}
           <input type="text" inputmode="numeric" class="field tabular-nums" data-adm="${m.key}" maxlength="6" autocomplete="off" placeholder="${m.key > now ? "ยังไม่ถึง" : "ราย"}" value="${adm[m.key] ?? ""}" ${editable ? "" : "disabled"} aria-label="ยอดรับใหม่ ${escapeHtml(m.label)}" /></label>`).join("")}</div>
-      ${editable ? `<div class="flex flex-wrap items-center gap-2 mt-3"><button type="submit" class="btn btn-primary">💾 บันทึกยอดรับใหม่</button><span class="text-xs text-slate-500">เว้นว่าง = ยังไม่มีข้อมูล (ไม่นำเดือนนั้นมาคำนวณ)</span></div>` : ""}
+      ${editable ? `<div class="flex flex-wrap items-center gap-2 mt-3"><button type="submit" id="sAdmSave" class="btn btn-primary">💾 บันทึกยอดรับใหม่</button><span class="text-xs text-slate-500">เว้นว่าง = ยังไม่มีข้อมูล (ไม่นำเดือนนั้นมาคำนวณ)</span></div>` : ""}
     </form>`;
   $("#sAdmFy").addEventListener("change", (e) => { admFy = Number(e.target.value); renderAdmissions(editable); });
   if (!editable) return;
@@ -651,11 +651,15 @@ function renderNotify() {
     ${on ? `<button type="button" id="sNotifyTest" class="btn btn-ghost btn-sm">🔔 ทดสอบการแจ้งเตือน</button>` : ""}`;
   el.me.appendChild(box);
   box.querySelector("#sNotify").addEventListener("click", async (e) => {
-    const want = e.currentTarget.getAttribute("aria-checked") !== "true";
-    const res = await setNotify(want);
-    if (want && !res) toast(notifyPermission() === "denied" ? "เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน — เปิดอนุญาตในการตั้งค่าเว็บไซต์" : "เปิดการแจ้งเตือนไม่สำเร็จ", "warn");
-    else toast(res ? "เปิดการแจ้งเตือนเคสค้างติดตามแล้ว" : "ปิดการแจ้งเตือนแล้ว", res ? "success" : "info");
+    if (!lock("notify")) return; // กดซ้ำระหว่างรอเบราว์เซอร์ถามสิทธิ์
+    try {
+      const want = e.currentTarget.getAttribute("aria-checked") !== "true";
+      const res = await setNotify(want);
+      if (want && !res) toast(notifyPermission() === "denied" ? "เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน — เปิดอนุญาตในการตั้งค่าเว็บไซต์" : "เปิดการแจ้งเตือนไม่สำเร็จ", "warn");
+      else toast(res ? "เปิดการแจ้งเตือนเคสค้างติดตามแล้ว" : "ปิดการแจ้งเตือนแล้ว", res ? "success" : "info");
+    } finally { unlock("notify"); }
     renderMe();
+    $("#sNotify")?.focus({ preventScroll: true }); // วาดใหม่แล้วโฟกัสกลับที่สวิตช์ (ผู้ใช้คีย์บอร์ดไม่หลุดตำแหน่ง)
   });
   box.querySelector("#sNotifyTest")?.addEventListener("click", async () => {
     const ok = await checkNow({ force: true });

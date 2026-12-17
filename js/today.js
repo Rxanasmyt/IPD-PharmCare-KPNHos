@@ -204,6 +204,9 @@ async function onClick(e) {
     if (log._pending) { toast("รายการนี้ยังรอซิงค์ขึ้นระบบ กรุณารอสักครู่", "warn"); return; }
     const key = `resolve:${log.id}`;
     if (!lock(key)) return;
+    // ตำแหน่งการ์ดนี้ในรายการ — อัปเดตผลแล้วการ์ดหายไป → ย้ายโฟกัสไปเคสถัดไป (ผู้ใช้คีย์บอร์ดทำต่อได้ทันที)
+    const accSel = '[data-tact="resolve"][data-status="Accepted"]';
+    const idx = [...el.body.querySelectorAll(accSel)].findIndex((b) => b.dataset.id === log.id);
     try {
       const reason = btn.dataset.status === "Accepted" ? "" : await resolveReasonDialog({ status: btn.dataset.status, drugName: log.drugName, an: log.an });
       if (reason === null) return;
@@ -213,6 +216,13 @@ async function onClick(e) {
       toast(mapFirebaseError(err, "อัปเดตไม่สำเร็จ"), "error");
     } finally {
       unlock(key);
+      setTimeout(() => {
+        const ae = document.activeElement;
+        if (ae && ae !== document.body && ae.isConnected) return;
+        const list = [...el.body.querySelectorAll(accSel)];
+        const next = list[Math.min(Math.max(idx, 0), list.length - 1)] || el.body.querySelector("button");
+        try { next?.focus({ preventScroll: true }); } catch { /* ignore */ }
+      }, 350);
     }
   }
 }

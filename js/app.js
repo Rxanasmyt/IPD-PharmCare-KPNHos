@@ -590,6 +590,11 @@ export function switchTab(tab, { focus = true } = {}) {
   try { modules[tab].onShow?.(); } catch (err) { reportGlobalError(`show:${tab}`, err); }
   if (focus && prev !== tab) window.scrollTo({ top: 0, behavior: "auto" });
   toTopUpdate?.();
+  // ปุ่มที่กดอยู่ในหน้าเดิม (เช่น "ดูทั้งหมด →") ถูกซ่อนไปพร้อมหน้า → โฟกัสหลุด: ย้ายไปต้นเนื้อหาของแท็บใหม่
+  const ae = document.activeElement;
+  if (prev !== tab && (!ae || ae === document.body || ae.closest(".tab-panel[hidden]"))) {
+    try { $("#mainContent")?.focus({ preventScroll: true }); } catch { /* ignore */ }
+  }
   moveTabInk();
 }
 

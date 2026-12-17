@@ -341,7 +341,7 @@ function computeStats(list) {
   const amsList = list.filter(hasRisk(RISK.AMS));
   const amsResponded = amsList.filter((l) => isDrpLog(l) && l.outcomeStatus !== "Pending").length;
   const amsAccepted = amsList.filter((l) => isDrpLog(l) && ["Accepted", "Modified"].includes(l.outcomeStatus)).length;
-  const amsDrugs = [...tally((l) => (l.riskTags.includes(RISK.AMS) ? [l.drugName] : [])).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const amsDrugs = [...tally((l) => (l.riskTags.includes(RISK.AMS) ? [drugInfo(l.drugName)?.name ?? l.drugName] : [])).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
   return {
     total: list.length,
     byOutcome, responded, accepted,

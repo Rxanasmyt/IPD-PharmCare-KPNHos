@@ -848,16 +848,27 @@ export function createLogForm(root, opts = {}) {
     // ความแรง/รูปแบบที่มีใน รพ. + ยานอกบัญชี (ช่วยเลือก/ประเมินขนาดยาได้ทันที)
     // แตะปุ่มความแรงเพื่อเลือกขนาดยา (ยาชื่อเดียวกันหลายความแรง) — ชื่อที่บันทึกเป็น "ชื่อยา ความแรง"
     if (el.drugInfo) {
-      const sts = drugStrengths(d);
       const cur = normalizeDrugName(el.drug.value).toLowerCase();
-      const key = d ? `${d.name}|${d.off}|${cur}` : "";
+      // ไม่ตรงชื่อยาใด แต่เป็นคำนำหน้าของยาใน รพ. (เช่น "morphine" → Morphine (oral), Morphine inj.) → แสดงความแรงของทุกตัวให้เลือก
+      const rel = d || cur.length < 3 ? [] : drugCatalog().filter((x) => x.name.toLowerCase().startsWith(`${cur} `));
+      const group = d ? [d] : rel.length <= 4 ? rel : [];
+      const many = group.length > 1;
+      const key = `${group.map((x) => x.name).join("|")}|${d?.off}|${cur}`;
+      let n = 0;
       if (el.drugInfo.dataset.key !== key) {
         el.drugInfo.dataset.key = key;
         const off = d?.off ? `<span>🚫 ไม่มีในบัญชียา รพ.</span>` : "";
-        const chips = sts.map((x) => { const v = `${d.name} ${x.s}`; const on = v.toLowerCase() === cur; return `<button type="button" class="dose-chip${on ? " is-on" : ""}${x.off ? " is-off" : ""}" data-dose="${escapeHtml(v)}" aria-pressed="${on}" title="${escapeHtml(x.off ? `${x.s} (นอกบัญชี รพ.)` : x.s)}">${escapeHtml(x.s)}${x.off ? " ·นอกบัญชี" : ""}</button>`; }).join("");
-        el.drugInfo.innerHTML = d ? [off, chips ? `<span class="dose-label">ใน รพ. (แตะเลือกขนาด):</span>${chips}` : ""].filter(Boolean).join(" ") : "";
-      }
-      el.drugInfo.hidden = !d || (!d.off && !sts.length);
+        const chips = group.flatMap((g) => drugStrengths(g).map((x) => {
+          const v = `${g.name} ${x.s}`; const on = v.toLowerCase() === cur;
+          // หลายยาชื่อขึ้นต้นเหมือนกัน → ใส่ส่วนท้ายชื่อยา (เช่น "(oral)", "inj.") ไว้หน้าความแรง
+          const tag = many ? `${g.isHad ? "⚠️ " : ""}${g.name.slice(cur.length).trim()} ` : "";
+          return `<button type="button" class="dose-chip${on ? " is-on" : ""}${x.off ? " is-off" : ""}" data-dose="${escapeHtml(v)}" aria-pressed="${on}" title="${escapeHtml(x.off ? `${v} (นอกบัญชี รพ.)` : v)}">${escapeHtml(tag + x.s)}${x.off ? " ·นอกบัญชี" : ""}</button>`;
+        }));
+        n = chips.length;
+        el.drugInfo.dataset.n = String(n);
+        el.drugInfo.innerHTML = [off, n ? `<span class="dose-label">ใน รพ. (แตะเลือกขนาด):</span>${chips.join("")}` : ""].filter(Boolean).join(" ");
+      } else n = Number(el.drugInfo.dataset.n || 0);
+      el.drugInfo.hidden = !d?.off && !n;
       el.drugInfo.classList.toggle("is-off", !!d?.off);
     }
   }

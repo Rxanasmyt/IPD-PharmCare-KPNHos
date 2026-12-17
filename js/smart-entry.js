@@ -109,6 +109,16 @@ function drugAliases(name) {
   return [...out].filter((a) => a.length >= 3);
 }
 
+/** ความแรงที่พิมพ์ต่อจากชื่อยา (เช่น "amlodipine 5 mg") ตรงกับความแรงที่มีใน รพ. → "Amlodipine 5 mg tab" */
+function withStrength(name, info, after) {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(mcg|mg|g|ml|iu|units?|%)(?![a-z])/i.exec(after);
+  if (!m || !info) return name;
+  const want = `${m[1]} ${m[2].toLowerCase()}`;
+  const hit = info.split(/,\s*/).map((x) => x.replace(/\s*\(นอกบัญชี\)\s*$/, "").trim())
+    .find((x) => x.toLowerCase() === want || x.toLowerCase().startsWith(`${want} `));
+  return hit ? `${name} ${hit}` : name;
+}
+
 /**
  * parseSmartEntry(text, { drugs: [{name}], wards: [string], today: Date })
  * คืนค่าที่จับได้ + รายการ hit (ส่วนของประโยคที่ถูกใช้) สำหรับแสดงผล
@@ -138,9 +148,9 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   const taken = [];
   const hits = [];
   const cands = [];
-  for (const d of drugs) for (const a of drugAliases(d.name)) cands.push({ a, name: d.name });
+  for (const d of drugs) for (const a of drugAliases(d.name)) cands.push({ a, name: d.name, info: d.info ?? "" });
   cands.sort((x, y) => y.a.length - x.a.length);
-  for (const { a, name } of cands) {
+  for (const { a, name, info } of cands) {
     const re = isLatin(a) ? new RegExp(`(?:^|[^a-z0-9])(${esc(a)})(?![a-z0-9])`, "i") : new RegExp(`(${esc(a)})`, "i");
     const m = re.exec(low);
     if (!m) continue;
@@ -148,7 +158,7 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
     if (taken.some(([s, e]) => start < e && end > s)) continue;
     if (hits.some((h) => h.name === name)) continue;
     taken.push([start, end]);
-    hits.push({ name, start });
+    hits.push({ name: withStrength(name, info, low.slice(end)), start });
   }
   r.drugs = hits.sort((x, y) => x.start - y.start).map((h) => h.name);
 

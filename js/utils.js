@@ -462,6 +462,10 @@ export function drugMatches(a, b) {
   const x = n(a), y = n(b);
   if (!x || !y || x === "-" || y === "-") return false;
   if (x === y) return true;
+  // ยาเดียวกันคนละความแรง ("Amlodipine 5 mg tab" กับ "Amlodipine 10 mg tab") = ยาเดียวกัน (เตือนแพ้ยา/เคสค้าง/บันทึกซ้ำ)
+  const base = (v) => v.replace(/\s+\d[\d.,+/]*\s*(?:mcg|mg|g|ml|iu|units?|%|mmol|meq)\b.*$/, "").trim();
+  const bx = base(x), by = base(y);
+  if (bx.length >= 4 && bx === by && (bx !== x || by !== y)) return true;
   const [s, l] = x.length <= y.length ? [x, y] : [y, x];
   if (s.length < 4) return false;
   // ต้องตรงทั้งคำ (กัน "Ceft" ตรงกับ "Ceftriaxone" ขณะกำลังพิมพ์)

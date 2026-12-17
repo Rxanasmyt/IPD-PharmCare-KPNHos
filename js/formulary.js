@@ -462,7 +462,20 @@ const RENAMED = { "gpo-l-one": "gpo-l-one (deferiprone)", "gpo-vir t": "gpo-vir 
 export function drugInfo(name) {
   const raw = String(name ?? "").trim().toLowerCase();
   const n = RENAMED[raw] ?? raw;
-  return n ? drugCatalog().find((d) => d.name.toLowerCase() === n || d.name.toLowerCase() === raw) ?? null : null;
+  if (!n) return null;
+  const cat = drugCatalog();
+  const exact = cat.find((d) => d.name.toLowerCase() === n || d.name.toLowerCase() === raw);
+  if (exact) return exact;
+  // ชื่อยา + ความแรง เช่น "Amlodipine 5 mg tab" → Amlodipine (ชื่อยาในรายการที่ยาวที่สุดที่เป็นคำนำหน้า)
+  let best = null;
+  for (const d of cat) { const k = d.name.toLowerCase(); if (raw.startsWith(`${k} `) && (!best || k.length > best.name.length)) best = d; }
+  return best;
+}
+/** ความแรง/รูปแบบที่มีใน รพ. แยกเป็นรายการ: [{ s: "5 mg tab", off: false }] */
+export function drugStrengths(d) {
+  return String(d?.info ?? "").split(/,\s*/).map((x) => x.trim()).filter(Boolean)
+    .map((x) => ({ s: x.replace(/\s*\(นอกบัญชี\)\s*$/, ""), off: !!d?.off || /\(นอกบัญชี\)$/.test(x) }))
+    .filter((x, i, a) => x.s && a.findIndex((y) => y.s === x.s) === i);
 }
 /** คำใบ้ใน datalist: HAD / นอกบัญชี / ความแรงที่มีใน รพ. */
 export function drugLabel(d) {

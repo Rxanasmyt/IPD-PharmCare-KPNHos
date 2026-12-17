@@ -16,7 +16,7 @@ import {
   logQualityIssues, patientInfoText, clinicalOutcomeMeta, costTypeMeta, fmtBaht, fmtInt as fmtIntTh,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
-import { drugCatalog } from "./formulary.js";
+import { drugInfo } from "./formulary.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
 import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
 import { openAuditHistory } from "./audit-view.js";
@@ -286,8 +286,7 @@ function extraInfoHtml(l) {
   return `${pt ? `<p class="text-xs text-slate-600 tabular-nums">🧑 ${escapeHtml(pt)}</p>` : ""}${parts.length ? `<div class="flex flex-wrap gap-1.5">${parts.join("")}</div>` : ""}`;
 }
 function isHadDrug(name) {
-  const n = str(name).toLowerCase();
-  return !!drugCatalog().find((d) => d.isHad && d.name.toLowerCase() === n);
+  return !!drugInfo(str(name))?.isHad; // รวมชื่อยาที่มีความแรงต่อท้าย
 }
 function actionButtons(l, { compact = false } = {}) {
   const edit = canEditLog(l), del = canDeleteLog(l);

@@ -1146,6 +1146,17 @@ ol.guide-list { list-style: decimal; }
 .drug-dym-btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; border-radius: .3rem; }
 .drug-info { margin-top: .35rem; font-size: .76rem; line-height: 1.45; color: #475569; padding-left: .15rem; }
 .drug-info.is-off { color: #9f1239; }
+.drug-info:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.drug-info .dose-label { color: #64748b; }
+.dose-chip { display: inline-flex; align-items: center; min-height: 1.9rem; padding: .15rem .6rem; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: .76rem; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s, transform .1s; }
+.dose-chip:hover { border-color: #0d9488; color: #0f766e; }
+.dose-chip:active { transform: scale(.96); }
+.dose-chip:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }
+.dose-chip.is-on { background: #0d9488; border-color: #0d9488; color: #fff; }
+.dose-chip.is-off:not(.is-on) { border-style: dashed; color: #9f1239; }
+@media (pointer: coarse) { .dose-chip { min-height: 2.5rem; padding: .2rem .75rem; } }
+@media (forced-colors: active) { .dose-chip.is-on { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+@media (prefers-reduced-motion: reduce) { .dose-chip { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .drug-dym { animation: none; } }
 
 /* ---------- เครื่องคำนวณ CrCl ---------- */

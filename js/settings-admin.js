@@ -604,14 +604,21 @@ function showFirebaseGuide() {
 /* =====================================================================
  * Me / System / Diagnostics
  * ===================================================================== */
-function renderMe() {
+/**
+ * โปรไฟล์ของฉัน + แจ้งเตือนเคสค้าง — วาดลงกล่องใดก็ได้ (แท็บตั้งค่า: id ขึ้นต้น "s" · เมนูบัญชีมุมขวาบน: "acct")
+ * ผู้ใช้ทั่วไปเข้าแท็บตั้งค่าไม่ได้ จึงแก้ชื่อ/เปิดแจ้งเตือนได้ที่เมนูบัญชี
+ */
+export function renderMeInto(root, pre = "acct") { renderMe(root, pre); }
+function renderMe(root = el.me, pre = "s") {
+  if (!root) return;
+  const id = (k) => `${pre}${k}`;
   const p = state.profile ?? {};
   const perms = p.role === "admin" ? ["ทุกสิทธิ์ (Admin)"] : [p.permissions?.canEditOthers && "แก้ไขของผู้อื่น", p.permissions?.canDeleteLogs && "ลบบันทึก", p.permissions?.canExportData && "Export"].filter(Boolean);
-  el.me.innerHTML = `
-    <form id="sMeForm" class="space-y-2">
-      <label class="field-label" for="sMeName">ชื่อที่แสดง</label>
+  root.innerHTML = `
+    <form id="${id("MeForm")}" class="space-y-2">
+      <label class="field-label" for="${id("MeName")}">ชื่อที่แสดง</label>
       <div class="flex gap-2">
-        <input id="sMeName" class="field flex-1" value="${escapeHtml(p.fullName ?? "")}" maxlength="120" autocomplete="name" />
+        <input id="${id("MeName")}" class="field flex-1" value="${escapeHtml(p.fullName ?? "")}" maxlength="120" autocomplete="name" />
         <button type="submit" class="btn btn-primary shrink-0">บันทึก</button>
       </div>
     </form>
@@ -621,10 +628,10 @@ function renderMe() {
       <dt class="text-slate-500">สิทธิ์ย่อย</dt><dd class="col-span-2">${escapeHtml(perms.join(", ") || "-")}</dd>
       <dt class="text-slate-500">วอร์ด</dt><dd class="col-span-2">${escapeHtml(p.allowedWards?.length ? p.allowedWards.join(", ") : "ทุกวอร์ด")}</dd>
     </dl>`;
-  renderNotify();
-  $("#sMeForm").addEventListener("submit", async (e) => {
+  renderNotify(root, pre);
+  root.querySelector(`#${id("MeForm")}`).addEventListener("submit", async (e) => {
     e.preventDefault();
-    const name = normalizeText($("#sMeName").value, 120);
+    const name = normalizeText(root.querySelector(`#${id("MeName")}`).value, 120);
     if (!name) { toast("กรุณากรอกชื่อ", "warn"); return; }
     if (name === p.fullName) return;
     if (!lock("me")) return;
@@ -634,7 +641,8 @@ function renderMe() {
   });
 }
 /* ---------- แจ้งเตือนเคสค้างติดตาม ---------- */
-function renderNotify() {
+function renderNotify(root = el.me, pre = "s") {
+  const id = (k) => `${pre}${k}`;
   const box = document.createElement("div");
   box.className = "notify-box mt-3 pt-3 border-t border-slate-100 space-y-2";
   const perm = notifyPermission();
@@ -642,15 +650,15 @@ function renderNotify() {
   const ps = pendingSummary();
   box.innerHTML = `
     <div class="switch-row">
-      <label id="sNotifyLabel" for="sNotify" class="text-sm font-semibold cursor-pointer">🔔 แจ้งเตือนเคสค้างติดตาม</label>
-      <button id="sNotify" type="button" role="switch" class="switch" aria-checked="${on}" aria-labelledby="sNotifyLabel" ${perm === "unsupported" ? "disabled" : ""}></button>
+      <label id="${id("NotifyLabel")}" for="${id("Notify")}" class="text-sm font-semibold cursor-pointer">🔔 แจ้งเตือนเคสค้างติดตาม</label>
+      <button id="${id("Notify")}" type="button" role="switch" class="switch" aria-checked="${on}" aria-labelledby="${id("NotifyLabel")}" ${perm === "unsupported" ? "disabled" : ""}></button>
     </div>
     <p class="text-xs text-slate-500">${perm === "unsupported" ? "อุปกรณ์/เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน (iPhone/iPad: ติดตั้งแอปลงหน้าจอโฮมก่อน — iOS 16.4 ขึ้นไป)"
       : perm === "denied" ? "⚠️ เบราว์เซอร์บล็อกการแจ้งเตือนของเว็บนี้ — เปิดอนุญาตในการตั้งค่าเว็บไซต์ของเบราว์เซอร์ แล้วกดสวิตช์อีกครั้ง"
       : `แจ้งเมื่อมีเคส Pending ค้างเกิน 24 ชม. (ตรวจเมื่อเปิดแอปและทุก 30 นาทีระหว่างที่แอปเปิดอยู่) • แสดงจำนวนเคสรอติดตามบนไอคอนแอป — ตอนนี้ Pending ${ps.total} • ค้าง > 24 ชม. ${ps.overdue}`}</p>
-    ${on ? `<button type="button" id="sNotifyTest" class="btn btn-ghost btn-sm">🔔 ทดสอบการแจ้งเตือน</button>` : ""}`;
-  el.me.appendChild(box);
-  box.querySelector("#sNotify").addEventListener("click", async (e) => {
+    ${on ? `<button type="button" id="${id("NotifyTest")}" class="btn btn-ghost btn-sm">🔔 ทดสอบการแจ้งเตือน</button>` : ""}`;
+  root.appendChild(box);
+  box.querySelector(`#${id("Notify")}`).addEventListener("click", async (e) => {
     if (!lock("notify")) return; // กดซ้ำระหว่างรอเบราว์เซอร์ถามสิทธิ์
     try {
       const want = e.currentTarget.getAttribute("aria-checked") !== "true";
@@ -658,10 +666,10 @@ function renderNotify() {
       if (want && !res) toast(notifyPermission() === "denied" ? "เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน — เปิดอนุญาตในการตั้งค่าเว็บไซต์" : "เปิดการแจ้งเตือนไม่สำเร็จ", "warn");
       else toast(res ? "เปิดการแจ้งเตือนเคสค้างติดตามแล้ว" : "ปิดการแจ้งเตือนแล้ว", res ? "success" : "info");
     } finally { unlock("notify"); }
-    renderMe();
-    $("#sNotify")?.focus({ preventScroll: true }); // วาดใหม่แล้วโฟกัสกลับที่สวิตช์ (ผู้ใช้คีย์บอร์ดไม่หลุดตำแหน่ง)
+    renderMe(root, pre);
+    root.querySelector(`#${id("Notify")}`)?.focus({ preventScroll: true }); // วาดใหม่แล้วโฟกัสกลับที่สวิตช์ (ผู้ใช้คีย์บอร์ดไม่หลุดตำแหน่ง)
   });
-  box.querySelector("#sNotifyTest")?.addEventListener("click", async () => {
+  box.querySelector(`#${id("NotifyTest")}`)?.addEventListener("click", async () => {
     const ok = await checkNow({ force: true });
     toast(ok ? "ส่งการแจ้งเตือนทดสอบแล้ว" : "ส่งการแจ้งเตือนไม่สำเร็จ", ok ? "success" : "warn");
   });

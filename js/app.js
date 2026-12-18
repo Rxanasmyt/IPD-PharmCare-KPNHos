@@ -462,6 +462,10 @@ function openAccountModal() {
           <select id="acctPharmacist" class="field">${opts.map((n) => `<option value="${escapeHtml(n)}" ${n === current ? "selected" : ""}>${escapeHtml(n)}</option>`).join("")}</select>
           <p class="section-hint mt-1">ใช้เติมชื่อในแบบบันทึกอัตโนมัติ (จดจำใน localStorage ของเครื่องนี้)</p>
         </div>
+        <section class="acct-me rounded-xl border border-slate-200 p-3" aria-labelledby="acctMeTitle">
+          <h3 id="acctMeTitle" class="text-sm font-bold mb-2">🙋 โปรไฟล์ & การแจ้งเตือน</h3>
+          <div id="acctMe"></div>
+        </section>
         <div class="rounded-xl ${remember ? "bg-brand-50 border-brand-200" : "bg-amber-50 border-amber-200"} border p-3 text-xs leading-relaxed">
           ${remember ? "🔒 อุปกรณ์นี้ <b>จดจำการเข้าสู่ระบบ</b> — หากเป็นเครื่องส่วนกลาง กรุณาออกจากระบบหลังเลิกเวร" : "🖥️ เซสชันนี้จำเฉพาะแท็บนี้ — ปิดเบราว์เซอร์แล้วต้องเข้าสู่ระบบใหม่ และควรกดออกจากระบบหลังเลิกเวร"}
         </div>
@@ -471,6 +475,8 @@ function openAccountModal() {
       </div>`,
     footer: `<button type="button" class="btn btn-danger w-full sm:w-auto" data-act="signout">${isDemo() ? "ออกจาก Demo Mode" : "ออกจากระบบ"}</button>`,
   });
+  // แก้ชื่อที่แสดง / เปิดแจ้งเตือนเคสค้าง (ผู้ใช้ทั่วไปเข้าแท็บตั้งค่าไม่ได้ จึงอยู่ที่นี่)
+  try { Settings.renderMeInto(m.body.querySelector("#acctMe"), "acct"); } catch (err) { logDiagnostic("acctMe", err); }
   m.body.querySelector("#acctPharmacist").addEventListener("change", (e) => {
     setActivePharmacist(e.target.value);
     renderPharmacistSwitcher();

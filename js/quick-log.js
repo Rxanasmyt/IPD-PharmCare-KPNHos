@@ -31,6 +31,8 @@ import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
 import { detailsFromSoap } from "./soap-autofill.js";
+import { findDdiPairs } from "./ddi.js";
+import { renalDoseFor, RENAL_DOSE_DISCLAIMER } from "./renal-dose.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
@@ -274,6 +276,7 @@ export function createLogForm(root, opts = {}) {
           </div>
           <p id="${p}-drug-info" class="drug-info" hidden></p>
           <p id="${p}-drug-dym" class="drug-dym" aria-live="polite" hidden></p>
+          <div id="${p}-renal" class="renal-box" aria-live="polite" hidden></div>
           <datalist id="${p}-drug-list"></datalist>
           ${multiDrug ? `<div class="xdrug-row mt-2" aria-live="polite">
             <span id="${p}-xdrugs" class="contents"></span>
@@ -388,7 +391,7 @@ export function createLogForm(root, opts = {}) {
     date: $(`#${p}-date`, root), an: $(`#${p}-an`, root), anClear: $(`#${p}-an-clear`, root), anBanner: $(`#${p}-an-banner`, root), pend: $(`#${p}-pend`, root),
     ward: $(`#${p}-ward`, root), pharm: $(`#${p}-pharm`, root), pharmList: $(`#${p}-pharm-list`, root),
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
-    drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), drugInfo: $(`#${p}-drug-info`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
+    drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), drugInfo: $(`#${p}-drug-info`, root), renal: $(`#${p}-renal`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
     values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root), tpl: $(`#${p}-tpl`, root),
     valSec: $(`#${p}-val-sec`, root), valBody: $(`#${p}-val-body`, root), valAdd: $(`#${p}-val-add`, root),
     outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hlAuto: $(`#${p}-hl-auto`, root),
@@ -432,7 +435,23 @@ export function createLogForm(root, opts = {}) {
   let valUser = false;
   let autoNoteOf = () => "";
   const valHas = () => [el.values, el.age, el.wt, el.crcl].some((n) => n.value.trim()) || (!!el.note.value.trim() && el.note.value !== autoNoteOf());
+  /** กล่องอ้างอิงขนาดยาตามไต: เมื่อทราบ CrCl (ช่อง CrCl หรือ "CrCl xx" ในค่าทางคลินิก) และมียาที่ต้องปรับขนาด — แสดงอย่างเดียว ไม่เติมให้ */
+  let renalKey = "";
+  function renderRenal() {
+    if (!el.renal) return;
+    const m = /\b(?:crcl|egfr)\s*[:=]?\s*(\d+(?:\.\d+)?)/i.exec(el.values.value);
+    const crcl = ptVal("crcl") ?? (m ? Number(m[1]) : null);
+    const rows = renalDoseFor(drugList(), crcl);
+    const key = JSON.stringify([crcl, rows]);
+    if (key === renalKey) return;
+    renalKey = key;
+    el.renal.hidden = !rows.length;
+    el.renal.innerHTML = rows.length ? `<p class="renal-title">🫘 ขนาดยาตามการทำงานของไต <span class="tabular-nums">(CrCl ${escapeHtml(String(crcl))} mL/min)</span></p>
+      <ul class="renal-list">${rows.map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.basis !== "CrCl" ? ` <small>(ตาม ${escapeHtml(r.basis)})</small>` : ""}: ${escapeHtml(r.text)}<br><small class="text-slate-500">ขนาดปกติ ${escapeHtml(r.usual)}${r.note ? ` · ${escapeHtml(r.note)}` : ""}</small></li>`).join("")}</ul>
+      <p class="renal-warn">⚠️ ${escapeHtml(RENAL_DOSE_DISCLAIMER)}</p>` : "";
+  }
   function syncVal() {
+    renderRenal();
     const open = valUser || valHas();
     if (!open && el.valBody.contains(document.activeElement)) return; // กำลังพิมพ์อยู่ในส่วนนี้ — ไม่พับหนี
     el.valBody.hidden = !open;
@@ -1325,12 +1344,16 @@ export function createLogForm(root, opts = {}) {
       const all = SOAP_KEYS.map((k) => s[k.id]).filter(Boolean).join(" \n ");
       const r = P(all);
       const ap = P([s.assessment, s.plan].filter(Boolean).join(" "));
+      const allDrugs = r.drugs.slice();
       if (ap.drugs.length) r.drugs = ap.drugs;
       // ยาที่เสนอให้ใช้แทน ("เปลี่ยนเป็น X", "switch to X") ไม่ใช่ยาของเคส — ไปอยู่ในรายละเอียด (ยาที่แนะนำ) แทน
       const sw = /(?:เปลี่ยน(?:เป็น)?(?:ยา)?|switch(?: to)?|change to|แทนด้วย)\s*(.+)/i.exec(s.plan || "");
       if (sw && r.drugs.length > 1) { const alt = new Set(P(sw[1]).drugs); const keep = r.drugs.filter((d) => !alt.has(d)); if (keep.length) r.drugs = keep; }
       // ปัญหา DRP = การประเมิน (A) เท่านั้น — ไม่เดาจาก S/O (เช่น "เลือดออกตามไรฟัน" ใน S ยังไม่ใช่ ADR จนกว่าจะประเมิน)
       r.drpKeys = s.assessment ? P(s.assessment).drpKeys : [];
+      // คู่ยาที่มี DDI ที่รู้จัก (จากยาในทุกช่อง + ยาในฟอร์ม) → ถ้า A ยังไม่ระบุปัญหาอื่น ให้เลือก DRP ปฏิกิริยาระหว่างยา
+      r.ddi = findDdiPairs([...allDrugs, ...drugList()]);
+      if (r.ddi.length && s.assessment && !r.drpKeys.length) r.drpKeys = ["DDI"];
       if (s.plan) { const rp = P(s.plan); r.intKeys = rp.intKeys; if (rp.outcomeStatus) r.outcomeStatus = rp.outcomeStatus; }
       if (r.drugs.some((d) => drugMeta(d)?.isHad)) r.riskKeys = [...new Set(["HAD", ...r.riskKeys])]; // ยา HAD → แท็ก HAD เหมือนเลือกยาเอง
       // กลุ่มยา → แท็กความเสี่ยง (ยาต้านการแข็งตัว / Insulin / ยาปฏิชีวนะ / NTI) เหมือนที่ระบบแนะนำเมื่อเลือกยาเอง
@@ -1362,6 +1385,7 @@ export function createLogForm(root, opts = {}) {
       if (r.outcomeStatus) c.push(["ผล", outcomeMeta(r.outcomeStatus).th ?? r.outcomeStatus]);
       if (r.severityLevel) c.push(["ระดับ", String(r.severityLevel)]);
       if (r.crclCalc != null) c.push(["คำนวณ", `CrCl ${r.crclCalc} ml/min (Cockcroft–Gault)`]);
+      (r.ddi ?? []).slice(0, 3).forEach((d) => c.push(["⚠️ DDI", `${d.a} + ${d.b} (${d.level})`]));
       if (r.detailFilled) c.push(["รายละเอียด", `${r.detailFilled} ช่อง`]);
       return c;
     };
@@ -1378,6 +1402,14 @@ export function createLogForm(root, opts = {}) {
       const keys = [...DRP_CATEGORIES.filter((d) => model.drpCategories.has(d.value) && DRP_DETAIL_FORMS[d.key]).map((d) => d.key), ...activeActivities()];
       if (!keys.length) return 0;
       const det = detailsFromSoap(readSoap(), r, { findDrugs: (t) => P(t).drugs, drug: el.drug.value.trim() });
+      // DDI จากตารางคู่ยา: ยาคู่ · ระดับ · ผลที่อาจเกิด · แนวทาง (ข้อความที่พิมพ์ใน SOAP มาก่อน)
+      const pair = r.ddi?.[0];
+      if (pair) {
+        const main = el.drug.value.trim().toLowerCase();
+        const other = pair.a.toLowerCase() === main ? pair.b : pair.b.toLowerCase() === main ? pair.a : pair.b;
+        const d = det.DDI ?? {};
+        det.DDI = { ...d, pairDrug: d.pairDrug || other, level: d.level || pair.level, effect: d.effect || pair.effect, management: [...new Set([...(d.management ?? []), ...pair.manage])] };
+      }
       const autoDet = auto.det ?? (auto.det = {});
       const seenDet = auto.detSeen ?? (auto.detSeen = {});
       const done = auto.detDone ?? (auto.detDone = new Set());
@@ -1400,6 +1432,16 @@ export function createLogForm(root, opts = {}) {
             if (!f.options.includes(v) || rec[f.id] === v) continue;
             if (rec[f.id] && rec[f.id] !== autoDet[ak]) continue;
             rec[f.id] = v; autoDet[ak] = v; n++; done.add(ak);
+          } else if (f.type === "naranjo") {
+            // ตอบให้เฉพาะข้อที่ยังว่าง และไม่ตอบซ้ำข้อที่ระบบเคยเติม (ผู้ใช้ล้าง/แก้เองแล้วไม่ถูกเติมกลับ)
+            const seen = seenDet[ak] ?? (seenDet[ak] = new Set());
+            const cur = Array.from({ length: NARANJO_QUESTIONS.length }, (_, i) => arr(rec.naranjo)[i] ?? "");
+            let changed = false;
+            arr(v).forEach((a, i) => { if (a && !cur[i] && !seen.has(i)) { cur[i] = a; changed = true; } if (a) seen.add(i); });
+            if (changed) {
+              rec.naranjo = cur; n++; done.add(ak);
+              if (!model.interventions.has(INT.NARANJO)) { model.interventions.add(INT.NARANJO); renderInt(); }
+            }
           } else if (f.type === "text" || f.type === "number") {
             const val = f.type === "number" ? String(Math.max(f.min ?? 0, Math.min(f.max ?? 99, Number(v)))) : String(v).slice(0, f.max ?? 200);
             const cur = str(rec[f.id]).trim();

@@ -27,6 +27,26 @@ function pickOptions(text, table) {
 const ADR_SYMPTOMS = /ผื่น\S*|คัน|ลมพิษ|ปากบวม|ตาบวม|หน้าบวม|หายใจ(ลำบาก|ไม่สะดวก|หอบ)|แน่นหน้าอก|ความดันต่ำ|ช็อก|เลือดออก\S*|จ้ำเลือด|น้ำตาลต่ำ|ใจสั่น|คลื่นไส้|อาเจียน|ท้องเสีย|ปวดท้อง|มึนงง|เวียนศีรษะ|ง่วงซึม|สับสน|ซึมลง|ตัวเหลือง|ตาเหลือง|ไอแห้ง|บวม|ไข้|angioedema|urticaria|mp rash|maculopapular rash|\brash\b|\bsjs\b|\bten\b|dress|anaphyla\w*|hypoglyc\w*|qt prolong\w*|bleed\w*/gi;
 
 /**
+ * ตอบ Naranjo บางข้อจากข้อความ SOAP (ข้อที่ข้อความไม่บอก = "" ให้เภสัชกรตอบเอง)
+ * idx: 1 เกิดหลังได้ยา · 2 ดีขึ้นเมื่อหยุดยา · 3 เกิดซ้ำเมื่อได้ยาซ้ำ · 4 สาเหตุอื่น · 6 ระดับยาเป็นพิษ · 7 สัมพันธ์กับขนาดยา · 8 เคยมีอาการกับยานี้ · 9 หลักฐานรูปธรรม
+ * @returns {string[]} 10 ช่อง "Y" | "N" | "U" | ""
+ */
+export function naranjoFromSoap({ S = "", O = "", A = "", P = "" } = {}) {
+  const t = lower([S, O, A, P].join(" \n ")).replace(/\s+/g, " ");
+  const ans = Array(10).fill("");
+  if (/หลัง(?:จาก)?(?:ได้รับ|ได้|ให้|กิน|ฉีด|ใช้|เริ่ม)\s*ยา|หลังได้รับ|หลัง(?:ให้|ฉีด|กิน)|after (?:taking|starting|receiv|administ|giving|the first dose)|\d+\s*(?:นาที|ชม\.?|ชั่วโมง|วัน|min|hr?s?|days?)\s*(?:หลัง|after)/.test(t)) ans[1] = "Y";
+  if (/(?:หยุด|งด|stop|off|hold|discontinu)\S*\s*(?:ยา\S*\s*)?(?:\S+\s*){0,4}?(?:แล้ว|ไป)?\s*(?:อาการ)?\s*(?:ดีขึ้น|ยุบ|หาย|ลดลง|improv|resolv)|(?:ดีขึ้น|ยุบ|หาย|improv|resolv)\S*\s*(?:\S+\s*){0,2}?(?:หลัง|after)\s*(?:การ)?(?:หยุด|งด|stop|off|discontinu)|dechallenge\s*(?:\+|positive|บวก)/.test(t)) ans[2] = "Y";
+  if (/(?:ได้|ให้|กิน|ใช้)ยา\S*\s*ซ้ำ\S*\s*(?:\S+\s*){0,3}?(?:เกิด|มี|เป็น)\S*\s*(?:อาการ)?\s*(?:อีก|ซ้ำ)|rechallenge\s*(?:\+|positive|บวก)/.test(t)) ans[3] = "Y";
+  if (/(?:ไม่มี|ไม่พบ|ตัด|exclude|rule[ds]? out|ไม่น่าเกิดจาก)\s*(?:\S+\s*){0,1}?(?:สาเหตุ|โรค|ปัจจัย)อื่น|no other (?:cause|explanation)|other causes? (?:excluded|ruled out)/.test(t)) ans[4] = "N";
+  else if (/อาจ(?:เกิด)?จาก(?:โรค|สาเหตุอื่น|ภาวะ|การติดเชื้อ)|สาเหตุอื่นที่เป็นไปได้|alternative cause|other causes? possible/.test(t)) ans[4] = "Y";
+  if (/(?:ระดับ|level|trough|ค่า)\S*\s*(?:ยา\S*\s*)?(?:\S+\s*){0,3}?(?:สูง|เกิน|toxic|เป็นพิษ|supratherapeutic)|toxic level|ระดับที่เป็นพิษ/.test(t)) ans[6] = "Y";
+  if (/(?:เพิ่ม|ลด)ขนาด\S*\s*(?:\S+\s*){0,3}?(?:อาการ)?\s*(?:แย่ลง|รุนแรงขึ้น|มากขึ้น|ดีขึ้น|ลดลง)|dose[- ]?(?:related|dependent)|สัมพันธ์กับขนาดยา/.test(t)) ans[7] = "Y";
+  if (/เคย(?:แพ้|มีอาการ|เป็น|เกิด)\S*\s*(?:\S+\s*){0,4}?(?:ยา(?:นี้|ตัวนี้|เดิม|ชนิดเดียวกัน|กลุ่มเดียวกัน)|เมื่อได้รับยา|กับยา|จากยา)|previous (?:reaction|history)|history of (?:similar|same) reaction/.test(t)) ans[8] = "Y";
+  if (/ตรวจพบ|ผลตรวจ|ผล(?:แล็บ|lab)|biopsy|skin test|patch test|ยืนยันด้วย|objective/.test(t) || /\b(?:inr|scr|cr|k|na|alt|ast|plt|wbc|eos|cbc|dtx|fbs|glucose|bun|egfr|crcl|trough|level)\b\s*[:=]?\s*\d/.test(lower(O))) ans[9] = "Y";
+  return ans;
+}
+
+/**
  * @param {{subjective?: string, objective?: string, assessment?: string, plan?: string}} soap
  * @param {object} r ผลจาก parseSmartEntry ของทั้ง SOAP (ใช้ drugs, clinicalValues, intKeys, riskKeys, nums)
  * @param {{findDrugs?: (text: string) => string[], drug?: string}} [opt]
@@ -102,6 +122,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
       ["รายงาน ADR (HPVC)", /hpvc|รายงาน ?adr|ส่งรายงาน/],
     ]));
     set("ADR", "alternative", switchTo());
+    { const nj = naranjoFromSoap({ S, O, A, P }); if (nj.some(Boolean)) set("ADR", "naranjo", nj); }
     set("ADR", "adrOutcome", /หายแล้ว|หายดี|หายเป็นปกติ|หายสนิท|resolved/.test(low) ? "หายเป็นปกติ" : /ดีขึ้น|ยุบ|ลดลง|improv/.test(lower(S + " " + O)) ? "ดีขึ้น" : /ยังมี(อาการ)?|ยังคง|ไม่ดีขึ้น/.test(low) ? "ยังมีอาการ" : "");
   }
 

@@ -30,6 +30,7 @@ import { createLog, createSoapNote, fetchLogsByAn, resolvePending } from "./data
 import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
+import { detailsFromSoap } from "./soap-autofill.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
@@ -1293,9 +1294,24 @@ export function createLogForm(root, opts = {}) {
       const r = P(all);
       const ap = P([s.assessment, s.plan].filter(Boolean).join(" "));
       if (ap.drugs.length) r.drugs = ap.drugs;
-      if (s.assessment) r.drpKeys = P(s.assessment).drpKeys;
+      // ยาที่เสนอให้ใช้แทน ("เปลี่ยนเป็น X", "switch to X") ไม่ใช่ยาของเคส — ไปอยู่ในรายละเอียด (ยาที่แนะนำ) แทน
+      const sw = /(?:เปลี่ยน(?:เป็น)?(?:ยา)?|switch(?: to)?|change to|แทนด้วย)\s*(.+)/i.exec(s.plan || "");
+      if (sw && r.drugs.length > 1) { const alt = new Set(P(sw[1]).drugs); const keep = r.drugs.filter((d) => !alt.has(d)); if (keep.length) r.drugs = keep; }
+      // ปัญหา DRP = การประเมิน (A) เท่านั้น — ไม่เดาจาก S/O (เช่น "เลือดออกตามไรฟัน" ใน S ยังไม่ใช่ ADR จนกว่าจะประเมิน)
+      r.drpKeys = s.assessment ? P(s.assessment).drpKeys : [];
       if (s.plan) { const rp = P(s.plan); r.intKeys = rp.intKeys; if (rp.outcomeStatus) r.outcomeStatus = rp.outcomeStatus; }
       if (r.drugs.some((d) => drugMeta(d)?.isHad)) r.riskKeys = [...new Set(["HAD", ...r.riskKeys])]; // ยา HAD → แท็ก HAD เหมือนเลือกยาเอง
+      // กลุ่มยา → แท็กความเสี่ยง (ยาต้านการแข็งตัว / Insulin / ยาปฏิชีวนะ / NTI) เหมือนที่ระบบแนะนำเมื่อเลือกยาเอง
+      const names = r.drugs.join(" ");
+      if (names) for (const [k, re] of RISK_DRUG_HINTS) if (re.test(names) && !r.riskKeys.includes(k)) r.riskKeys.push(k);
+      // คำนวณ CrCl (Cockcroft–Gault) ให้เอง เมื่อมีอายุ (≥ 18) น้ำหนัก SCr และเพศ แต่ยังไม่ได้ระบุ CrCl
+      const n = r.nums ?? {};
+      if (n.crcl == null && r.age >= 18 && r.age <= 120 && n.weight >= 20 && n.weight <= 300 && n.scr >= 0.1 && n.scr <= 20 && r.sex) {
+        const v = Math.round(crclCG({ age: r.age, weight: n.weight, scr: n.scr, female: r.sex === "F" }));
+        r.clinicalValues.push(`CrCl ${v} ml/min`);
+        r.crclCalc = v;
+        if (v < 60 && !r.riskKeys.includes("RENAL")) r.riskKeys.push("RENAL");
+      }
       r.note = noteFromEntry([s.assessment, s.plan].filter(Boolean).join(" "), r);
       return r;
     };
@@ -1314,6 +1330,8 @@ export function createLogForm(root, opts = {}) {
       if (r.outcomeStatus) c.push(["ผล", outcomeMeta(r.outcomeStatus).th ?? r.outcomeStatus]);
       if (r.severityLevel) c.push(["ระดับ", String(r.severityLevel)]);
       if (r.isHighlight) c.push(["⭐", "เคสเด่น"]);
+      if (r.crclCalc != null) c.push(["คำนวณ", `CrCl ${r.crclCalc} ml/min (Cockcroft–Gault)`]);
+      if (r.detailFilled) c.push(["รายละเอียด", `${r.detailFilled} ช่อง`]);
       return c;
     };
     const chipHtml = (c, cls) => c.map(([k, v], i) => `<span class="se-chip ${cls}" style="--i:${i}"><b>${escapeHtml(k)}</b> ${escapeHtml(v)}</span>`).join("");
@@ -1324,6 +1342,44 @@ export function createLogForm(root, opts = {}) {
     };
     /** ช่องที่ยังว่าง หรือยังเป็นค่าที่ระบบเติมไว้ (ผู้ใช้ยังไม่แก้เอง) → เติม/อัปเดตได้ */
     const own = (node, key) => !node.value.trim() || node.value === auto[key];
+    /** เติมรายละเอียดของแต่ละแบบฟอร์ม: ช่องข้อความ/ตัวเลือกเดียว = เติมเฉพาะที่ว่างหรือยังเป็นค่าที่ระบบเติม · ชิป = เพิ่มอย่างเดียว (ที่ผู้ใช้เอาออกจะไม่ถูกเติมกลับ) */
+    function applyDetails(r) {
+      const keys = [...DRP_CATEGORIES.filter((d) => model.drpCategories.has(d.value) && DRP_DETAIL_FORMS[d.key]).map((d) => d.key), ...activeActivities()];
+      if (!keys.length) return 0;
+      const det = detailsFromSoap(readSoap(), r, { findDrugs: (t) => P(t).drugs, drug: el.drug.value.trim() });
+      const autoDet = auto.det ?? (auto.det = {});
+      const seenDet = auto.detSeen ?? (auto.detSeen = {});
+      const done = auto.detDone ?? (auto.detDone = new Set());
+      let n = 0;
+      for (const key of keys) {
+        const src = det[key];
+        if (!src) continue;
+        const rec = detRec(key);
+        for (const f of DRP_DETAIL_FORMS[key].fields) {
+          const v = src[f.id];
+          if (v === undefined) continue;
+          const ak = `${key}.${f.id}`;
+          if (f.type === "chips") {
+            const seen = seenDet[ak] ?? (seenDet[ak] = new Set());
+            const cur = arr(rec[f.id]);
+            const add = arr(v).filter((o) => f.options.includes(o) && !seen.has(o) && !cur.includes(o));
+            arr(v).forEach((o) => seen.add(o));
+            if (add.length) { rec[f.id] = f.options.filter((o) => cur.includes(o) || add.includes(o)); n++; done.add(ak); }
+          } else if (f.type === "seg") {
+            if (!f.options.includes(v) || rec[f.id] === v) continue;
+            if (rec[f.id] && rec[f.id] !== autoDet[ak]) continue;
+            rec[f.id] = v; autoDet[ak] = v; n++; done.add(ak);
+          } else if (f.type === "text" || f.type === "number") {
+            const val = f.type === "number" ? String(Math.max(f.min ?? 0, Math.min(f.max ?? 99, Number(v)))) : String(v).slice(0, f.max ?? 200);
+            const cur = str(rec[f.id]).trim();
+            if (!val || cur === val || (cur && cur !== autoDet[ak])) continue;
+            rec[f.id] = val; autoDet[ak] = val; n++; done.add(ak);
+          }
+        }
+      }
+      if (n) detailsKey = "\u0000";
+      return n;
+    }
     function applySoap() {
       const r = parse();
       const filled = [];
@@ -1375,6 +1431,10 @@ export function createLogForm(root, opts = {}) {
       setOne("outcome", r.outcomeStatus, model.outcomeStatus, (v) => { model.outcomeStatus = v; }, el.outcome);
       setOne("sev", r.severityLevel, model.severityLevel, (v) => { model.severityLevel = v; }, el.sev);
       if (r.isHighlight && !auto.hl) { auto.hl = true; model.isHighlight = true; }
+      // รายละเอียดของ DRP / กิจกรรมที่เลือกอยู่ (ขนาดยา, DDI, ADR, Med Rec, ให้คำปรึกษาก่อนจำหน่าย ฯลฯ) จากเนื้อหา SOAP
+      const detN = applyDetails(r);
+      if (detN) filled.push(el.drpDet);
+      r.detailFilled = auto.detDone?.size ?? 0;
       if (filled.length || r.drugs.length > 1) {
         detailsKey = "\u0000";
         renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); renderExtraDrugs();

@@ -1267,6 +1267,20 @@ ol.guide-list { list-style: decimal; }
 .se-mic.is-rec { background: #fee2e2; border-color: #fca5a5; animation: seRec 1.1s ease-in-out infinite; }
 @keyframes seRec { 0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, .45); } 50% { box-shadow: 0 0 0 9px rgba(239, 68, 68, 0); } }
 .se-help { margin-top: .45rem; font-size: .75rem; line-height: 1.5; color: #64748b; }
+/* SOAP Note ในหน้าบันทึก */
+.soap-grid { display: grid; gap: .55rem; margin-top: .6rem; }
+@media (min-width: 768px) { .soap-grid { grid-template-columns: 1fr 1fr; } }
+.soap-cell { position: relative; border-radius: .9rem; background: #f8fafc; border: 1px solid #e2e8f0; transition: border-color var(--dur-fast), background-color var(--dur-fast), box-shadow var(--dur-fast); }
+.soap-cell:focus-within { background: #fff; border-color: var(--c-primary); box-shadow: 0 0 0 4px rgba(16, 167, 158, .14); }
+.soap-lab { display: flex; align-items: center; gap: .45rem; padding: .5rem .75rem 0; font-size: .78rem; font-weight: 700; color: #334155; cursor: text; }
+.soap-letter { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: .5rem; font-weight: 800; font-size: .8rem; color: #fff; flex-shrink: 0; }
+.soap-S { background: #0369a1; } .soap-O { background: #047857; } .soap-A { background: #b45309; } .soap-P { background: #6d28d9; }
+.se-input.soap-input { padding: .35rem .75rem .6rem; min-height: 3.4rem; max-height: 14rem; font-size: .95rem; }
+.soap-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; margin-top: .55rem; }
+.soap-follow { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-right: auto; min-width: 0; }
+.soap-follow-lab { font-size: .78rem; font-weight: 700; color: #334155; }
+.soap-follow .field { width: auto; min-width: 9.5rem; padding-top: .35rem; padding-bottom: .35rem; }
+@media (forced-colors: active) { .soap-letter { forced-color-adjust: none; background: CanvasText; color: Canvas; } }
 .se-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-top: .5rem; }
 .se-chips:empty { display: none; }
 .se-lead { font-size: .75rem; font-weight: 600; color: #64748b; margin-right: .15rem; }

@@ -176,7 +176,7 @@ function withStrength(name, info, after) {
 export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date() } = {}) {
   const raw = String(text ?? "").replace(/\s+/g, " ").trim();
   const low = raw.toLowerCase();
-  const r = { an: "", ward: "", drugs: [], clinicalValues: [], drpKeys: [], intKeys: [], riskKeys: [], outcomeStatus: "", severityLevel: 0, detectionSource: "", serviceDate: "", isHighlight: false, age: null, sex: "", nums: {} };
+  const r = { an: "", ward: "", drugs: [], clinicalValues: [], drpKeys: [], intKeys: [], riskKeys: [], outcomeStatus: "", severityLevel: 0, detectionSource: "", serviceDate: "", isHighlight: false, age: null, sex: "", nums: {}, ev: {} };
   if (!raw) return r;
 
   // AN: "AN 690004948" / ย่อ 69/4948 หรือ 69.4948 (แป้นตัวเลข) / ตัวเลข 9 หลัก
@@ -215,6 +215,7 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
     if (hits.some((h) => h.name === name)) continue;
     taken.push([start, end]);
     hits.push({ name: withStrength(name, info, low.slice(end)), start });
+    r.ev[`drug:${hits[hits.length - 1].name}`] = raw.slice(start, end);
   }
   r.drugs = hits.sort((x, y) => x.start - y.start).map((h) => h.name);
   // ข้อความที่แทนชื่อยาด้วยคำว่า "ยา" — ให้รูปประโยค "ลด meropenem เป็น…", "เปลี่ยน ceftriaxone เป็น…", "warfarin ร่วม amiodarone" จับคำสำคัญได้
@@ -230,6 +231,7 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
     // ไม่ให้เลข AN กลายเป็นค่าแล็บ
     if (r.an && r.an.includes(n) && n.length >= 4) continue;
     r.clinicalValues.push(rule.out(n));
+    r.ev[`val:${rule.out(n)}`] = m[0].trim();
     if (rule.key === "age") r.age = Number(n);
     if (rule.key) r.nums[rule.key] = Number(n);
   }
@@ -241,17 +243,22 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   // "เสี่ยงเลือดออก / ป้องกันผื่น / ไม่พบ ADR" = ยังไม่เกิด → ไม่นับเป็น ADR
   const notYet = (t) => t.replace(/(?:เสี่ยง|ป้องกัน|ระวัง|เฝ้าระวัง)(?:ต่อ)?(?:การ)?(?:เกิด)?\s*\S+|ไม่(?:มี|พบ)(?:อาการ)?\s*(?:adr|ผื่น|เลือดออก|ผลข้างเคียง)\S*/g, " ");
   const kwDrp = notYet(kw), kwDrpD = notYet(kwD);
-  const pick2 = (list, a, b) => list.filter(([, re]) => re.test(a) || re.test(b)).map(([k]) => k);
-  r.drpKeys = pick2(DRP_WORDS, kwDrp, kwDrpD);
+  // เก็บวลีที่ทำให้เลือกแต่ละข้อ (r.ev["drp:OVERDOSE"] = "สูงเกินไป") — ใช้แสดง "อ่านมาจากคำไหน"
+  const pick2 = (list, a, b, kind = "") => list.filter(([k, re]) => {
+    const m = re.exec(a) || re.exec(b);
+    if (m && kind && !r.ev[`${kind}:${k}`]) r.ev[`${kind}:${k}`] = m[0].trim();
+    return !!m;
+  }).map(([k]) => k);
+  r.drpKeys = pick2(DRP_WORDS, kwDrp, kwDrpD, "drp");
   // "ไม่ได้รับยาที่บ้าน / ขาดยามา 3 วัน" = การใช้ยาของผู้ป่วย ไม่ใช่ยาที่ควรได้แต่ไม่ได้สั่ง
   if (r.drpKeys.includes("ADHERENCE") && r.drpKeys.includes("INDICATION") && !/ข้อบ่งใช้|indication|ป้องกัน|เสริม|ทดแทน|ตามที่ควร|ที่จำเป็น|ควรได้รับ/.test(kwDrp)) r.drpKeys = r.drpKeys.filter((k) => k !== "INDICATION");
   // ขนาดยาสูง/ต่ำที่มาจากการไม่ปรับตามไต → แท็ก Renal Dose
   r.renalDose = (r.drpKeys.includes("OVERDOSE") || r.drpKeys.includes("SUBDOSE")) && /ไต|renal|crcl|egfr|\bckd\b|\baki\b/.test(kwDrp);
-  r.intKeys = pick2(INT_WORDS, kw, kwD);
+  r.intKeys = pick2(INT_WORDS, kw, kwD, "int");
   // IV→PO ครอบคลุม "เปลี่ยนยา" อยู่แล้ว
   if (r.intKeys.includes("IVPO")) r.intKeys = r.intKeys.filter((k) => k !== "SWITCH");
   // "ลดขนาด" ไม่ใช่การหยุดยา
-  r.riskKeys = pick(RISK_WORDS);
+  r.riskKeys = pick2(RISK_WORDS, kw, kw, "risk");
   if (r.renalDose) r.riskKeys.push("RENAL");
   if (r.age != null && r.age >= 60) r.riskKeys.push("GERI");
   const kidney = r.nums.crcl ?? r.nums.egfr;
@@ -259,7 +266,7 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   if (r.age != null && r.age < 15) r.riskKeys.push("PEDS");
   r.riskKeys = [...new Set(r.riskKeys)];
 
-  r.outcomeStatus = pick2(OUTCOME_WORDS, kw, kwD)[0] || "";
+  r.outcomeStatus = pick2(OUTCOME_WORDS, kw, kwD, "out")[0] || "";
   r.detectionSource = pick(SOURCE_WORDS)[0] || "";
   const sev = /(?:ระดับ|severity|sev|level|lv\.?)\s*([123])\b/i.exec(raw);
   if (sev) r.severityLevel = Number(sev[1]);

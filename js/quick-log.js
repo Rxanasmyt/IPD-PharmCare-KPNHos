@@ -33,6 +33,7 @@ import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
 import { detailsFromSoap, recommendedDose } from "./soap-autofill.js";
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor, RENAL_DOSE_DISCLAIMER } from "./renal-dose.js";
+import { consistencyIssues } from "./consistency.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
@@ -1335,7 +1336,7 @@ export function createLogForm(root, opts = {}) {
     autoNoteOf = () => auto.note ?? "";
     let seTimer = 0;
     readSoap = () => ({ ...Object.fromEntries(SOAP_KEYS.map((k) => [k.id, normalizeMultiline(soapEl[k.id].value, 3000)])), followUpDate: isValidYmd(soapEl.follow.value) ? soapEl.follow.value : "" });
-    setSoap = (v = {}) => { SOAP_KEYS.forEach((k) => { soapEl[k.id].value = str(v?.[k.id]); }); soapEl.follow.value = str(v?.followUpDate); soapEl.follow.removeAttribute("aria-invalid"); auto = {}; se.chips.replaceChildren(); };
+    setSoap = (v = {}) => { SOAP_KEYS.forEach((k) => { soapEl[k.id].value = str(v?.[k.id]); }); soapEl.follow.value = str(v?.followUpDate); soapEl.follow.removeAttribute("aria-invalid"); auto = {}; se.chips.replaceChildren(); delete se.chips.dataset.html; se.resetWhy?.(); };
     const wardsList = () => [...el.ward.options].map((o) => o.value).filter(Boolean);
     const P = (t) => parseSmartEntry(t, { drugs: masterDrugs(), wards: wardsList() });
     /** อ่านทั้ง 4 ช่อง: AN/Ward/วันที่/ค่าแล็บ/แท็ก จากทุกช่อง · ยาจาก A+P ก่อน · DRP จาก A · การจัดการ/ผลจาก P */
@@ -1383,21 +1384,55 @@ export function createLogForm(root, opts = {}) {
       const recAmt = amt(rec);
       r.renalMismatch = recAmt.length ? r.renalRef.filter((x) => amt(x.text).length && !recAmt.some((a) => amt(x.text).includes(a))).map((x) => ({ ...x, rec })) : [];
       r.note = noteFromEntry([s.assessment, s.plan].filter(Boolean).join(" "), r);
+      r.src = sourcesOf(r, s, pa, s.plan ? P(s.plan) : null);
       return r;
     };
+    /** ที่มาของแต่ละค่าที่เติม: ช่อง S/O/A/P + วลีที่อ่านเจอ (หรือเหตุผลที่ระบบอนุมาน) */
+    const SOAP_L = [["subjective", "S"], ["objective", "O"], ["assessment", "A"], ["plan", "P"]];
+    function locate(text, prefer, s) {
+      const q = str(text).toLowerCase().trim();
+      if (q) {
+        const order = prefer ? [...SOAP_L.filter(([, l]) => l === prefer), ...SOAP_L.filter(([, l]) => l !== prefer)] : SOAP_L;
+        for (const [k, l] of order) {
+          const i = str(s[k]).toLowerCase().indexOf(q);
+          if (i >= 0) return { f: l, k, start: i, end: i + q.length, t: str(s[k]).slice(i, i + q.length) };
+        }
+      }
+      return text ? { f: prefer, k: SOAP_L.find(([, l]) => l === prefer)?.[0], t: text } : null;
+    }
+    function sourcesOf(r, s, pa, rp) {
+      const out = {};
+      const ev = (p, key) => p?.ev?.[key];
+      const put = (key, text, prefer, why) => { const x = text ? locate(text, prefer, s) : null; if (x || why) out[key] = { ...(x ?? {}), why }; };
+      if (r.an) put("an", ev(r, "an") || r.an, "");
+      if (r.ward) put("ward", r.ward, "");
+      r.drugs.forEach((d) => put(`drug:${d}`, ev(r, `drug:${d}`), "A"));
+      r.clinicalValues.forEach((v) => put(`val:${v}`, ev(r, `val:${v}`), "O", v.startsWith("CrCl") && r.crclCalc != null && !ev(r, `val:${v}`) ? "คำนวณด้วย Cockcroft–Gault จากอายุ น้ำหนัก SCr และเพศ" : ""));
+      r.drpKeys.forEach((k) => put(`drp:${k}`, ev(pa, `drp:${k}`), "A", k === "DDI" && !ev(pa, "drp:DDI") && r.ddi?.[0] ? `พบคู่ยา ${r.ddi[0].a} + ${r.ddi[0].b} (${r.ddi[0].level}) ในตารางคู่ยา` : ""));
+      r.intKeys.forEach((k) => put(`int:${k}`, ev(rp, `int:${k}`), "P", k === "DOSE_CALC" && !ev(rp, "int:DOSE_CALC") ? "A ระบุว่าขนาดยาไม่ได้ปรับตามไต + P เสนอปรับขนาด/ปรึกษาแพทย์" : ""));
+      const age = r.age, kid = r.nums?.crcl ?? r.nums?.egfr ?? r.crclCalc;
+      const hint = Object.fromEntries(RISK_DRUG_HINTS.map(([k, re]) => [k, r.drugs.filter((d) => re.test(d)).join(", ")]));
+      r.riskKeys.forEach((k) => put(`risk:${k}`, ev(r, `risk:${k}`), "", ev(r, `risk:${k}`) ? "" :
+        k === "HAD" ? `${r.drugs.filter((d) => drugMeta(d)?.isHad).join(", ")} เป็นยา HAD ในบัญชียา รพ.` :
+        k === "GERI" || k === "PEDS" ? `อายุ ${age} ปี` :
+        k === "RENAL" ? (kid != null && kid < 60 ? `CrCl/eGFR ${kid} (< 60)` : "A ระบุว่าขนาดยาไม่ได้ปรับตามไต") :
+        hint[k] ? `กลุ่มยา: ${hint[k]}` : "อนุมานจากข้อมูลอื่นใน SOAP"));
+      if (r.outcomeStatus) put("out", ev(rp, `out:${r.outcomeStatus}`), "P");
+      return out;
+    }
     const label = (list, key) => list.find((x) => x.key === key);
     const chipsOf = (r) => {
       const c = [];
-      if (r.an) c.push(["AN", normalizeAn(r.an)]);
+      if (r.an) c.push(["AN", normalizeAn(r.an), "an"]);
       if (r.serviceDate) c.push(["วันที่", formatServiceDate(r.serviceDate)]);
-      if (r.ward) c.push(["Ward", r.ward]);
-      r.drugs.forEach((d, i) => c.push([i ? (r.drpKeys.includes("DDI") ? "ยาคู่" : "ยา") : "ยา", d]));
-      r.clinicalValues.forEach((v) => c.push(["ค่า", v]));
-      r.drpKeys.forEach((k) => c.push(["DRP", label(DRP_CATEGORIES, k)?.short ?? k]));
-      r.intKeys.forEach((k) => c.push(["จัดการ", label(INTERVENTIONS, k)?.short ?? k]));
-      r.riskKeys.forEach((k) => c.push(["แท็ก", `${label(RISK_TAGS, k)?.icon ?? ""} ${label(RISK_TAGS, k)?.value.split(/\s[/(]/)[0] ?? k}`]));
+      if (r.ward) c.push(["Ward", r.ward, "ward"]);
+      r.drugs.forEach((d, i) => c.push([i ? (r.drpKeys.includes("DDI") ? "ยาคู่" : "ยา") : "ยา", d, `drug:${d}`]));
+      r.clinicalValues.forEach((v) => c.push(["ค่า", v, `val:${v}`]));
+      r.drpKeys.forEach((k) => c.push(["DRP", label(DRP_CATEGORIES, k)?.short ?? k, `drp:${k}`]));
+      r.intKeys.forEach((k) => c.push(["จัดการ", label(INTERVENTIONS, k)?.short ?? k, `int:${k}`]));
+      r.riskKeys.forEach((k) => c.push(["แท็ก", `${label(RISK_TAGS, k)?.icon ?? ""} ${label(RISK_TAGS, k)?.value.split(/\s[/(]/)[0] ?? k}`, `risk:${k}`]));
       if (r.detectionSource) c.push(["ที่มา", r.detectionSource]);
-      if (r.outcomeStatus) c.push(["ผล", outcomeMeta(r.outcomeStatus).th ?? r.outcomeStatus]);
+      if (r.outcomeStatus) c.push(["ผล", outcomeMeta(r.outcomeStatus).th ?? r.outcomeStatus, "out"]);
       if (r.severityLevel) c.push(["ระดับ", String(r.severityLevel)]);
       if (r.crclCalc != null) c.push(["คำนวณ", `CrCl ${r.crclCalc} ml/min (Cockcroft–Gault)`]);
       (r.ddi ?? []).slice(0, 3).forEach((d) => c.push(["⚠️ DDI", `${d.a} + ${d.b} (${d.level})`]));
@@ -1406,7 +1441,78 @@ export function createLogForm(root, opts = {}) {
       if (r.detailFilled) c.push(["รายละเอียด", `${r.detailFilled} ช่อง`]);
       return c;
     };
-    const chipHtml = (c, cls) => c.map(([k, v], i) => `<span class="se-chip ${cls}" style="--i:${i}"><b>${escapeHtml(k)}</b> ${escapeHtml(v)}</span>`).join("");
+    /** ข้อที่ระบบเลือกให้ แต่ตอนนี้ไม่ได้เลือกอยู่ (ผู้ใช้เอาออกเอง) → แสดงขีดฆ่า */
+    const chipOff = (key) => {
+      const [kind, k] = String(key ?? "").split(":");
+      const sets = { drp: [model.drpCategories, DRP_CATEGORIES], int: [model.interventions, INTERVENTIONS], risk: [model.riskTags, RISK_TAGS] };
+      if (sets[kind]) { const v = label(sets[kind][1], k)?.value; return !!v && !sets[kind][0].has(v); }
+      if (kind === "out") return !model.outcomeStatus || model.outcomeStatus !== lastParse?.outcomeStatus;
+      return false;
+    };
+    const chipHtml = (c, cls) => c.map(([k, v, key], i) => key
+      ? `<button type="button" class="se-chip ${cls} is-why${chipOff(key) ? " is-off" : ""}" style="--i:${i}" data-ch="${i}" aria-expanded="${whyOpen === key}" title="แตะเพื่อดูว่าอ่านมาจากคำไหน"><b>${escapeHtml(k)}</b> ${escapeHtml(v)}</button>`
+      : `<span class="se-chip ${cls}" style="--i:${i}"><b>${escapeHtml(k)}</b> ${escapeHtml(v)}</span>`).join("");
+    let lastParse = null, lastChips = [], whyOpen = "";
+    const whyEl = document.createElement("div");
+    whyEl.className = "se-why"; whyEl.hidden = true; whyEl.setAttribute("aria-live", "polite");
+    se.chips.after(whyEl);
+    se.resetWhy = () => { whyOpen = ""; lastParse = null; lastChips = []; whyEl.hidden = true; whyEl.innerHTML = ""; };
+    function paintChips(r) {
+      const c = chipsOf(r);
+      lastParse = r; lastChips = c;
+      const has = SOAP_KEYS.some((k) => soapEl[k.id].value.trim());
+      if (whyOpen && !c.some((x) => x[2] === whyOpen)) whyOpen = "";
+      const html = !has ? "" : c.length
+        ? `<span class="se-lead is-done">✓ เติมให้อัตโนมัติ <small>(แตะชิปเพื่อดูที่มา)</small></span>${chipHtml(c, "is-done")}`
+        : `<span class="se-lead">ยังจับข้อมูลไม่ได้ — ลองใส่ AN, ชื่อยา, ค่าแล็บ (O), ปัญหา เช่น “ขนาดสูงเกิน” (A), สิ่งที่เสนอ/ผล เช่น “ลดขนาด แพทย์ยอมรับ” (P)</span>`;
+      // เขียนใหม่เฉพาะเมื่อเปลี่ยน — กันชิปถูกแทนที่ระหว่างแตะ (blur ของช่อง SOAP วาดใหม่ก่อน click)
+      if (se.chips.dataset.html !== html) { se.chips.innerHTML = html; se.chips.dataset.html = html; }
+      renderWhy();
+    }
+    function renderWhy() {
+      const item = lastChips.find((x) => x[2] === whyOpen);
+      whyEl.hidden = !item;
+      if (!item) { whyEl.innerHTML = ""; delete whyEl.dataset.html; return; }
+      const src = lastParse?.src?.[whyOpen] ?? {};
+      const [kind] = whyOpen.split(":");
+      const off = chipOff(whyOpen);
+      const where = src.t ? `อ่านจากช่อง <b>${escapeHtml(src.f || "SOAP")}</b>: “<mark>${escapeHtml(src.t)}</mark>”` : "";
+      const why = src.why ? `${where ? " · " : ""}${escapeHtml(src.why)}` : "";
+      const canRemove = ["drp", "int", "risk", "out"].includes(kind);
+      const html = `<p><b>${escapeHtml(item[0])} ${escapeHtml(item[1])}</b>${off ? ' <span class="se-why-off">(เอาออกแล้ว)</span>' : ""}</p>
+        <p class="se-why-src">${where || why ? `${where}${why}` : "เติมจากข้อความ SOAP"}</p>
+        <div class="se-why-act">${src.k && src.start != null ? '<button type="button" class="snippet-chip" data-why="show">🔍 ดูในข้อความ</button>' : ""}${canRemove ? (off ? '<button type="button" class="snippet-chip" data-why="add">↺ ใส่กลับ</button>' : '<button type="button" class="snippet-chip" data-why="remove">✕ เอาออก (อ่านผิด)</button>') : ""}<button type="button" class="snippet-chip" data-why="close">ปิด</button></div>`;
+      if (whyEl.dataset.html !== html) { whyEl.innerHTML = html; whyEl.dataset.html = html; }
+    }
+    function toggleAuto(key, on) {
+      const [kind, k] = key.split(":");
+      const sets = { drp: [model.drpCategories, DRP_CATEGORIES, () => { renderDrp(); renderInt(); clearInvalid(el.drp); }], int: [model.interventions, INTERVENTIONS, () => { renderInt(); clearInvalid(el.int); }], risk: [model.riskTags, RISK_TAGS, () => renderRisk()] };
+      if (sets[kind]) { const v = label(sets[kind][1], k)?.value; if (!v) return; on ? sets[kind][0].add(v) : sets[kind][0].delete(v); sets[kind][2](); }
+      else if (kind === "out") { model.outcomeStatus = on ? lastParse?.outcomeStatus ?? "" : ""; renderOutcome(); }
+      detailsKey = "\u0000";
+      updateSections(); renderHl();
+      root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: lastParse }));
+      paintChips(lastParse);
+    }
+    // แตะชิประหว่างพิมพ์: ไม่ให้ช่อง SOAP หลุดโฟกัส (blur → อ่านใหม่ → วาดชิปใหม่ก่อน click ถึง)
+    se.chips.addEventListener("mousedown", (e) => { if (e.target.closest("[data-ch]")) e.preventDefault(); });
+    se.chips.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ch]");
+      if (!b) return;
+      const key = lastChips[Number(b.dataset.ch)]?.[2];
+      whyOpen = whyOpen === key ? "" : key || "";
+      paintChips(lastParse);
+    });
+    whyEl.addEventListener("mousedown", (e) => { if (e.target.closest("[data-why]")) e.preventDefault(); });
+    whyEl.addEventListener("click", (e) => {
+      const act = e.target.closest("[data-why]")?.dataset.why;
+      if (!act) return;
+      if (act === "close") { whyOpen = ""; renderWhy(); paintChips(lastParse); return; }
+      if (act === "remove" || act === "add") { toggleAuto(whyOpen, act === "add"); return; }
+      const src = lastParse?.src?.[whyOpen];
+      const t = src && soapEl[src.k];
+      if (t) { t.focus({ preventScroll: true }); t.setSelectionRange(src.start, src.end); t.scrollIntoView({ behavior: "smooth", block: "center" }); }
+    });
     const flash = (node) => {
       if (!node) return;
       node.classList.remove("se-filled"); void node.offsetWidth; node.classList.add("se-filled");
@@ -1531,11 +1637,7 @@ export function createLogForm(root, opts = {}) {
         updateSections();
         filled.forEach(flash);
       }
-      const c = chipsOf(r);
-      const has = SOAP_KEYS.some((k) => soapEl[k.id].value.trim());
-      se.chips.innerHTML = !has ? "" : c.length
-        ? `<span class="se-lead is-done">✓ เติมให้อัตโนมัติ</span>${chipHtml(c, "is-done")}`
-        : `<span class="se-lead">ยังจับข้อมูลไม่ได้ — ลองใส่ AN, ชื่อยา, ค่าแล็บ (O), ปัญหา เช่น “ขนาดสูงเกิน” (A), สิ่งที่เสนอ/ผล เช่น “ลดขนาด แพทย์ยอมรับ” (P)</span>`;
+      paintChips(r);
       if (filled.length) root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: r }));
     }
     SOAP_KEYS.forEach((k) => {
@@ -1707,6 +1809,9 @@ export function init(appCtx) {
     const b = e.target.closest("[data-mi]");
     const m = b && form.el.soapMiss._miss?.[Number(b.dataset.mi)];
     if (m) jumpTo(m.node);
+    const c = e.target.closest("[data-ci]");
+    const x = c && form.el.soapMiss._ci?.[Number(c.dataset.ci)];
+    if (x) jumpTo(issueNode(form.el, x));
   });
   fields.addEventListener("smart-applied", () => scheduleProgress());
   form.el.soapCopy?.addEventListener("click", (e) => {
@@ -1826,14 +1931,18 @@ function renderSoapMissing() {
   if (!box) return;
   const soap = form.readSoap?.();
   const typed = soap && ["subjective", "objective", "assessment", "plan"].some((k) => str(soap[k]).trim());
-  const list = typed ? missingItems(form.read(), form.el, soap) : [];
-  const key = typed ? list.map((m) => m.label).join("|") || "ok" : "";
+  const v = typed ? form.read() : null;
+  const list = typed ? missingItems(v, form.el, soap) : [];
+  const issues = typed ? consistencyIssues(v) : [];
+  const key = typed ? [list.map((m) => m.label).join("|") || "ok", ...issues.map((x) => x.msg)].join("‖") : "";
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box._miss = list;
-  box.innerHTML = !typed ? "" : list.length
+  box._ci = issues;
+  const ci = issues.length ? `<div class="se-ci"><span class="se-lead is-warn">🧭 ข้อมูลอาจขัดกัน ${issues.length} ข้อ — แตะเพื่อไปแก้</span>${issues.map((x, i) => `<button type="button" class="se-chip is-warn" data-ci="${i}">${escapeHtml(x.msg)}</button>`).join("")}</div>` : "";
+  box.innerHTML = !typed ? "" : (list.length
     ? `<span class="se-lead is-miss">⚠️ ยังไม่ได้เติม ${list.length} ช่อง — แตะเพื่อไปเติม</span>${list.map((m, i) => `<button type="button" class="se-chip is-miss${m.req ? " is-req" : ""}" data-mi="${i}">${escapeHtml(m.label)}</button>`).join("")}`
-    : `<span class="se-lead is-done">✓ เติมข้อมูลครบทุกส่วนแล้ว — ตรวจทานแล้วกด 💾 บันทึกเคส</span>`;
+    : issues.length ? "" : `<span class="se-lead is-done">✓ เติมข้อมูลครบทุกส่วนแล้ว — ตรวจทานแล้วกด 💾 บันทึกเคส</span>`) + ci;
 }
 function requiredStatusOf(v, f) {
   return [
@@ -1960,9 +2069,16 @@ function nextStep() {
 
 /* ---------- ตรวจความสมเหตุสมผลก่อนบันทึก (เตือน ไม่บังคับ) ---------- */
 /** ตรวจสอบก่อนบันทึก — history=false สำหรับหน้าต่างแก้ไข (ไม่ใช้ประวัติ AN และไม่เตือนวันที่ย้อนหลัง) */
+/** ส่วนของฟอร์มที่ควรไปแก้ ตามผลตรวจความสอดคล้อง */
+function issueNode(f, x) {
+  if (x.at === "detail" && x.detail) return f.drpDet?.querySelector(`[data-dk="${x.detail[0]}"][data-df="${x.detail[1]}"]`) || f.drpDet?.querySelector(`[data-detail="${x.detail[0]}"]`) || f.drp;
+  return { drp: f.drp, int: f.int, risk: f.risk, values: f.values }[x.at] || f.drp;
+}
 function sanityWarnings(v, { fm = form, history = true } = {}) {
   const f = fm.el;
   const out = [];
+  // ข้อมูลที่ขัดกันเอง (DRP ↔ การจัดการ ↔ แบบฟอร์ม ↔ ค่าทางคลินิก)
+  for (const x of consistencyIssues(v)) out.push({ msg: x.msg, node: issueNode(f, x) });
   // ช่อง "..." จากแม่แบบที่ยังไม่ได้กรอก — ไม่นับเป็นค่าที่กรอกแล้ว (เช่น "CrCl ... ml/min")
   const unfilled = (x) => /\.\.\.|…/.test(str(x));
   const text = `${v.clinicalValues} ${v.clinicalNote}`.replace(/[^,;\n]*(\.\.\.|…)[^,;\n]*/g, " ");

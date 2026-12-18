@@ -1301,6 +1301,24 @@ ol.guide-list { list-style: decimal; }
 @media (hover: hover) { .se-chip.is-miss:hover { background: #fef3c7; } .se-chip.is-miss.is-req:hover { background: #ffe4e6; } }
 .se-chip.is-miss:active { transform: scale(.96); }
 .se-chip.is-miss:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+/* ตรวจความสอดคล้อง (ข้อมูลขัดกัน) */
+.se-ci { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; width: 100%; margin-top: .3rem; }
+.se-lead.is-warn { color: #9a3412; }
+.se-chip.is-warn { background: #fff7ed; color: #9a3412; border: 1px solid #fdba74; cursor: pointer; font: inherit; font-size: .76rem; min-height: 1.9rem; text-align: left; line-height: 1.35; transition: background-color .15s ease-out, transform .15s var(--ease-snappy); }
+@media (hover: hover) { .se-chip.is-warn:hover { background: #ffedd5; } }
+.se-chip.is-warn:active { transform: scale(.97); }
+.se-chip.is-warn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+/* ที่มาของข้อมูลที่เติม */
+.se-chip.is-why { cursor: pointer; font-family: inherit; font-size: .78rem; min-height: 1.9rem; align-items: center; border: 1px solid transparent; transition: background-color .15s ease-out, border-color .15s ease-out, transform .15s var(--ease-snappy); }
+.se-chip.is-why[aria-expanded="true"] { border-color: var(--c-primary); box-shadow: 0 0 0 2px rgba(14,124,120,.15); }
+.se-chip.is-why:active { transform: scale(.96); }
+.se-chip.is-why:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+.se-chip.is-off { opacity: .55; text-decoration: line-through; }
+.se-why { margin-top: .4rem; padding: .55rem .7rem; border-radius: .75rem; background: #f8fafc; border: 1px solid #cbd5e1; font-size: .8rem; line-height: 1.5; color: #334155; animation: fadeSlideIn .2s ease; }
+.se-why mark { background: #fef08a; color: inherit; padding: 0 .15rem; border-radius: .2rem; }
+.se-why-src { color: #475569; margin-top: .1rem; }
+.se-why-off { color: #b91c1c; font-weight: 600; }
+.se-why-act { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
 @keyframes seChipIn { from { opacity: 0; transform: translateY(4px) scale(.9); } }
 .se-undo { margin-left: auto; font-size: .78rem; font-weight: 600; color: var(--c-primary); padding: .2rem .5rem; border-radius: .6rem; }
 .se-undo:hover { background: var(--c-brand-50); }

@@ -5,6 +5,8 @@ import { parseSmartEntry } from "../js/smart-entry.js";
 import { detailsFromSoap, naranjoFromSoap, recommendedDose } from "../js/soap-autofill.js";
 import { findDdiPairs } from "../js/ddi.js";
 import { renalDoseFor } from "../js/renal-dose.js";
+import { consistencyIssues } from "../js/consistency.js";
+import { DRP, INT, RISK } from "../js/constants.js";
 
 const DRUGS = ["Vancomycin", "Warfarin", "Enoxaparin", "Ceftriaxone", "Meropenem", "Omeprazole", "Metformin", "Simvastatin", "Ciprofloxacin",
   "Amoxicillin", "Paracetamol", "Tramadol", "Furosemide", "Spironolactone", "Enalapril", "Potassium chloride inj.", "Insulin RI",
@@ -120,6 +122,39 @@ check("DDI warfarin + amiodarone = Major", findDdiPairs(["Warfarin", "Amiodarone
 check("DDI ไม่มีคู่ = ว่าง", findDdiPairs(["Amlodipine", "Omeprazole"]).length === 0);
 check("ขนาดยาตามไต meropenem CrCl 20", /500 mg q12h/.test(renalDoseFor(["Meropenem"], 20)[0]?.text ?? ""));
 check("ขนาดยาตามไต CrCl ปกติ = ว่าง", renalDoseFor(["Meropenem"], 90).length === 0);
+
+/* ที่มาของการเติม (วลีที่อ่านเจอ) */
+{
+  const r = P("ขนาดยาสูงเกินไป ไม่ได้ปรับตามไต");
+  check("ที่มา DRP = วลีที่อ่านเจอ", /สูงเกิน|ไม่ได้ปรับตามไต/.test(r.ev["drp:OVERDOSE"] ?? ""), r.ev["drp:OVERDOSE"]);
+  const r2 = P("เสนอแพทย์ลด meropenem เป็น 1 g q12h แพทย์ยอมรับ");
+  check("ที่มา การจัดการ", !!r2.ev["int:DOSE_ADJ"] && !!r2.ev["int:CONSULT_MD"], JSON.stringify(r2.ev));
+  check("ที่มา ผล", /ยอมรับ/.test(r2.ev["out:Accepted"] ?? ""), r2.ev["out:Accepted"]);
+  check("ที่มา ยา", /meropenem/i.test(r2.ev["drug:Meropenem"] ?? ""), r2.ev["drug:Meropenem"]);
+}
+
+/* ตรวจความสอดคล้อง */
+{
+  const base = { drugName: "Meropenem", drpCategories: [], interventions: [], riskTags: [], drpDetails: {} };
+  const has = (v, re) => consistencyIssues({ ...base, ...v }).some((x) => re.test(x.msg));
+  const none = (v) => consistencyIssues({ ...base, ...v }).length === 0;
+  check("ขัดกัน: สูง+ต่ำ", has({ drpCategories: [DRP.OVERDOSE, DRP.SUBDOSE], interventions: [INT.DOSE_ADJ] }, /ทั้ง/));
+  check("ขัดกัน: ขนาดสูงแต่ไม่มีการปรับ", has({ drpCategories: [DRP.OVERDOSE], interventions: [INT.COUNSEL] }, /ยังไม่มีการปรับขนาด/));
+  check("ขัดกัน: แนะนำ = สั่ง", has({ drpCategories: [DRP.OVERDOSE], interventions: [INT.DOSE_ADJ], drpDetails: { OVERDOSE: { ordered: "1 g q8h", recommended: "1 g q8h" } } }, /เหมือนกับ/));
+  check("ขัดกัน: ขนาดสูงแต่แนะนำมากขึ้น", has({ drpCategories: [DRP.OVERDOSE], interventions: [INT.DOSE_ADJ], drpDetails: { OVERDOSE: { ordered: "1 g q12h", recommended: "1 g q8h" } } }, /มากกว่า/));
+  check("ไม่ขัด: ขนาดสูง ลดลงถูกทาง", none({ drpCategories: [DRP.OVERDOSE], interventions: [INT.DOSE_ADJ], drpDetails: { OVERDOSE: { ordered: "1 g q8h", recommended: "1 g q12h" } } }));
+  check("ขัดกัน: ขนาดต่ำแต่แนะนำน้อยลง", has({ drpCategories: [DRP.SUBDOSE], interventions: [INT.DOSE_ADJ], drpDetails: { SUBDOSE: { ordered: "500 mg bid", recommended: "250 mg bid" } } }, /น้อยกว่า/));
+  check("ขัดกัน: สาเหตุไตแต่ CrCl ปกติ", has({ crcl: 85, drpCategories: [DRP.OVERDOSE], interventions: [INT.DOSE_ADJ], drpDetails: { OVERDOSE: { causes: ["ไม่ได้ปรับตามการทำงานของไต"] } } }, /≥ 60/));
+  check("ขัดกัน: ขนาดแนะนำไม่ตรงตารางไต", has({ crcl: 20, drpCategories: [DRP.OVERDOSE], interventions: [INT.DOSE_ADJ], drpDetails: { OVERDOSE: { ordered: "1 g q8h", recommended: "1 g q12h" } } }, /ตารางอ้างอิง/));
+  check("ไม่ขัด: ขนาดแนะนำตรงตารางไต", none({ crcl: 20, drpCategories: [DRP.OVERDOSE], interventions: [INT.DOSE_ADJ], drpDetails: { OVERDOSE: { ordered: "1 g q8h", recommended: "500 mg q12h" } } }));
+  check("ขัดกัน: DDI ยาคู่ = ยาหลัก", has({ drugName: "Warfarin", drpCategories: [DRP.DDI], interventions: [INT.CONSULT_MD], drpDetails: { DDI: { pairDrug: "warfarin" } } }, /ตัวเดียวกับยาหลัก/));
+  check("ขัดกัน: DDI ระดับต่ำกว่าตาราง", has({ drugName: "Warfarin", drpCategories: [DRP.DDI], interventions: [INT.CONSULT_MD], drpDetails: { DDI: { pairDrug: "Amiodarone", level: "Minor" } } }, /Major/));
+  check("ขัดกัน: ADR หยุดยาแต่ไม่เลือกเสนอหยุดยา", has({ drpCategories: [DRP.ADR], interventions: [INT.NARANJO], drpDetails: { ADR: { actions: ["หยุดยาที่สงสัย"] } } }, /เสนอหยุดยา/));
+  check("ขัดกัน: เด็กแต่แท็กผู้สูงอายุ", has({ patientAge: 8, riskTags: [RISK.GERI] }, /ผู้สูงอายุ/));
+  check("ขัดกัน: ผู้ใหญ่แต่แท็กเด็ก", has({ patientAge: 45, riskTags: [RISK.PEDS] }, /เด็ก/));
+  check("ไม่ขัด: ข้อมูลว่าง", none({}));
+  check("ไม่ขัด: crcl null ไม่ถือเป็น 0", none({ crcl: null, riskTags: [RISK.RENAL] }));
+}
 
 console.log(`\n${fail ? "❌" : "✅"} SOAP parse: ผ่าน ${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);

@@ -30,7 +30,7 @@ import { createLog, createSoapNote, fetchLogsByAn, resolvePending } from "./data
 import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
-import { detailsFromSoap } from "./soap-autofill.js";
+import { detailsFromSoap, recommendedDose } from "./soap-autofill.js";
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor, RENAL_DOSE_DISCLAIMER } from "./renal-dose.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
@@ -1350,7 +1350,8 @@ export function createLogForm(root, opts = {}) {
       const sw = /(?:เปลี่ยน(?:เป็น)?(?:ยา)?|switch(?: to)?|change to|แทนด้วย)\s*(.+)/i.exec(s.plan || "");
       if (sw && r.drugs.length > 1) { const alt = new Set(P(sw[1]).drugs); const keep = r.drugs.filter((d) => !alt.has(d)); if (keep.length) r.drugs = keep; }
       // ปัญหา DRP = การประเมิน (A) เท่านั้น — ไม่เดาจาก S/O (เช่น "เลือดออกตามไรฟัน" ใน S ยังไม่ใช่ ADR จนกว่าจะประเมิน)
-      r.drpKeys = s.assessment ? P(s.assessment).drpKeys : [];
+      const pa = s.assessment ? P(s.assessment) : null;
+      r.drpKeys = pa ? pa.drpKeys : [];
       // คู่ยาที่มี DDI ที่รู้จัก (จากยาในทุกช่อง + ยาในฟอร์ม) → ถ้า A ยังไม่ระบุปัญหาอื่น ให้เลือก DRP ปฏิกิริยาระหว่างยา
       r.ddi = findDdiPairs([...allDrugs, ...drugList()]);
       if (r.ddi.length && s.assessment && !r.drpKeys.length) r.drpKeys = ["DDI"];
@@ -1367,6 +1368,20 @@ export function createLogForm(root, opts = {}) {
         r.crclCalc = v;
         if (v < 60 && !r.riskKeys.includes("RENAL")) r.riskKeys.push("RENAL");
       }
+      // ขนาดยาไม่ได้ปรับตามไต (A) + เสนอปรับขนาด/ปรึกษาแพทย์ (P) → การจัดการ "คำนวณปรับขนาดตามไต/ตับ" + แท็ก Renal Dose
+      const kidney = n.crcl ?? n.egfr ?? r.crclCalc;
+      const renalDrp = pa?.renalDose || (kidney != null && kidney < 60 && r.drpKeys.some((k) => k === "OVERDOSE" || k === "SUBDOSE"));
+      if (renalDrp) {
+        if (!r.riskKeys.includes("RENAL")) r.riskKeys.push("RENAL");
+        if (r.intKeys.some((k) => k === "DOSE_ADJ" || k === "CONSULT_MD") && !r.intKeys.includes("DOSE_CALC")) r.intKeys.push("DOSE_CALC");
+      }
+      // ข้อมูลอ้างอิงขนาดยาตามไต (แสดงเป็นชิปให้เทียบกับขนาดที่เสนอใน P — ไม่เติมให้)
+      r.renalRef = kidney != null ? renalDoseFor(r.drugs, kidney).map((x) => ({ ...x, crcl: kidney })) : [];
+      // ขนาดที่เสนอใน P ("ลดเป็น 1 g q12h") ไม่ตรงกับขนาดในตารางอ้างอิง → เตือนให้ตรวจ (เทียบเฉพาะเมื่อตารางระบุตัวเลขขนาด)
+      const rec = recommendedDose(s.plan || "");
+      const amt = (t) => (String(t).toLowerCase().match(/\d+(?:\.\d+)?\s*(?:mg|g|mcg|units?)(?![a-z])/g) ?? []).map((x) => x.replace(/\s+/g, " "));
+      const recAmt = amt(rec);
+      r.renalMismatch = recAmt.length ? r.renalRef.filter((x) => amt(x.text).length && !recAmt.some((a) => amt(x.text).includes(a))).map((x) => ({ ...x, rec })) : [];
       r.note = noteFromEntry([s.assessment, s.plan].filter(Boolean).join(" "), r);
       return r;
     };
@@ -1386,6 +1401,8 @@ export function createLogForm(root, opts = {}) {
       if (r.severityLevel) c.push(["ระดับ", String(r.severityLevel)]);
       if (r.crclCalc != null) c.push(["คำนวณ", `CrCl ${r.crclCalc} ml/min (Cockcroft–Gault)`]);
       (r.ddi ?? []).slice(0, 3).forEach((d) => c.push(["⚠️ DDI", `${d.a} + ${d.b} (${d.level})`]));
+      (r.renalRef ?? []).forEach((x) => c.push(["🫘 อ้างอิงไต", `${x.name} CrCl ${x.crcl}: ${x.text}`]));
+      (r.renalMismatch ?? []).forEach((x) => c.push(["⚠️ ตรวจขนาด", `${x.name} ที่เสนอ "${x.rec}" ไม่ตรงกับตารางอ้างอิง`]));
       if (r.detailFilled) c.push(["รายละเอียด", `${r.detailFilled} ช่อง`]);
       return c;
     };

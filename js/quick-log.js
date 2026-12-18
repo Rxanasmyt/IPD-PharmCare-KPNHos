@@ -218,7 +218,8 @@ export function createLogForm(root, opts = {}) {
     <div class="space-y-3 lg:space-y-4">
       <!-- ข้อมูลผู้ป่วย & บริบท -->
       <section class="card card-pad space-y-3" data-sec="ctx" data-step="1" aria-labelledby="${p}-ctx-title">
-        <h3 id="${p}-ctx-title" class="section-title"><span class="sec-ico" aria-hidden="true">🏥</span>ผู้ป่วย & บริบท</h3>
+        <h3 id="${p}-ctx-title" class="section-title"><span class="sec-ico" aria-hidden="true">🏥</span>ผู้ป่วย & บริบท<span class="sec-no" aria-hidden="true">ขั้น 1</span></h3>
+        <p class="sec-sum" data-sum="ctx" aria-live="polite" hidden></p>
         <div class="ctx-pair grid grid-cols-2 gap-3">
           <div>
             <label class="field-label" for="${p}-date">วันที่ให้บริการ<span class="req">*</span></label>
@@ -268,7 +269,8 @@ export function createLogForm(root, opts = {}) {
 
       <!-- ยา & ความเสี่ยง -->
       <section class="card card-pad space-y-3" data-sec="drug" data-step="2" aria-labelledby="${p}-drug-title">
-        <h3 id="${p}-drug-title" class="section-title"><span class="sec-ico" aria-hidden="true">💊</span>ยา & ความเสี่ยง</h3>
+        <h3 id="${p}-drug-title" class="section-title"><span class="sec-ico" aria-hidden="true">💊</span>ยา & ความเสี่ยง<span class="sec-no" aria-hidden="true">ขั้น 2</span></h3>
+        <p class="sec-sum" data-sum="drug" aria-live="polite" hidden></p>
         <div>
           <label class="field-label flex items-center gap-2" for="${p}-drug"><span>ชื่อยา<span class="req">*</span></span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
           <div class="input-clear-wrap">
@@ -307,7 +309,8 @@ export function createLogForm(root, opts = {}) {
     <div class="space-y-3 lg:space-y-4">
       <!-- DRP & Intervention -->
       <section class="card card-pad space-y-3" data-sec="drp" data-step="3" aria-labelledby="${p}-drp-title">
-        <h3 id="${p}-drp-title" class="section-title"><span class="sec-ico" aria-hidden="true">🧩</span>ปัญหา DRP & การจัดการ</h3>
+        <h3 id="${p}-drp-title" class="section-title"><span class="sec-ico" aria-hidden="true">🧩</span>ปัญหา DRP & การจัดการ<span class="sec-no" aria-hidden="true">ขั้น 3</span></h3>
+        <p class="sec-sum" data-sum="drp" aria-live="polite" hidden></p>
         <div>
           <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span><span class="sel-count" data-count="drp" hidden></span></span>
           <div id="${p}-drp" class="chip-grid flex flex-wrap gap-2"></div>
@@ -351,7 +354,8 @@ export function createLogForm(root, opts = {}) {
 
       <!-- ผลลัพธ์ -->
       <section class="card card-pad space-y-3" data-sec="out" data-step="4" aria-labelledby="${p}-out-title">
-        <h3 id="${p}-out-title" class="section-title"><span class="sec-ico" aria-hidden="true">✅</span>ผลลัพธ์ & ความรุนแรง</h3>
+        <h3 id="${p}-out-title" class="section-title"><span class="sec-ico" aria-hidden="true">✅</span>ผลลัพธ์ & ความรุนแรง<span class="sec-no" aria-hidden="true">ขั้น 4</span></h3>
+        <p class="sec-sum" data-sum="out" aria-live="polite" hidden></p>
         <div>
           <span class="field-label">ผลการตอบรับ<span class="req">*</span></span>
           <div id="${p}-outcome" class="seg seg-wrap seg-outcome w-full grid grid-cols-2 sm:grid-cols-4"></div>
@@ -534,8 +538,30 @@ export function createLogForm(root, opts = {}) {
   const renderRisk = () => {
     const sug = riskSuggest();
     riskSugKey = [...sug].sort().join("|");
-    renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", suggested: sug, onChange: () => { renderInt(); renderTech(); renderDetails(); } });
+    renderChipGroup(el.risk, RISK_TAGS.map((t) => ({ value: t.value, label: t.value, icon: t.icon })), model.riskTags, { variant: "risk", suggested: sug, onChange: () => { renderInt(); renderTech(); renderDetails(); markRiskExtra(); } });
+    markRiskExtra();
   };
+  /* แท็กที่ใช้น้อยพับไว้ใต้ "＋ แท็กอื่น" — แท็กที่เลือกอยู่/ระบบแนะนำแสดงเสมอ (ชิปยังอยู่ในหน้า แค่ซ่อน) */
+  const RISK_COMMON = new Set(["HAD", "RENAL", "AMS", "NTI", "GERI", "WARFARIN", "ADR", "INSULIN"]);
+  let riskAll = false;
+  const riskMore = document.createElement("button");
+  riskMore.type = "button"; riskMore.className = "chip-more";
+  el.risk.after(riskMore);
+  function markRiskExtra() {
+    const sug = riskSuggest();
+    let n = 0;
+    el.risk.querySelectorAll(".chip[data-value]").forEach((b) => {
+      const t = RISK_TAGS.find((x) => x.value === b.dataset.value);
+      const extra = !!t && !RISK_COMMON.has(t.key) && !model.riskTags.has(t.value) && !sug.has(t.value);
+      b.classList.toggle("is-extra", extra);
+      if (extra) n++;
+    });
+    el.risk.classList.toggle("show-all", riskAll);
+    riskMore.hidden = !n;
+    riskMore.setAttribute("aria-expanded", String(riskAll));
+    riskMore.textContent = riskAll ? "− ซ่อนแท็กที่ใช้น้อย" : `＋ แท็กอื่น (${n})`;
+  }
+  riskMore.addEventListener("click", () => { riskAll = !riskAll; markRiskExtra(); if (riskAll) el.risk.querySelector(".chip.is-extra")?.focus({ preventScroll: true }); });
   /** วาดแท็กใหม่เฉพาะเมื่อชุดที่แนะนำเปลี่ยน (ไม่วาดทุกการพิมพ์) */
   const refreshRiskSuggest = () => { if ([...riskSuggest()].sort().join("|") !== riskSugKey) renderRisk(); };
   const renderDrp = () => { renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); renderDetails(); renderTemplates(); } }); renderDetails(); renderTemplates(); };
@@ -848,8 +874,8 @@ export function createLogForm(root, opts = {}) {
     renderChipGroup(el.int, INTERVENTIONS.map((t) => ({ value: t.value })), model.interventions, { variant: "int", suggested: suggestedSet(), sortSuggestedFirst: true, onChange: () => clearInvalid(el.int) });
   }
   const renderSource = () => renderSegmented(el.source, DETECTION_SOURCES.map((s) => ({ value: s.value, label: s.label })), model.detectionSource, (v) => { model.detectionSource = v; renderDetails(); });
-  const renderOutcome = () => renderSegmented(el.outcome, OUTCOMES.map((o) => ({ value: o.value, label: o.label })), model.outcomeStatus, (v) => { model.outcomeStatus = v; });
-  const renderSev = () => renderSegmented(el.sev, SEVERITY_LEVELS.map((s) => ({ value: s.value, label: s.label })), model.severityLevel, (v) => { model.severityLevel = Number(v); });
+  const renderOutcome = () => renderSegmented(el.outcome, OUTCOMES.map((o) => ({ value: o.value, label: o.label })), model.outcomeStatus, (v) => { model.outcomeStatus = v; updateSections(); });
+  const renderSev = () => renderSegmented(el.sev, SEVERITY_LEVELS.map((s) => ({ value: s.value, label: s.label })), model.severityLevel, (v) => { model.severityLevel = Number(v); updateSections(); });
   /** เคสผลงานเด่น: ระบบคำนวณจากความรุนแรง ผลตอบรับ ผลลัพธ์ทางคลินิก มูลค่า ยาเสี่ยงสูง และความครบของการบันทึก (แสดงใน Dashboard) */
   const renderHl = () => {
     const h = highlightCase(read());
@@ -1259,6 +1285,26 @@ export function createLogForm(root, opts = {}) {
     renderMasterOptions(); renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); updateHad(); renderMyPresets(); renderTech(); renderExtraDrugs();
     updateSections();
   }
+  /** สรุปสิ่งที่เลือกแล้วใต้หัวแต่ละขั้น — เห็นภาพรวมโดยไม่ต้องเลื่อนกลับไปดู */
+  let sectionsReady = false;
+  setTimeout(() => { sectionsReady = true; }, 0);
+  const shortOf = (list, v) => { const t = list.find((x) => x.value === v); return t?.short ?? String(v).replace(/\s*\(.*\)\s*$/, ""); };
+  function renderSummaries() {
+    const outLabel = model.outcomeStatus ? OUTCOMES.find((o) => o.value === model.outcomeStatus)?.label ?? model.outcomeStatus : "";
+    const drugs = drugList();
+    const sums = {
+      ctx: [el.an.value.trim() && `AN ${el.an.value.trim()}`, el.ward.value, el.pharm.value.trim()].filter(Boolean).join(" · "),
+      drug: [drugs.join(", "), model.riskTags.size ? `แท็ก ${model.riskTags.size}: ${[...model.riskTags].map((v) => shortOf(RISK_TAGS, v)).join(", ")}` : ""].filter(Boolean).join(" · "),
+      drp: [[...model.drpCategories].map((v) => shortOf(DRP_CATEGORIES, v)).join(", "), model.interventions.size ? `→ ${[...model.interventions].map((v) => shortOf(INTERVENTIONS, v)).join(", ")}` : ""].filter(Boolean).join(" "),
+      out: [outLabel.replace(/\s*\(.*\)\s*$/, ""), model.severityLevel ? `ระดับ ${model.severityLevel}` : ""].filter(Boolean).join(" · "),
+    };
+    for (const [k, t] of Object.entries(sums)) {
+      const n = root.querySelector(`[data-sum="${k}"]`);
+      if (!n) continue;
+      if (n.textContent !== t) n.textContent = t;
+      n.hidden = !t;
+    }
+  }
   /** ไอคอนหัวการ์ดเปลี่ยนเป็น ✓ เมื่อกรอกส่วนนั้นครบ (ช่วยกวาดตาว่าเหลือส่วนไหน) */
   function updateSections() {
     const done = {
@@ -1266,8 +1312,17 @@ export function createLogForm(root, opts = {}) {
       drug: drugList().length > 0,
       drp: (model.drpCategories.size > 0 || techOnlyOk({ techChecks: cleanTechChecks(model.techChecks) })) && model.interventions.size > 0,
       tech: cleanTechChecks(model.techChecks).length > 0,
+      out: !!model.outcomeStatus && !!model.severityLevel,
     };
-    for (const [k, ok] of Object.entries(done)) root.querySelector(`[data-sec="${k}"]`)?.classList.toggle("is-done", ok);
+    for (const [k, ok] of Object.entries(done)) {
+      const sec = root.querySelector(`[data-sec="${k}"]`);
+      if (!sec) continue;
+      const was = sec.classList.contains("is-done");
+      sec.classList.toggle("is-done", ok);
+      // เพิ่งครบ → กรอบเรืองแสงสั้น ๆ บอกว่าขั้นนี้เสร็จแล้ว
+      if (ok && !was && sectionsReady) { sec.classList.remove("just-done"); void sec.offsetWidth; sec.classList.add("just-done"); setTimeout(() => sec.classList.remove("just-done"), 900); }
+    }
+    renderSummaries();
     syncVal();
     // ตัวนับ "เลือก N" ที่หัวกลุ่มชิป — กวาดตาตรวจได้ว่าเลือกไว้กี่ข้อ (กลุ่มยาวต้องเลื่อนดู)
     const counts = { risk: model.riskTags.size, drp: model.drpCategories.size, int: model.interventions.size };

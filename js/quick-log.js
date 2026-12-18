@@ -22,14 +22,15 @@ import {
 } from "./state.js";
 import {
   escapeHtml, getTodayLocalDateString, normalizeAn, normalizeDrugName, normalizeText, normalizeMultiline,
-  debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback,
-  outcomeMeta, mapFirebaseError, arr, str, cleanDrpDetails, cleanTechChecks, cleanRangeNum, patientInfoFromText, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
+  debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback, highlightCase,
+  outcomeMeta, mapFirebaseError, arr, str, composeSoapNote, toHosxpText, cleanDrpDetails, cleanTechChecks, cleanRangeNum, patientInfoFromText, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
-import { createLog, fetchLogsByAn, resolvePending } from "./data-service.js";
+import { createLog, createSoapNote, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
+import { detailsFromSoap } from "./soap-autofill.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
 import {
   loadDraft, saveDraft, clearDraft, isMeaningfulDraft, recordDrugUse, topDrugs,
@@ -189,6 +190,9 @@ function guideHtml(title, { def = "", sections = [] } = {}, cls = "") {
   </details>`;
 }
 export function createLogForm(root, opts = {}) {
+  // ช่อง SOAP (มีเฉพาะฟอร์มหน้าบันทึก opts.smart) — ประกาศก่อน เพราะ setValues เรียกใช้
+  let readSoap = () => ({});
+  let setSoap = () => {};
   const p = `lf${++formSeq}`;
   const { presets = true, anLookup = true, editingId = "", multiDrug = false } = opts;
   const model = {
@@ -312,8 +316,12 @@ export function createLogForm(root, opts = {}) {
       </section>
 
       <!-- ค่าทางคลินิก -->
-      <section class="card card-pad space-y-3" data-step="3" aria-labelledby="${p}-val-title">
-        <h3 id="${p}-val-title" class="section-title"><span class="sec-ico" aria-hidden="true">🔬</span>ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
+      <section id="${p}-val-sec" class="card card-pad space-y-3 val-sec" data-step="3" aria-labelledby="${p}-val-title">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="${p}-val-title" class="section-title"><span class="sec-ico" aria-hidden="true">🔬</span>ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
+          <button type="button" id="${p}-val-add" class="btn btn-soft btn-sm val-add" aria-controls="${p}-val-body" aria-expanded="false" hidden>➕ เติมค่าแล็บ / รายละเอียด</button>
+        </div>
+        <div id="${p}-val-body" class="val-body space-y-3">
         <div class="pt-grid grid grid-cols-3 gap-2" role="group" aria-label="ข้อมูลผู้ป่วย">
           <div><label class="field-label" for="${p}-age">อายุ <span class="font-normal text-slate-500">(ปี)</span></label>
             <input id="${p}-age" type="text" inputmode="numeric" class="field tabular-nums" maxlength="3" autocomplete="off" enterkeyhint="next" placeholder="เช่น 72" /></div>
@@ -333,6 +341,7 @@ export function createLogForm(root, opts = {}) {
           <div id="${p}-tpl" class="tpl-row" hidden></div>
           <textarea id="${p}-note" class="field" rows="2" maxlength="1500" placeholder="เช่น ขอปรับขนาดยาตาม CrCl เป็น ..."></textarea>
           <div id="${p}-note-snips" class="flex flex-wrap gap-1.5 mt-2"></div>
+        </div>
         </div>
       </section>
 
@@ -370,10 +379,7 @@ export function createLogForm(root, opts = {}) {
             </div>
           </div>
         </details>
-        <div class="switch-row rounded-xl bg-amber-50/60 border border-amber-100 px-3 py-1">
-          <label id="${p}-hl-label" for="${p}-hl" class="text-sm font-semibold text-amber-900 cursor-pointer">⭐ ปักหมุดเป็นเคสผลงานเด่นของฝ่าย</label>
-          <button id="${p}-hl" type="button" role="switch" class="switch" aria-checked="false" aria-labelledby="${p}-hl-label"></button>
-        </div>
+        <p id="${p}-hl-auto" class="hl-auto" aria-live="polite" hidden></p>
       </section>
     </div>
   </div>`;
@@ -384,7 +390,8 @@ export function createLogForm(root, opts = {}) {
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
     drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), drugInfo: $(`#${p}-drug-info`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
     values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root), tpl: $(`#${p}-tpl`, root),
-    outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hl: $(`#${p}-hl`, root),
+    valSec: $(`#${p}-val-sec`, root), valBody: $(`#${p}-val-body`, root), valAdd: $(`#${p}-val-add`, root),
+    outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hlAuto: $(`#${p}-hl-auto`, root),
     fav: $(`#${p}-fav`, root), myPresets: $(`#${p}-mypresets`, root),
     tech: $(`#${p}-tech`, root), techPick: $(`#${p}-tech-pick`, root), techList: $(`#${p}-tech-list`, root), techSug: $(`#${p}-techsug`, root),
     myPresetSave: $(`#${p}-mypreset-save`, root), myPresetManage: $(`#${p}-mypreset-manage`, root),
@@ -411,6 +418,7 @@ export function createLogForm(root, opts = {}) {
       filled.push(k);
     }
     if (filled.length) setTimeout(() => afterPointer(refreshRiskSuggest), 0);
+    if (filled.length) syncVal();
     if (filled.length && source === "history") {
       el.ptHint.textContent = "↺ เติมอายุ/น้ำหนัก/CrCl จากบันทึกล่าสุดของ AN นี้ — ตรวจสอบค่าก่อนบันทึก";
       el.ptHint.hidden = false;
@@ -419,6 +427,21 @@ export function createLogForm(root, opts = {}) {
   }
   PT.forEach(([k]) => el[k].addEventListener("input", () => { delete el[k].dataset.auto; el[k].removeAttribute("aria-invalid"); el.ptHint.hidden = true; }));
   el.values.addEventListener("input", () => fillPatient(patientInfoFromText(el.values.value), "text"));
+
+  /* ---------- ส่วนค่าทางคลินิก & รายละเอียด: ซ่อนเมื่อเคสนี้ไม่มีค่า — กด ➕ เพื่อเติม / เปิดเองเมื่อมีค่า (พิมพ์หรือ SOAP เติมให้) ---------- */
+  let valUser = false;
+  let autoNoteOf = () => "";
+  const valHas = () => [el.values, el.age, el.wt, el.crcl].some((n) => n.value.trim()) || (!!el.note.value.trim() && el.note.value !== autoNoteOf());
+  function syncVal() {
+    const open = valUser || valHas();
+    if (!open && el.valBody.contains(document.activeElement)) return; // กำลังพิมพ์อยู่ในส่วนนี้ — ไม่พับหนี
+    el.valBody.hidden = !open;
+    el.valAdd.hidden = open;
+    el.valAdd.setAttribute("aria-expanded", String(open));
+    el.valSec.classList.toggle("is-collapsed", !open);
+  }
+  el.valAdd.addEventListener("click", () => { valUser = true; syncVal(); el.values.focus(); });
+  root.addEventListener("input", () => syncVal());
 
   /* ---------- ผลลัพธ์ทางคลินิก & มูลค่า ---------- */
   function renderCo() {
@@ -807,7 +830,12 @@ export function createLogForm(root, opts = {}) {
   const renderSource = () => renderSegmented(el.source, DETECTION_SOURCES.map((s) => ({ value: s.value, label: s.label })), model.detectionSource, (v) => { model.detectionSource = v; renderDetails(); });
   const renderOutcome = () => renderSegmented(el.outcome, OUTCOMES.map((o) => ({ value: o.value, label: o.label })), model.outcomeStatus, (v) => { model.outcomeStatus = v; });
   const renderSev = () => renderSegmented(el.sev, SEVERITY_LEVELS.map((s) => ({ value: s.value, label: s.label })), model.severityLevel, (v) => { model.severityLevel = Number(v); });
-  const renderHl = () => el.hl.setAttribute("aria-checked", String(model.isHighlight));
+  /** เคสผลงานเด่น: ระบบคำนวณจากความรุนแรง ผลตอบรับ ผลลัพธ์ทางคลินิก มูลค่า ยาเสี่ยงสูง และความครบของการบันทึก (แสดงใน Dashboard) */
+  const renderHl = () => {
+    const h = highlightCase(read());
+    el.hlAuto.hidden = !h.ok;
+    if (h.ok) el.hlAuto.innerHTML = `<b>⭐ เข้าเกณฑ์เคสผลงานเด่น</b> <span class="tabular-nums">(${h.score} คะแนน)</span> — จะแสดงใน Dashboard อัตโนมัติ<br><span class="hl-why">${h.reasons.map(escapeHtml).join(" · ")}</span>`;
+  };
 
   function renderMasterOptions() {
     const all = state.masterData.wards;
@@ -1088,7 +1116,8 @@ export function createLogForm(root, opts = {}) {
   el.date.addEventListener("change", () => { clearInvalid(el.date); dateManual = !!el.date.value && el.date.value !== getTodayLocalDateString(); });
   // เพดานของตัวเลือกวันที่ต้องเป็นวันนี้ (เดิมตั้งครั้งเดียว → ข้ามเที่ยงคืนแล้วเลือกวันนี้ไม่ได้)
   ["focus", "pointerdown"].forEach((t) => el.date.addEventListener(t, () => { el.date.max = getTodayLocalDateString(); }));
-  el.hl.addEventListener("click", () => { model.isHighlight = !model.isHighlight; renderHl(); });
+  root.addEventListener("click", () => afterPointer(renderHl));
+  root.addEventListener("input", debounce(renderHl, 300));
 
   /* ---------- validation ---------- */
   function markInvalid(node) { node.setAttribute("aria-invalid", "true"); if (!["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) node.classList.add("ring-2", "ring-rose-300", "rounded-xl", "p-1"); }
@@ -1148,6 +1177,7 @@ export function createLogForm(root, opts = {}) {
     };
   }
   function setValues(v = {}) {
+    valUser = false;
     el.date.value = v.serviceDate || getTodayLocalDateString();
     el.date.max = getTodayLocalDateString();
     dateManual = !!v.serviceDate && v.serviceDate !== getTodayLocalDateString();
@@ -1160,6 +1190,7 @@ export function createLogForm(root, opts = {}) {
     model.extraDrugs = arr(v.extraDrugs).map((d) => normalizeDrugName(d)).filter(Boolean);
     el.values.value = v.clinicalValues ?? "";
     el.note.value = v.clinicalNote ?? "";
+    setSoap(v.soap); // ช่อง S/O/A/P (เฉพาะฟอร์มหน้าบันทึก) — ล้างเมื่อไม่ได้ส่งมา
     model.riskTags = new Set(arr(v.riskTags));
     model.drpCategories = new Set(arr(v.drpCategories));
     model.interventions = new Set(arr(v.interventions));
@@ -1191,7 +1222,6 @@ export function createLogForm(root, opts = {}) {
       ...(keepContext ? { patientAge: ptVal("age"), patientWeight: ptVal("wt"), crcl: ptVal("crcl") } : {}) };
     setValues(keep);
     if (!keepContext) el.anBanner.innerHTML = "";
-    root.querySelector(".se-chips")?.replaceChildren();
     [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int].forEach(clearInvalid);
   }
   /** เติมบางส่วน (ยา/แท็ก/DRP/การจัดการ/ที่มา) โดยไม่แตะวันที่ AN Ward เภสัชกร */
@@ -1218,6 +1248,7 @@ export function createLogForm(root, opts = {}) {
       tech: cleanTechChecks(model.techChecks).length > 0,
     };
     for (const [k, ok] of Object.entries(done)) root.querySelector(`[data-sec="${k}"]`)?.classList.toggle("is-done", ok);
+    syncVal();
     // ตัวนับ "เลือก N" ที่หัวกลุ่มชิป — กวาดตาตรวจได้ว่าเลือกไว้กี่ข้อ (กลุ่มยาวต้องเลื่อนดู)
     const counts = { risk: model.riskTags.size, drp: model.drpCategories.size, int: model.interventions.size };
     root.querySelectorAll("[data-count]").forEach((b) => {
@@ -1230,31 +1261,90 @@ export function createLogForm(root, opts = {}) {
   const scheduleSections = () => { cancelAnimationFrame(secRaf); secRaf = requestAnimationFrame(updateSections); };
   ["input", "change", "click"].forEach((t) => root.addEventListener(t, scheduleSections));
 
-  /* ---------- ⚡ บันทึกด่วนด้วยประโยคเดียว (พิมพ์/พูด แล้วเติมฟอร์มให้) ---------- */
+  /* ---------- 📝 SOAP Note ในหน้าบันทึก — พิมพ์/พูด S·O·A·P แล้วระบบเติมยา ความเสี่ยง DRP การจัดการให้อัตโนมัติ ---------- */
+  const SOAP_KEYS = [
+    { id: "subjective", l: "S", name: "Subjective", ph: "อาการ/ข้อมูลจากผู้ป่วย ญาติ หรือทีม เช่น ผู้ป่วยมีเลือดออกตามไรฟัน" },
+    { id: "objective", l: "O", name: "Objective", ph: "สัญญาณชีพ ผลแล็บ ยาที่ได้รับ เช่น warfarin 3 mg INR 4.2 SCr 1.8" },
+    { id: "assessment", l: "A", name: "Assessment", ph: "การประเมินปัญหาเกี่ยวกับยา เช่น ขนาดสูงเกิน, ตีกันกับ amiodarone" },
+    { id: "plan", l: "P", name: "Plan", ph: "แผน/ข้อเสนอแนะ/ผล เช่น เสนอลดขนาด งดยา 1 วัน แพทย์ยอมรับ" },
+  ];
+  const soapEl = {};
   if (opts.smart) {
     root.insertAdjacentHTML("afterbegin", `
-    <section class="smart-entry card card-pad mb-3" aria-labelledby="${p}-se-title">
+    <section class="smart-entry soap-entry card card-pad mb-3" aria-labelledby="${p}-se-title" aria-describedby="${p}-se-help">
       <div class="flex items-center justify-between gap-2">
-        <h3 id="${p}-se-title" class="section-title"><span class="sec-ico se-ico" aria-hidden="true">⚡</span>บันทึกด่วนด้วยประโยคเดียว</h3>
-        <span class="section-hint hidden sm:inline">Enter = เติมฟอร์ม</span>
+        <h3 id="${p}-se-title" class="section-title"><span class="sec-ico se-ico" aria-hidden="true">📝</span>SOAP Note</h3>
+        <span class="section-hint">เติมฟอร์มอัตโนมัติ</span>
       </div>
-      <div class="se-box">
-        <textarea id="${p}-se" class="se-input" rows="2" maxlength="500" enterkeyhint="done" spellcheck="false" aria-labelledby="${p}-se-title" aria-describedby="${p}-se-help"
-          placeholder="เช่น 69/4948 อายุรกรรมชาย warfarin INR 4.2 ขนาดสูงเกิน เสนอลดขนาด แพทย์ยอมรับ"></textarea>
-        <div class="se-actions">
-          <button type="button" id="${p}-se-mic" class="se-mic" aria-pressed="false" aria-label="พูดแทนการพิมพ์" title="พูดแทนการพิมพ์" hidden>🎤</button>
-          <button type="button" id="${p}-se-go" class="btn btn-teal btn-sm se-go" disabled>✨ เติมฟอร์ม</button>
+      <p id="${p}-se-help" class="se-help">พิมพ์หรือพูดใน S · O · A · P — ระบบอ่านแล้วเติม <b>AN · ยา · ค่าแล็บ · แท็กความเสี่ยง · DRP (จาก A) · การจัดการ/ผลตอบรับ (จาก P)</b> ให้เอง ตรวจ/แก้ก่อนบันทึก · กดบันทึกเคสแล้วได้ทั้งบันทึก DRP และ SOAP Note</p>
+      <div class="soap-grid">
+        ${SOAP_KEYS.map((k) => `<div class="soap-cell">
+          <label class="soap-lab" for="${p}-soap-${k.id}"><span class="soap-letter soap-${k.l}" aria-hidden="true">${k.l}</span><span>${k.name}</span></label>
+          <textarea id="${p}-soap-${k.id}" class="se-input soap-input" data-soap="${k.id}" rows="2" maxlength="3000" spellcheck="false" placeholder="${escapeHtml(k.ph)}"></textarea>
+        </div>`).join("")}
+      </div>
+      <div class="soap-foot">
+        <div class="soap-follow">
+          <label class="soap-follow-lab" for="${p}-soap-follow">📅 นัดติดตาม</label>
+          <input id="${p}-soap-follow" type="date" class="field tabular-nums" />
+          ${[1, 2, 3, 7].map((d) => `<button type="button" class="snippet-chip" data-fu="${d}">+${d} วัน</button>`).join("")}
         </div>
+        <button type="button" id="${p}-se-mic" class="se-mic" aria-pressed="false" aria-label="พูดแทนการพิมพ์ (ลงช่องที่เลือกอยู่)" title="พูดแทนการพิมพ์ — ลงช่อง S/O/A/P ที่เลือกอยู่" hidden>🎤</button>
+        <button type="button" id="${p}-soap-copy" class="btn btn-ghost btn-sm" title="คัดลอก SOAP ที่เรียบเรียงแล้ว (รวม DRP รายละเอียด การจัดการ ผลตอบรับ) ไปวางใน HOSxP">📋 คัดลอก SOAP (HOSxP)</button>
+        <button type="button" id="${p}-soap-only" class="btn btn-ghost btn-sm" title="ไม่มีปัญหาเรื่องยา — บันทึกเฉพาะ SOAP Note (ต้องมีวันที่ AN Ward เภสัชกร)">📝 บันทึกเฉพาะ SOAP</button>
       </div>
-      <p id="${p}-se-help" class="se-help">พิมพ์หรือพูดเป็นประโยคเดียว: AN · หอผู้ป่วย · ชื่อยา · ค่าแล็บ (INR, CrCl, K…) · ปัญหา · สิ่งที่เสนอ · ผลการตอบรับ — ระบบเติมช่องให้ แล้วตรวจ/แก้ก่อนบันทึก</p>
       <div id="${p}-se-chips" class="se-chips" aria-live="polite"></div>
+      <div id="${p}-se-miss" class="se-chips se-miss" aria-live="polite"></div>
     </section>`);
-    const se = { input: $(`#${p}-se`, root), go: $(`#${p}-se-go`, root), mic: $(`#${p}-se-mic`, root), chips: $(`#${p}-se-chips`, root) };
-    let undoSnap = null, seTimer = 0;
+    SOAP_KEYS.forEach((k) => { soapEl[k.id] = $(`#${p}-soap-${k.id}`, root); });
+    soapEl.follow = $(`#${p}-soap-follow`, root);
+    root.querySelector(".soap-follow").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-fu]");
+      if (!b) return;
+      const base = isValidYmd(el.date.value) ? el.date.value : getTodayLocalDateString();
+      const d = new Date(`${base}T00:00:00`); d.setDate(d.getDate() + Number(b.dataset.fu));
+      soapEl.follow.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      soapEl.follow.removeAttribute("aria-invalid");
+      soapEl.follow.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const se = { mic: $(`#${p}-se-mic`, root), chips: $(`#${p}-se-chips`, root), only: $(`#${p}-soap-only`, root) };
+    el.soapOnly = se.only;
+    el.soapMiss = $(`#${p}-se-miss`, root);
+    el.soapCopy = $(`#${p}-soap-copy`, root);
+    let lastSoap = soapEl.subjective;
+    let auto = {}; // ค่าที่ระบบเติมให้ล่าสุด — ช่องที่ผู้ใช้แก้เองแล้วจะไม่ถูกเขียนทับ
+    autoNoteOf = () => auto.note ?? "";
+    let seTimer = 0;
+    readSoap = () => ({ ...Object.fromEntries(SOAP_KEYS.map((k) => [k.id, normalizeMultiline(soapEl[k.id].value, 3000)])), followUpDate: isValidYmd(soapEl.follow.value) ? soapEl.follow.value : "" });
+    setSoap = (v = {}) => { SOAP_KEYS.forEach((k) => { soapEl[k.id].value = str(v?.[k.id]); }); soapEl.follow.value = str(v?.followUpDate); soapEl.follow.removeAttribute("aria-invalid"); auto = {}; se.chips.replaceChildren(); };
     const wardsList = () => [...el.ward.options].map((o) => o.value).filter(Boolean);
+    const P = (t) => parseSmartEntry(t, { drugs: masterDrugs(), wards: wardsList() });
+    /** อ่านทั้ง 4 ช่อง: AN/Ward/วันที่/ค่าแล็บ/แท็ก จากทุกช่อง · ยาจาก A+P ก่อน · DRP จาก A · การจัดการ/ผลจาก P */
     const parse = () => {
-      const r = parseSmartEntry(se.input.value, { drugs: masterDrugs(), wards: wardsList() });
+      const s = readSoap();
+      const all = SOAP_KEYS.map((k) => s[k.id]).filter(Boolean).join(" \n ");
+      const r = P(all);
+      const ap = P([s.assessment, s.plan].filter(Boolean).join(" "));
+      if (ap.drugs.length) r.drugs = ap.drugs;
+      // ยาที่เสนอให้ใช้แทน ("เปลี่ยนเป็น X", "switch to X") ไม่ใช่ยาของเคส — ไปอยู่ในรายละเอียด (ยาที่แนะนำ) แทน
+      const sw = /(?:เปลี่ยน(?:เป็น)?(?:ยา)?|switch(?: to)?|change to|แทนด้วย)\s*(.+)/i.exec(s.plan || "");
+      if (sw && r.drugs.length > 1) { const alt = new Set(P(sw[1]).drugs); const keep = r.drugs.filter((d) => !alt.has(d)); if (keep.length) r.drugs = keep; }
+      // ปัญหา DRP = การประเมิน (A) เท่านั้น — ไม่เดาจาก S/O (เช่น "เลือดออกตามไรฟัน" ใน S ยังไม่ใช่ ADR จนกว่าจะประเมิน)
+      r.drpKeys = s.assessment ? P(s.assessment).drpKeys : [];
+      if (s.plan) { const rp = P(s.plan); r.intKeys = rp.intKeys; if (rp.outcomeStatus) r.outcomeStatus = rp.outcomeStatus; }
       if (r.drugs.some((d) => drugMeta(d)?.isHad)) r.riskKeys = [...new Set(["HAD", ...r.riskKeys])]; // ยา HAD → แท็ก HAD เหมือนเลือกยาเอง
+      // กลุ่มยา → แท็กความเสี่ยง (ยาต้านการแข็งตัว / Insulin / ยาปฏิชีวนะ / NTI) เหมือนที่ระบบแนะนำเมื่อเลือกยาเอง
+      const names = r.drugs.join(" ");
+      if (names) for (const [k, re] of RISK_DRUG_HINTS) if (re.test(names) && !r.riskKeys.includes(k)) r.riskKeys.push(k);
+      // คำนวณ CrCl (Cockcroft–Gault) ให้เอง เมื่อมีอายุ (≥ 18) น้ำหนัก SCr และเพศ แต่ยังไม่ได้ระบุ CrCl
+      const n = r.nums ?? {};
+      if (n.crcl == null && r.age >= 18 && r.age <= 120 && n.weight >= 20 && n.weight <= 300 && n.scr >= 0.1 && n.scr <= 20 && r.sex) {
+        const v = Math.round(crclCG({ age: r.age, weight: n.weight, scr: n.scr, female: r.sex === "F" }));
+        r.clinicalValues.push(`CrCl ${v} ml/min`);
+        r.crclCalc = v;
+        if (v < 60 && !r.riskKeys.includes("RENAL")) r.riskKeys.push("RENAL");
+      }
+      r.note = noteFromEntry([s.assessment, s.plan].filter(Boolean).join(" "), r);
       return r;
     };
     const label = (list, key) => list.find((x) => x.key === key);
@@ -1271,120 +1361,145 @@ export function createLogForm(root, opts = {}) {
       if (r.detectionSource) c.push(["ที่มา", r.detectionSource]);
       if (r.outcomeStatus) c.push(["ผล", outcomeMeta(r.outcomeStatus).th ?? r.outcomeStatus]);
       if (r.severityLevel) c.push(["ระดับ", String(r.severityLevel)]);
-      if (r.isHighlight) c.push(["⭐", "เคสเด่น"]);
+      if (r.crclCalc != null) c.push(["คำนวณ", `CrCl ${r.crclCalc} ml/min (Cockcroft–Gault)`]);
+      if (r.detailFilled) c.push(["รายละเอียด", `${r.detailFilled} ช่อง`]);
       return c;
     };
     const chipHtml = (c, cls) => c.map(([k, v], i) => `<span class="se-chip ${cls}" style="--i:${i}"><b>${escapeHtml(k)}</b> ${escapeHtml(v)}</span>`).join("");
-    function previewSmart() {
-      const has = !!se.input.value.trim();
-      se.go.disabled = !has;
-      if (!has) { se.chips.innerHTML = undoSnap ? se.chips.innerHTML : ""; return; }
-      const c = chipsOf(parse());
-      se.chips.innerHTML = c.length ? `<span class="se-lead">จะเติม:</span>${chipHtml(c, "is-ghost")}` : `<span class="se-lead">ยังจับข้อมูลไม่ได้ — ลองใส่ AN, ชื่อยา หรือคำอย่าง “ขนาดสูงเกิน”, “ลดขนาด”, “ยอมรับ”</span>`;
-    }
     const flash = (node) => {
       if (!node) return;
       node.classList.remove("se-filled"); void node.offsetWidth; node.classList.add("se-filled");
       setTimeout(() => node.classList.remove("se-filled"), 1600);
     };
-    function applySmart() {
-      const text = se.input.value.trim();
-      if (!text) return;
+    /** ช่องที่ยังว่าง หรือยังเป็นค่าที่ระบบเติมไว้ (ผู้ใช้ยังไม่แก้เอง) → เติม/อัปเดตได้ */
+    const own = (node, key) => !node.value.trim() || node.value === auto[key];
+    /** เติมรายละเอียดของแต่ละแบบฟอร์ม: ช่องข้อความ/ตัวเลือกเดียว = เติมเฉพาะที่ว่างหรือยังเป็นค่าที่ระบบเติม · ชิป = เพิ่มอย่างเดียว (ที่ผู้ใช้เอาออกจะไม่ถูกเติมกลับ) */
+    function applyDetails(r) {
+      const keys = [...DRP_CATEGORIES.filter((d) => model.drpCategories.has(d.value) && DRP_DETAIL_FORMS[d.key]).map((d) => d.key), ...activeActivities()];
+      if (!keys.length) return 0;
+      const det = detailsFromSoap(readSoap(), r, { findDrugs: (t) => P(t).drugs, drug: el.drug.value.trim() });
+      const autoDet = auto.det ?? (auto.det = {});
+      const seenDet = auto.detSeen ?? (auto.detSeen = {});
+      const done = auto.detDone ?? (auto.detDone = new Set());
+      let n = 0;
+      for (const key of keys) {
+        const src = det[key];
+        if (!src) continue;
+        const rec = detRec(key);
+        for (const f of DRP_DETAIL_FORMS[key].fields) {
+          const v = src[f.id];
+          if (v === undefined) continue;
+          const ak = `${key}.${f.id}`;
+          if (f.type === "chips") {
+            const seen = seenDet[ak] ?? (seenDet[ak] = new Set());
+            const cur = arr(rec[f.id]);
+            const add = arr(v).filter((o) => f.options.includes(o) && !seen.has(o) && !cur.includes(o));
+            arr(v).forEach((o) => seen.add(o));
+            if (add.length) { rec[f.id] = f.options.filter((o) => cur.includes(o) || add.includes(o)); n++; done.add(ak); }
+          } else if (f.type === "seg") {
+            if (!f.options.includes(v) || rec[f.id] === v) continue;
+            if (rec[f.id] && rec[f.id] !== autoDet[ak]) continue;
+            rec[f.id] = v; autoDet[ak] = v; n++; done.add(ak);
+          } else if (f.type === "text" || f.type === "number") {
+            const val = f.type === "number" ? String(Math.max(f.min ?? 0, Math.min(f.max ?? 99, Number(v)))) : String(v).slice(0, f.max ?? 200);
+            const cur = str(rec[f.id]).trim();
+            if (!val || cur === val || (cur && cur !== autoDet[ak])) continue;
+            rec[f.id] = val; autoDet[ak] = val; n++; done.add(ak);
+          }
+        }
+      }
+      if (n) detailsKey = "\u0000";
+      return n;
+    }
+    function applySoap() {
       const r = parse();
-      const c = chipsOf(r);
-      if (!c.length) { previewSmart(); se.input.focus(); return; }
-      undoSnap = { ...read(), drugName: el.drug.value, extraDrugs: model.extraDrugs.slice(), an: el.an.value, wasManual: dateManual };
       const filled = [];
-      if (r.an) { el.an.value = normalizeAn(r.an); el.an.dispatchEvent(new Event("input", { bubbles: true })); filled.push(el.an); }
-      if (r.serviceDate) { el.date.value = r.serviceDate; el.date.dispatchEvent(new Event("change", { bubbles: true })); filled.push(el.date); }
-      if (r.ward && wardsList().includes(r.ward)) { el.ward.value = r.ward; el.ward.dispatchEvent(new Event("change", { bubbles: true })); filled.push(el.ward); }
+      const setField = (node, key, val, evt = "input") => {
+        if (!val || node.value === val || !own(node, key)) return;
+        node.value = val; auto[key] = val; node.dispatchEvent(new Event(evt, { bubbles: true })); filled.push(node);
+      };
+      setField(el.an, "an", r.an ? normalizeAn(r.an) : "");
+      if (r.serviceDate) setField(el.date, "date", r.serviceDate, "change");
+      if (r.ward && wardsList().includes(r.ward)) setField(el.ward, "ward", r.ward, "change");
       if (r.drugs.length) {
         const [first, ...rest] = r.drugs;
-        el.drug.value = first;
+        setField(el.drug, "drug", first);
         if (rest.length && r.drpKeys.includes("DDI")) {
           const det = model.drpDetails.DDI ?? (model.drpDetails.DDI = {});
           if (!str(det.pairDrug).trim()) det.pairDrug = rest[0];
         } else if (rest.length && multiDrug) {
-          for (const d of rest) if (!model.extraDrugs.some((x) => x.toLowerCase() === d.toLowerCase())) model.extraDrugs.push(d);
+          const seen = auto.extra ?? (auto.extra = new Set());
+          for (const d of rest) {
+            const k = d.toLowerCase();
+            if (seen.has(k) || k === el.drug.value.toLowerCase() || model.extraDrugs.some((x) => x.toLowerCase() === k)) continue;
+            seen.add(k); model.extraDrugs.push(d);
+          }
         }
-        filled.push(el.drug);
       }
       if (r.clinicalValues.length) {
+        const seen = auto.values ?? (auto.values = new Set());
         const cur = el.values.value.trim();
-        const add = r.clinicalValues.filter((v) => !cur.toLowerCase().includes(v.split(" ")[0].toLowerCase() + " "));
+        const add = r.clinicalValues.filter((v) => !seen.has(v) && !cur.toLowerCase().includes(v.split(" ")[0].toLowerCase() + " "));
         if (add.length) {
+          add.forEach((v) => seen.add(v));
           el.values.value = [cur, ...add].filter(Boolean).join(", ").slice(0, 300); filled.push(el.values);
           fillPatient(patientInfoFromText(el.values.value), "text").forEach((k) => filled.push(el[k]));
         }
       }
-      if (!el.note.value.trim()) {
-        const note = noteFromEntry(text, r);
-        if (note) { el.note.value = note.slice(0, 1500); filled.push(el.note); }
+      setField(el.note, "note", r.note.slice(0, 1500));
+      // แท็ก/DRP/การจัดการ: เพิ่มเฉพาะที่เพิ่งอ่านเจอ (ที่ผู้ใช้เอาออกเองแล้วจะไม่ถูกเติมกลับ)
+      const addKeys = (name, set, list, keys, node) => {
+        const seen = auto[name] ?? (auto[name] = new Set());
+        let n = 0;
+        keys.forEach((k) => { if (seen.has(k)) return; seen.add(k); const v = label(list, k)?.value; if (v && !set.has(v)) { set.add(v); n++; } });
+        if (n) filled.push(node);
+      };
+      addKeys("risk", model.riskTags, RISK_TAGS, r.riskKeys, el.risk);
+      addKeys("drp", model.drpCategories, DRP_CATEGORIES, r.drpKeys, el.drp);
+      addKeys("int", model.interventions, INTERVENTIONS, r.intKeys, el.int);
+      const setOne = (key, val, cur, apply, node) => { if (!val || val === auto[key] || val === cur) return; auto[key] = val; apply(val); if (node) filled.push(node); };
+      setOne("src", r.detectionSource, model.detectionSource, (v) => { model.detectionSource = v; });
+      setOne("outcome", r.outcomeStatus, model.outcomeStatus, (v) => { model.outcomeStatus = v; }, el.outcome);
+      setOne("sev", r.severityLevel, model.severityLevel, (v) => { model.severityLevel = v; }, el.sev);
+      // รายละเอียดของ DRP / กิจกรรมที่เลือกอยู่ (ขนาดยา, DDI, ADR, Med Rec, ให้คำปรึกษาก่อนจำหน่าย ฯลฯ) จากเนื้อหา SOAP
+      const detN = applyDetails(r);
+      if (detN) filled.push(el.drpDet);
+      r.detailFilled = auto.detDone?.size ?? 0;
+      if (filled.length || r.drugs.length > 1) {
+        detailsKey = "\u0000";
+        renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); renderExtraDrugs();
+        [el.date, el.an, el.ward, el.drug, el.drp, el.int].forEach(clearInvalid);
+        updateSections();
+        filled.forEach(flash);
       }
-      const addKeys = (set, list, keys) => keys.forEach((k) => { const v = label(list, k)?.value; if (v) set.add(v); });
-      addKeys(model.riskTags, RISK_TAGS, r.riskKeys);
-      addKeys(model.drpCategories, DRP_CATEGORIES, r.drpKeys);
-      addKeys(model.interventions, INTERVENTIONS, r.intKeys);
-      if (r.detectionSource) model.detectionSource = r.detectionSource;
-      if (r.outcomeStatus) model.outcomeStatus = r.outcomeStatus;
-      if (r.severityLevel) model.severityLevel = r.severityLevel;
-      if (r.isHighlight) model.isHighlight = true;
-      detailsKey = "\u0000";
-      renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); renderExtraDrugs();
-      [el.date, el.an, el.ward, el.drug, el.drp, el.int].forEach(clearInvalid);
-      el.drug.dispatchEvent(new Event("input", { bubbles: true }));
-      updateSections();
-      if (r.riskKeys.length) filled.push(el.risk);
-      if (r.drpKeys.length) filled.push(el.drp);
-      if (r.intKeys.length) filled.push(el.int);
-      if (r.outcomeStatus) filled.push(el.outcome);
-      if (r.severityLevel) filled.push(el.sev);
-      filled.forEach(flash);
-      const done = chipsOf(r);
-      se.chips.innerHTML = `<span class="se-lead is-done">✓ เติมแล้ว ${done.length} รายการ</span>${chipHtml(done, "is-done")}<button type="button" class="se-undo" data-se="undo">↶ ย้อนกลับ</button>`;
-      se.input.value = "";
-      se.go.disabled = true;
-      root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: r }));
-      if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches && navigator.vibrate) try { navigator.vibrate(10); } catch { /* ignore */ }
+      const c = chipsOf(r);
+      const has = SOAP_KEYS.some((k) => soapEl[k.id].value.trim());
+      se.chips.innerHTML = !has ? "" : c.length
+        ? `<span class="se-lead is-done">✓ เติมให้อัตโนมัติ</span>${chipHtml(c, "is-done")}`
+        : `<span class="se-lead">ยังจับข้อมูลไม่ได้ — ลองใส่ AN, ชื่อยา, ค่าแล็บ (O), ปัญหา เช่น “ขนาดสูงเกิน” (A), สิ่งที่เสนอ/ผล เช่น “ลดขนาด แพทย์ยอมรับ” (P)</span>`;
+      if (filled.length) root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: r }));
     }
-    function undoSmart() {
-      if (!undoSnap) return;
-      const { wasManual, ...v } = undoSnap;
-      setValues(v);
-      dateManual = wasManual;
-      undoSnap = null;
-      se.chips.innerHTML = `<span class="se-lead">ย้อนกลับแล้ว — ฟอร์มกลับเป็นเหมือนก่อนเติม</span>`;
-      root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: null }));
-    }
-    se.input.addEventListener("input", () => {
-      // แป้นพิมพ์ Android บางรุ่น (IME ภาษาไทย) ส่ง Enter เป็นการขึ้นบรรทัดใหม่ ไม่ใช่ keydown → ถือเป็นการกดเติมฟอร์ม
-      if (/\n/.test(se.input.value)) {
-        se.input.value = se.input.value.replace(/\s*\n+\s*/g, " ").trim();
-        clearTimeout(seTimer);
-        applySmart();
-        return;
-      }
-      clearTimeout(seTimer); seTimer = setTimeout(previewSmart, 160);
+    SOAP_KEYS.forEach((k) => {
+      const t = soapEl[k.id];
+      t.addEventListener("focus", () => { lastSoap = t; });
+      t.addEventListener("input", () => { clearTimeout(seTimer); seTimer = setTimeout(applySoap, 700); });
+      t.addEventListener("blur", () => { clearTimeout(seTimer); applySoap(); });
     });
-    se.input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !(e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); applySmart(); }
-    });
-    se.go.addEventListener("click", applySmart);
-    se.chips.addEventListener("click", (e) => { if (e.target.closest('[data-se="undo"]')) undoSmart(); });
-    // 🎤 พูดแทนพิมพ์ (Web Speech API — Chrome/Android/Safari ที่รองรับ)
+    // 🎤 พูดแทนพิมพ์ลงช่องที่เลือกอยู่ (Web Speech API — Chrome/Android/Safari ที่รองรับ)
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SR) {
       se.mic.hidden = false;
       let rec = null;
+      se.mic.addEventListener("pointerdown", (e) => e.preventDefault()); // ไม่ให้ช่องที่พิมพ์อยู่เสียโฟกัส
       se.mic.addEventListener("click", () => {
         if (rec) { rec.stop(); return; }
+        const target = lastSoap;
         rec = new SR();
         rec.lang = "th-TH"; rec.interimResults = true; rec.continuous = false;
-        const base = se.input.value.trim();
+        const base = target.value.trim();
         rec.onresult = (ev) => {
           const t = [...ev.results].map((x) => x[0].transcript).join(" ");
-          se.input.value = [base, t].filter(Boolean).join(" ");
-          previewSmart();
+          target.value = [base, t].filter(Boolean).join(" ").slice(0, 3000);
         };
         rec.onerror = (ev) => {
           if (ev.error === "aborted" || ev.error === "no-speech") return;
@@ -1394,18 +1509,20 @@ export function createLogForm(root, opts = {}) {
             : "ใช้ไมโครโฟนไม่ได้ — ตรวจสอบการอนุญาตไมโครโฟนของเบราว์เซอร์";
           toast(msg, "warn");
         };
-        rec.onend = () => { se.mic.classList.remove("is-rec"); se.mic.setAttribute("aria-pressed", "false"); rec = null; previewSmart(); };
+        rec.onend = () => { se.mic.classList.remove("is-rec"); se.mic.setAttribute("aria-pressed", "false"); rec = null; target.dispatchEvent(new Event("input", { bubbles: true })); applySoap(); };
         se.mic.classList.add("is-rec"); se.mic.setAttribute("aria-pressed", "true");
         try { rec.start(); } catch { rec = null; se.mic.classList.remove("is-rec"); se.mic.setAttribute("aria-pressed", "false"); }
       });
     }
-    el.smart = se.input;
+    el.smart = soapEl.subjective;
+    el.soap = soapEl;
   }
 
   renderAll();
   if (opts.initial) setValues(opts.initial);
 
-  return { el, model, read, validate, reset, setValues, patch, fillPatient, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, isDateManual: () => dateManual };
+  return { el, model, read, validate, reset, setValues, patch, fillPatient, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, isDateManual: () => dateManual,
+    readSoap: () => readSoap(), setSoap: (v) => setSoap(v), hasSoap: () => ["subjective", "objective", "assessment", "plan"].some((k) => readSoap()[k]) };
 }
 
 /* =====================================================================
@@ -1527,6 +1644,16 @@ export function init(appCtx) {
     const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
     window.scrollTo({ top: Math.max(0, ctxSec.getBoundingClientRect().top + window.scrollY - hdr - 8), behavior: "smooth" });
   });
+  form.el.soapMiss?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mi]");
+    const m = b && form.el.soapMiss._miss?.[Number(b.dataset.mi)];
+    if (m) jumpTo(m.node);
+  });
+  fields.addEventListener("smart-applied", () => scheduleProgress());
+  form.el.soapCopy?.addEventListener("click", (e) => {
+    if (!form.hasSoap()) { toast("ยังไม่มีข้อความใน S/O/A/P", "warn"); form.el.soap?.subjective?.focus(); return; }
+    copyTextWithFeedback(currentSoapText(), e.currentTarget, toast, "คัดลอก SOAP แล้ว — นำไปวางใน HOSxP ได้เลย");
+  });
   document.getElementById("qlProgress").addEventListener("click", (e) => {
     const pill = e.target.closest("[data-miss]");
     const miss = pill && requiredStatus().find((i) => i.label === pill.dataset.miss && !i.ok);
@@ -1552,6 +1679,8 @@ export function init(appCtx) {
   window.addEventListener("pagehide", () => persistDraft.flush());
 
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
+  form.el.soapOnly?.addEventListener("click", saveSoapOnly);
+  ctx.startSoapInLog = startSoapInLog;
   document.getElementById("qlResetBtn").addEventListener("click", () => { form.reset({ keepContext: false }); batch = { an: "", items: [], history: [] }; updateBatchNote(); goStep(1, { scroll: false }); writeDraftNow(); updateProgress(); updatePreview(); toast("ล้างฟอร์มแล้ว", "info", { duration: 1200 }); });
 
   // แถบ "ต้องติดตามวันนี้": แตะ AN → เริ่มบันทึกของ AN นั้นทันที
@@ -1605,9 +1734,49 @@ let followRaf = 0;
 function scheduleFollow() { cancelAnimationFrame(followRaf); followRaf = requestAnimationFrame(renderFollow); }
 
 /* ---------- แถบความครบถ้วนของช่องบังคับ ---------- */
-function requiredStatus() {
-  const v = form.read();
-  const f = form.el;
+/* ---------- ช่องที่ยังไม่ได้เติม (แจ้งใต้กล่อง SOAP) — ช่องบังคับ + S/O/A/P + รายละเอียดของ DRP/กิจกรรมที่เลือก + ค่าแล็บที่ควรมี ---------- */
+/** ช่องรายละเอียดที่ไม่ต้องเตือน (มักทราบภายหลัง หรือไม่จำเป็นทุกเคส) */
+const DETAIL_OPTIONAL = new Set(["MONITOR.result", "MEDERROR.prevention", "ADR.alternative", "ADR.adrOutcome", "DISCHARGE.followUp", "DISCHARGE.materials", "SELECTION.evidence", "DDI.management"]);
+export function missingItems(v, f, soap) {
+  const out = [];
+  for (const i of requiredStatusOf(v, f)) if (!i.ok) out.push({ label: i.label, node: i.node, req: true });
+  if (soap) for (const [k, l] of [["subjective", "S"], ["objective", "O"], ["assessment", "A"], ["plan", "P"]]) if (!str(soap[k]).trim()) out.push({ label: `SOAP ${l}`, node: f.soap?.[k] });
+  const det = v.drpDetails ?? {};
+  const keys = [...DRP_CATEGORIES.filter((d) => v.drpCategories.includes(d.value) && DRP_DETAIL_FORMS[d.key]).map((d) => d.key), ...Object.keys(ACTIVITY_FORMS).filter((k) => ACTIVITY_FORMS[k].when(v))];
+  for (const key of keys) {
+    const form = DRP_DETAIL_FORMS[key];
+    const name = form.short ?? DRP_CATEGORIES.find((d) => d.key === key)?.short ?? key;
+    const rec = det[key] ?? {};
+    for (const fd of form.fields) {
+      if (DETAIL_OPTIONAL.has(`${key}.${fd.id}`)) continue;
+      if (key === "MEDREC" && ["discType", "intent"].includes(fd.id) && !(Number(rec.discrepancies) > 0)) continue;
+      const val = rec[fd.id];
+      const empty = fd.type === "chips" ? !arr(val).length : fd.type === "naranjo" ? !naranjoScore(val).answered : !str(val).trim();
+      if (!empty) continue;
+      out.push({ label: `${name}: ${fd.type === "naranjo" ? "Naranjo" : fd.label}`, node: f.drpDet?.querySelector(`[data-dk="${key}"][data-df="${fd.id}"]`) || f.drpDet?.querySelector(`[data-detail="${key}"]`) || f.drp });
+    }
+  }
+  const text = `${v.clinicalValues} ${v.clinicalNote}`;
+  if (v.riskTags.includes(RISK.RENAL) && !/(?<![a-z])(crcl|egfr|scr|cr)(?![a-z])/i.test(text) && v.crcl == null) out.push({ label: "ค่าไต (CrCl / SCr)", node: f.values });
+  if (v.riskTags.includes(RISK.WARFARIN) && !/(?<![a-z])inr(?![a-z])/i.test(text)) out.push({ label: "INR", node: f.values });
+  if (v.riskTags.includes(RISK.PEDS) && v.patientWeight == null && !/น้ำหนัก|(?<![a-z])(kg|bw)(?![a-z])/i.test(text)) out.push({ label: "น้ำหนัก (เด็ก)", node: f.wt });
+  return out;
+}
+function renderSoapMissing() {
+  const box = form?.el.soapMiss;
+  if (!box) return;
+  const soap = form.readSoap?.();
+  const typed = soap && ["subjective", "objective", "assessment", "plan"].some((k) => str(soap[k]).trim());
+  const list = typed ? missingItems(form.read(), form.el, soap) : [];
+  const key = typed ? list.map((m) => m.label).join("|") || "ok" : "";
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box._miss = list;
+  box.innerHTML = !typed ? "" : list.length
+    ? `<span class="se-lead is-miss">⚠️ ยังไม่ได้เติม ${list.length} ช่อง — แตะเพื่อไปเติม</span>${list.map((m, i) => `<button type="button" class="se-chip is-miss${m.req ? " is-req" : ""}" data-mi="${i}">${escapeHtml(m.label)}</button>`).join("")}`
+    : `<span class="se-lead is-done">✓ เติมข้อมูลครบทุกส่วนแล้ว — ตรวจทานแล้วกด 💾 บันทึกเคส</span>`;
+}
+function requiredStatusOf(v, f) {
   return [
     { label: "วันที่", ok: isValidYmd(v.serviceDate) && v.serviceDate <= getTodayLocalDateString() && v.serviceDate >= "2000-01-01", node: f.date },
     { label: "AN", ok: !!v.an, node: f.an },
@@ -1617,6 +1786,9 @@ function requiredStatus() {
     { label: "DRP", ok: v.drpCategories.length > 0 || techOnlyOk(v), node: f.drp },
     { label: "การจัดการ", ok: v.interventions.length > 0, node: f.int },
   ];
+}
+function requiredStatus() {
+  return requiredStatusOf(form.read(), form.el);
 }
 let ctxOut = false;
 function updateCtxBar() {
@@ -1643,6 +1815,7 @@ function updateProgress() {
   if (!btn || !form) return;
   updateCtxBar();
   renderPend();
+  renderSoapMissing();
   const items = requiredStatus();
   const done = items.filter((i) => i.ok).length;
   const missing = items.filter((i) => !i.ok).map((i) => i.label);
@@ -1812,6 +1985,9 @@ function focusFirstMissing() {
 /** เลื่อนไปยังช่อง + กะพริบกรอบให้สายตาหาเจอทันที */
 function jumpTo(node) {
   if (!node) return;
+  // ช่องที่อยู่ในส่วนที่พับไว้ (ค่าทางคลินิก & รายละเอียด) → เปิดส่วนนั้นก่อน
+  const folded = node.closest?.(".val-body[hidden]");
+  if (folded) folded.closest("section")?.querySelector(".val-add")?.click();
   showStepOf(node);
   node.scrollIntoView({ behavior: "smooth", block: "center" });
   node.classList.remove("jump-flash"); void node.offsetWidth; node.classList.add("jump-flash");
@@ -1830,7 +2006,7 @@ function writeDraftNow() {
   draftTimer = null;
   if (!form || !state.user || draftOffer) return; // มีร่างเดิมรอเลือก → ไม่เขียนทับ
   // ชื่อยาในร่าง = ค่าในช่องจริง (ไม่ใช้ยาตัวสุดท้ายในรายการแทนช่องว่าง) — กู้คืนแล้วยาไม่ซ้ำทั้งในช่องและป้าย
-  const v = { ...form.read(), drugName: normalizeDrugName(form.el.drug.value), extraDrugs: form.model.extraDrugs.slice() };
+  const v = { ...form.read(), drugName: normalizeDrugName(form.el.drug.value), extraDrugs: form.model.extraDrugs.slice(), soap: form.readSoap() };
   if (isMeaningfulDraft(v)) saveDraft(v);
   else clearDraft();
 }
@@ -2005,7 +2181,7 @@ export function onProfileChanged() { form?.renderMasterOptions(); }
 export async function prefillFromLog(log) {
   if (!form || !log) return;
   // ฟอร์มมีข้อมูลที่ยังไม่บันทึกของ AN อื่น → ถามก่อนล้าง
-  const cur = form.read();
+  const cur = { ...form.read(), soap: form.readSoap() };
   if (isMeaningfulDraft(cur) && normalizeAn(cur.an) !== normalizeAn(log.an)) {
     ctx.switchTab?.("log");
     const ok = await confirmDialog({
@@ -2231,6 +2407,12 @@ async function submit() {
       return;
     }
     const payload = form.read();
+    if (form.hasSoap() && soapFollowBad(payload.serviceDate)) {
+      toast("วันนัดติดตามใน SOAP ต้องไม่ก่อนวันที่บันทึก", "warn");
+      form.el.soap.follow.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => form.el.soap.follow.focus({ preventScroll: true }), 250);
+      return;
+    }
     if (!isWardAllowed(payload.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
     // กดบันทึกก่อนค้นประวัติ AN เสร็จ (พิมพ์เร็ว/ยังพิมพ์ AN แบบย่ออยู่) → ค้นก่อน ไม่งั้นพลาดเตือนแพ้ยา/เคสค้าง
     if (lookedUpAn !== payload.an) {
@@ -2291,14 +2473,22 @@ async function submit() {
       batch.items.push(payloads[i]);
     }
     batch.saves = (batch.saves || 0) + 1; // จำนวนครั้งที่บันทึก = จำนวนปัญหา (หลายยาในครั้งเดียวนับ 1 ปัญหา)
+    // มี S/O/A/P → บันทึก SOAP Note ของ AN นี้คู่กัน (บันทึก DRP สำเร็จแล้ว ถ้า SOAP ล้มเหลวจะเก็บข้อความไว้ในฟอร์มให้กดบันทึกเฉพาะ SOAP อีกครั้ง)
+    let soapNote = null, soapLeft = null;
+    if (form.hasSoap()) {
+      const sp = soapPayload(payload, drugs);
+      try { const sr = await createSoapNote(sp); soapNote = sp; if (sr?.status === "local") res = sr; }
+      catch (err) { soapLeft = sp; toast(mapFirebaseError(err, "บันทึก DRP แล้ว แต่บันทึก SOAP Note ไม่สำเร็จ — กด “บันทึกเฉพาะ SOAP” อีกครั้ง"), "error", { duration: 6000 }); }
+    }
     setLastWard(payload.ward);
     const done = batch;
     batch = { an: "", items: [], history: [] };
     form.reset({ keepContext: false });
     clearDraft();
+    if (soapLeft) { form.setValues({ serviceDate: soapLeft.serviceDate, an: soapLeft.an, ward: soapLeft.ward, pharmacistName: soapLeft.pharmacistName, soap: soapLeft }); writeDraftNow(); }
     goStep(1, { scroll: false });
     try { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(res.status === "local" ? [12, 60, 12] : 14); } catch { /* ไม่รองรับการสั่น */ }
-    openSummaryModal(done.items, res, { history: done.history, problems: done.saves });
+    openSummaryModal(done.items, res, { history: done.history, problems: done.saves, soap: soapNote, soapLogs: payloads });
   } catch (err) {
     toast(mapFirebaseError(err, "บันทึกไม่สำเร็จ"), "error");
   } finally {
@@ -2309,6 +2499,95 @@ async function submit() {
     updateBatchNote();
     updatePreview();
   }
+}
+
+/* ---------- SOAP Note จากหน้าบันทึก ---------- */
+/** ข้อมูล SOAP Note จากฟอร์ม: ปัญหา = ชื่อยา + DRP (ย่อ) */
+/** SOAP ที่เรียบเรียงจากฟอร์มที่กำลังกรอก (ยังไม่บันทึก) — มี DRP/การจัดการแล้วจะรวมให้ */
+function currentSoapText() {
+  const v = form.read();
+  const drugs = form.drugList();
+  const hasLog = !!(v.drugName && (v.drpCategories.length || v.interventions.length));
+  return composeSoapNote(soapPayload(v, drugs), hasLog ? [{ ...v, extraDrugs: drugs.filter((d) => d !== v.drugName) }] : []);
+}
+function soapPayload(v, drugs = []) {
+  const drp = arr(v.drpCategories).map((d) => DRP_CATEGORIES.find((c) => c.value === d)?.short ?? d);
+  const problem = [drugs.join(", "), drp.join(", ")].filter(Boolean).join(" — ");
+  return {
+    serviceDate: v.serviceDate, an: v.an, ward: v.ward, pharmacistName: v.pharmacistName,
+    problem: normalizeText(problem, 200), followUpDate: "", ...form.readSoap(),
+  };
+}
+/** วันนัดติดตามก่อนวันที่บันทึก → true (และทำเครื่องหมายช่อง) */
+function soapFollowBad(serviceDate) {
+  const f = form.el.soap?.follow;
+  if (!f) return false;
+  const bad = !!f.value && (!isValidYmd(f.value) || (isValidYmd(serviceDate) && f.value < serviceDate));
+  if (bad) f.setAttribute("aria-invalid", "true"); else f.removeAttribute("aria-invalid");
+  return bad;
+}
+/** ไม่มีปัญหาเรื่องยา → บันทึกเฉพาะ SOAP Note (ต้องมีวันที่ AN Ward เภสัชกร และ S/O/A/P อย่างน้อย 1 ช่อง) */
+async function saveSoapOnly() {
+  if (!form) return;
+  if (!isActive()) { toast("บัญชีของคุณยังไม่ได้รับสิทธิ์บันทึกข้อมูล", "error"); return; }
+  if (!lock("quicklog")) return;
+  const btn = form.el.soapOnly;
+  try {
+    const v = form.read();
+    const today = getTodayLocalDateString();
+    const errors = [];
+    const mark = (node, bad, msg) => { if (bad) { node.setAttribute("aria-invalid", "true"); errors.push([msg, node]); } else node.removeAttribute("aria-invalid"); };
+    mark(form.el.date, !isValidYmd(v.serviceDate) || v.serviceDate > today || v.serviceDate < "2000-01-01", v.serviceDate > today ? "วันที่ (ห้ามเป็นวันในอนาคต)" : "วันที่");
+    mark(form.el.an, !v.an, "AN");
+    mark(form.el.ward, !v.ward, "Ward");
+    mark(form.el.pharm, !v.pharmacistName, "เภสัชกร");
+    if (!form.hasSoap()) errors.push(["S/O/A/P อย่างน้อย 1 ช่อง", form.el.soap.subjective]);
+    if (soapFollowBad(v.serviceDate)) errors.push(["วันนัดติดตาม (ต้องไม่ก่อนวันที่บันทึก)", form.el.soap.follow]);
+    if (errors.length) {
+      toast(`กรุณาระบุ: ${errors.map((x) => x[0]).join(", ")}`, "warn");
+      showStepOf(errors[0][1]);
+      errors[0][1].scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => errors[0][1].focus({ preventScroll: true }), 250);
+      return;
+    }
+    if (!isWardAllowed(v.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
+    setButtonLoading(btn, true, "กำลังบันทึก…");
+    const sp = soapPayload(v, form.drugList());
+    const res = await createSoapNote(sp);
+    setLastWard(v.ward);
+    form.reset({ keepContext: false });
+    clearDraft();
+    goStep(1, { scroll: false });
+    const m = openModal({
+      title: "บันทึก SOAP Note แล้ว",
+      subtitle: `AN ${sp.an} • ${sp.ward}`,
+      body: `<div class="space-y-3"><div>${res.status === "local" ? `<span class="badge badge-sync">⏳ บันทึกในเครื่องแล้ว — รอซิงค์ขึ้นระบบ</span>` : `<span class="badge badge-accepted">✓ บันทึกขึ้นระบบแล้ว${isDemo() ? " (Demo)" : ""}</span>`}</div>
+        <p class="text-xs text-slate-500">ตัวอักษรล้วน วางใน Progress note ของ HOSxP ได้ทันที · ดู/แก้ภายหลังได้ที่แท็บ SOAP และ AN Thread</p>
+        <pre class="copy-preview"></pre></div>`,
+      footer: `<button type="button" class="btn btn-ghost" data-close>ปิด</button><button type="button" class="btn btn-primary" id="soapOnlyCopy" autofocus>📋 คัดลอกข้อความ</button>`,
+    });
+    const txt = composeSoapNote(sp);
+    m.body.querySelector(".copy-preview").textContent = txt;
+    m.footer.querySelector("#soapOnlyCopy").addEventListener("click", (e) => copyTextWithFeedback(txt, e.currentTarget, toast, "คัดลอกแล้ว — นำไปวางใน HOSxP ได้เลย"));
+  } catch (err) {
+    toast(mapFirebaseError(err, "บันทึก SOAP Note ไม่สำเร็จ"), "error");
+  } finally {
+    setButtonLoading(btn, false);
+    unlock("quicklog");
+    updateProgress();
+    updatePreview();
+  }
+}
+/** เขียน SOAP ใหม่ (จากแท็บ SOAP / AN Thread / วันนี้) → มาที่หน้าบันทึก เติม AN/Ward แล้วโฟกัสช่อง S */
+export async function startSoapInLog({ an = "", ward = "" } = {}) {
+  if (!form) return;
+  if (an && normalizeAn(form.el.an.value) !== normalizeAn(an)) await prefillFromLog({ an, ward });
+  else ctx.switchTab?.("log");
+  if (an && normalizeAn(form.el.an.value) !== normalizeAn(an)) return; // ผู้ใช้เลือกไม่ล้างฟอร์มเดิม
+  goStep(1, { scroll: false });
+  const s = form.el.soap?.subjective;
+  if (!s) return;
+  setTimeout(() => { s.scrollIntoView({ behavior: "smooth", block: "center" }); s.focus({ preventScroll: true }); }, 120);
 }
 
 /** บันทึกของ AN เดียวกัน ยาเดียวกัน (ยาใดยาหนึ่งในรายการ) วันที่ให้บริการเดียวกัน (ใครบันทึกก็ได้) */
@@ -2329,8 +2608,9 @@ export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
   const list = Array.isArray(logs) ? logs : [logs];
   const log = list[list.length - 1];
   const problems = Math.min(list.length, opts.problems || list.length);
-  let mode = "hosxp";
-  const text = () => (mode === "hosxp"
+  let mode = opts.soap ? "soap" : "hosxp";
+  const text = () => (mode === "soap" ? composeSoapNote(opts.soap, opts.soapLogs ?? [log], { alerts: adrAlerts([...arr(opts.history), ...list]) })
+    : mode === "hosxp"
     ? formatHosxpNote(list, { alerts: adrAlerts([...arr(opts.history), ...list]) })
     : list.map(mode === "general" ? formatGeneralLogText : formatHandoverLogText).join(mode === "general" ? "\n" : "\n\n"));
   const statusHtml = res.status === "local"
@@ -2356,17 +2636,20 @@ export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
   const hint = m.body.querySelector("#sumHint");
   const refresh = () => {
     preview.textContent = text();
-    hint.textContent = mode === "hosxp"
+    hint.textContent = mode === "soap"
+      ? "SOAP Note ที่บันทึกไว้ (ตัวอักษรล้วน) — วางใน Progress note ของ HOSxP ได้ทันที · ดู/แก้ภายหลังได้ที่แท็บ SOAP และ AN Thread"
+      : mode === "hosxp"
       ? "ข้อความตัวอักษรล้วน (ไม่มีอีโมจิ/สัญลักษณ์พิเศษ) วางในช่องบันทึกของ HOSxP ได้ทันที เพื่อสื่อสารกับแพทย์ พยาบาล และทีมสหวิชาชีพ"
       : mode === "general" ? "บรรทัดเดียวต่อปัญหา — เหมาะกับแชตกลุ่มหรือบันทึกย่อ" : "หลายบรรทัด พร้อมประเด็นติดตาม — เหมาะกับส่งเวร/ปรึกษาทีม";
   };
   renderSegmented(m.body.querySelector("#sumSeg"), [
+    ...(opts.soap ? [{ value: "soap", label: "📝 SOAP (HOSxP)" }] : []),
     { value: "hosxp", label: "🏥 สำหรับ HOSxP" },
     { value: "general", label: "บันทึกทั่วไป" },
     { value: "handover", label: "ส่งต่อ/ปรึกษาทีม" },
   ], mode, (v) => { mode = v; refresh(); });
   refresh();
-  m.footer.querySelector("#sumCopy").addEventListener("click", (e) => copyTextWithFeedback(text(), e.currentTarget, toast, mode === "hosxp" ? "คัดลอกแล้ว — นำไปวางใน HOSxP ได้เลย" : undefined));
+  m.footer.querySelector("#sumCopy").addEventListener("click", (e) => copyTextWithFeedback(text(), e.currentTarget, toast, mode === "hosxp" || mode === "soap" ? "คัดลอกแล้ว — นำไปวางใน HOSxP ได้เลย" : undefined));
   m.footer.querySelector("#sumMore").addEventListener("click", () => {
     m.close();
     // ต่อชุดเดิม: สรุปครั้งถัดไปจะรวมปัญหาที่เพิ่งบันทึกด้วย

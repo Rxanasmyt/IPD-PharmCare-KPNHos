@@ -27,6 +27,9 @@ import * as Settings from "./settings-admin.js";
 import * as Notify from "./notify.js";
 
 const TABS = ["log", "today", "history", "soap", "dashboard", "settings"];
+/** แท็บที่ผู้ใช้ปัจจุบันเข้าได้ — "ตั้งค่า & บัญชี" เฉพาะ Admin */
+const tabAllowed = (t) => t !== "settings" || isAdmin();
+const visibleTabs = () => TABS.filter(tabAllowed);
 const modules = { log: QuickLog, today: Today, history: History, soap: Soap, dashboard: Dashboard, settings: Settings };
 
 /* =====================================================================
@@ -417,6 +420,10 @@ function renderHeader() {
   $("#demoToggleText").textContent = demo ? "ออกจาก Demo" : "Demo";
   toggle.title = demo ? "ออกจาก Demo Mode" : "เข้าสู่ Demo Mode (ข้อมูลตัวอย่าง)";
   toggle.hidden = !(demo || demoAllowed());
+  // แท็บ "ตั้งค่า & บัญชี" แสดงเฉพาะ Admin — ผู้ใช้ทั่วไปเปลี่ยนรหัสผ่าน/ออกจากระบบได้ที่ปุ่มบัญชีมุมขวาบน
+  const setBtn = $("#tabbtn-settings");
+  if (setBtn) setBtn.hidden = !isAdmin();
+  if (!isAdmin() && state.activeTab === "settings" && state.mode !== "login") switchTab("log", { focus: false });
   $("#accountInitials").textContent = initials(state.profile?.fullName || emailToUsername(state.user?.email) || "?");
   renderPharmacistSwitcher();
   renderSyncStatus();
@@ -572,7 +579,7 @@ function openChangePasswordModal() {
 }
 
 export function switchTab(tab, { focus = true } = {}) {
-  if (!TABS.includes(tab)) tab = "log";
+  if (!TABS.includes(tab) || !tabAllowed(tab)) tab = "log";
   const prev = state.activeTab;
   state.activeTab = tab;
   // ทิศทางการเลื่อนหน้าแท็บ: ไปแท็บขวา = เลื่อนเข้าจากขวา / ไปแท็บซ้าย = เลื่อนเข้าจากซ้าย
@@ -675,8 +682,9 @@ function bindShell() {
   });
   $("#tabNav").addEventListener("keydown", (e) => {
     if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-    const i = TABS.indexOf(state.activeTab);
-    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+    const tabs = visibleTabs();
+    const i = Math.max(0, tabs.indexOf(state.activeTab));
+    const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
     switchTab(next);
     $(`#tabbtn-${next}`)?.focus();
   });

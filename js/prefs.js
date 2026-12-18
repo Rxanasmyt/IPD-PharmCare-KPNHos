@@ -68,7 +68,8 @@ export function saveSoapDraft(values) {
 /** ฉบับร่างที่มีเนื้อหาจริง (ไม่ใช่แค่วันที่/AN/Ward/ชื่อเภสัชกรที่เติมอัตโนมัติ) */
 export function isMeaningfulDraft(v) {
   if (!v) return false;
-  return !!(str(v.drugName) || arr(v.extraDrugs).length || arr(v.drpCategories).length || arr(v.interventions).length || arr(v.riskTags).length || arr(v.techChecks).length || str(v.clinicalValues) || str(v.clinicalNote));
+  return !!(str(v.drugName) || arr(v.extraDrugs).length || arr(v.drpCategories).length || arr(v.interventions).length || arr(v.riskTags).length || arr(v.techChecks).length || str(v.clinicalValues) || str(v.clinicalNote)
+    || (v.soap && typeof v.soap === "object" && Object.values(v.soap).some((x) => str(x).trim())));
 }
 
 /* ---------- Drug usage (ยาที่ใช้บ่อยของฉัน) ---------- */

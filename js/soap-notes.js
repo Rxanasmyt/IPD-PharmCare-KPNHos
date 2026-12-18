@@ -290,6 +290,8 @@ async function doDelete(n) {
  */
 export function openSoapForm({ note = null, preset = null } = {}) {
   if (!isActive()) { toast("บัญชีของคุณยังไม่ได้รับสิทธิ์บันทึกข้อมูล", "error"); return; }
+  // เขียน SOAP ใหม่ทำในหน้าบันทึกการบริบาล (เติม ยา/DRP/การจัดการ อัตโนมัติ และบันทึกคู่กับ DRP) — หน้าต่างนี้ใช้แก้ไข SOAP เดิม
+  if (!note && ctx.startSoapInLog) { ctx.startSoapInLog({ an: preset?.an || "", ward: preset?.ward || "" }); return null; }
   const editing = !!note;
   const body = document.createElement("form");
   body.noValidate = true;

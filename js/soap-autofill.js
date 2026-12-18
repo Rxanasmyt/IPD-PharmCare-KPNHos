@@ -1,0 +1,257 @@
+/* =====================================================================
+ * js/soap-autofill.js — อ่าน SOAP (S/O/A/P) → รายละเอียดของแต่ละ DRP / กิจกรรม (Med Rec, ให้คำปรึกษาก่อนจำหน่าย)
+ *   ฟังก์ชันล้วน (ไม่แตะ DOM) — ค่าที่คืนตรงกับ field/option ใน DRP_DETAIL_FORMS
+ *   ฟอร์มเติมเฉพาะช่องที่ยังว่าง (หรือยังเป็นค่าที่ระบบเติมไว้) — ไม่เขียนทับสิ่งที่ผู้ใช้กรอกเอง
+ * ===================================================================== */
+
+const clip = (t, n = 200) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+const lower = (t) => String(t ?? "").toLowerCase();
+
+/** ขนาดยา + วิถี + ความถี่ เช่น "1 g IV q8h", "5 mg PO OD" */
+const DOSE_RE = /\d+(?:\.\d+)?\s*(?:mcg|mg|g|units?|iu|ml|mEq)(?:\/(?:kg|day|d|hr?))?(?:\s*(?:iv|po|sc|im|sl|inh|pr|neb|drip))?(?:\s*(?:od|bid|tid|qid|hs|prn|stat|q\s*\d+\s*(?:h|hr|ชม\.?)|วันละ\s*\d+\s*ครั้ง|ทุก\s*\d+\s*(?:ชม\.?|ชั่วโมง)))?/gi;
+const doses = (t) => (String(t ?? "").match(DOSE_RE) ?? []).map((x) => x.replace(/\s+/g, " ").trim());
+
+/** ข้อเสนอขนาดยาใหม่: "ลดเป็น 2 mg", "เพิ่มเป็น 1 g q8h", "ปรับเป็น ...", "→ 2 mg" */
+function recommendedDose(plan) {
+  const m = /(?:ลด|เพิ่ม|ปรับ)(?:ขนาด)?(?:ยา)?\s*(?:ลง|ขึ้น)?\s*(?:เป็น|เหลือ)\s*([^,;\n]+?)(?=\s+(?:แพทย์|และ|หรือ|เนื่องจาก|เพราะ|ติดตาม|รอ)|[,;\n]|$)/i.exec(plan) || /(?:→|->)\s*([^,;\n]+?)(?=\s+(?:แพทย์|และ|ติดตาม)|[,;\n]|$)/.exec(plan);
+  if (m) return clip(m[1], 120);
+  return "";
+}
+
+/** ตรวจคำ → ตัวเลือก (เรียงตามลำดับใน form) */
+function pickOptions(text, table) {
+  const t = lower(text);
+  return table.filter(([, re]) => re.test(t)).map(([opt]) => opt);
+}
+
+const ADR_SYMPTOMS = /ผื่น\S*|คัน|ลมพิษ|ปากบวม|ตาบวม|หน้าบวม|หายใจ(ลำบาก|ไม่สะดวก|หอบ)|แน่นหน้าอก|ความดันต่ำ|ช็อก|เลือดออก\S*|จ้ำเลือด|น้ำตาลต่ำ|ใจสั่น|คลื่นไส้|อาเจียน|ท้องเสีย|ปวดท้อง|มึนงง|เวียนศีรษะ|ง่วงซึม|สับสน|ซึมลง|ตัวเหลือง|ตาเหลือง|ไอแห้ง|บวม|ไข้|angioedema|urticaria|mp rash|maculopapular rash|\brash\b|\bsjs\b|\bten\b|dress|anaphyla\w*|hypoglyc\w*|qt prolong\w*|bleed\w*/gi;
+
+/**
+ * @param {{subjective?: string, objective?: string, assessment?: string, plan?: string}} soap
+ * @param {object} r ผลจาก parseSmartEntry ของทั้ง SOAP (ใช้ drugs, clinicalValues, intKeys, riskKeys, nums)
+ * @param {{findDrugs?: (text: string) => string[], drug?: string}} [opt]
+ * @returns {Record<string, Record<string, string|string[]|number>>}
+ */
+export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
+  const S = String(soap.subjective ?? ""), O = String(soap.objective ?? ""), A = String(soap.assessment ?? ""), P = String(soap.plan ?? "");
+  const all = [S, O, A, P].filter(Boolean).join(" \n ");
+  const low = lower(all), lp = lower(P);
+  const findDrugs = opt.findDrugs ?? (() => []);
+  const drug = opt.drug || r.drugs?.[0] || "";
+  const ints = new Set(r.intKeys ?? []);
+  const out = {};
+  const set = (key, field, val) => {
+    if (val === undefined || val === null || val === "" || (Array.isArray(val) && !val.length)) return;
+    (out[key] ??= {})[field] = val;
+  };
+  /** ยาที่เสนอให้ใช้แทน: ยาหลังคำว่า "เปลี่ยนเป็น / ใช้ ... แทน / switch to" ใน P */
+  const switchTo = () => {
+    const m = /(?:เปลี่ยน(?:เป็น)?(?:ยา)?|switch(?: to)?|change to|แทนด้วย|ใช้)\s*(.+)/i.exec(P);
+    if (!m) return "";
+    const ds = findDrugs(m[1]).filter((d) => lower(d) !== lower(drug));
+    return ds[0] ?? "";
+  };
+  const labBasis = (r.clinicalValues ?? []).filter((v) => /^(CrCl|eGFR|SCr|น้ำหนัก|Vanco trough|INR|Digoxin level|Phenytoin level|ALT|AST|TB|K|Na)\b/.test(v)).join(", ");
+  const renalCause = (r.riskKeys ?? []).includes("RENAL") || /ปรับตาม(ค่า)?ไต|ไต(วาย|เสื่อม|บกพร่อง)|renal/.test(low);
+  const hepCause = /ตับ(บกพร่อง|แข็ง|อักเสบ|วาย)|cirrho|hepatic|child.?pugh/.test(low);
+
+  /* ขนาดยาสูง/ต่ำ */
+  for (const key of ["OVERDOSE", "SUBDOSE"]) {
+    const rec = recommendedDose(P);
+    const ordered = doses([O, A].join(" ")).find((d) => !rec.includes(d)) ?? "";
+    set(key, "ordered", clip(ordered, 120));
+    set(key, "recommended", rec);
+    set(key, "basis", clip(labBasis, 120));
+    // สาเหตุอ่านจาก A (การประเมิน) — ไม่ใช้ P เพราะ "ติดตาม trough / ชั่งน้ำหนัก" เป็นแผน ไม่ใช่สาเหตุ
+    set(key, "causes", pickOptions(A, [
+      ["ไม่ได้ปรับตามการทำงานของไต", renalCause ? /./ : /$^/],
+      ["ไม่ได้ปรับตามการทำงานของตับ", hepCause ? /./ : /$^/],
+      ["ไม่เหมาะกับน้ำหนัก/อายุ", /น้ำหนัก|mg\/kg|อายุ|ผู้สูงอายุ|เด็ก/],
+      ["ระดับยาในเลือดไม่อยู่ในช่วงเป้าหมาย", /trough|level|ระดับยา|\binr\b/],
+      ["คำนวณ/คัดลอกคำสั่งผิด", /คำนวณผิด|คัดลอกผิด|สั่งผิด|transcri/],
+    ]));
+  }
+
+  /* ปฏิกิริยาระหว่างยา */
+  {
+    const lvl = /contraindicat|ห้ามใช้ร่วม/.test(low) ? "Contraindicated" : /\bmajor\b|รุนแรงมาก/.test(low) ? "Major" : /\bmoderate\b|ปานกลาง/.test(low) ? "Moderate" : /\bminor\b|เล็กน้อย/.test(low) ? "Minor" : "";
+    set("DDI", "level", lvl);
+    const eff = /((?:เพิ่ม|ลด)(?:ระดับ|ฤทธิ์)?(?:ยา)?\s*\S+(?:\s+(?:เสี่ยง|ทำให้)\S*)?|เสี่ยง(?:ต่อ)?(?:การ)?\S+|qt prolong\S*|serotonin syndrome|bleeding risk|hyperkal\S*)/i.exec(A || all);
+    if (eff) set("DDI", "effect", clip(eff[1], 200));
+    const mg = [];
+    if (ints.has("STOP") || ints.has("SWITCH")) mg.push("หยุด/เปลี่ยนยา");
+    if (ints.has("DOSE_ADJ")) mg.push("ปรับขนาดยา");
+    if (/เว้นระยะ|ห่างกัน|แยกเวลา|คนละเวลา/.test(low)) mg.push("เว้นระยะเวลาการให้ยา");
+    if (ints.has("LAB") || ints.has("FOLLOW") || /ติดตาม|monitor/.test(lp)) mg.push("ติดตามอาการ/ค่าแล็บ");
+    set("DDI", "management", mg);
+  }
+
+  /* ADR / แพ้ยา */
+  {
+    set("ADR", "kind", /แพ้|allerg|ผื่น|ลมพิษ|urticaria|angioedema|anaphyla|\bsjs\b|\bten\b/.test(low) ? "แพ้ยา (Allergy)" : (/adr|ผลข้างเคียง|side ?effect|อาการไม่พึงประสงค์|hypoglyc|น้ำตาลต่ำ|เลือดออก|bleed/.test(low) ? "อาการไม่พึงประสงค์ (ADR)" : ""));
+    const sym = [...new Set(([S, O, A].join(" ").match(ADR_SYMPTOMS) ?? []).map((x) => x.trim()))];
+    set("ADR", "reaction", clip(sym.join(", "), 200));
+    const on = /(\d+\s*(?:นาที|ชม\.?|ชั่วโมง|วัน|สัปดาห์|เดือน|min|hr?s?|days?))\s*(?:หลัง|after)/i.exec(all) || /หลัง(?:ได้รับ|ให้|กิน|ฉีด)?ยา(?:ไป)?\s*(\d+\s*(?:นาที|ชม\.?|ชั่วโมง|วัน|สัปดาห์))/i.exec(all);
+    if (on) set("ADR", "onset", clip(on[1], 60));
+    set("ADR", "seriousness", /\bsjs\b|\bten\b|anaphyla|\bdress\b|\bserious\b|(?<!ไม่)รุนแรง(?!น้อย)|หายใจลำบาก|ช็อก|shock|ความดันต่ำ/.test(low.replace(/ไม่รุนแรง\S*/g, " ")) ? "รุนแรง (Serious)" : /ปานกลาง|moderate/.test(low) ? "ปานกลาง" : /เล็กน้อย|ไม่รุนแรง|\bmild\b/.test(low) ? "ไม่รุนแรง" : "");
+    set("ADR", "actions", pickOptions([A, P].join(" "), [
+      ["หยุดยาที่สงสัย", /หยุดยา|หยุด|งดยา|\bstop\b|\bhold\b|\boff\b|discontinu/],
+      ["ให้ยารักษาอาการ", /ให้ยา(แก้แพ้|รักษา|ลดอาการ)|antihistamine|\bcpm\b|chlorphen|hydrocortisone|dexa|prednisolone|adrenaline|epinephrine|cetirizine|loratadine/],
+      ["ออกบัตรแพ้ยา", /บัตรแพ้ยา|allergy card/],
+      ["บันทึกประวัติแพ้ยาในระบบ รพ.", /บันทึก(ประวัติ)?(การ)?แพ้ยา|ลงระบบ|ใน hosxp|ประวัติแพ้ยาในระบบ/],
+      ["รายงาน ADR (HPVC)", /hpvc|รายงาน ?adr|ส่งรายงาน/],
+    ]));
+    set("ADR", "alternative", switchTo());
+    set("ADR", "adrOutcome", /หายแล้ว|หายดี|หายเป็นปกติ|หายสนิท|resolved/.test(low) ? "หายเป็นปกติ" : /ดีขึ้น|ยุบ|ลดลง|improv/.test(lower(S + " " + O)) ? "ดีขึ้น" : /ยังมี(อาการ)?|ยังคง|ไม่ดีขึ้น/.test(low) ? "ยังมีอาการ" : "");
+  }
+
+  /* ลืมสั่ง / ซ้ำซ้อน */
+  set("OMISSION", "kind", /ซ้ำ|duplicat/.test(low) ? "สั่งยาซ้ำซ้อน (Duplication)" : /ลืม|omission|ไม่ได้สั่ง|ขาดยาเดิม|ยาเดิม|ไม่ได้ (continue|cont)/.test(low) ? "ลืมสั่งยาเดิม (Omission)" : "");
+  set("OMISSION", "relatedDrug", clip((r.drugs ?? []).join(", "), 200));
+  set("OMISSION", "recommended", clip(P, 200));
+
+  /* วิถีให้ยา / รูปแบบ / ระยะเวลา */
+  set("ROUTE", "issues", pickOptions(all, [
+    ["วิถีการให้ยา", /วิถี|route|ทาง(ปาก|หลอดเลือด|กล้าม)/],
+    ["รูปแบบยา", /รูปแบบ(ยา)?|dosage form/],
+    ["ความถี่/เวลาให้ยา", /ความถี่|เวลาให้ยา|frequency|ก่อนอาหาร|หลังอาหาร/],
+    ["ระยะเวลาการให้ยา", /ระยะเวลา|duration|นานเกิน|วันที่ \d+|day \d+|ครบ \d+ วัน/],
+    ["เปลี่ยน IV → PO", /iv ?(→|->|to|เป็น) ?po|ฉีดเป็น(ยา)?กิน/],
+    ["วิธีผสม/อัตราเร็วการให้ยา", /ผสม|อัตราเร็ว|dilut|push|infus|drip/],
+    ["บดยา/ให้ทางสายยาง (NG)", /บด|สายยาง|\bng\b|tube/],
+  ]));
+  set("ROUTE", "current", clip(A, 200));
+  set("ROUTE", "recommended", clip(P, 200));
+
+  /* ข้อบ่งใช้ */
+  set("INDICATION", "kind", /ไม่มีข้อบ่งใช้|no indication|ไม่มี indication|ไม่จำเป็น|unnecessary/.test(low) ? "ยาไม่มีข้อบ่งใช้ (No indication)" : /ขาดยา|untreated|ไม่ได้รับยา|ควรได้รับ|ควรเริ่ม|ยังไม่ได้รับ/.test(low) ? "ขาดยาที่จำเป็น (Untreated)" : "");
+  {
+    const cond = /(?:ป้องกัน|รักษา|ข้อบ่งใช้|indication|ภาวะ)\s*([^,;\n]{2,60})/i.exec(A);
+    if (cond) set("INDICATION", "condition", clip(cond[0], 200));
+  }
+  set("INDICATION", "recommended", clip(P, 200));
+
+  /* เลือกยาไม่เหมาะสม */
+  set("SELECTION", "reasons", pickOptions(all, [
+    ["ข้อห้ามใช้กับโรค/ภาวะของผู้ป่วย (Drug-disease)", /ข้อห้าม|contraindicat|ห้ามใช้(ใน|กับ)|drug.disease/],
+    ["ยาไม่ครอบคลุมเชื้อ / ไม่ตรงผลเพาะเชื้อ", /ไม่ครอบคลุม|ไม่ตรง(กับ)?ผล(เพาะ)?เชื้อ|resist|ดื้อ(ต่อ)?ยา(?!.*de-?escal)/],
+    ["เชื้อดื้อยา / ควรลดระดับยา (De-escalation)", /de-?escalat|ลดระดับยา|\besbl\b|\bmrsa\b|เชื้อดื้อยา/],
+    ["มียาที่ได้ผลหรือปลอดภัยกว่า", /ปลอดภัยกว่า|ได้ผลกว่า|ดีกว่า|safer|first.?line/],
+    ["ไม่เหมาะในหญิงตั้งครรภ์/ให้นมบุตร", /ตั้งครรภ์|ให้นมบุตร|pregnan|lactat/],
+    ["ไม่เหมาะกับผู้สูงอายุ (Beers criteria)", /beers|ผู้สูงอายุ|elderly/],
+  ]));
+  {
+    const ev = [/(h\/c|u\/c|s\/c|culture|เพาะเชื้อ)[^,;\n]{0,60}/i.exec(all)?.[0], labBasis].filter(Boolean).join(", ");
+    set("SELECTION", "evidence", clip(ev, 200));
+  }
+  set("SELECTION", "recommended", clip(switchTo() || (findDrugs(P)[0] ?? ""), 120));
+
+  /* การติดตาม / TDM */
+  set("MONITOR", "items", pickOptions(all, [
+    ["ระดับยาในเลือด (TDM)", /\btdm\b|trough|peak|level|ระดับยา/],
+    ["INR / การแข็งตัวของเลือด", /\binr\b|pt\/inr|aptt|การแข็งตัว/],
+    ["การทำงานของไต (SCr/eGFR)", /\bscr\b|\bcr\b|egfr|crcl|\bbun\b|การทำงานของไต|ค่าไต/],
+    ["การทำงานของตับ", /\balt\b|\bast\b|sgpt|sgot|bilirubin|\btb\b|การทำงานของตับ|ค่าตับ|\blft\b/],
+    ["เกลือแร่ (K/Na/Mg)", /\bk\b|\bna\b|\bmg\b|potassium|sodium|magnesium|เกลือแร่|electrolyte|โพแทสเซียม/],
+    ["ระดับน้ำตาลในเลือด", /\bdtx\b|\bfbs\b|น้ำตาล|glucose|hba1c/],
+    ["CBC", /\bcbc\b|\bwbc\b|\bhb\b|\bhct\b|\bplt\b|platelet|\banc\b/],
+    ["ผลเพาะเชื้อ", /culture|เพาะเชื้อ|h\/c|u\/c|s\/c/],
+    ["สัญญาณชีพ/อาการทางคลินิก", /\bbp\b|\bhr\b|\bpr\b|\bbt\b|\brr\b|spo2|สัญญาณชีพ|v\/s|vital/],
+  ]));
+  set("MONITOR", "detail", clip(P, 200));
+
+  /* การใช้ยาของผู้ป่วย */
+  set("ADHERENCE", "causes", pickOptions(all, [
+    ["ไม่ได้ใช้ยาเดิมก่อนมา รพ.", /ไม่ได้(กิน|ใช้)ยา(เดิม)?(ก่อน|มา)|ขาดยา(มา|เดิม)|ยาหมด/],
+    ["ใช้ยาไม่ตรงขนาด/เวลา", /ไม่ตรง(ขนาด|เวลา)|กินยาไม่ตรง|กินยาผิด|ไม่สม่ำเสมอ|ลืมกินยา/],
+    ["เทคนิคการใช้ยาไม่ถูกต้อง (พ่น/ฉีด/อม)", /(พ่น|ฉีด|อม|สูด)(ยา)?ไม่ถูก|เทคนิค(การใช้ยา)?ไม่ถูก/],
+    ["ไม่เข้าใจวิธีใช้ยา", /ไม่เข้าใจ|ไม่ทราบวิธี/],
+    ["หยุดยาเองเพราะอาการข้างเคียง", /หยุดยาเอง/],
+    ["ปัญหาค่าใช้จ่าย/การเข้าถึงยา", /ค่าใช้จ่าย|ไม่มีเงิน|เข้าถึงยา|ไม่มีสิทธิ/],
+    ["ผู้ดูแลจัดยาไม่ถูกต้อง", /ผู้ดูแล(จัด)?ยา(ผิด|ไม่ถูก)|ญาติจัดยา(ผิด|ไม่ถูก)/],
+  ]));
+  set("ADHERENCE", "relatedDrug", clip((r.drugs ?? []).join(", "), 200));
+  set("ADHERENCE", "plan", pickOptions(P, [
+    ["สอนวิธีใช้ยา + ให้สาธิตกลับ", /สอน|สาธิต|teach/],
+    ["ทำฉลาก/ตารางการใช้ยา", /ฉลาก|ตาราง/],
+    ["ปรับแบบแผนการใช้ยาให้ง่ายขึ้น", /ให้ง่ายขึ้น|ลดจำนวนครั้ง|simplif|วันละครั้ง/],
+    ["ให้ความรู้ญาติ/ผู้ดูแล", /ญาติ|ผู้ดูแล|caregiver/],
+    ["ส่งต่อติดตามที่บ้าน/รพ.สต.", /เยี่ยมบ้าน|รพ\.?สต|ติดตามที่บ้าน/],
+  ]));
+
+  /* ความคลาดเคลื่อนทางยา */
+  set("MEDERROR", "stage", /คัดลอก|transcri/.test(low) ? "คัดลอกคำสั่ง (Transcribing)" : /จ่าย(ยา)?ผิด|dispens|ห้องยาจ่าย/.test(low) ? "จ่ายยา (Dispensing)" : /ให้ยาผิด|พยาบาลให้|administ|บริหารยา/.test(low) ? "บริหารยา (Administration)" : /สั่ง(ยา)?ผิด|prescrib/.test(low) ? "สั่งใช้ยา (Prescribing)" : "");
+  set("MEDERROR", "types", pickOptions(all, [
+    ["ผิดผู้ป่วย", /ผิดคน|ผิดผู้ป่วย|wrong patient/],
+    ["ผิดชนิดยา", /ผิดชนิด|ผิดตัว|wrong drug/],
+    ["ผิดขนาด/ความแรง", /ผิดขนาด|ผิดความแรง|wrong dose/],
+    ["ผิดวิถีทาง", /ผิดวิถี|ผิดทาง|wrong route/],
+    ["ผิดเวลา/ความถี่", /ผิดเวลา|ผิดความถี่/],
+    ["ผิดรูปแบบยา", /ผิดรูปแบบ/],
+    ["ให้ยาซ้ำ", /ให้(ยา)?ซ้ำ/],
+    ["ไม่ได้ให้ยา", /ไม่ได้ให้ยา|ลืมให้ยา/],
+    ["ยาหมดอายุ/เสื่อมสภาพ", /หมดอายุ|เสื่อมสภาพ/],
+    ["ให้ยาที่ผู้ป่วยแพ้", /ให้ยาที่(ผู้ป่วย)?แพ้|ได้ยาที่แพ้/],
+  ]));
+  set("MEDERROR", "event", clip(A || S, 200));
+  if (/ป้องกัน|แนวทาง|ปรับระบบ/.test(lp)) set("MEDERROR", "prevention", clip(P, 200));
+
+  /* Med Rec */
+  set("MEDREC", "stage", /ก่อนจำหน่าย|discharge|กลับบ้าน/.test(low) ? "ก่อนจำหน่าย (Discharge)" : /ย้าย(หอ|วอร์ด|ward)|transfer/.test(low) ? "ย้ายหอผู้ป่วย (Transfer)" : /แรกรับ|รับใหม่|admit|admission/.test(low) ? "แรกรับ (Admission)" : "");
+  set("MEDREC", "sources", pickOptions(all, [
+    ["สัมภาษณ์ผู้ป่วย", /สัมภาษณ์ผู้ป่วย|ถามผู้ป่วย|ผู้ป่วยให้ประวัติ/],
+    ["สัมภาษณ์ญาติ/ผู้ดูแล", /ญาติ|ผู้ดูแล/],
+    ["ยาที่นำมาด้วย", /ยา(เดิม)?ที่นำมา|นำยามา|ถุงยา/],
+    ["สมุดประจำตัว/ใบนัด", /สมุด|ใบนัด/],
+    ["ประวัติใน HOSxP", /hosxp|ประวัติ(ใน)?(ระบบ|รพ\.?)/],
+    ["สอบถาม รพ./ร้านยาอื่น", /ร้านยา|รพ\.?(อื่น|เดิม)|คลินิก/],
+  ]));
+  {
+    const hm = /ยาเดิม\s*(\d{1,2})\s*(?:รายการ|ตัว|ชนิด)/.exec(all);
+    if (hm) set("MEDREC", "homeMeds", Number(hm[1]));
+    const dc = /(\d{1,2})\s*(?:รายการ|ตัว)?\s*(?:discrepanc\w*|ไม่ตรง|คลาดเคลื่อน)|(?:discrepanc\w*|ไม่ตรง(?:กัน)?|คลาดเคลื่อน)\s*(\d{1,2})\s*(?:รายการ|ตัว)?/i.exec(all);
+    if (dc) set("MEDREC", "discrepancies", Number(dc[1] ?? dc[2]));
+  }
+  set("MEDREC", "discType", pickOptions(all, [
+    ["ไม่ได้สั่งยาเดิม (Omission)", /ไม่ได้สั่งยาเดิม|ลืมสั่ง|omission|ขาดยาเดิม/],
+    ["ขนาด/ความถี่ต่างจากเดิม", /ขนาดต่าง|ความถี่ต่าง|ต่างจากเดิม/],
+    ["สั่งยาซ้ำซ้อน", /ซ้ำซ้อน|สั่งซ้ำ|duplicat/],
+    ["สั่งยาที่ผู้ป่วยหยุดไปแล้ว", /หยุดไปแล้ว|เคยหยุด/],
+    ["ไม่มีเหตุผลบันทึก (Undocumented)", /undocumented|ไม่มีเหตุผล|ไม่ได้บันทึกเหตุผล/],
+  ]));
+  set("MEDREC", "intent", /ไม่ตั้งใจ|unintentional/.test(low) ? "ไม่ตั้งใจ (Unintentional)" : /ตั้งใจ.*(ไม่ได้บันทึก|ไม่มีเหตุผล)/.test(low) ? "ตั้งใจ แต่ไม่ได้บันทึกเหตุผล" : /ตั้งใจ|intentional/.test(low) ? "ตั้งใจ มีเหตุผลชัดเจน" : "");
+
+  /* ให้คำปรึกษาก่อนจำหน่าย */
+  set("DISCHARGE", "recipient", pickOptions(all, [
+    ["ผู้ป่วย", /ผู้ป่วย|patient/],
+    ["ญาติ/ผู้ดูแล", /ญาติ|ผู้ดูแล|caregiver|ลูก|ภรรยา|สามี/],
+    ["อสม./รพ.สต.", /อสม|รพ\.?สต/],
+  ]));
+  {
+    const n = /(?:ยา(?:กลับบ้าน)?|home med\w*)\s*(\d{1,2})\s*(?:รายการ|ตัว|ชนิด)/i.exec(all);
+    if (n && /จำหน่าย|กลับบ้าน|discharge|home/i.test(all)) set("DISCHARGE", "dischargeMeds", Number(n[1]));
+  }
+  set("DISCHARGE", "topics", pickOptions(all, [
+    ["ข้อบ่งใช้ของยา", /ข้อบ่งใช้|ยานี้ใช้|ใช้รักษา|indication/],
+    ["วิธีใช้/เวลาให้ยา", /วิธีใช้|เวลา(กิน|ใช้)ยา|ก่อนอาหาร|หลังอาหาร|วันละ/],
+    ["ยาใหม่ / ยาที่เปลี่ยนแปลง / ยาที่หยุด", /ยาใหม่|ยาที่เปลี่ยน|ยาที่หยุด|เปลี่ยนแปลงยา/],
+    ["อาการไม่พึงประสงค์ที่ต้องสังเกต", /อาการ(ไม่พึงประสงค์|ข้างเคียง)|สังเกตอาการ|ผลข้างเคียง/],
+    ["การเก็บรักษายา", /เก็บรักษา|เก็บยา|ตู้เย็น/],
+    ["เทคนิคการใช้ยาเทคนิคพิเศษ", /เทคนิค|ยาพ่น|ปากกา|insulin pen|สูด/],
+    ["อาหาร/ยาที่ต้องหลีกเลี่ยง", /หลีกเลี่ยง|ห้ามกิน|อาหารที่|ผักใบเขียว|สมุนไพร|แอลกอฮอล์/],
+    ["การมาตามนัด / เจาะเลือด", /นัด|เจาะเลือด|มาตามนัด|follow.?up/],
+  ]));
+  set("DISCHARGE", "materials", pickOptions(all, [
+    ["ฉลากช่วย/ตารางการใช้ยา", /ฉลากช่วย|ตาราง(การ)?ใช้ยา|ฉลากภาพ/],
+    ["เอกสารความรู้", /เอกสาร|แผ่นพับ|คู่มือ/],
+    ["บัตรแพ้ยา", /บัตรแพ้ยา/],
+    ["สมุดประจำตัว Warfarin", /สมุด(ประจำตัว)?\s*warfarin|warfarin book/],
+  ]));
+  set("DISCHARGE", "teachBack", /ยังไม่เข้าใจ|ไม่เข้าใจ/.test(low) ? "ยังไม่เข้าใจ (ส่งต่อติดตาม)" : /ถูกบางส่วน|บางส่วน.*(สอน|อธิบาย)ซ้ำ/.test(low) ? "ถูกบางส่วน (สอนซ้ำแล้ว)" : /อธิบายกลับได้|ตอบได้ถูก|teach.?back.*(ได้|ถูก)|เข้าใจดี|สาธิตกลับได้/.test(low) ? "อธิบายกลับได้ถูกต้อง" : "");
+  set("DISCHARGE", "followUp", pickOptions(all, [
+    ["ส่งต่อเยี่ยมบ้าน/รพ.สต.", /เยี่ยมบ้าน|รพ\.?สต|ส่งต่อ(ชุมชน|ติดตาม)/],
+    ["นัดคลินิกเภสัชกรรม", /คลินิก(เภสัช|warfarin|ยา)|นัดเภสัช/],
+    ["แจ้ง รพ.แม่ข่าย/รพ.ที่รับต่อ", /แม่ข่าย|รพ\.?ที่รับ|แจ้ง ?รพ/],
+  ]));
+  return out;
+}

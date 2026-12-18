@@ -7,11 +7,12 @@
  * ===================================================================== */
 
 import { drugInfo } from "./formulary.js";
-import { RISK, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore, DETECTION_SOURCES, CLINICAL_OUTCOMES, COST_TYPES, AGE_GROUPS, PENDING_OVERDUE_HOURS, SEVERITY_LEVELS } from "./constants.js";
+import { RISK, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore, DETECTION_SOURCES, CLINICAL_OUTCOMES, COST_TYPES, AGE_GROUPS, PENDING_OVERDUE_HOURS, SEVERITY_LEVELS } from "./constants.js";
 import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
 import {
   escapeHtml, getPeriodRange, getCurrentLocalMonthString, currentFiscalYear, currentFiscalQuarter, safePercent, formatPercent, fmtInt, uniq,
   copyTextWithFeedback, downloadJson, fileStamp, formatServiceDate, formatHandoverLogText, outcomeMeta, mapFirebaseError, fmtBaht, sourceMeta,
+  highlightCase, HIGHLIGHT_MIN,
 } from "./utils.js";
 import { $, toast, renderSegmented, emptyState, setButtonLoading } from "./ui.js";
 import { openReport, closeReport } from "./report.js";
@@ -224,7 +225,25 @@ function computeInsights(list, soaps) {
     soap: soaps.length, soapAn: new Set(soaps.map((n) => n.an)).size, soapByPharm,
     soapFollow: soaps.filter((n) => n.followUpDate).length,
     tech: techInsights(list),
+    risks: RISK_TAGS.map((t) => ({ ...t, n: list.filter((l) => l.riskTags.includes(t.value)).length })).filter((t) => t.n).sort((a, b) => b.n - a.n),
+    details: detailInsights(list),
   };
+}
+/** สรุปแบบฟอร์มรายละเอียดของ DRP อื่น ๆ (สาเหตุ/ลักษณะ/ขั้นตอน) — นับตัวเลือกที่ถูกเลือกในชิป/ตัวเลือกเดียว */
+const DETAIL_SUMMARY_KEYS = ["OVERDOSE", "SUBDOSE", "MEDERROR", "SELECTION", "MONITOR", "ROUTE", "ADHERENCE", "OMISSION", "INDICATION"];
+function detailInsights(list) {
+  return DETAIL_SUMMARY_KEYS.map((key) => {
+    const cat = DRP_CATEGORIES.find((d) => d.key === key);
+    const form = DRP_DETAIL_FORMS[key];
+    const logs = list.filter((l) => l.drpCategories.includes(cat.value));
+    const filled = logs.filter((l) => l.drpDetails?.[key]);
+    const fields = form.fields.filter((f) => f.type === "chips" || f.type === "seg").map((f) => {
+      const m = new Map();
+      filled.forEach((l) => { const v = l.drpDetails[key][f.id]; (Array.isArray(v) ? v : v ? [v] : []).forEach((o) => m.set(o, (m.get(o) ?? 0) + 1)); });
+      return { label: f.label, top: [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4) };
+    }).filter((f) => f.top.length);
+    return { key, short: cat.short, n: logs.length, filled: filled.length, fields };
+  }).filter((d) => d.n);
 }
 /** ผลประเมินเทคนิคการใช้ยาเทคนิคพิเศษ: % ผู้ป่วยที่ทำถูกทุกขั้นตอน ก่อน/หลังสอน แยกตามอุปกรณ์ */
 function techInsights(list) {
@@ -266,6 +285,21 @@ function insightsHtml(x) {
         <p class="text-xs text-slate-500 tabular-nums mb-2">ผู้ป่วย ${fmtInt(x.soapAn)} AN • มีนัดติดตาม ${fmtInt(x.soapFollow)}</p>
         ${x.soap ? miniBars([...x.soapByPharm.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, v, "#0E8E88"])) : `<p class="text-sm text-slate-500">ยังไม่มี SOAP Note ในช่วงนี้</p>`}
       </div>
+      ${x.risks.length ? `<div class="card card-pad">
+        <h3 class="section-title mb-1">🏷️ แท็กความเสี่ยงของผู้ป่วย</h3>
+        <p class="text-xs text-slate-500 mb-2">จำนวนบันทึกที่มีแต่ละแท็ก (ทุกแท็กที่บันทึก)</p>
+        ${miniBars(x.risks.slice(0, 16).map((t) => [`${t.icon} ${t.value}`, t.n, "#0E8E88"]))}
+      </div>` : ""}
+      ${x.details.length ? `<div class="card card-pad lg:col-span-${x.risks.length ? 2 : 3}">
+        <h3 class="section-title mb-1">📋 รายละเอียดปัญหาจากแบบฟอร์ม DRP</h3>
+        <p class="text-xs text-slate-500 mb-2">สาเหตุ / ลักษณะที่พบบ่อยของแต่ละ DRP (จากแบบฟอร์มรายละเอียด) • ตัวเลขในวงเล็บ = กรอกรายละเอียดแล้ว / ทั้งหมด</p>
+        <div class="grid sm:grid-cols-2 gap-3">${x.details.map((d) => `
+          <div class="det-sum">
+            <p class="font-semibold text-sm">${escapeHtml(d.short)} <span class="text-xs font-normal text-slate-500 tabular-nums">(${d.filled}/${d.n})</span></p>
+            ${d.fields.length ? d.fields.map((f) => `<p class="text-xs text-slate-500 mt-1">${escapeHtml(f.label)}</p>
+              <div class="flex flex-wrap gap-1 mt-0.5">${f.top.map(([o, v]) => `<span class="stat-chip !py-0.5 text-xs"><span>${escapeHtml(o)}</span><b>${v}</b></span>`).join("")}</div>`).join("") : `<p class="text-xs text-slate-400 mt-1">ยังไม่ได้กรอกรายละเอียด</p>`}
+          </div>`).join("")}</div>
+      </div>` : ""}
       ${x.tech.n ? techCardHtml(x.tech) : ""}
     </div>`;
 }
@@ -360,7 +394,11 @@ function computeStats(list) {
     drp: tally((l) => l.drpCategories),
     ints: tally((l) => l.interventions),
     wards, pharm, drugs,
-    highlights: list.filter((l) => l.isHighlight).sort((a, b) => b._createdMs - a._createdMs),
+    // เคสผลงานเด่น: ระบบคำนวณคะแนนอัตโนมัติ (highlightCase) เรียงคะแนนสูงสุดก่อน
+    ...(() => {
+      const scored = list.map((l) => [l, highlightCase(l)]).filter(([, h]) => h.ok).sort((a, b) => b[1].score - a[1].score || b[0]._createdMs - a[0]._createdMs);
+      return { highlights: scored.map(([l]) => l), hlInfo: new Map(scored.map(([l, h]) => [l.id, h])) };
+    })(),
     pharmCount: new Set(list.map((l) => l.pharmacistName)).size,
     anCount: new Set(list.map((l) => l.an)).size,
   };
@@ -654,21 +692,34 @@ function renderBody() {
       </div>
     </div>
 
-    <!-- Highlight cases -->
-    <div class="card card-pad">
-      <div class="flex items-center justify-between gap-2 mb-2">
-        <h3 class="section-title">⭐ Highlight Cases <span class="text-xs font-normal text-slate-500">(${s.highlights.length})</span></h3>
+    <!-- Highlight cases (คำนวณอัตโนมัติ) -->
+    <div class="card card-pad hl-board">
+      <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
+        <div>
+          <h3 class="section-title">⭐ เคสผลงานเด่น — แนะนำนำเสนอ <span class="text-xs font-normal text-slate-500">(${s.highlights.length})</span></h3>
+          <p class="text-xs text-slate-500 mt-0.5">ระบบคัดเลือกอัตโนมัติจากความรุนแรงที่ป้องกันได้ ผลการตอบรับ ผู้ป่วยดีขึ้นจริง มูลค่าที่ประหยัดได้ ยาเสี่ยงสูง และความครบของการบันทึก (คะแนน ≥ ${HIGHLIGHT_MIN})</p>
+        </div>
       </div>
-      ${s.highlights.length ? `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3" id="dHighlights">${s.highlights.slice(0, 9).map((l) => `
-        <div class="rounded-2xl border border-amber-200 bg-amber-50/50 p-3 space-y-1.5">
-          <div class="flex items-center gap-2 text-sm"><span class="font-bold tabular-nums">AN ${escapeHtml(l.an)}</span><span class="text-slate-500">${escapeHtml(l.ward)}</span><span class="ml-auto badge ${outcomeMeta(l.outcomeStatus).badge}">${escapeHtml(outcomeMeta(l.outcomeStatus).short)}</span></div>
+      ${s.highlights.length ? `<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3" id="dHighlights">${s.highlights.slice(0, 9).map((l, i) => {
+        const h = s.hlInfo.get(l.id) ?? { score: 0, reasons: [] };
+        const pct = Math.min(100, Math.round((h.score / 12) * 100));
+        return `
+        <article class="hl-card${i < 3 ? " is-top" : ""}" style="--i:${i}">
+          <div class="flex items-center gap-2">
+            <span class="hl-rank" aria-label="อันดับ ${i + 1}">${i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</span>
+            <span class="font-bold tabular-nums">AN ${escapeHtml(l.an)}</span><span class="text-xs text-slate-500 truncate">${escapeHtml(l.ward)}</span>
+            <span class="ml-auto badge ${outcomeMeta(l.outcomeStatus).badge}">${escapeHtml(outcomeMeta(l.outcomeStatus).short)}</span>
+          </div>
+          <div class="hl-score" title="คะแนนเคสเด่น ${h.score}"><span class="hl-score-bar"><i style="width:${pct}%"></i></span><b class="tabular-nums">${h.score}</b><small>คะแนน</small></div>
           <p class="font-semibold">💊 ${escapeHtml(l.drugName)} <span class="badge badge-sev${l.severityLevel}">ระดับ ${l.severityLevel}</span></p>
           <p class="text-xs text-slate-600">${escapeHtml(l.drpCategories.join(", ") || (l.techChecks?.length ? "ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ" : "-"))}</p>
+          <div class="hl-why">${h.reasons.map((r) => `<span>${escapeHtml(r)}</span>`).join("")}</div>
           ${l.clinicalValues ? `<p class="text-xs tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
           ${l.clinicalNote ? `<p class="text-xs text-slate-600 line-clamp-3">${escapeHtml(l.clinicalNote)}</p>` : ""}
-          <div class="flex items-center gap-2 pt-1"><span class="text-xs text-slate-500 mr-auto">👤 ${escapeHtml(l.pharmacistName)} • ${escapeHtml(formatServiceDate(l.serviceDate))}</span>
+          <div class="flex items-center gap-2 pt-1 mt-auto"><span class="text-xs text-slate-500 mr-auto">👤 ${escapeHtml(l.pharmacistName)} • ${escapeHtml(formatServiceDate(l.serviceDate))}</span>
             <button type="button" class="btn btn-ghost btn-sm no-present" data-copy-hl="${escapeHtml(l.id)}">📨 คัดลอก</button></div>
-        </div>`).join("")}</div>` : `<p class="text-sm text-slate-500">ยังไม่มีเคสที่ปักหมุด ⭐ ในช่วงนี้ — ติ๊ก “ปักหมุดเป็นเคสผลงานเด่น” ตอนบันทึกหรือแก้ไขเคส</p>`}
+        </article>`;
+      }).join("")}</div>` : `<p class="text-sm text-slate-500">ยังไม่มีเคสที่เข้าเกณฑ์เคสผลงานเด่นในช่วงนี้ — เคสที่ป้องกันอันตรายรุนแรง แพทย์ยอมรับ และบันทึกผลลัพธ์/รายละเอียดครบ จะขึ้นที่นี่อัตโนมัติ</p>`}
     </div>`;
   el.body.querySelector("#dHighlights")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-copy-hl]");

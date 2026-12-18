@@ -14,6 +14,7 @@ import {
   copyTextWithFeedback, outcomeMeta, severityMeta, sourceMeta, downloadCsv, fileStamp, mapFirebaseError, uniq, str,
   formatDrpDetailLines, formatTechCheckLines, adrAlerts,
   logQualityIssues, patientInfoText, clinicalOutcomeMeta, costTypeMeta, fmtBaht, fmtInt as fmtIntTh,
+  isHighlightCase,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { drugInfo } from "./formulary.js";
@@ -208,7 +209,7 @@ function applyFilters(list, { ignoreQuick = false } = {}) {
     if (filters.ward && l.ward !== filters.ward) return false;
     if (quick && quick.id !== "all") {
       if (quick.id === "pending" && l.outcomeStatus !== "Pending") return false;
-      if (quick.id === "highlight" && !l.isHighlight) return false;
+      if (quick.id === "highlight" && !isHighlightCase(l)) return false;
       if (quick.id === "incomplete" && !logQualityIssues(l).length) return false;
       if (quick.risk && !l.riskTags.includes(quick.risk)) return false;
     }
@@ -319,14 +320,14 @@ function cardHtml(l) {
   const sm = severityMeta(l.severityLevel);
   const c = chipsHtml(l);
   return `
-  <article class="card log-card p-3 sm:p-4 space-y-2.5 ${l._pending ? "is-pending-sync" : ""} ${l.isHighlight ? "is-highlight" : ""}" data-id="${escapeHtml(l.id)}">
+  <article class="card log-card p-3 sm:p-4 space-y-2.5 ${l._pending ? "is-pending-sync" : ""} ${isHighlightCase(l) ? "is-highlight" : ""}" data-id="${escapeHtml(l.id)}">
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
       <button type="button" class="an-link text-base tabular-nums" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">AN ${escapeHtml(l.an)}</button>
       <span class="text-slate-300">•</span>
       <span class="text-sm font-semibold text-slate-700">${escapeHtml(l.ward || "-")}</span>
       <span class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}</span>
       <span class="ml-auto flex flex-wrap gap-1 items-center">
-        ${l.isHighlight ? `<span class="badge badge-pending" title="เคสผลงานเด่น">⭐</span>` : ""}
+        ${isHighlightCase(l) ? `<span class="badge badge-pending" title="เคสผลงานเด่น (ระบบคำนวณอัตโนมัติ)">⭐</span>` : ""}
         <span class="badge ${sm.badge}">${escapeHtml(sm.short)}</span>
         <span class="badge ${om.badge}">${escapeHtml(om.short)}</span>
       </span>
@@ -671,7 +672,7 @@ export function openAnThread(anRaw, opts = {}) {
             <span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}</span>
             <span class="text-slate-500">${escapeHtml(l.ward)}</span>
             <span class="text-slate-500">• 👤 ${escapeHtml(l.pharmacistName)}</span>
-            <span class="ml-auto flex gap-1">${l.isHighlight ? `<span class="badge badge-pending">⭐</span>` : ""}<span class="badge ${severityMeta(l.severityLevel).badge}">${escapeHtml(severityMeta(l.severityLevel).short)}</span><span class="badge ${om.badge}">${escapeHtml(om.short)}</span></span>
+            <span class="ml-auto flex gap-1">${isHighlightCase(l) ? `<span class="badge badge-pending">⭐</span>` : ""}<span class="badge ${severityMeta(l.severityLevel).badge}">${escapeHtml(severityMeta(l.severityLevel).short)}</span><span class="badge ${om.badge}">${escapeHtml(om.short)}</span></span>
           </div>
           <p class="font-semibold">💊 ${escapeHtml(l.drugName)}</p>
           ${c.risk ? `<div class="flex flex-wrap gap-1">${c.risk}</div>` : ""}
@@ -725,7 +726,7 @@ function exportCsv() {
     { label: "มูลค่าที่ประหยัดได้ (บาท)", get: (r) => r.costSaving ?? "" },
     { label: "ประเภทมูลค่า", get: (r) => costTypeMeta(r.costType)?.label ?? "" },
     { label: "ได้ผลตอบรับเมื่อ", get: (r) => formatFirestoreDate(r.resolvedAt, { fallback: "", short: false }) },
-    { label: "เคสเด่น", get: (r) => (r.isHighlight ? "Y" : "") },
+    { label: "เคสเด่น", get: (r) => (isHighlightCase(r) ? "Y" : "") },
     { label: "บันทึกเมื่อ", get: (r) => formatFirestoreDate(r.createdAt, { fallback: "", short: false }) },
     { label: "แก้ไขล่าสุดโดย", key: "updatedByName" },
     { label: "แก้ไขล่าสุดเมื่อ", get: (r) => formatFirestoreDate(r.updatedAt, { fallback: "", short: false }) },

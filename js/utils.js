@@ -541,7 +541,7 @@ export function formatHandoverLogText(log) {
     ...formatDrpDetailLines(l).map((t) => `  • ${t}`),
     ...formatTechCheckLines(l).map((t) => `  • ${t}`),
     `การจัดการ: ${joinList(l.interventions)}`,
-    `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label} | ${sev.label}${l.isHighlight ? " | ⭐ เคสเด่น" : ""}`,
+    `ผลลัพธ์: ${outcomeMeta(l.outcomeStatus).label} | ${sev.label}${isHighlightCase(l) ? " | ⭐ เคสเด่น" : ""}`,
     ...extraOutcomeLines(l),
   ];
   if (patientInfoText(l)) lines.splice(6, 0, `ผู้ป่วย: ${patientInfoText(l)}`);
@@ -573,6 +573,102 @@ export function formatSoapText(n) {
   if (x.followUpDate) lines.push(`นัดติดตาม: ${formatServiceDate(x.followUpDate)}`);
   return lines.join("\n");
 }
+
+/**
+ * เรียบเรียง SOAP Note ให้เป็นระเบียบ อ่านง่าย สำหรับวางใน Progress note ของ HOSxP (สื่อสารทีมสหวิชาชีพ)
+ *  S/O/A/P ที่พิมพ์ + ข้อมูลจากแบบบันทึก: ข้อมูลผู้ป่วย/ค่าทางคลินิก (O) · ปัญหา DRP + รายละเอียด (A) · การจัดการ/ผลตอบรับ/นัดติดตาม (P)
+ * @param {object} soap { subjective, objective, assessment, plan, followUpDate, serviceDate, an, ward, pharmacistName }
+ * @param {object[]} [logs] บันทึก DRP ของเคสนี้ (1 รายการต่อยา) — ไม่มี = SOAP อย่างเดียว
+ * @param {{ alerts?: object[] }} [opts]
+ */
+export function composeSoapNote(soap, logs = [], opts = {}) {
+  const x = soap ?? {};
+  const list = arr(logs).filter(Boolean);
+  const l = list[0] ?? {};
+  const head = { serviceDate: x.serviceDate || l.serviceDate, an: x.an || l.an, ward: x.ward || l.ward, pharm: x.pharmacistName || l.pharmacistName };
+  // AN / ชื่อหอผู้ป่วยที่พิมพ์ไว้ใน S/O (เพื่อให้ระบบเติมฟอร์ม) อยู่ในหัวบันทึกแล้ว — ตัดออกไม่ให้ซ้ำ
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const strip = (t) => {
+    let u = str(t);
+    u = u.replace(/(?:^|(?<=\s))an\s*[:#]?\s*\d{2}[/.,-]?\d{1,8}(?=\s|$|[,;])/gi, " ");
+    if (head.an) u = u.replace(new RegExp(`(?:^|(?<=\\s))${esc(str(head.an))}(?=\\s|$|[,;])`, "g"), " ");
+    u = u.replace(/^\s*\d{2}[/.]\d{1,7}(?=\s)/, " ");
+    if (str(head.ward).trim()) u = u.replace(new RegExp(`(?:หอ(?:ผู้ป่วย)?\\s*)?${esc(str(head.ward).trim())}`, "g"), " ");
+    return u.replace(/[ \t]{2,}/g, " ").replace(/^[\s,;:-]+/, "").trim();
+  };
+  const one = (t) => strip(t).replace(/\s*\n\s*/g, "\n");
+  const lines = [
+    `SOAP Note (Pharmacist) ${hosxpDate(head.serviceDate)}`,
+    `AN ${dash(head.an)} Ward ${dash(head.ward)}${str(head.pharm).trim() ? ` | เภสัชกร ${str(head.pharm).trim()}` : ""}`,
+  ];
+  const pt = [l.patientAge != null && `อายุ ${l.patientAge} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
+  if (pt.length) lines.push(`ข้อมูลผู้ป่วย: ${pt.join(", ")}`);
+  const alerts = opts.alerts ?? (list.length ? adrAlerts(list) : []);
+  if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertText).join("; ")}`);
+  const sec = (label, text, extra = []) => {
+    const body = one(text);
+    const ex = extra.filter(Boolean);
+    if (!body && !ex.length) return;
+    lines.push("", `${label}: ${body || "-"}`);
+    ex.forEach((t) => lines.push(`- ${t}`));
+  };
+  sec("S", x.subjective);
+  // O: ค่าทางคลินิกที่ยังไม่ได้เขียนไว้ใน O
+  const oLow = str(x.objective).toLowerCase();
+  const inPt = (v) => (l.patientAge != null && /^อายุ\s/.test(v)) || (l.patientWeight != null && /^น้ำหนัก\s/.test(v)) || (l.crcl != null && /^crcl\s/i.test(v));
+  const vals = str(l.clinicalValues).split(/\s*[,;]\s*/).map((v) => v.trim()).filter((v) => v && !inPt(v) && !oLow.includes(v.split(/\s+/)[0].toLowerCase()));
+  sec("O", x.objective, [vals.length && `ค่าทางคลินิก: ${vals.join(", ")}`]);
+  const drugs = [...new Set(list.flatMap((g) => [g.drugName, ...arr(g.extraDrugs)]).map((d) => str(d).trim()).filter(Boolean))];
+  const drp = arr(l.drpCategories);
+  const tech = list.length ? formatTechCheckLines(l) : [];
+  sec("A", x.assessment, list.length ? [
+    `ปัญหา: ${drugs.join(", ") || "-"} — ${drp.length ? drp.join(", ") : tech.length ? "ประเมินเทคนิคการใช้ยา" : "-"}`,
+    // รายละเอียดแต่ละแบบฟอร์ม: 1 หัวข้อต่อบรรทัด (อ่านง่ายกว่าต่อกันยาว)
+    ...formatDrpDetailLines(l).flatMap((t, _i, all) => {
+      const [name, rest = ""] = t.split(" — ");
+      return rest.split(" • ").map((part) => (all.length > 1 ? `${name}: ${part}` : part));
+    }),
+    ...tech,
+  ] : []);
+  const om = list.length ? outcomeMeta(l.outcomeStatus) : null;
+  sec("P", x.plan, [
+    list.length && arr(l.interventions).length && `การจัดการ: ${arr(l.interventions).join(", ")}`,
+    om && `ผลการตอบรับ: ${om.th ?? om.label}`,
+    x.followUpDate && `นัดติดตาม: ${hosxpDate(x.followUpDate)}`,
+  ]);
+  return toHosxpText(lines.join("\n"));
+}
+
+/* ---------- เคสผลงานเด่น (คำนวณอัตโนมัติ แทนการปักหมุดเอง) ----------
+ * ให้คะแนนจากผลกระทบ + ผลลัพธ์ + คุณภาพการบันทึก → คะแนน ≥ HIGHLIGHT_MIN = เหมาะนำเสนอ
+ *  ความรุนแรงที่ป้องกันได้: ระดับ 3 = 3, ระดับ 2 = 1 · แพทย์ยอมรับ = 2 (ปรับตามบางส่วน = 1, รอผล = -1)
+ *  ผู้ป่วยดีขึ้นจริง = 2 · ประหยัดได้ ≥ 1,000 บาท = 2 (> 0 = 1) · ยาเสี่ยงสูง (HAD/NTI/Warfarin/Insulin) = 1
+ *  ADR รุนแรง / Naranjo ≥ 5 = 1 · DDI ระดับ Contraindicated/Major = 1 · บันทึกครบ (รายละเอียด DRP + คำอธิบาย) = 1
+ *  เคสที่เคยปักหมุด ⭐ ไว้ (ข้อมูลเดิม) = 3
+ */
+export const HIGHLIGHT_MIN = 6;
+export function highlightCase(l) {
+  const x = l ?? {};
+  const reasons = [];
+  let score = 0;
+  const add = (n, why) => { score += n; if (why && n > 0) reasons.push(why); };
+  if (x.severityLevel === 3) add(3, "ป้องกันอันตรายรุนแรง (ระดับ 3)"); else if (x.severityLevel === 2) add(1, "ป้องกันอันตรายปานกลาง (ระดับ 2)");
+  if (x.outcomeStatus === "Accepted") add(2, "แพทย์ยอมรับ"); else if (x.outcomeStatus === "Modified") add(1, "แพทย์ปรับตามบางส่วน"); else if (x.outcomeStatus === "Pending") add(-1);
+  if (x.clinicalOutcome === "Improved") add(2, "ผู้ป่วยดีขึ้นจริง");
+  const cost = Number(x.costSaving) || 0;
+  if (cost >= 1000) add(2, `ประหยัด ${cost.toLocaleString("th-TH")} บาท`); else if (cost > 0) add(1, `ประหยัด ${cost.toLocaleString("th-TH")} บาท`);
+  const tags = arr(x.riskTags);
+  const hi = [[RISK.HAD, "HAD"], [RISK.NTI, "NTI"], [RISK.WARFARIN, "Warfarin"], [RISK.INSULIN, "Insulin"]].filter(([t]) => tags.includes(t)).map(([, n]) => n);
+  if (hi.length) add(1, `ยาเสี่ยงสูง (${hi.join(", ")})`);
+  const det = x.drpDetails ?? {};
+  const adrSerious = det.ADR && (det.ADR.seriousness === "รุนแรง (Serious)" || naranjoScore(det.ADR.naranjo).score >= 5);
+  if (adrSerious) add(1, "ADR รุนแรง / Naranjo ≥ 5");
+  if (["Contraindicated", "Major"].includes(det.DDI?.level)) add(1, `DDI ระดับ ${det.DDI.level}`);
+  if (Object.keys(det).length && str(x.clinicalNote).trim().length >= 20) add(1, "บันทึกรายละเอียดครบ");
+  if (x.isHighlight === true) add(3, "เคยปักหมุดเป็นเคสเด่น");
+  return { score, reasons, ok: score >= HIGHLIGHT_MIN };
+}
+export const isHighlightCase = (l) => highlightCase(l).ok;
 
 /* ---------- ข้อความสำหรับวางใน HOSxP ----------
  * HOSxP เก็บภาษาไทยแบบ TIS-620 — อีโมจิและสัญลักษณ์ Unicode (→ • ✓ — ≥) จะกลายเป็น "?" เมื่อบันทึก

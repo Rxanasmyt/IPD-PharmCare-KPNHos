@@ -542,7 +542,7 @@ export function createLogForm(root, opts = {}) {
     markRiskExtra();
   };
   /* แท็กที่ใช้น้อยพับไว้ใต้ "＋ แท็กอื่น" — แท็กที่เลือกอยู่/ระบบแนะนำแสดงเสมอ (ชิปยังอยู่ในหน้า แค่ซ่อน) */
-  const RISK_COMMON = new Set(["HAD", "RENAL", "AMS", "NTI", "GERI", "WARFARIN", "ADR", "INSULIN"]);
+  const RISK_COMMON = new Set(["HAD", "RENAL", "AMS", "NTI", "GERI", "WARFARIN", "ADR", "INSULIN", "DISCHARGE"]);
   let riskAll = false;
   const riskMore = document.createElement("button");
   riskMore.type = "button"; riskMore.className = "chip-more";

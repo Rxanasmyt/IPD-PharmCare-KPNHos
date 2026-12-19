@@ -1,0 +1,21 @@
+# ทดสอบการวิเคราะห์ SOAP Note → DRP / การจัดการ / แบบฟอร์มรายละเอียด ทุกครั้งที่เปิด PR เข้า main
+# (ถ้าแก้คำสำคัญแล้วประโยคที่เคยอ่านได้กลับอ่านไม่ได้ หรือเติมผิด การตรวจนี้จะไม่ผ่าน)
+name: SOAP parse test
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run SOAP parse test
+        run: node scripts/test-soap-parse.mjs

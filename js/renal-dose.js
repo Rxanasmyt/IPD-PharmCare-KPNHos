@@ -1,0 +1,99 @@
+/* =====================================================================
+ * js/renal-dose.js — ข้อมูลอ้างอิงการปรับขนาดยาตามการทำงานของไต (ผู้ใหญ่)
+ *
+ *   ⚠️ เป็นข้อมูลอ้างอิงเบื้องต้นเพื่อช่วยเตือนเท่านั้น — ทีมเภสัชกรต้องตรวจสอบกับแหล่งอ้างอิง
+ *      (เช่น Lexicomp, Sanford, เอกสารกำกับยา) และแนวทางของ รพ. ก่อนใช้ทุกครั้ง
+ *   ระบบไม่เติมขนาดยาแนะนำให้เอง — แสดงเป็นกล่องอ้างอิงใต้ชื่อยาเมื่อทราบ CrCl
+ *
+ *   แก้ไข/เพิ่มยาได้ที่ตาราง RENAL_DOSE ด้านล่าง:
+ *     re    = รูปแบบชื่อยา (ชื่อสามัญ/ชื่อการค้า) ที่จับได้
+ *     name  = ชื่อที่แสดง
+ *     basis = ค่าที่ใช้ตัดสิน (ค่าเริ่มต้น CrCl)
+ *     usual = ขนาดปกติ (ไตปกติ) ที่ใช้เทียบ
+ *     bands = [{ lt, text }] เรียงจากค่ามาก → น้อย; ใช้แถวที่ CrCl < lt ต่ำสุดที่เข้าเงื่อนไข
+ *     note  = หมายเหตุเพิ่มเติม (ถ้ามี)
+ * ===================================================================== */
+
+export const RENAL_DOSE_DISCLAIMER = "ข้อมูลอ้างอิงเบื้องต้นสำหรับผู้ใหญ่ — ตรวจสอบกับแหล่งอ้างอิงและแนวทางของ รพ. ก่อนใช้ทุกครั้ง";
+
+export const RENAL_DOSE = [
+  { re: /vancomycin/i, name: "Vancomycin", usual: "15–20 mg/kg IV q8–12h",
+    bands: [{ lt: 50, text: "ขยายช่วงให้ยา (q24h หรือนานกว่า) ปรับตามระดับยา/AUC" }, { lt: 20, text: "ให้ loading dose แล้วให้ต่อตามระดับยา (TDM)" }] },
+  { re: /enoxaparin|clexane/i, name: "Enoxaparin", usual: "รักษา 1 mg/kg SC q12h · ป้องกัน 40 mg SC OD",
+    bands: [{ lt: 30, text: "รักษา 1 mg/kg SC OD · ป้องกัน 30 mg SC OD" }], note: "พิจารณาติดตาม anti-Xa" },
+  { re: /gabapentin|neurontin/i, name: "Gabapentin", usual: "900–3600 mg/วัน",
+    bands: [{ lt: 60, text: "400–1400 mg/วัน แบ่งให้วันละ 2 ครั้ง" }, { lt: 30, text: "200–700 mg/วัน วันละครั้ง" }, { lt: 15, text: "100–300 mg/วัน" }] },
+  { re: /pregabalin|lyrica/i, name: "Pregabalin", usual: "150–600 mg/วัน",
+    bands: [{ lt: 60, text: "75–300 mg/วัน" }, { lt: 30, text: "25–150 mg/วัน" }, { lt: 15, text: "25–75 mg/วัน" }] },
+  { re: /metformin/i, name: "Metformin", basis: "eGFR", usual: "สูงสุด 2000–2550 mg/วัน",
+    bands: [{ lt: 45, text: "ไม่เริ่มใหม่ · ถ้าใช้อยู่ สูงสุด 1000 mg/วัน" }, { lt: 30, text: "ห้ามใช้ (contraindicated)" }] },
+  { re: /ciprofloxacin|cipro/i, name: "Ciprofloxacin", usual: "PO 500–750 mg q12h / IV 400 mg q8–12h",
+    bands: [{ lt: 50, text: "PO 250–500 mg q12h" }, { lt: 30, text: "PO 250–500 mg q18–24h / IV 200–400 mg q18–24h" }] },
+  { re: /levofloxacin|cravit/i, name: "Levofloxacin", usual: "750 mg q24h",
+    bands: [{ lt: 50, text: "750 mg q48h (สูตร 500 mg: 500 mg ครั้งแรก แล้ว 250 mg q24h)" }, { lt: 20, text: "750 mg ครั้งแรก แล้ว 500 mg q48h (สูตร 500 mg: 250 mg q48h)" }] },
+  { re: /co-?trimoxazole|bactrim|sulfamethoxazole|smx/i, name: "Co-trimoxazole", usual: "ตามข้อบ่งใช้",
+    bands: [{ lt: 30, text: "ลดขนาด 50%" }, { lt: 15, text: "หลีกเลี่ยง (ถ้าจำเป็น ลด 50% และติดตาม K/SCr)" }] },
+  { re: /acyclovir|aciclovir/i, name: "Acyclovir (IV)", usual: "5–10 mg/kg IV q8h",
+    bands: [{ lt: 50, text: "5–10 mg/kg q12h" }, { lt: 25, text: "5–10 mg/kg q24h" }, { lt: 10, text: "2.5–5 mg/kg q24h" }] },
+  { re: /ceftazidime|fortum/i, name: "Ceftazidime", usual: "1–2 g IV q8h",
+    bands: [{ lt: 51, text: "1 g q12h" }, { lt: 31, text: "1 g q24h" }, { lt: 16, text: "500 mg q24h" }, { lt: 6, text: "500 mg q48h" }] },
+  { re: /cefazolin/i, name: "Cefazolin", usual: "1–2 g IV q8h",
+    bands: [{ lt: 35, text: "50% ของขนาดปกติ q12h" }, { lt: 11, text: "50% ของขนาดปกติ q18–24h" }] },
+  { re: /meropenem|meronem/i, name: "Meropenem", usual: "1 g IV q8h",
+    bands: [{ lt: 51, text: "1 g q12h" }, { lt: 26, text: "500 mg q12h" }, { lt: 10, text: "500 mg q24h" }] },
+  { re: /ertapenem|invanz/i, name: "Ertapenem", usual: "1 g IV OD",
+    bands: [{ lt: 31, text: "500 mg OD" }] },
+  { re: /piperacillin|tazocin|pip\/?tazo/i, name: "Piperacillin/tazobactam", usual: "4.5 g IV q6–8h",
+    bands: [{ lt: 40, text: "2.25 g q6h (pneumonia 3.375 g q6h)" }, { lt: 20, text: "2.25 g q8h (pneumonia 2.25 g q6h)" }] },
+  { re: /amoxicillin\s*\/?\s*clav|augmentin|amoxiclav|co-?amoxiclav/i, name: "Amoxicillin/clavulanate", usual: "PO 500–875 mg q12h / IV 1.2 g q8h",
+    bands: [{ lt: 30, text: "PO 250–500 mg q12h (ไม่ใช้เม็ด 875 mg) / IV 1.2 g ครั้งแรก แล้ว 600 mg q12h" }, { lt: 10, text: "PO 250–500 mg q24h / IV 1.2 g ครั้งแรก แล้ว 600 mg q24h" }] },
+  { re: /allopurinol/i, name: "Allopurinol", usual: "เริ่ม 100 mg/วัน ปรับตามกรดยูริก",
+    bands: [{ lt: 60, text: "เริ่ม ≤ 100 mg/วัน ค่อย ๆ ปรับทุก 2–5 สัปดาห์" }, { lt: 30, text: "เริ่ม 50 mg/วัน ค่อย ๆ ปรับ" }], note: "ตรวจ HLA-B*5801 ตามแนวทาง รพ." },
+  { re: /digoxin/i, name: "Digoxin", usual: "0.125–0.25 mg/วัน",
+    bands: [{ lt: 50, text: "ลดขนาด/ขยายช่วง (เช่น 0.0625–0.125 mg/วัน) ติดตามระดับยาและ K" }] },
+  { re: /fluconazole/i, name: "Fluconazole", usual: "ตามข้อบ่งใช้",
+    bands: [{ lt: 51, text: "ให้ loading dose ตามปกติ แล้วลดขนาด 50%" }] },
+  { re: /spironolactone|aldactone/i, name: "Spironolactone", usual: "25–50 mg/วัน",
+    bands: [{ lt: 50, text: "25 mg OD หรือวันเว้นวัน ติดตาม K" }, { lt: 30, text: "หลีกเลี่ยง (เสี่ยง K สูง)" }] },
+  { re: /famotidine/i, name: "Famotidine", usual: "20–40 mg/วัน",
+    bands: [{ lt: 50, text: "ลดขนาด 50% หรือขยายช่วงเป็นทุก 36–48 ชม." }] },
+  { re: /colchicine/i, name: "Colchicine", usual: "0.6 mg OD–BID",
+    bands: [{ lt: 30, text: "ลดขนาด (เช่น 0.3 mg/วัน) และหลีกเลี่ยงร่วมกับยายับยั้ง CYP3A4/P-gp" }] },
+  { re: /tramadol|tramal/i, name: "Tramadol", usual: "50–100 mg q4–6h (สูงสุด 400 mg/วัน)",
+    bands: [{ lt: 30, text: "ให้ทุก 12 ชม. สูงสุด 200 mg/วัน (ไม่ใช้ชนิดออกฤทธิ์นาน)" }] },
+  { re: /morphine|\bmst\b/i, name: "Morphine", usual: "ตามอาการปวด",
+    bands: [{ lt: 50, text: "ลดขนาด ~25% ติดตามง่วงซึม/หายใจช้า" }, { lt: 30, text: "หลีกเลี่ยงหรือลดขนาดมาก (metabolite สะสม) — พิจารณา fentanyl" }] },
+  { re: /glibenclamide|glyburide|daonil/i, name: "Glibenclamide", basis: "eGFR", usual: "2.5–20 mg/วัน",
+    bands: [{ lt: 60, text: "หลีกเลี่ยง (เสี่ยงน้ำตาลต่ำนาน) — พิจารณา glipizide" }] },
+  { re: /nitrofurantoin/i, name: "Nitrofurantoin", usual: "100 mg q12h",
+    bands: [{ lt: 30, text: "หลีกเลี่ยง (ได้ผลน้อย เสี่ยงพิษ)" }] },
+  { re: /gentamicin|amikacin|tobramycin/i, name: "Aminoglycoside", usual: "Extended-interval q24h",
+    bands: [{ lt: 60, text: "ขยายช่วงให้ยา (q36–48h) ปรับตามระดับยา (TDM)" }] },
+  { re: /oseltamivir|tamiflu/i, name: "Oseltamivir", usual: "รักษา 75 mg bid",
+    bands: [{ lt: 61, text: "30 mg bid" }, { lt: 31, text: "30 mg OD" }, { lt: 11, text: "ผู้ฟอกเลือด: 30 mg หลังฟอกเลือดแต่ละครั้ง" }] },
+  { re: /levetiracetam|keppra/i, name: "Levetiracetam", usual: "500–1500 mg q12h",
+    bands: [{ lt: 80, text: "500–1000 mg q12h" }, { lt: 50, text: "250–750 mg q12h" }, { lt: 30, text: "250–500 mg q12h" }] },
+  { re: /rivaroxaban|xarelto/i, name: "Rivaroxaban (AF)", usual: "20 mg OD",
+    bands: [{ lt: 51, text: "15 mg OD" }, { lt: 15, text: "หลีกเลี่ยง" }] },
+  { re: /dabigatran|pradaxa/i, name: "Dabigatran (AF)", usual: "150 mg bid",
+    bands: [{ lt: 51, text: "พิจารณา 110 mg bid (เสี่ยงเลือดออก)" }, { lt: 30, text: "ห้ามใช้" }] },
+];
+
+/**
+ * ยาที่ควรปรับขนาดตามไต ณ ค่า CrCl ที่ให้มา
+ * @param {string[]} names ชื่อยา
+ * @param {number|null} crcl mL/min
+ * @returns {{name: string, basis: string, usual: string, text: string, note?: string}[]}
+ */
+export function renalDoseFor(names, crcl) {
+  if (crcl === null || crcl === undefined || !Number.isFinite(Number(crcl))) return [];
+  const c = Number(crcl);
+  const text = (names ?? []).join(" | ");
+  const out = [];
+  for (const d of RENAL_DOSE) {
+    if (!d.re.test(text)) continue;
+    const band = d.bands.filter((b) => c < b.lt).sort((x, y) => x.lt - y.lt)[0];
+    if (band) out.push({ name: d.name, basis: d.basis ?? "CrCl", usual: d.usual, text: band.text, note: d.note });
+  }
+  return out;
+}

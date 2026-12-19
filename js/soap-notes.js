@@ -10,7 +10,7 @@
 import { SOAP_SNIPPETS } from "./constants.js";
 import { state, on, lock, unlock, getActivePharmacist, getLastWard, isDemo } from "./state.js";
 import {
-  escapeHtml, debounce, normalizeAn, committedAn, normalizeText, normalizeMultiline, formatServiceDate, formatSoapText, isValidYmd,
+  escapeHtml, debounce, normalizeAn, committedAn, normalizeText, normalizeMultiline, formatServiceDate, composeSoapNote, isValidYmd,
   getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
@@ -46,6 +46,16 @@ const saveDraft = saveSoapDraft;
 const hasSoapText = (n) => SOAP_FIELDS.some((f) => str(n?.[f.id]).trim());
 
 /** โน้ตที่ "ถึงกำหนดติดตาม": มีวันนัด ≤ วันนี้ และยังไม่มี SOAP ใหม่กว่าของ AN เดียวกันตั้งแต่วันนัด */
+/**
+ * ข้อความ SOAP สำหรับคัดลอก — เรียบเรียงแบบเดียวกับหน้าบันทึก (composeSoapNote)
+ * รวมบันทึก DRP ที่บันทึกพร้อม SOAP นี้ (AN/วันที่/เภสัชกรเดียวกัน ภายใน 3 นาที — บันทึกครั้งเดียวกัน) เพื่อแสดงปัญหา รายละเอียด การจัดการ ผลตอบรับ
+ */
+function soapCopyText(n) {
+  const near = (l) => l.an === n.an && l.serviceDate === n.serviceDate && l.pharmacistName === n.pharmacistName && Math.abs((l._createdMs ?? 0) - (n._createdMs ?? 0)) <= 3 * 60000;
+  const logs = (state.logs ?? []).filter(near).sort((a, b) => (a._createdMs ?? 0) - (b._createdMs ?? 0));
+  const all = (state.logs ?? []).filter((l) => l.an === n.an);
+  return composeSoapNote(n, logs, { alerts: adrAlerts(all) });
+}
 function isDue(n, pool) {
   if (!n.followUpDate || n.followUpDate > today()) return false;
   return !pool.some((x) => x.an === n.an && x.id !== n.id && x.serviceDate >= n.followUpDate);
@@ -256,7 +266,7 @@ async function handleAction(e, pool) {
   if (act === "thread") { ctx.openAnThread?.(btn.dataset.an, { view: "soap" }); return; }
   const n = pool().find((x) => x.id === btn.dataset.id);
   if (!n) return;
-  if (act === "copy") copyTextWithFeedback(formatSoapText(n), btn, toast, "คัดลอก SOAP Note แล้ว");
+  if (act === "copy") copyTextWithFeedback(soapCopyText(n), btn, toast, "คัดลอก SOAP Note แล้ว — นำไปวางใน HOSxP ได้เลย");
   else if (act === "follow") openSoapForm({ preset: { an: n.an, ward: n.ward, problem: n.problem } });
   else if (act === "audit") openAuditHistory(n, "SOAP Note");
   else if (act === "drp") ctx.prefillQuickLog?.({ an: n.an, ward: n.ward });
@@ -550,7 +560,7 @@ export function mountSoapThread(container, an, { onCount, closeParent } = {}) {
     }
     if (btn.dataset.sact === "copy-all") {
       if (!notes.length) { toast("ยังไม่มี SOAP Note ให้คัดลอก", "warn"); return; }
-      copyTextWithFeedback(notes.map(formatSoapText).join("\n\n"), btn, toast, `คัดลอก SOAP ${notes.length} รายการแล้ว`);
+      copyTextWithFeedback(notes.map(soapCopyText).join("\n\n"), btn, toast, `คัดลอก SOAP ${notes.length} รายการแล้ว`);
       return;
     }
     if (btn.dataset.sact === "print") {

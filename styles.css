@@ -868,6 +868,22 @@ body { text-rendering: optimizeLegibility; }
   font-size: .62rem; font-weight: 800; color: #fff; background: var(--c-ok); box-shadow: 0 0 0 2px #fff; transform: scale(0); transition: transform .3s var(--ease-spring);
 }
 .is-done .sec-ico::after { transform: scale(1); }
+/* ขั้นของการบันทึก (1–4) + สรุปสิ่งที่เลือกใต้หัวการ์ด */
+.sec-no { margin-left: auto; flex: none; padding: .12rem .55rem; border-radius: 999px; font-size: .68rem; font-weight: 700; letter-spacing: .02em; color: #64748b; background: #f1f5f9; border: 1px solid #e2e8f0; transition: background-color .25s ease-out, color .25s ease-out, border-color .25s ease-out; }
+.is-done > .section-title .sec-no { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
+.is-done > .section-title .sec-no::before { content: "✓ "; }
+.sec-sum { margin-top: -.35rem; font-size: .76rem; line-height: 1.45; color: #475569; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; animation: fadeSlideIn .2s ease; }
+.is-done > .sec-sum { color: #065f46; }
+.card.just-done { animation: secDone .9s ease-out; }
+@keyframes secDone { 0% { box-shadow: 0 0 0 0 rgba(4,120,87,.35); } 60% { box-shadow: 0 0 0 6px rgba(4,120,87,0); } 100% { box-shadow: none; } }
+/* แท็กที่ใช้น้อย: พับไว้ใต้ปุ่ม "＋ แท็กอื่น" */
+.chip.is-extra { display: none; }
+.show-all > .chip.is-extra { display: inline-flex; animation: fadeSlideIn .2s ease both; }
+.chip-more { margin-top: .5rem; padding: .35rem .8rem; min-height: 2.25rem; border-radius: 999px; border: 1px dashed #94a3b8; background: #fff; color: #334155; font-size: .8rem; font-weight: 600; cursor: pointer; transition: background-color .15s ease-out, transform .15s var(--ease-snappy); }
+@media (hover: hover) { .chip-more:hover { background: #f8fafc; } }
+.chip-more:active { transform: scale(.97); }
+.chip-more:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .card.just-done, .sec-sum, .show-all > .chip.is-extra { animation: none; } }
 
 /* ป้ายช่อง: ฟอนต์ display + เปลี่ยนสีเมื่อกำลังกรอกช่องนั้น */
 .log-form .field-label, .soap-form .field-label { font-family: var(--font-display); font-weight: 600; letter-spacing: .005em; transition: color .15s ease-out; }
@@ -1148,6 +1164,10 @@ ol.guide-list { list-style: decimal; }
 .drug-info.is-off { color: #9f1239; }
 .drug-info:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
 .drug-info .dose-label { color: #64748b; }
+.renal-box { margin-top: .5rem; padding: .55rem .7rem; border-radius: .75rem; background: #f0f9ff; border: 1px solid #bae6fd; font-size: .78rem; line-height: 1.5; color: #0c4a6e; animation: fadeSlideIn .25s ease; }
+.renal-box .renal-title { font-weight: 700; margin-bottom: .2rem; }
+.renal-box .renal-list { display: grid; gap: .3rem; padding-left: 1rem; list-style: disc; }
+.renal-box .renal-warn { margin-top: .35rem; font-size: .72rem; color: #9a3412; }
 .dose-chip { display: inline-flex; align-items: center; min-height: 1.9rem; padding: .15rem .6rem; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: .76rem; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s, transform .1s; }
 .dose-chip:hover { border-color: #0d9488; color: #0f766e; }
 .dose-chip:active { transform: scale(.96); }
@@ -1297,6 +1317,24 @@ ol.guide-list { list-style: decimal; }
 @media (hover: hover) { .se-chip.is-miss:hover { background: #fef3c7; } .se-chip.is-miss.is-req:hover { background: #ffe4e6; } }
 .se-chip.is-miss:active { transform: scale(.96); }
 .se-chip.is-miss:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+/* ตรวจความสอดคล้อง (ข้อมูลขัดกัน) */
+.se-ci { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; width: 100%; margin-top: .3rem; }
+.se-lead.is-warn { color: #9a3412; }
+.se-chip.is-warn { background: #fff7ed; color: #9a3412; border: 1px solid #fdba74; cursor: pointer; font: inherit; font-size: .76rem; min-height: 1.9rem; text-align: left; line-height: 1.35; transition: background-color .15s ease-out, transform .15s var(--ease-snappy); }
+@media (hover: hover) { .se-chip.is-warn:hover { background: #ffedd5; } }
+.se-chip.is-warn:active { transform: scale(.97); }
+.se-chip.is-warn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+/* ที่มาของข้อมูลที่เติม */
+.se-chip.is-why { cursor: pointer; font-family: inherit; font-size: .78rem; min-height: 1.9rem; align-items: center; border: 1px solid transparent; transition: background-color .15s ease-out, border-color .15s ease-out, transform .15s var(--ease-snappy); }
+.se-chip.is-why[aria-expanded="true"] { border-color: var(--c-primary); box-shadow: 0 0 0 2px rgba(14,124,120,.15); }
+.se-chip.is-why:active { transform: scale(.96); }
+.se-chip.is-why:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+.se-chip.is-off { opacity: .55; text-decoration: line-through; }
+.se-why { margin-top: .4rem; padding: .55rem .7rem; border-radius: .75rem; background: #f8fafc; border: 1px solid #cbd5e1; font-size: .8rem; line-height: 1.5; color: #334155; animation: fadeSlideIn .2s ease; }
+.se-why mark { background: #fef08a; color: inherit; padding: 0 .15rem; border-radius: .2rem; }
+.se-why-src { color: #475569; margin-top: .1rem; }
+.se-why-off { color: #b91c1c; font-weight: 600; }
+.se-why-act { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
 @keyframes seChipIn { from { opacity: 0; transform: translateY(4px) scale(.9); } }
 .se-undo { margin-left: auto; font-size: .78rem; font-weight: 600; color: var(--c-primary); padding: .2rem .5rem; border-radius: .6rem; }
 .se-undo:hover { background: var(--c-brand-50); }

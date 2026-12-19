@@ -2,11 +2,13 @@
 // รัน: npm run test:soap   (ไม่ต้องใช้เบราว์เซอร์หรือ Firebase)
 // เพิ่มประโยคใหม่ที่เภสัชกรเขียนจริงได้ในตารางด้านล่าง — ถ้ามีการแก้คำสำคัญแล้วประโยคเดิมอ่านไม่ได้ ทดสอบนี้จะล้ม
 import { parseSmartEntry } from "../js/smart-entry.js";
-import { detailsFromSoap, naranjoFromSoap, recommendedDose } from "../js/soap-autofill.js";
+import { detailsFromSoap, naranjoFromSoap, recommendedDose, nccFromText, monitorResult } from "../js/soap-autofill.js";
+import { prefillDetails, strengthOf, labsOf } from "../js/detail-prefill.js";
+import { labTrend } from "../js/lab-trend.js";
 import { findDdiPairs } from "../js/ddi.js";
 import { renalDoseFor } from "../js/renal-dose.js";
 import { consistencyIssues } from "../js/consistency.js";
-import { DRP, INT, RISK } from "../js/constants.js";
+import { DRP, INT, RISK, DRP_COMMON_CASES, DRP_DETAIL_FORMS } from "../js/constants.js";
 
 const DRUGS = ["Vancomycin", "Warfarin", "Enoxaparin", "Ceftriaxone", "Meropenem", "Omeprazole", "Metformin", "Simvastatin", "Ciprofloxacin",
   "Amoxicillin", "Paracetamol", "Tramadol", "Furosemide", "Spironolactone", "Enalapril", "Potassium chloride inj.", "Insulin RI",
@@ -154,6 +156,74 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   check("ขัดกัน: ผู้ใหญ่แต่แท็กเด็ก", has({ patientAge: 45, riskTags: [RISK.PEDS] }, /เด็ก/));
   check("ไม่ขัด: ข้อมูลว่าง", none({}));
   check("ไม่ขัด: crcl null ไม่ถือเป็น 0", none({ crcl: null, riskTags: [RISK.RENAL] }));
+}
+
+/* NCC MERP + ผลการติดตาม (Monitoring) */
+{
+  const ncc = (t) => nccFromText(t).slice(0, 1);
+  check("NCC: ระบุตรง", ncc("NCC E") === "E", ncc("NCC E"));
+  check("NCC: category D", ncc("category D") === "D");
+  check("NCC: ดักจับได้ก่อนถึงผู้ป่วย → B", ncc("ห้องยาจ่ายผิดตัว ตรวจพบก่อนให้ผู้ป่วย") === "B");
+  check("NCC: ได้รับยาแล้ว ไม่มีอาการ → C", ncc("ผู้ป่วยได้รับยาแล้ว ไม่มีอาการผิดปกติ") === "C");
+  check("NCC: ได้รับยาแล้ว ติดตามอาการ → D", ncc("ผู้ป่วยได้รับยาแล้ว ติดตามอาการ 24 ชม.") === "D");
+  check("NCC: ได้รับยาแล้ว ต้องรักษา → E", ncc("ผู้ป่วยได้รับยาแล้ว น้ำตาลต่ำ ต้องให้การรักษา") === "E");
+  check("NCC: ไม่มีข้อมูล → ว่าง", nccFromText("สั่งยาผิด") === "");
+  check("NCC: คำว่าระดับยาไม่ถูกอ่านเป็นระดับ", nccFromText("ระดับยา vanco สูง") === "");
+  check("Monitor: ค่า + แผน", monitorResult("Vanco trough 18 mcg/mL", "คงขนาดเดิม") === "trough 18 mcg/mL → คงขนาดเดิม", monitorResult("Vanco trough 18 mcg/mL", "คงขนาดเดิม"));
+  check("Monitor: INR hold", monitorResult("INR 4.2", "hold warfarin") === "INR 4.2 → หยุด/พักยา");
+  check("Monitor: ไม่มีค่า → ว่าง", monitorResult("ยังไม่ได้เจาะ", "เจาะ trough") === "");
+  const d = detailsFromSoap({ objective: "Vanco trough 18 mcg/mL", plan: "คงขนาดเดิม" }, {}, {});
+  check("details: MONITOR.result", d.MONITOR?.result === "trough 18 mcg/mL → คงขนาดเดิม", JSON.stringify(d.MONITOR));
+  const m = detailsFromSoap({ assessment: "พยาบาลให้ยาผิดขนาด ผู้ป่วยได้รับยาแล้ว ไม่มีอาการผิดปกติ" }, {}, {});
+  check("details: MEDERROR.ncc", m.MEDERROR?.ncc === "C: ถึงผู้ป่วย ไม่เกิดอันตราย", m.MEDERROR?.ncc);
+}
+
+/* เติมรายละเอียดจากข้อมูลที่กรอกไว้ (ไม่มี SOAP) */
+{
+  check("strength: 1 g", strengthOf("Meropenem 1 g inj") === "1 g");
+  check("strength: mg/mL", strengthOf("Enoxaparin 40 mg/0.4 mL") === "40 mg/0.4 mL", strengthOf("Enoxaparin 40 mg/0.4 mL"));
+  check("strength: ไม่มี", strengthOf("Warfarin") === "");
+  check("labs: SCr + K", labsOf("SCr 2.5 mg/dL, K 5.1").join("|") === "SCr 2.5 mg/dL|K 5.1", labsOf("SCr 2.5 mg/dL, K 5.1").join("|"));
+  const o = prefillDetails(["OVERDOSE"], { drug: "Meropenem 1 g inj", crcl: 20, weight: 50, values: "SCr 2.5 mg/dL" });
+  check("prefill: ordered", o.OVERDOSE?.ordered === "1 g");
+  check("prefill: basis", o.OVERDOSE?.basis === "CrCl 20 mL/min, BW 50 kg, SCr 2.5 mg/dL", o.OVERDOSE?.basis);
+  check("prefill: ไม่เติมขนาดที่แนะนำเอง (ตารางไตเป็นชิปให้แตะ)", o.OVERDOSE?.recommended === undefined, o.OVERDOSE?.recommended);
+  check("prefill: cause ไต", o.OVERDOSE?.causes?.includes("ไม่ได้ปรับตามการทำงานของไต"));
+  const n = prefillDetails(["OVERDOSE"], { drug: "Meropenem 1 g inj", crcl: 90 });
+  check("prefill: CrCl ปกติ → ไม่แนะนำตามไต", !n.OVERDOSE?.recommended && !n.OVERDOSE?.causes);
+  const dd = prefillDetails(["DDI"], { drug: "Warfarin", drugs: ["Co-trimoxazole"] });
+  check("prefill: DDI คู่ยา", dd.DDI?.pairDrug === "Co-trimoxazole" && dd.DDI?.level === "Major", JSON.stringify(dd.DDI));
+  const ad = prefillDetails(["ADR"], { drug: "Ceftriaxone 1 g", alerts: [{ drug: "ceftriaxone 1 g", kind: "แพ้ยา (Allergy)", reaction: "ลมพิษ" }] });
+  check("prefill: ADR จากประวัติแพ้ยา", ad.ADR?.reaction === "ลมพิษ" && ad.ADR?.kind === "แพ้ยา (Allergy)");
+  const mo = prefillDetails(["MONITOR"], { drug: "Vancomycin", riskKeys: ["RENAL"] });
+  check("prefill: MONITOR จากยา/แท็ก", mo.MONITOR?.items?.includes("ระดับยาในเลือด (TDM)") && mo.MONITOR?.items?.includes("การทำงานของไต (SCr/eGFR)"), mo.MONITOR?.items?.join("|"));
+  check("prefill: เฉพาะแบบฟอร์มที่เปิด", !prefillDetails(["DDI"], { drug: "Meropenem 1 g", crcl: 20 }).OVERDOSE);
+}
+
+/* แนวโน้มค่าแล็บของ AN เดียวกัน */
+{
+  const h = [{ serviceDate: "2026-12-10", clinicalValues: "SCr 1.0 mg/dL, K 4.0", crcl: 60 }, { serviceDate: "2026-12-12", clinicalValues: "Cr 1.2" }];
+  const t = labTrend(h, { values: "SCr 1.6 mg/dL" });
+  const scr = t.find((x) => x.name === "SCr");
+  check("trend: รวม Cr/SCr", scr?.points.length === 2 && scr.now === 1.6, JSON.stringify(scr));
+  check("trend: ทิศทางขึ้น", scr?.dir === "up");
+  check("trend: เกณฑ์ AKI", /AKI/.test(scr?.flag ?? ""));
+  check("trend: เรียงข้อที่ต้องระวังก่อน", t[0]?.name === "SCr");
+  check("trend: K สูง", /K สูง/.test(labTrend([{ serviceDate: "2026-12-10", clinicalValues: "K 4.0" }], { values: "K 5.9" })[0]?.flag ?? ""));
+  check("trend: ไม่มีประวัติ → ว่าง", labTrend([], { values: "SCr 2" }).length === 0);
+}
+
+/* ปัญหาที่พบบ่อย: ค่าตรงกับตัวเลือกในแบบฟอร์ม */
+{
+  let bad = [];
+  for (const [k, list] of Object.entries(DRP_COMMON_CASES)) for (const c of list) {
+    for (const [f, v] of Object.entries(c.det)) {
+      const fd = DRP_DETAIL_FORMS[k]?.fields.find((x) => x.id === f);
+      if (!fd) bad.push(`${k}.${f}`); else if (fd.options) for (const o of [].concat(v)) if (!fd.options.includes(o)) bad.push(`${k}.${f}=${o}`);
+    }
+    for (const i of c.ints) if (!INT[i]) bad.push(`int ${i}`);
+  }
+  check("common cases: ตัวเลือกถูกต้อง", !bad.length, bad.join(", "));
 }
 
 console.log(`\n${fail ? "❌" : "✅"} SOAP parse: ผ่าน ${pass}/${pass + fail}`);

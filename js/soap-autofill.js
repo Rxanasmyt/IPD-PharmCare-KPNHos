@@ -46,6 +46,49 @@ export function naranjoFromSoap({ S = "", O = "", A = "", P = "" } = {}) {
   return ans;
 }
 
+/* ---------- NCC MERP ---------- */
+const NCC_LABELS = {
+  A: "A: มีเหตุการณ์ที่อาจทำให้เกิด", B: "B: เกิดแต่ไม่ถึงผู้ป่วย", C: "C: ถึงผู้ป่วย ไม่เกิดอันตราย",
+  D: "D: ถึงผู้ป่วย ต้องเฝ้าระวัง", E: "E: อันตรายชั่วคราว ต้องรักษา", F: "F: อันตรายชั่วคราว นอน รพ.นานขึ้น",
+  G: "G: อันตรายถาวร", H: "H: ต้องช่วยชีวิต", I: "I: เสียชีวิต",
+};
+/** ระดับ NCC MERP: ระบุตรง ๆ ("NCC E", "category D", "ระดับ C") หรืออนุมานจากคำบรรยายเหตุการณ์ */
+export function nccFromText(text) {
+  const t = lower(text);
+  const m = /(?:ncc(?:\s*merp)?|category|cat\.?|ระดับ(?:ความรุนแรง)?)\s*[:=]?\s*([a-i])\b/i.exec(t);
+  if (m) return NCC_LABELS[m[1].toUpperCase()];
+  if (/เสียชีวิต|death|died/.test(t)) return NCC_LABELS.I;
+  if (/กู้ชีพ|ช่วยชีวิต|\bcpr\b|ใส่ท่อช่วยหายใจ/.test(t)) return NCC_LABELS.H;
+  if (/อันตรายถาวร|พิการ|permanent harm/.test(t)) return NCC_LABELS.G;
+  if (/นอน\s*(รพ\.?|โรงพยาบาล)?\s*นานขึ้น|prolong(ed)? hospital|ย้าย\s*icu/.test(t)) return NCC_LABELS.F;
+  const reached = /ผู้ป่วยได้รับ(ยา)?(ไป)?แล้ว|ให้ยา(ไป)?แล้ว|ถึงผู้ป่วย|reached (the )?patient/.test(t) && !/ไม่ถึงผู้ป่วย/.test(t);
+  if (reached && /ต้อง(ให้)?(การ)?รักษา|ให้ยาแก้|ให้ antidote|ได้รับการรักษา/.test(t)) return NCC_LABELS.E;
+  if (reached && /เฝ้าระวัง|ติดตาม(อาการ|ผล)|monitor/.test(t)) return NCC_LABELS.D;
+  if (reached && /ไม่เกิดอันตราย|ไม่มีอาการ(ผิดปกติ)?|no harm/.test(t)) return NCC_LABELS.C;
+  if (/ไม่ถึงผู้ป่วย|ดักจับได้|ตรวจพบก่อน(ให้|จ่าย|ถึง)|แก้ไขก่อน(ให้|จ่าย)|intercept|near miss/.test(t)) return NCC_LABELS.B;
+  if (/อาจทำให้เกิด|มีโอกาสเกิด|ยังไม่เกิด/.test(t)) return NCC_LABELS.A;
+  return "";
+}
+
+/* ---------- ผลการติดตาม (Monitoring / TDM) ---------- */
+const LEVEL_RE = /\b(?:vanco(?:mycin)?\s*)?(trough|peak|level|inr|digoxin(?:\s*level)?|phenytoin(?:\s*level)?|valproate|aminophylline|theophylline|lithium|k|scr|crcl|egfr|dtx|fbs)\s*(?:level\s*)?[:=]?\s*(\d+(?:\.\d+)?)\s*(mcg\/ml|µg\/ml|ug\/ml|mg\/dl|mg\/l|mmol\/l|meq\/l|ng\/ml|ml\/min)?/gi;
+/** "trough 18 mcg/mL → คงขนาดเดิม": ค่าระดับยา/ผลแล็บที่วัดได้ + แผนต่อไปจาก P */
+export function monitorResult(all, P = "") {
+  const vals = [];
+  for (const m of String(all).matchAll(LEVEL_RE)) {
+    const s = [m[1], m[2], m[3]].filter(Boolean).join(" ");
+    if (!vals.some((v) => lower(v) === lower(s))) vals.push(s);
+  }
+  if (!vals.length) return "";
+  const lp = lower(P);
+  const plan = /คง(ขนาด|ยา)?(เดิม)?|continue|same dose/.test(lp) ? "คงขนาดเดิม"
+    : /ลดขนาด|ลด(ยา)?เป็น|ลด\s*dose|decrease|reduce/.test(lp) ? "ลดขนาดยา"
+    : /เพิ่มขนาด|เพิ่ม(ยา)?เป็น|increase/.test(lp) ? "เพิ่มขนาดยา"
+    : /หยุด(ยา)?|hold|off\b|discontinue/.test(lp) ? "หยุด/พักยา"
+    : /เจาะ(ซ้ำ|ใหม่)|ตรวจซ้ำ|repeat|recheck/.test(lp) ? "ตรวจซ้ำ" : "";
+  return clip(vals.slice(0, 3).join(", ") + (plan ? ` → ${plan}` : ""), 200);
+}
+
 /**
  * @param {{subjective?: string, objective?: string, assessment?: string, plan?: string}} soap
  * @param {object} r ผลจาก parseSmartEntry ของทั้ง SOAP (ใช้ drugs, clinicalValues, intKeys, riskKeys, nums)
@@ -180,6 +223,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
     ["สัญญาณชีพ/อาการทางคลินิก", /\bbp\b|\bhr\b|\bpr\b|\bbt\b|\brr\b|spo2|สัญญาณชีพ|v\/s|vital/],
   ]));
   set("MONITOR", "detail", clip(P, 200));
+  set("MONITOR", "result", monitorResult(all, P));
 
   /* การใช้ยาของผู้ป่วย */
   set("ADHERENCE", "causes", pickOptions(all, [
@@ -214,6 +258,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
     ["ยาหมดอายุ/เสื่อมสภาพ", /หมดอายุ|เสื่อมสภาพ/],
     ["ให้ยาที่ผู้ป่วยแพ้", /ให้ยาที่(ผู้ป่วย)?แพ้|ได้ยาที่แพ้/],
   ]));
+  set("MEDERROR", "ncc", nccFromText(all));
   set("MEDERROR", "event", clip(A || S, 200));
   if (/ป้องกัน|แนวทาง|ปรับระบบ/.test(lp)) set("MEDERROR", "prevention", clip(P, 200));
 

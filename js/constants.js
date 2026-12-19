@@ -830,6 +830,65 @@ export const DRP_NOTE_TEMPLATES = Object.freeze({
   MEDERROR: ["พบความคลาดเคลื่อนของ {drug} ขั้นตอน ...: ... แก้ไขโดย ..."],
 });
 
+/**
+ * ปัญหาที่พบบ่อยของแต่ละ DRP — แตะครั้งเดียวเติม: รายละเอียด (เฉพาะช่องที่ยังว่าง / เพิ่มชิป) + การจัดการ + หมายเหตุ (ถ้ายังว่าง)
+ * det: ค่าตาม field ใน DRP_DETAIL_FORMS · ints: key ของ INTERVENTIONS · note: {drug} = ชื่อยา, "..." = ช่องให้กรอก
+ */
+export const DRP_COMMON_CASES = Object.freeze({
+  OVERDOSE: [
+    { label: "ไม่ได้ปรับตามไต", det: { causes: ["ไม่ได้ปรับตามการทำงานของไต"] }, ints: ["DOSE_CALC", "DOSE_ADJ", "CONSULT_MD"], note: "{drug} ขนาดยาสูงเกินเมื่อเทียบกับ CrCl ... เสนอลดขนาดเป็น ..." },
+    { label: "ระดับยาสูง (TDM)", det: { causes: ["ระดับยาในเลือดไม่อยู่ในช่วงเป้าหมาย"] }, ints: ["LAB", "DOSE_ADJ"], note: "{drug} ระดับยา ... สูงกว่าเป้าหมาย เสนอปรับขนาดเป็น ... และเจาะซ้ำ ..." },
+    { label: "เกินขนาดสูงสุดต่อวัน", det: { causes: ["คำนวณ/คัดลอกคำสั่งผิด"] }, ints: ["DOSE_ADJ", "CONSULT_MD"], note: "{drug} ขนาดรวมต่อวัน ... เกินขนาดสูงสุด ... เสนอ ..." },
+  ],
+  SUBDOSE: [
+    { label: "ต่ำกว่าขนาดตามน้ำหนัก", det: { causes: ["ไม่เหมาะกับน้ำหนัก/อายุ"] }, ints: ["DOSE_CALC", "DOSE_ADJ"], note: "{drug} ขนาด ... ต่ำกว่าขนาดตามน้ำหนัก ... kg เสนอเพิ่มเป็น ..." },
+    { label: "ระดับยาต่ำ (TDM)", det: { causes: ["ระดับยาในเลือดไม่อยู่ในช่วงเป้าหมาย"] }, ints: ["LAB", "DOSE_ADJ"], note: "{drug} ระดับยา ... ต่ำกว่าเป้าหมาย เสนอเพิ่มขนาดเป็น ..." },
+    { label: "ปรับลดเกินจำเป็น (ไตดีขึ้น)", det: { causes: ["ไม่ได้ปรับตามการทำงานของไต"] }, ints: ["DOSE_CALC", "DOSE_ADJ"], note: "{drug} CrCl ดีขึ้นเป็น ... เสนอเพิ่มขนาดกลับเป็น ..." },
+  ],
+  DDI: [
+    { label: "เพิ่มความเสี่ยงเลือดออก", det: { management: ["ติดตามอาการ/ค่าแล็บ"] }, ints: ["CONSULT_MD", "LAB"], note: "{drug} + ... เพิ่มความเสี่ยงเลือดออก/INR สูง เสนอ ... และติดตาม INR ..." },
+    { label: "QT prolongation", det: { level: "Major", management: ["หยุด/เปลี่ยนยา", "ติดตามอาการ/ค่าแล็บ"] }, ints: ["CONSULT_MD", "SWITCH"], note: "{drug} + ... เสี่ยง QT ยาว เสนอเปลี่ยนเป็น ... และตรวจ EKG/K/Mg" },
+    { label: "ให้ยาห่างกัน (chelation)", det: { level: "Moderate", management: ["เว้นระยะเวลาการให้ยา"] }, ints: ["NURSE"], note: "{drug} จับกับ ... ลดการดูดซึม ประสานพยาบาลให้ห่างกัน ... ชม." },
+  ],
+  ADR: [
+    { label: "ผื่นแพ้ยา", det: { kind: "แพ้ยา (Allergy)", reaction: "ผื่นแดงคัน (MP rash)", actions: ["หยุดยาที่สงสัย", "ออกบัตรแพ้ยา", "บันทึกประวัติแพ้ยาในระบบ รพ."] }, ints: ["NARANJO", "STOP", "CONSULT_MD"], note: "สงสัยแพ้ {drug}: ผื่น ... เริ่มหลังได้ยา ... เสนอหยุดยาและออกบัตรแพ้ยา" },
+    { label: "น้ำตาลต่ำจากยา", det: { kind: "อาการไม่พึงประสงค์ (ADR)", reaction: "น้ำตาลในเลือดต่ำ", actions: ["ให้ยารักษาอาการ"] }, ints: ["NARANJO", "DOSE_ADJ", "CONSULT_MD"], note: "สงสัย ADR จาก {drug}: DTX ... mg/dL เสนอ ..." },
+    { label: "AKI จากยา", det: { kind: "อาการไม่พึงประสงค์ (ADR)", reaction: "SCr เพิ่มขึ้น (AKI)" }, ints: ["NARANJO", "STOP", "LAB"], note: "สงสัย AKI จาก {drug}: SCr ... → ... เสนอหยุด/ปรับยา และติดตาม SCr ..." },
+  ],
+  OMISSION: [
+    { label: "ลืมสั่งยาเดิม", det: { kind: "ลืมสั่งยาเดิม (Omission)" }, ints: ["MEDREC", "CONSULT_MD"], note: "ผู้ป่วยใช้ {drug} เดิม แต่ยังไม่ได้สั่ง เสนอสั่งต่อ ..." },
+    { label: "ยาซ้ำซ้อนกลุ่มเดียวกัน", det: { kind: "สั่งยาซ้ำซ้อน (Duplication)" }, ints: ["STOP", "CONSULT_MD"], note: "{drug} ซ้ำซ้อนกับ ... (กลุ่มเดียวกัน) เสนอหยุด ..." },
+  ],
+  ROUTE: [
+    { label: "IV → PO", det: { issues: ["เปลี่ยน IV → PO"] }, ints: ["IVPO", "CONSULT_MD"], note: "{drug} IV วันที่ ... อาการคงที่ กินได้ เสนอเปลี่ยนเป็น ..." },
+    { label: "ยาห้ามบด / ทางสายยาง", det: { issues: ["บดยา/ให้ทางสายยาง (NG)", "รูปแบบยา"] }, ints: ["NURSE", "SWITCH"], note: "{drug} ห้ามบด เสนอเปลี่ยนเป็น ..." },
+    { label: "ให้ยานานเกินกำหนด", det: { issues: ["ระยะเวลาการให้ยา"] }, ints: ["STOP", "CONSULT_MD"], note: "{drug} ให้มา ... วัน ครบระยะเวลาแล้ว เสนอหยุดยา" },
+  ],
+  INDICATION: [
+    { label: "ขาดยาป้องกัน VTE", det: { kind: "ขาดยาที่จำเป็น (Untreated)", condition: "ป้องกัน VTE" }, ints: ["START", "CONSULT_MD"], note: "ผู้ป่วยเสี่ยง VTE (Padua ...) ยังไม่ได้รับยาป้องกัน เสนอเริ่ม ..." },
+    { label: "PPI ไม่มีข้อบ่งใช้", det: { kind: "ยาไม่มีข้อบ่งใช้ (No indication)" }, ints: ["STOP", "CONSULT_MD"], note: "{drug} ไม่มีข้อบ่งใช้ชัดเจน เสนอหยุดยา" },
+  ],
+  SELECTION: [
+    { label: "De-escalation ตามผลเพาะเชื้อ", det: { reasons: ["เชื้อดื้อยา / ควรลดระดับยา (De-escalation)"] }, ints: ["SWITCH", "CONSULT_MD"], note: "ผลเพาะเชื้อ ... ไวต่อ ... เสนอเปลี่ยน {drug} เป็น ..." },
+    { label: "ข้อห้ามใช้กับโรค", det: { reasons: ["ข้อห้ามใช้กับโรค/ภาวะของผู้ป่วย (Drug-disease)"] }, ints: ["SWITCH", "CONSULT_MD"], note: "{drug} มีข้อห้ามใช้ในผู้ป่วย ... เสนอเปลี่ยนเป็น ..." },
+    { label: "ไม่เหมาะกับผู้สูงอายุ", det: { reasons: ["ไม่เหมาะกับผู้สูงอายุ (Beers criteria)"] }, ints: ["SWITCH", "CONSULT_MD"], note: "{drug} อยู่ใน Beers criteria เสี่ยง ... เสนอเปลี่ยนเป็น ..." },
+  ],
+  MONITOR: [
+    { label: "ยังไม่ได้เจาะระดับยา", det: { items: ["ระดับยาในเลือด (TDM)"] }, ints: ["LAB"], note: "{drug} ยังไม่ได้ติดตามระดับยา เสนอเจาะ ... ก่อนเข็มที่ ..." },
+    { label: "ยังไม่ได้ติดตาม INR", det: { items: ["INR / การแข็งตัวของเลือด"] }, ints: ["LAB"], note: "{drug} ยังไม่ได้ติดตาม INR เสนอส่งตรวจ INR วันที่ ..." },
+    { label: "ยังไม่ได้ติดตามค่าไต/K", det: { items: ["การทำงานของไต (SCr/eGFR)", "เกลือแร่ (K/Na/Mg)"] }, ints: ["LAB"], note: "{drug} ยังไม่ได้ติดตาม SCr/K เสนอส่งตรวจ ..." },
+  ],
+  ADHERENCE: [
+    { label: "พ่นยาไม่ถูกวิธี", det: { causes: ["เทคนิคการใช้ยาไม่ถูกต้อง (พ่น/ฉีด/อม)"], plan: ["สอนวิธีใช้ยา + ให้สาธิตกลับ"] }, ints: ["TECH_TEACH", "COUNSEL"], note: "ผู้ป่วยพ่น {drug} ไม่ถูกวิธี: ... สอนและให้สาธิตกลับ" },
+    { label: "ขาดยาก่อนมา รพ.", det: { causes: ["ไม่ได้ใช้ยาเดิมก่อนมา รพ."], plan: ["ให้ความรู้ญาติ/ผู้ดูแล"] }, ints: ["COUNSEL"], note: "ผู้ป่วยไม่ได้ใช้ {drug} มา ... วัน เนื่องจาก ... ให้คำแนะนำ ..." },
+  ],
+  MEDERROR: [
+    { label: "ดักจับได้ก่อนถึงผู้ป่วย", det: { ncc: "B: เกิดแต่ไม่ถึงผู้ป่วย" }, ints: ["ME_REPORT", "CONSULT_MD"], note: "พบ {drug} ... ตรวจพบก่อนถึงผู้ป่วย แก้ไขโดย ..." },
+    { label: "ถึงผู้ป่วย ไม่เกิดอันตราย", det: { ncc: "C: ถึงผู้ป่วย ไม่เกิดอันตราย" }, ints: ["ME_REPORT", "NURSE"], note: "ผู้ป่วยได้รับ {drug} ... ไม่เกิดอันตราย แก้ไขโดย ..." },
+    { label: "ยาชื่อคล้าย (LASA)", det: { types: ["ผิดชนิดยา"], stage: "จ่ายยา (Dispensing)", prevention: "แยกชั้นวางยาชื่อคล้าย (LASA)" }, ints: ["ME_REPORT"], note: "จ่าย {drug} แทน ... (ชื่อคล้าย) แก้ไขโดย ..." },
+  ],
+});
+
 /** Snippet ในฟอร์ม SOAP Note */
 export const SOAP_SNIPPETS = Object.freeze({
   objective: ["BP ... mmHg", "HR ... /min", "BT ... °C", "RR ... /min", "SCr ... mg/dL", "CrCl ... ml/min", "INR ...", "K ... mEq/L", "DTX ... mg/dL", "WBC ...", "น้ำหนัก ... kg"],

@@ -1590,3 +1590,41 @@ body:has(#appShell[hidden]) .to-top, body.presentation-mode .to-top, body.report
 @media (prefers-reduced-motion: reduce) { .hl-card, .hl-score-bar i { animation: none; } }
 @media (forced-colors: active) { .hl-score-bar i { background: Highlight; forced-color-adjust: none; } }
 .det-sum { border: 1px solid #e2e8f0; border-radius: .9rem; padding: .6rem .75rem; background: #f8fafc80; }
+
+/* ช่องรายละเอียดที่เติมจากข้อมูลที่กรอกไว้แล้ว (ยังไม่ได้แก้เอง) */
+.field.is-prefill { background: #f0f9ff; border-color: #7dd3fc; box-shadow: inset 3px 0 0 #38bdf8; }
+/* ค่าที่เคยใช้กับยานี้ (ใต้ช่องขนาดยา/ข้อเสนอแนะ) */
+.det-memo:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .35rem; }
+.det-memo-lab { font-size: .72rem; color: #64748b; }
+.det-memo .snippet-chip { font-size: .74rem; }
+/* ปัญหาที่พบบ่อยของแต่ละ DRP */
+.det-cases { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin: .1rem 0 .6rem; }
+.det-cases-lab { font-size: .74rem; font-weight: 700; color: #0f766e; }
+.det-case[aria-pressed="true"] { background: #ccfbf1; border-color: #14b8a6; color: #115e59; }
+.det-case[aria-pressed="true"]::before { content: "✓ "; }
+/* แนวโน้มค่าแล็บของ AN เดียวกัน */
+.lab-trend { border: 1px solid #e2e8f0; border-radius: .8rem; padding: .5rem .65rem; margin-top: .5rem; background: #f8fafc; }
+.lab-trend-title { font-size: .78rem; font-weight: 700; color: #334155; margin-bottom: .25rem; }
+.lab-trend-list { display: grid; gap: .3rem; font-size: .8rem; }
+.lab-trend-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; }
+.lab-trend-list li.is-flag { color: #9a3412; }
+.lt-pt { display: inline-flex; align-items: baseline; gap: .2rem; }
+.lt-pt small { font-size: .66rem; color: #64748b; }
+.lt-pt.is-now b { color: #0f172a; }
+.lt-sep { color: #94a3b8; }
+.lt-dir { font-weight: 800; }
+.lt-dir.is-up { color: #c2410c; } .lt-dir.is-down { color: #0369a1; } .lt-dir.is-same { color: #64748b; }
+.lt-flag { flex-basis: 100%; font-size: .72rem; color: #9a3412; }
+/* ความแม่นยำการอ่าน SOAP ของฉัน (เรียนรู้จาก ✕ เอาออก) */
+.se-learn { margin-top: .5rem; font-size: .8rem; }
+.se-learn > summary { cursor: pointer; color: #475569; font-weight: 600; list-style: none; padding: .25rem 0; }
+.se-learn > summary::-webkit-details-marker { display: none; }
+.se-learn > summary::after { content: " ▾"; color: #94a3b8; }
+.se-learn[open] > summary::after { content: " ▴"; }
+.se-learn-body { display: grid; gap: .4rem; padding: .5rem .65rem; border: 1px solid #e2e8f0; border-radius: .8rem; background: #f8fafc; }
+.se-learn-empty, .se-learn-head { color: #64748b; }
+.se-learn-head { font-weight: 700; font-size: .74rem; }
+.se-learn-list { display: grid; gap: .3rem; }
+.se-learn-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.se-learn-list small { color: #64748b; }
+.se-learn-tag { font-size: .68rem; padding: .05rem .4rem; border-radius: 999px; background: #fee2e2; color: #991b1b; }

@@ -33,6 +33,8 @@ const APP_SHELL = [
   "./js/ddi.js",
   "./js/renal-dose.js",
   "./js/consistency.js",
+  "./js/detail-prefill.js",
+  "./js/lab-trend.js",
   "./js/report.js",
   "./js/notify.js",
   "./js/history-handover.js",

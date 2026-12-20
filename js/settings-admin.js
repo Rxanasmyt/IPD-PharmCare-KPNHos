@@ -204,12 +204,14 @@ function renderMaster() {
         <button type="button" id="sDrugSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>✕</button>
       </div>
       <p class="text-xs text-slate-500 mt-2 tabular-nums">ทั้งหมด ${m.drugs.length} รายการ • HAD ${m.drugs.filter((d) => d.isHad).length} รายการ</p>
+      <p class="text-xs text-slate-500 mt-1">📝 = หมายเหตุข้อมูลยาของ รพ. (เช่น แนวทางเฉพาะ ขนาดที่ทีมใช้ ยาทดแทนเมื่อขาด) — แสดงในกล่อง “ข้อมูลยาที่เกี่ยวข้อง” ใต้ชื่อยาในหน้าบันทึก</p>
       <p class="text-xs text-slate-500 mt-1">💡 ช่องชื่อยาในแบบบันทึกแนะนำจาก<b>บัญชียา รพ.กรงปินัง</b> (${FORMULARY.length} ชื่อยา ฝังในระบบ) ร่วมกับรายการนี้ — เพิ่มยาที่นี่เมื่อต้องการยาที่ไม่มีในบัญชี หรือกำหนด HAD เอง (ค่าในรายการนี้ใช้ก่อน)</p>
       <ul class="divide-y divide-slate-100 mt-1 max-h-[28rem] overflow-auto" id="sDrugList">
         ${list.map((d) => `
           <li class="flex items-center gap-2 py-1.5" data-drug="${escapeHtml(d.name.toLowerCase())}">
-            <span class="flex-1 min-w-0 truncate">${escapeHtml(d.name)}</span>
-            ${editable ? `<label class="flex items-center gap-2 text-xs font-semibold ${d.isHad ? "text-rose-700" : "text-slate-400"}"><span>HAD</span><button type="button" role="switch" class="switch" aria-checked="${d.isHad}" data-had="${escapeHtml(d.name)}" aria-label="สลับ HAD ของ ${escapeHtml(d.name)}"></button></label>
+            <span class="flex-1 min-w-0"><span class="block truncate">${escapeHtml(d.name)}</span>${d.note ? `<span class="block text-xs text-slate-500 truncate" title="${escapeHtml(d.note)}">📝 ${escapeHtml(d.note)}</span>` : ""}</span>
+            ${editable ? `<button type="button" class="btn btn-ghost btn-icon !w-10 !h-10 !min-h-[40px]" data-note="${escapeHtml(d.name)}" aria-label="หมายเหตุข้อมูลยาของ ${escapeHtml(d.name)}" title="หมายเหตุข้อมูลยาของ รพ. (แสดงในหน้าบันทึกการบริบาล)">📝</button>
+              <label class="flex items-center gap-2 text-xs font-semibold ${d.isHad ? "text-rose-700" : "text-slate-400"}"><span>HAD</span><button type="button" role="switch" class="switch" aria-checked="${d.isHad}" data-had="${escapeHtml(d.name)}" aria-label="สลับ HAD ของ ${escapeHtml(d.name)}"></button></label>
               <button type="button" class="btn btn-ghost btn-icon !w-10 !h-10 !min-h-[40px] text-rose-600" data-remove="${escapeHtml(d.name)}" aria-label="ลบ ${escapeHtml(d.name)}">✕</button>`
             : d.isHad ? `<span class="badge badge-had">HAD</span>` : ""}
           </li>`).join("") || `<li class="py-4 text-sm text-slate-500 text-center">${m.drugs.length ? "ไม่พบยาที่ค้นหา" : "ยังไม่มีรายการยา — กด Seed Default Master Data"}</li>`}
@@ -295,8 +297,30 @@ function onMasterClick(e) {
   if (!canManageMaster()) return;
   const rm = e.target.closest("[data-remove]");
   const had = e.target.closest("[data-had]");
+  const note = e.target.closest("[data-note]");
   if (rm) removeMasterItem(rm.dataset.remove);
   else if (had) toggleHad(had.dataset.had);
+  else if (note) editDrugNote(note.dataset.note);
+}
+/** หมายเหตุข้อมูลยาของ รพ. (ไม่เกิน 300 ตัวอักษร) — ว่าง = ลบหมายเหตุ */
+function editDrugNote(name) {
+  const cur = state.masterData.drugs.find((x) => x.name === name)?.note ?? "";
+  const m = openModal({
+    title: `📝 หมายเหตุข้อมูลยา: ${name}`,
+    subtitle: "แสดงให้เภสัชกรเห็นใต้ชื่อยาในหน้าบันทึกการบริบาล — เว้นว่างเพื่อลบ",
+    body: `<label class="field-label" for="dnText">หมายเหตุ <span class="font-normal text-slate-500">(ไม่เกิน 300 ตัวอักษร)</span></label>
+      <textarea id="dnText" class="field" rows="4" maxlength="300" placeholder="เช่น รพ.ใช้ขนาด ... · ยาขาด ใช้ ... แทน · ต้องขออนุมัติ ...">${escapeHtml(cur)}</textarea>`,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="dnSave">บันทึก</button>`,
+    guardDirty: true,
+  });
+  m.footer.querySelector("#dnSave").addEventListener("click", async () => {
+    const text = normalizeText(m.body.querySelector("#dnText").value, 300);
+    const next = structuredClone(state.masterData);
+    const d = next.drugs.find((x) => x.name === name);
+    if (!d) { m.close("gone"); return; }
+    if (text) d.note = text; else delete d.note;
+    if (await persistMaster(next, text ? `บันทึกหมายเหตุของ ${name} แล้ว` : `ลบหมายเหตุของ ${name} แล้ว`)) m.close("saved");
+  });
 }
 
 async function persistMaster(next, okMsg) {

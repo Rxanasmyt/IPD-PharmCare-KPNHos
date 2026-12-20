@@ -8,7 +8,10 @@ import { labTrend } from "../js/lab-trend.js";
 import { findDdiPairs } from "../js/ddi.js";
 import { renalDoseFor } from "../js/renal-dose.js";
 import { consistencyIssues } from "../js/consistency.js";
-import { DRP, INT, RISK, DRP_COMMON_CASES, DRP_DETAIL_FORMS } from "../js/constants.js";
+import { DRP, INT, RISK, DRP_COMMON_CASES, DRP_DETAIL_FORMS, DRP_WIZARD, SOAP_TEMPLATES } from "../js/constants.js";
+import { clinicalRuleIssues, labValue } from "../js/clinical-rules.js";
+import { drugKnowledgeFor, maxDailyFor } from "../js/drug-knowledge.js";
+import { similarCases, drugProblemStats } from "../js/similar-cases.js";
 
 const DRUGS = ["Vancomycin", "Warfarin", "Enoxaparin", "Ceftriaxone", "Meropenem", "Omeprazole", "Metformin", "Simvastatin", "Ciprofloxacin",
   "Amoxicillin", "Paracetamol", "Tramadol", "Furosemide", "Spironolactone", "Enalapril", "Potassium chloride inj.", "Insulin RI",
@@ -224,6 +227,76 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
     for (const i of c.ints) if (!INT[i]) bad.push(`int ${i}`);
   }
   check("common cases: ตัวเลือกถูกต้อง", !bad.length, bad.join(", "));
+}
+
+/* กฎทางคลินิก */
+{
+  const base = { drpCategories: [], interventions: [], riskTags: [] };
+  const rules = (v, o) => clinicalRuleIssues({ ...base, ...v }, o);
+  const r1 = rules({ drugName: "Metformin", crcl: 25, clinicalValues: "K 6.2, INR 5.5" }, { drugs: ["Spironolactone", "Warfarin"] });
+  check("rule: metformin eGFR 25 ห้ามใช้", r1.some((x) => x.rule === "renal" && x.level === "high" && x.suggest === "SELECTION"), JSON.stringify(r1.map((x) => x.rule)));
+  check("rule: INR 5.5 + warfarin = high", r1.some((x) => x.rule === "inr" && x.level === "high"));
+  check("rule: K 6.2 + spironolactone", r1.some((x) => x.rule === "k-high" && x.suggest === "ADR"));
+  check("rule: high มาก่อน warn", r1.findIndex((x) => x.level === "warn") === -1 || r1.findIndex((x) => x.level === "warn") > r1.map((x) => x.level).lastIndexOf("high"));
+  check("rule: เลือก DRP แล้วไม่เตือน", !rules({ drugName: "Metformin", crcl: 25, drpCategories: [DRP.SELECTION] }).some((x) => x.rule === "renal"));
+  check("rule: เลือกการจัดการแล้วไม่เตือน", !rules({ drugName: "Warfarin", clinicalValues: "INR 4", interventions: [INT.STOP] }).some((x) => x.rule === "inr"));
+  const r2 = rules({ drugName: "Paracetamol", riskTags: [RISK.PREG, RISK.NG, RISK.GERI], drpDetails: { ROUTE: { current: "1 g q4h" } } }, { drugs: ["Enalapril", "Omeprazole", "Diazepam", "Esomeprazole", "Morphine"] });
+  const has = (r) => r2.some((x) => x.rule === r);
+  check("rule: ตั้งครรภ์ + ACEI", has("preg"));
+  check("rule: สายยาง + PPI", has("crush"));
+  check("rule: Beers benzo", has("beers"));
+  check("rule: ขนาดสูงสุด paracetamol", r2.some((x) => x.rule === "max" && /6,000/.test(x.msg)), JSON.stringify(r2.filter((x) => x.rule === "max")));
+  check("rule: DDI opioid + benzo", has("ddi"));
+  check("rule: PPI ซ้ำซ้อน", has("dup"));
+  check("rule: ไม่มีข้อมูล → ว่าง", rules({ drugName: "Paracetamol" }).length === 0);
+  check("rule: อ่านค่าแล็บ", labValue("SCr 1.2, K 5.8 mEq/L", ["k"]) === 5.8);
+  check("rule: ไม่สับสน K กับ Kcal", labValue("อาหาร 1500 Kcal", ["k"]) == null);
+}
+
+/* ฐานความรู้ยา */
+{
+  const kinds = (names, o) => drugKnowledgeFor(names, o).map((g) => g.kind);
+  check("kb: Beers เฉพาะผู้สูงอายุ", kinds(["Diazepam"], { geri: true }).includes("beers") && !kinds(["Diazepam"], {}).includes("beers"));
+  check("kb: ตั้งครรภ์", kinds(["Enalapril"], { preg: true }).includes("preg"));
+  check("kb: ตับ", kinds(["Simvastatin"], { hepatic: true }).includes("hepatic"));
+  check("kb: ห้ามบด", kinds(["Omeprazole"], { ng: true }).includes("crush"));
+  check("kb: หมายเหตุของ รพ.", kinds(["Vancomycin"], { masterDrugs: [{ name: "Vancomycin", note: "สั่งโดย ID" }] }).includes("hosp"));
+  check("kb: ขนาดสูงสุด paracetamol 4 g", maxDailyFor("Paracetamol 500 mg")?.max === 4000, JSON.stringify(maxDailyFor("Paracetamol 500 mg")));
+}
+
+/* เคสคล้ายกันของทีม */
+{
+  const OD = DRP.OVERDOSE;
+  const logs = [
+    { id: "a", drugName: "Vancomycin", drpCategories: [OD], interventions: [INT.LAB], outcomeStatus: "Rejected", serviceDate: "2026-12-01" },
+    { id: "b", drugName: "Vancomycin 1 g inj", drpCategories: [OD], interventions: [INT.DOSE_ADJ], outcomeStatus: "Accepted", clinicalOutcome: "Improved", serviceDate: "2026-11-01" },
+    { id: "c", drugName: "Vancomycin", drpCategories: [OD], interventions: [], outcomeStatus: "Accepted", serviceDate: "2026-12-02" },
+    { id: "d", drugName: "Vancomycin", drpCategories: [OD], interventions: [INT.DOSE_ADJ], outcomeStatus: "Pending", serviceDate: "2026-12-03" },
+    { id: "e", drugName: "Meropenem", drpCategories: [OD], interventions: [INT.DOSE_ADJ], outcomeStatus: "Accepted", serviceDate: "2026-12-03" },
+  ];
+  const s = similarCases(logs, { drug: "Vancomycin", drp: OD });
+  check("similar: ได้ผลดีขึ้นก่อน", s[0]?.id === "b", JSON.stringify(s.map((x) => x.id)));
+  check("similar: ตัดเคสรอผล/ไม่มีการจัดการ/ยาอื่น", s.every((x) => ["a", "b"].includes(x.id)));
+  check("similar: ตัดเคสที่กำลังแก้", !similarCases(logs, { drug: "Vancomycin", drp: OD, excludeId: "b" }).some((x) => x.id === "b"));
+  const st = drugProblemStats(logs, "Vancomycin");
+  check("stats: นับ DRP ของยา", st[0]?.key === "OVERDOSE" && st[0]?.n >= 3, JSON.stringify(st));
+}
+
+/* ตัวช่วยถามทีละขั้น + แม่แบบ SOAP: ค่าตรงกับแบบฟอร์ม */
+{
+  const bad = [];
+  for (const [k, w] of Object.entries(DRP_WIZARD)) {
+    if (!DRP[k]) bad.push(`wiz ${k}`);
+    for (const st of w.steps) for (const o of st.opts) {
+      for (const i of o.ints ?? []) if (!INT[i]) bad.push(`wiz ${k} int ${i}`);
+      for (const [f, v] of Object.entries(o.det ?? {})) {
+        const fd = DRP_DETAIL_FORMS[k]?.fields.find((x) => x.id === f);
+        if (!fd) bad.push(`wiz ${k}.${f}`); else if (fd.options) for (const x of [].concat(v)) if (!fd.options.includes(x)) bad.push(`wiz ${k}.${f}=${x}`);
+      }
+    }
+  }
+  for (const [k, t] of Object.entries(SOAP_TEMPLATES)) if (!DRP[k] || !t.S || !t.O || !t.A || !t.P) bad.push(`soap ${k}`);
+  check("wizard/SOAP templates: ตัวเลือกถูกต้อง", !bad.length, bad.join(", "));
 }
 
 console.log(`\n${fail ? "❌" : "✅"} SOAP parse: ผ่าน ${pass}/${pass + fail}`);

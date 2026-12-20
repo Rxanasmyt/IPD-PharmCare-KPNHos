@@ -1671,3 +1671,82 @@ body:has(#appShell[hidden]) .to-top, body.presentation-mode .to-top, body.report
 .wiz-ints { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; font-size: .85rem; }
 .wiz-note { font-size: .85rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .6rem; padding: .45rem .6rem; }
 .soap-tpl { margin-top: .5rem; }
+
+/* =====================================================================
+ * UX v4 — ฟอร์มบันทึกเร็วขึ้นบนมือถือ + โหมดลื่นสำหรับเครื่องสเปกต่ำ
+ * (ใช้แค่ transform/opacity ให้ลื่นบนเครื่องเก่า · ปิดเองเมื่อ prefers-reduced-motion หรือ html.lite)
+ * ===================================================================== */
+
+/* คลื่นสัมผัสเมื่อแตะ (ui-motion.js ใส่ <span class="rpl"> ชั่วคราว) */
+.rpl-host { position: relative; }
+.rpl { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: 0; }
+.rpl::before {
+  content: ""; position: absolute; left: var(--rx); top: var(--ry); width: var(--rs); height: var(--rs); margin: calc(var(--rs) / -2) 0 0 calc(var(--rs) / -2);
+  border-radius: 50%; background: currentColor; opacity: .16; transform: scale(0); animation: rplGo .5s var(--ease-out-expo) forwards;
+}
+@keyframes rplGo { to { transform: scale(1); opacity: 0; } }
+
+/* แถวชิปยาว (แม่แบบ SOAP · ยาที่ใช้บ่อย) → แถวเดียวเลื่อนซ้าย–ขวาบนมือถือ ไม่ดันฟอร์มให้ยาว */
+@media (max-width: 767px) {
+  .chip-scroll {
+    flex-wrap: nowrap !important; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none;
+    padding: 2px 18px 4px 1px; margin-right: -2px;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+  }
+  .chip-scroll::-webkit-scrollbar { display: none; }
+  .chip-scroll > * { flex: none; scroll-snap-align: start; white-space: nowrap; }
+}
+
+/* แถบลอย: ปุ่ม AN + แถบกระโดดไปแต่ละส่วน */
+.ql-ctx-bar { flex-direction: column; align-items: center; gap: .3rem; }
+.ql-secnav {
+  pointer-events: auto; display: flex; gap: .25rem; max-width: min(40rem, 100%); padding: .2rem; border-radius: 999px; overflow-x: auto; scrollbar-width: none;
+  background: rgba(255, 255, 255, .96); border: 1px solid #e2e8f0; box-shadow: 0 10px 24px -16px rgba(10, 60, 60, .5);
+}
+.ql-secnav::-webkit-scrollbar { display: none; }
+.ql-ctx-bar:not(.is-shown) .ql-secnav { pointer-events: none; }
+.ql-secnav button {
+  position: relative; flex: none; min-height: 30px; padding: .15rem .7rem; border-radius: 999px; font-size: .74rem; font-weight: 700; color: #64748b;
+  transition: background-color .2s var(--ease-snappy), color .15s ease-out;
+}
+.ql-secnav button.is-done { color: #047857; }
+.ql-secnav button.is-done::before { content: "✓ "; }
+.ql-secnav button.is-cur { background: var(--c-primary); color: #fff; }
+.ql-secnav button:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 1px; }
+@media (hover: hover) { .ql-secnav button:not(.is-cur):hover { background: #f1f5f9; } }
+
+/* กดบันทึกแต่ยังขาดช่องบังคับ → ปุ่มส่ายสั้น ๆ */
+@keyframes nudge { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.btn.nudge { animation: nudge .42s var(--ease-snappy); }
+
+/* แบบฟอร์มรายละเอียด DRP ที่เพิ่งเลือก → เลื่อนเข้ามานุ่ม ๆ (ไม่กระพริบทุกครั้งที่วาดใหม่) */
+@keyframes detIn { from { opacity: 0; transform: translateY(-6px) scale(.99); } to { opacity: 1; transform: none; } }
+.drp-detail.is-new { animation: detIn .28s var(--ease-out-expo) both; }
+
+/* หัวข้อพับ/กาง (<details>) ในฟอร์มบันทึก → ขยายนุ่ม ๆ (เบราว์เซอร์ใหม่) */
+@supports (interpolate-size: allow-keywords) {
+  #quickLogFields { interpolate-size: allow-keywords; }
+  #quickLogFields details::details-content { block-size: 0; overflow: clip; transition: block-size .26s var(--ease-out-expo), content-visibility .26s allow-discrete; }
+  #quickLogFields details[open]::details-content { block-size: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpl { display: none; }
+  .btn.nudge, .drp-detail.is-new { animation: none; }
+  #quickLogFields details::details-content { transition: none; }
+}
+
+/* โหมดลื่น (html.lite): ไม่มีเบลอ/เงาหนัก/แอนิเมชัน — ตัวหมุนโหลดยังหมุนอยู่ */
+html.lite *:not(.spinner), html.lite *:not(.spinner)::before, html.lite *:not(.spinner)::after {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important;
+  transition-duration: .01ms !important; scroll-behavior: auto !important;
+}
+html.lite * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.lite #appHeader, html.lite .action-bar, html.lite #tabNav, html.lite .ql-secnav, html.lite .ql-ctx-btn { background: #fff !important; }
+html.lite .toast { background: #0f172a; }
+html.lite .toast-success { background: #0a5a57; }
+html.lite .toast-error { background: #9f1239; }
+html.lite .toast-warn { background: #92400e; }
+html.lite .card, html.lite .kpi-card, html.lite #tabNav, html.lite .modal-panel { box-shadow: 0 1px 2px rgba(15, 23, 42, .08) !important; }
+html.lite .card::after { display: none; }
+html.lite .rpl { display: none; }

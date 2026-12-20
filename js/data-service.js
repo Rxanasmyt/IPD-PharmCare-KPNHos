@@ -91,7 +91,11 @@ export function normalizeSoap(id, data = {}, pending = false) {
 export function normalizeMaster(data) {
   const d = obj(data);
   const drugs = arr(d.drugs)
-    .map((x) => (typeof x === "string" ? { name: x, isHad: false } : { name: str(x?.name).trim(), isHad: bool(x?.isHad) }))
+    .map((x) => {
+      if (typeof x === "string") return { name: x, isHad: false };
+      const note = str(x?.note).replace(/\s+/g, " ").trim().slice(0, 300); // หมายเหตุข้อมูลยาของ รพ. (แสดงในหน้าบันทึก)
+      return { name: str(x?.name).trim(), isHad: bool(x?.isHad), ...(note ? { note } : {}) };
+    })
     .filter((x) => x.name);
   return {
     wards: uniq(arr(d.wards).map(String)),

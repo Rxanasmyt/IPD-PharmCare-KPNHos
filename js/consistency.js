@@ -12,7 +12,7 @@ const low = (x) => str(x).toLowerCase();
 const LEVEL_RANK = { Contraindicated: 4, Major: 3, Moderate: 2, Minor: 1 };
 
 /** ครั้งต่อวัน จากความถี่ (q8h = 3, bid = 2 …) — ไม่ทราบ = null */
-function perDay(t) {
+export function perDay(t) {
   const s = low(t);
   const q = /\bq\s*(\d+(?:\.\d+)?)\s*(?:h|hr|ชม)/.exec(s);
   if (q) return 24 / Number(q[1]);
@@ -24,7 +24,7 @@ function perDay(t) {
   return null;
 }
 /** ปริมาณยาต่อครั้ง (mg) — ไม่ทราบ = null */
-function amountMg(t) {
+export function amountMg(t) {
   const m = /(\d+(?:\.\d+)?)\s*(mcg|µg|mg|g)(?![a-z])/i.exec(str(t));
   if (!m) return null;
   const n = Number(m[1]), u = m[2].toLowerCase();

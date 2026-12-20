@@ -66,6 +66,21 @@ export const DDI_PAIRS = [
   { a: /doxycycline|tetracycline/, b: CATION, level: "Moderate", effect: "ลดการดูดซึมยาปฏิชีวนะ (จับกับประจุบวก)", manage: [SPACE] },
   { a: /levothyroxine|thyroxine/, b: CATION, level: "Moderate", effect: "ลดการดูดซึม levothyroxine", manage: [SPACE] },
   { a: /rifampicin|rifampin/, b: /efavirenz|nevirapine|lopinavir|ritonavir|dolutegravir/, level: "Major", effect: "ลดระดับยาต้านไวรัส", manage: [DOSE, STOP] },
+  // เพิ่มเติม
+  { a: /ciprofloxacin/, b: /tizanidine/, level: "Contraindicated", effect: "เพิ่มระดับ tizanidine มาก ความดันต่ำ ง่วงซึมรุนแรง", manage: [STOP] },
+  { a: /domperidone/, b: /ketoconazole|itraconazole|voriconazole|clarithromycin|erythromycin/, level: "Contraindicated", effect: "เพิ่มระดับ domperidone (ยับยั้ง CYP3A4) เสี่ยง QT prolongation", manage: [STOP] },
+  { a: /colchicine/, b: /ketoconazole|itraconazole|voriconazole|verapamil|diltiazem|cyclosporin/, level: "Major", effect: "เพิ่มระดับ colchicine (CYP3A4/P-gp) เสี่ยงพิษ", manage: [DOSE, MON] },
+  { a: /rifampicin|rifampin/, b: /voriconazole|itraconazole|ketoconazole/, level: "Contraindicated", effect: "ลดระดับยาต้านเชื้อรามาก (เหนี่ยวนำเอนไซม์)", manage: [STOP] },
+  { a: /morphine|fentanyl|tramadol|codeine|oxycodone|pethidine|methadone/, b: /diazepam|lorazepam|midazolam|alprazolam|clonazepam|phenobarb/, level: "Major", effect: "กดการหายใจ/ง่วงซึมรุนแรง (opioid + benzodiazepine)", manage: [DOSE, MON] },
+  { a: /enalapril|lisinopril|captopril|ramipril|perindopril/, b: /losartan|valsartan|candesartan|irbesartan|telmisartan/, level: "Major", effect: "ใช้ ACEI ร่วม ARB: เสี่ยง K สูง ไตวายเฉียบพลัน ความดันต่ำ (ไม่มีประโยชน์เพิ่ม)", manage: [STOP] },
+  { a: /metoclopramide/, b: /levodopa|haloperidol|risperidone|olanzapine|quetiapine/, level: "Major", effect: "ต้านฤทธิ์ dopamine / เพิ่มอาการ extrapyramidal", manage: [STOP, MON] },
+  { a: /aspirin/, b: NSAID, level: "Moderate", effect: "เสี่ยงเลือดออกในทางเดินอาหาร; ibuprofen ลดฤทธิ์ต้านเกล็ดเลือดของ aspirin", manage: [SPACE, MON] },
+  { a: SSRI_TCA, b: new RegExp(`${NSAID.source}|aspirin|clopidogrel|warfarin|orfarin`), level: "Moderate", effect: "เสี่ยงเลือดออกเพิ่มขึ้น (SSRI ลด serotonin ในเกล็ดเลือด)", manage: [MON] },
+  { a: /enoxaparin|heparin|rivaroxaban|apixaban|dabigatran/, b: /aspirin|clopidogrel|ticagrelor/, level: "Moderate", effect: "เสี่ยงเลือดออกเพิ่มขึ้น", manage: [MON] },
+  { a: /vancomycin/, b: /gentamicin|amikacin|tobramycin|amphotericin/, level: "Major", effect: "เพิ่มพิษต่อไต (และหู)", manage: [MON] },
+  { a: /vancomycin/, b: /piperacillin|tazocin|pip\/?tazo/, level: "Moderate", effect: "เพิ่มความเสี่ยงไตวายเฉียบพลัน", manage: [MON] },
+  { a: /furosemide/, b: /gentamicin|amikacin|tobramycin/, level: "Moderate", effect: "เพิ่มพิษต่อหู/ไต", manage: [MON] },
+  { a: /ceftriaxone/, b: /calcium gluconate|calcium chloride/, level: "Major", effect: "ตะกอน ceftriaxone-calcium: ทารกแรกเกิดห้ามให้ร่วมกัน; ผู้ใหญ่ห้ามให้ในสายเดียวกันพร้อมกัน", manage: [SPACE] },
 ];
 
 /**

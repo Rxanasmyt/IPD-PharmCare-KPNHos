@@ -55,8 +55,9 @@ export function dailyMg(t) {
  * @returns {{msg: string, at: string, level: "high"|"warn", rule: string, detail?: [string, string]}[]}
  */
 export function clinicalRuleIssues(v = {}, opt = {}) {
-  const drps = new Set(v.drpCategories ?? []), ints = new Set(v.interventions ?? []), risks = new Set(v.riskTags ?? []);
-  const det = v.drpDetails ?? {};
+  const list = (x) => (Array.isArray(x) ? x : []);
+  const drps = new Set(list(v.drpCategories)), ints = new Set(list(v.interventions)), risks = new Set(list(v.riskTags));
+  const det = v.drpDetails && typeof v.drpDetails === "object" ? v.drpDetails : {};
   const main = str(v.drugName);
   const drugs = [...new Set([main, ...(opt.drugs ?? [])].map(str).filter(Boolean))];
   const lows = drugs.map(low);

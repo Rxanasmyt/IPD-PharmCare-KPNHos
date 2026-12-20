@@ -35,6 +35,7 @@ export function haptic(kind = "tap") {
   try { navigator.vibrate?.(p); } catch { /* ไม่รองรับการสั่น */ }
 }
 
+const lifted = new WeakSet();
 function ripple(e) {
   if (e.button > 0 || reduced() || document.documentElement.classList.contains("lite")) return;
   const host = e.target.closest?.(RIPPLE_SEL);
@@ -48,9 +49,14 @@ function ripple(e) {
   fx.style.setProperty("--rx", `${e.clientX - r.left}px`);
   fx.style.setProperty("--ry", `${e.clientY - r.top}px`);
   fx.style.setProperty("--rs", `${size}px`);
-  if (getComputedStyle(host).position === "static") host.classList.add("rpl-host");
+  // position: relative ชั่วคราวเท่านั้น — ไม่เปลี่ยนตำแหน่งอ้างอิงของป้าย/ไอคอนในปุ่มถาวร (แตะรัว ๆ ก็คืนค่าเมื่อคลื่นสุดท้ายจบ)
+  if (lifted.has(host) || getComputedStyle(host).position === "static") { lifted.add(host); host.classList.add("rpl-host"); }
   host.appendChild(fx);
-  const done = () => fx.remove();
+  let gone = false;
+  const done = () => {
+    if (gone) return; gone = true; fx.remove();
+    if (lifted.has(host) && !host.querySelector(".rpl")) { host.classList.remove("rpl-host"); lifted.delete(host); }
+  };
   fx.addEventListener("animationend", done, { once: true });
   setTimeout(done, 700); // กันค้างถ้าแอนิเมชันไม่จบ
 }

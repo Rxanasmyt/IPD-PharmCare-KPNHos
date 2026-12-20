@@ -14,6 +14,7 @@ import {
   getActivePharmacist, setActivePharmacist,
 } from "./state.js";
 import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
+import "./ui-motion.js"; // โหมดลื่นสำหรับเครื่องสเปกต่ำ + คลื่นสัมผัสเมื่อแตะ
 import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, formatServiceDate, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
 import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice, changeOwnPassword, signUp } from "./auth-rbac.js";
 import { subscribeLogs, subscribePendingLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow } from "./data-service.js";

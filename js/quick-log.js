@@ -38,6 +38,7 @@ import { consistencyIssues } from "./consistency.js";
 import { prefillDetails, labsOf } from "./detail-prefill.js";
 import { drugKnowledgeFor, KB_DISCLAIMER } from "./drug-knowledge.js";
 import { clinicalRuleIssues, labValue } from "./clinical-rules.js";
+import { haptic } from "./ui-motion.js";
 import { drugProblemStats, similarCases } from "./similar-cases.js";
 import { labTrend } from "./lab-trend.js";
 import { getAllowedWards, isWardAllowed, isActive, canQuickResolve } from "./auth-rbac.js";
@@ -295,7 +296,7 @@ export function createLogForm(root, opts = {}) {
             <span id="${p}-xdrugs" class="contents"></span>
             <button type="button" id="${p}-xdrug-add" class="snippet-chip" title="ยาหลายตัวที่มีปัญหา/การจัดการเดียวกัน — ระบบจะบันทึกแยกยาละ 1 รายการ">＋ เพิ่มยาอื่น (ปัญหาเดียวกัน)</button>
           </div>` : ""}
-          ${presets ? `<div id="${p}-fav" class="flex flex-wrap items-center gap-1.5 mt-2"></div>` : ""}
+          ${presets ? `<div id="${p}-fav" class="chip-scroll flex flex-wrap items-center gap-1.5 mt-2"></div>` : ""}
           <div id="${p}-techsug" class="flex flex-wrap gap-1.5 mt-2" hidden></div>
         </div>
         <div>
@@ -865,10 +866,11 @@ export function createLogForm(root, opts = {}) {
     const sig = keys.join(",");
     const changed = prefill(keys);
     if (!force && sig === detailsKey) { if (changed.length) patchDetails(changed); refreshMemo(); refreshSimilar(); return; }
+    const before = new Set(String(detailsKey || "").split(","));
     detailsKey = sig;
     el.drpDet.innerHTML = keys.map((key) => {
       const form = DRP_DETAIL_FORMS[key];
-      return `<div class="drp-detail${form.activity ? " is-activity" : ""}" data-detail="${key}">
+      return `<div class="drp-detail${form.activity ? " is-activity" : ""}${before.has(key) ? "" : " is-new"}" data-detail="${key}">
         <p class="drp-detail-title">📝 ${escapeHtml(form.title)} <span class="font-normal text-slate-400">(ไม่บังคับ)</span></p>
         ${DRP_WIZARD[key] ? `<div class="det-wiz-row"><button type="button" class="snippet-chip det-wiz" data-wiz="${key}">🧭 ถามทีละขั้น</button><span class="det-wiz-hint">ตอบ 2–4 ข้อ ระบบเติมรายละเอียด การจัดการ และรายละเอียดสั้น ๆ ให้</span></div>` : ""}
         ${casesHtml(key)}
@@ -1734,7 +1736,7 @@ export function createLogForm(root, opts = {}) {
           <textarea id="${p}-soap-${k.id}" class="se-input soap-input" data-soap="${k.id}" rows="2" maxlength="3000" spellcheck="false" placeholder="${escapeHtml(k.ph)}"></textarea>
         </div>`).join("")}
       </div>
-      <div class="soap-tpl tpl-row" role="group" aria-label="แม่แบบ SOAP ตาม DRP"><span class="tpl-label">🧾 แม่แบบ SOAP:</span>${DRP_CATEGORIES.filter((d) => SOAP_TEMPLATES[d.key]).map((d) => `<button type="button" class="snippet-chip snippet-tpl" data-soap-tpl="${d.key}" title="เติมช่อง S/O/A/P ที่ยังว่าง (A/P ที่มีข้อความแล้วจะต่อท้าย)">＋ ${escapeHtml(d.short)}</button>`).join("")}</div>
+      <div class="soap-tpl tpl-row chip-scroll" role="group" aria-label="แม่แบบ SOAP ตาม DRP"><span class="tpl-label">🧾 แม่แบบ SOAP:</span>${DRP_CATEGORIES.filter((d) => SOAP_TEMPLATES[d.key]).map((d) => `<button type="button" class="snippet-chip snippet-tpl" data-soap-tpl="${d.key}" title="เติมช่อง S/O/A/P ที่ยังว่าง (A/P ที่มีข้อความแล้วจะต่อท้าย)">＋ ${escapeHtml(d.short)}</button>`).join("")}</div>
       <div class="soap-foot">
         <div class="soap-follow">
           <label class="soap-follow-lab" for="${p}-soap-follow">📅 นัดติดตาม</label>
@@ -2287,7 +2289,7 @@ export function init(appCtx) {
       if (state.activeTab !== "log") return;
       const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
       const out = ctxSec.getBoundingClientRect().bottom < hdr + 4;
-      if (out !== ctxOut) { ctxOut = out; updateCtxBar(); }
+      if (out !== ctxOut) { ctxOut = out; updateCtxBar(); } else if (ctxOut) markCtxCur();
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(check); };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -2295,6 +2297,15 @@ export function init(appCtx) {
     fields.addEventListener("click", onScroll); // สลับขั้นในโหมดทีละขั้น
   }
   document.getElementById("qlCtxBar").addEventListener("click", (e) => {
+    const j = e.target.closest("[data-jump]");
+    if (j) {
+      const sec = fields.querySelector(`[data-sec="${j.dataset.jump}"]`);
+      if (!sec) return;
+      const top = document.getElementById("qlCtxBar").getBoundingClientRect().bottom || 0;
+      window.scrollTo({ top: Math.max(0, sec.getBoundingClientRect().top + window.scrollY - top - 8), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      haptic("tap");
+      return;
+    }
     if (!e.target.closest(".ql-ctx-btn") || !ctxSec) return;
     if (stepper.on) goStep(1, { scroll: false });
     const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
@@ -2454,6 +2465,20 @@ function requiredStatus() {
   return requiredStatusOf(form.read(), form.el);
 }
 let ctxOut = false;
+let ctxCur = "";
+/** ส่วนของฟอร์มสำหรับแถบกระโดด (ข้ามส่วนที่ซ่อนอยู่ เช่น เทคนิคพิเศษ) */
+const SEC_NAV = [["ctx", "ผู้ป่วย"], ["drug", "ยา"], ["tech", "เทคนิค"], ["drp", "DRP"], ["out", "ผลลัพธ์"]];
+function secNavItems() {
+  const root = document.getElementById("quickLogFields");
+  return SEC_NAV.map(([k, label]) => ({ k, label, sec: root?.querySelector(`[data-sec="${k}"]`) })).filter((x) => x.sec && !x.sec.hidden);
+}
+/** ส่วนที่กำลังอ่านอยู่ = ส่วนสุดท้ายที่หัวการ์ดเลื่อนพ้นแถบลอยแล้ว */
+function currentSec(items = secNavItems()) {
+  const line = (document.getElementById("qlCtxBar")?.getBoundingClientRect().bottom || 0) + 24;
+  let cur = items[0]?.k ?? "";
+  for (const x of items) if (x.sec.getBoundingClientRect().top <= line) cur = x.k;
+  return cur;
+}
 function updateCtxBar() {
   const bar = document.getElementById("qlCtxBar");
   if (!bar || !form) return;
@@ -2461,17 +2486,35 @@ function updateCtxBar() {
   const drugs = form.drugList();
   const show = ctxOut && !!state.user && state.activeTab === "log" && !!(v.an || drugs.length);
   if (show) {
-    const key = [v.an, v.ward, ...drugs].join("|");
+    // แถบกระโดดไปแต่ละส่วน (โหมดเลื่อนยาว) — ✓ = ส่วนนั้นครบแล้ว · สีเข้ม = ส่วนที่กำลังดู
+    const items = stepper.on ? [] : secNavItems();
+    const navKey = items.map((x) => `${x.k}${x.sec.classList.contains("is-done") ? "1" : "0"}`).join(",");
+    const key = [v.an, v.ward, ...drugs, navKey].join("|");
     if (bar.dataset.key !== key) {
       bar.dataset.key = key;
-      bar.innerHTML = `<button type="button" class="ql-ctx-btn" title="แตะเพื่อกลับไปดู/แก้ข้อมูลผู้ป่วย"><span aria-hidden="true">📌</span><span class="ql-ctx-txt"><b>AN ${escapeHtml(v.an || "—")}</b>${v.ward ? ` · ${escapeHtml(v.ward)}` : ""}${drugs.length ? ` · 💊 ${escapeHtml(drugs.join(", "))}` : ""}</span></button>`;
+      bar.innerHTML = `<button type="button" class="ql-ctx-btn" title="แตะเพื่อกลับไปดู/แก้ข้อมูลผู้ป่วย"><span aria-hidden="true">📌</span><span class="ql-ctx-txt"><b>AN ${escapeHtml(v.an || "—")}</b>${v.ward ? ` · ${escapeHtml(v.ward)}` : ""}${drugs.length ? ` · 💊 ${escapeHtml(drugs.join(", "))}` : ""}</span></button>`
+        + (items.length ? `<nav class="ql-secnav" aria-label="ไปยังส่วนของฟอร์ม">${items.map((x) => `<button type="button" data-jump="${x.k}" class="${x.sec.classList.contains("is-done") ? "is-done" : ""}">${x.label}</button>`).join("")}</nav>` : "");
+      bar.dataset.cur = "";
     }
+    markCtxCur(bar);
     const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
     bar.style.setProperty("--ctx-top", `${Math.max(0, Math.round(hdr))}px`);
   }
   bar.classList.toggle("is-shown", show);
   bar.setAttribute("aria-hidden", String(!show));
   bar.inert = !show;
+}
+function markCtxCur(bar = document.getElementById("qlCtxBar")) {
+  const nav = bar?.querySelector(".ql-secnav");
+  if (!nav) return;
+  ctxCur = currentSec();
+  if (bar.dataset.cur === ctxCur) return;
+  bar.dataset.cur = ctxCur;
+  nav.querySelectorAll("[data-jump]").forEach((b) => {
+    const on = b.dataset.jump === ctxCur;
+    b.classList.toggle("is-cur", on);
+    if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  });
 }
 function updateProgress() {
   const btn = document.getElementById("qlProgress");
@@ -2657,6 +2700,12 @@ function focusFirstMissing() {
   jumpTo(miss.node);
 }
 /** เลื่อนไปยังช่อง + กะพริบกรอบให้สายตาหาเจอทันที */
+/** ส่ายปุ่มสั้น ๆ บอกว่ายังบันทึกไม่ได้ (ปิดเองเมื่อผู้ใช้ตั้งค่าลดการเคลื่อนไหว) */
+function nudge(btn) {
+  if (!btn) return;
+  btn.classList.remove("nudge"); void btn.offsetWidth; btn.classList.add("nudge");
+  setTimeout(() => btn.classList.remove("nudge"), 500);
+}
 function jumpTo(node) {
   if (!node) return;
   // ช่องที่อยู่ในส่วนที่พับไว้ (ค่าทางคลินิก & รายละเอียด) → เปิดส่วนนั้นก่อน
@@ -3076,6 +3125,7 @@ async function submit() {
     const v = form.validate();
     if (!v.ok) {
       toast(`กรุณาระบุ: ${v.errors.join(", ")}`, "warn");
+      nudge(primary); haptic("error");
       showStepOf(v.first);
       v.first?.scrollIntoView({ behavior: "smooth", block: "center" });
       if (v.first && ["INPUT", "SELECT", "TEXTAREA"].includes(v.first.tagName)) setTimeout(() => v.first.focus({ preventScroll: true }), 250);
@@ -3100,6 +3150,7 @@ async function submit() {
     const dupsP = findSameDayDuplicates(payload, form.drugList());
     const warns = sanityWarnings(payload);
     if (warns.length) {
+      haptic("warn");
       const go = await confirmDialog({
         title: "🔎 ตรวจสอบก่อนบันทึก",
         message: `${warns.map((w) => `• ${w.msg}`).join("\n")}\n\nบันทึกตามนี้เลย หรือกลับไปเพิ่มข้อมูล?`,

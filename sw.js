@@ -38,6 +38,7 @@ const APP_SHELL = [
   "./js/drug-knowledge.js",
   "./js/clinical-rules.js",
   "./js/similar-cases.js",
+  "./js/ui-motion.js",
   "./js/report.js",
   "./js/notify.js",
   "./js/history-handover.js",

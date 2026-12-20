@@ -18,6 +18,7 @@ import { $, $$, toast, openModal, confirmDialog, renderSegmented, renderChipGrou
 import { saveMasterData, seedMasterData, saveUserProfile, deleteUserDoc, updateOwnName, restoreFromBackup } from "./data-service.js";
 import { isAdmin, canManageMaster, sendReset } from "./auth-rbac.js";
 import { notifyPermission, isNotifyOn, setNotify, checkNow, pendingSummary } from "./notify.js";
+import { motionPref, setMotionPref, isLite, isLowEndDevice } from "./ui-motion.js";
 
 let ctx = {};
 let el = {};
@@ -653,6 +654,7 @@ function renderMe(root = el.me, pre = "s") {
       <dt class="text-slate-500">วอร์ด</dt><dd class="col-span-2">${escapeHtml(p.allowedWards?.length ? p.allowedWards.join(", ") : "ทุกวอร์ด")}</dd>
     </dl>`;
   renderNotify(root, pre);
+  renderMotion(root, pre);
   root.querySelector(`#${id("MeForm")}`).addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = normalizeText(root.querySelector(`#${id("MeName")}`).value, 120);
@@ -662,6 +664,28 @@ function renderMe(root = el.me, pre = "s") {
     try { const res = await updateOwnName(name); toast(res.status === "local" ? "บันทึกชื่อแล้ว (รอซิงค์)" : "บันทึกชื่อแล้ว", "success"); }
     catch (err) { toast(mapFirebaseError(err), "error"); }
     finally { unlock("me"); }
+  });
+}
+/* ---------- ความลื่นของการแสดงผล (เครื่องสเปกต่ำ) — เก็บในเครื่องนี้ ---------- */
+function renderMotion(root = el.me, pre = "s") {
+  const id = (k) => `${pre}${k}`;
+  const box = document.createElement("div");
+  box.className = "motion-box mt-3 pt-3 border-t border-slate-100 space-y-2";
+  const cur = motionPref();
+  const opts = [["auto", "อัตโนมัติ"], ["lite", "⚡ ลื่น (ลดเอฟเฟกต์)"], ["full", "✨ เต็ม"]];
+  box.innerHTML = `
+    <p id="${id("MotionLabel")}" class="text-sm font-semibold">🎞️ เอฟเฟกต์และแอนิเมชัน</p>
+    <div class="seg seg-wrap" role="group" aria-labelledby="${id("MotionLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-motion="${v}" aria-pressed="${v === cur}">${l}</button>`).join("")}</div>
+    <p class="text-xs text-slate-500">โหมด <b>ลื่น</b> ปิดพื้นหลังเบลอ เงา และแอนิเมชัน ช่วยให้เครื่องรุ่นเก่า/RAM น้อยตอบสนองเร็วขึ้น · <b>อัตโนมัติ</b> = ใช้โหมดลื่นเมื่อเครื่องมี RAM ≤ 2 GB, CPU ≤ 2 คอร์ หรือเปิดประหยัดอินเทอร์เน็ต${cur === "auto" ? ` (เครื่องนี้: ${isLowEndDevice() ? "ใช้โหมดลื่น" : "ใช้เอฟเฟกต์เต็ม"})` : ""} · ตั้งค่าเฉพาะเครื่องนี้</p>`;
+  root.appendChild(box);
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-motion]");
+    if (!b) return;
+    setMotionPref(b.dataset.motion);
+    toast(isLite() ? "ใช้โหมดลื่นแล้ว (ลดเอฟเฟกต์)" : "ใช้เอฟเฟกต์เต็มแล้ว", "success");
+    box.remove();
+    renderMotion(root, pre);
+    root.querySelector(`[data-motion="${b.dataset.motion}"]`)?.focus({ preventScroll: true });
   });
 }
 /* ---------- แจ้งเตือนเคสค้างติดตาม ---------- */

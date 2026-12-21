@@ -3,7 +3,7 @@
 // เพิ่มประโยคใหม่ที่เภสัชกรเขียนจริงได้ในตารางด้านล่าง — ถ้ามีการแก้คำสำคัญแล้วประโยคเดิมอ่านไม่ได้ ทดสอบนี้จะล้ม
 import { composeSoapNote } from "../js/utils.js";
 import { parseSmartEntry } from "../js/smart-entry.js";
-import { detailsFromSoap, naranjoFromSoap, recommendedDose, nccFromText, monitorResult } from "../js/soap-autofill.js";
+import { detailsFromSoap, naranjoFromSoap, recommendedDose, nccFromText, monitorResult, techFromSoap } from "../js/soap-autofill.js";
 import { prefillDetails, strengthOf, labsOf } from "../js/detail-prefill.js";
 import { labTrend } from "../js/lab-trend.js";
 import { findDdiPairs } from "../js/ddi.js";
@@ -345,6 +345,28 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
     [{ drugName: "Enoxaparin", drpCategories: [DRP.OVERDOSE], interventions: [], severityLevel: 2 }]);
   check("hosxp: severity line", /\n- ความรุนแรง: ระดับ 2/.test(note), note);
   check("hosxp: empty A heading has no dash", /\nA:\n- ปัญหา/.test(note) && !/A: -/.test(note), note);
+}
+
+// ── เทคนิคการใช้ยาเทคนิคพิเศษจาก SOAP ──
+{
+  const one = (soap, drugs = []) => techFromSoap(soap, { drugs });
+  const a = one({ subjective: "COPD ใช้ Seretide Evohaler", assessment: "ประเมินเทคนิคการพ่นยา: ไม่เขย่าหลอดยา ไม่กลั้นหายใจ กดพ่นกับหายใจเข้าไม่พร้อมกัน", plan: "สอนการพ่นยา หลังสอนสาธิตกลับได้ถูกต้องทุกขั้นตอน" }, ["Seretide Evohaler"]);
+  check("tech: MDI from drug", a.length === 1 && a[0].device === "PMDI" && a[0].product === "Seretide Evohaler", JSON.stringify(a));
+  check("tech: pre errors on right steps", a[0]?.pre.join(",") === ",N,,,,N,N,,,", a[0]?.pre.join(","));
+  check("tech: post all correct", a[0]?.post.every((v) => v === "Y"));
+  const b = one({ assessment: "ประเมินการใช้ Symbicort Turbuhaler ทำถูกต้องทุกขั้นตอน" }, ["Symbicort"]);
+  check("tech: all-correct before teaching", b[0]?.device === "TURBUHALER" && b[0].pre.every((v) => v === "Y") && b[0].post.every((v) => !v));
+  check("tech: med list only → nothing", !one({ objective: "On Berodual MDI, Symbicort", plan: "continue" }, ["Berodual", "Symbicort"]).length);
+  check("tech: nebule is not a device", !one({ plan: "Ventolin nebule q6h สอนเทคนิค" }, ["Ventolin"]).length);
+  const c = one({ assessment: "สอนใช้ปากกาอินซูลิน ผู้ป่วยไม่ค้างเข็ม ฉีดตำแหน่งเดิม ขั้นตอนอื่นทำได้ถูก" });
+  check("tech: insulin pen errors + rest OK", c[0]?.device === "INSULIN_PEN" && c[0].pre[5] === "N" && c[0].pre[8] === "N" && c[0].pre.filter((v) => v === "Y").length === 10, JSON.stringify(c));
+  check("tech: plain insulin needs device word", !one({ assessment: "สอนการฉีด insulin" }, ["Insulin"]).length);
+  const d = one({ objective: "Seretide Evohaler", assessment: "ใช้ยาพ่นกับ spacer สูดไม่แรง ไม่บ้วนปาก หลังสอนทำได้ถูกต้อง" }, ["Seretide Evohaler"]);
+  check("tech: spacer replaces MDI", d.length === 1 && d[0].device === "PMDI_SPACER" && d[0].pre[7] === "N" && d[0].post.every((v) => v === "Y"), JSON.stringify(d));
+  const e = one({ assessment: "ฉีด enoxaparin ไล่ฟองอากาศก่อนฉีด คลึงตำแหน่งที่ฉีด แนะนำวิธีฉีด" }, ["Enoxaparin"]);
+  check("tech: enoxaparin bubble/massage errors", e[0]?.device === "ENOXAPARIN" && e[0].pre[3] === "N" && e[0].pre[7] === "N" && e[0].pre.filter((v) => v === "N").length === 2, JSON.stringify(e));
+  const f = one({ assessment: "ประเมินเทคนิค Ellipta ไม่หายใจออกก่อนสูด" }, ["Trelegy Ellipta"]);
+  check("tech: Ellipta 'no shake' step not marked", f[0]?.device === "ELLIPTA" && f[0].pre[1] === "" && f[0].pre[2] === "N", JSON.stringify(f));
 }
 
 console.log(`\n${fail ? "❌" : "✅"} SOAP parse: ผ่าน ${pass}/${pass + fail}`);

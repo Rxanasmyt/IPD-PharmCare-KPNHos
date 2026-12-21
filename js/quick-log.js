@@ -31,7 +31,7 @@ import { createLog, createSoapNote, deleteLog, deleteSoapNote, fetchLogsByAn, re
 import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
-import { detailsFromSoap, recommendedDose } from "./soap-autofill.js";
+import { detailsFromSoap, recommendedDose, techFromSoap } from "./soap-autofill.js";
 import { soapTypos, soapConflicts, applyTypoFix } from "./soap-check.js";
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor, RENAL_DOSE_DISCLAIMER } from "./renal-dose.js";
@@ -2071,6 +2071,42 @@ export function createLogForm(root, opts = {}) {
       if (n) detailsKey = "\u0000";
       return n;
     }
+    /** เช็กลิสต์เทคนิคการใช้ยาเทคนิคพิเศษจาก SOAP: เปิดอุปกรณ์ที่พูดถึง + ตอบเฉพาะข้อที่ยังว่าง
+     *  (อุปกรณ์/ข้อที่ผู้ใช้เอาออกหรือล้างเองจะไม่ถูกเติมกลับ — เหมือน Naranjo) */
+    function applyTech(r) {
+      const list = techFromSoap(readSoap(), { drugs: r.drugs });
+      if (!list.length) return 0;
+      const seenDev = auto.techDev ?? (auto.techDev = new Set());
+      const seenCell = auto.techCell ?? (auto.techCell = new Set());
+      let n = 0;
+      for (const t of list) {
+        let c = techRec(t.device);
+        if (!c) {
+          if (seenDev.has(t.device) || model.techChecks.length >= MAX_TECH_CHECKS) continue;
+          c = techStash[t.device] ?? { device: t.device, product: "", pre: [], post: [] };
+          delete techStash[t.device];
+          model.techChecks.push(c); n++;
+        }
+        seenDev.add(t.device);
+        if (!str(c.product).trim() && t.product) c.product = t.product;
+        const len = TECH_BY_KEY[t.device].steps.length;
+        for (const ph of ["pre", "post"]) {
+          const cur = Array.from({ length: len }, (_, i) => arr(c[ph])[i] ?? "");
+          let changed = false;
+          t[ph].forEach((v, i) => {
+            const k = `${t.device}.${ph}.${i}`;
+            if (v && !cur[i] && !seenCell.has(k)) { cur[i] = v; changed = true; }
+            if (v) seenCell.add(k);
+          });
+          if (changed) { c[ph] = cur; n++; }
+        }
+      }
+      if (n) {
+        if (!model.riskTags.has(RISK.TECH)) model.riskTags.add(RISK.TECH);
+        renderTech(); techAuto();
+      }
+      return n;
+    }
     function applySoap() {
       const r = parse();
       const filled = [];
@@ -2132,6 +2168,7 @@ export function createLogForm(root, opts = {}) {
       // รายละเอียดของ DRP / กิจกรรมที่เลือกอยู่ (ขนาดยา, DDI, ADR, Med Rec, ให้คำปรึกษาก่อนจำหน่าย ฯลฯ) จากเนื้อหา SOAP
       const detN = applyDetails(r);
       if (detN) filled.push(el.drpDet);
+      if (applyTech(r)) filled.push(el.tech);
       r.detailFilled = auto.detDone?.size ?? 0;
       if (filled.length || r.drugs.length > 1) {
         detailsKey = "\u0000";

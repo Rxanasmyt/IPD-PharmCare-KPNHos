@@ -624,7 +624,7 @@ export const TECH_DEVICE_TIPS = Object.freeze({
   ],
 });
 /** เดาอุปกรณ์จากชื่อยา (ใช้แนะนำในฟอร์ม) → key หรือ "" */
-const TECH_GUESS = [
+export const TECH_GUESS = [
   [/ellipta|anoro|trelegy|relvar|incruse/i, "ELLIPTA"],
   [/accuhaler|diskus/i, "ACCUHALER"],
   [/turbuhaler|symbicort|bricanyl\s*turbo/i, "TURBUHALER"],

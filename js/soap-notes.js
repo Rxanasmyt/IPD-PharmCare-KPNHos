@@ -21,6 +21,8 @@ import {
 } from "./data-service.js";
 import { openAuditHistory } from "./audit-view.js";
 import { loadSoapDraft, saveSoapDraft } from "./prefs.js";
+import { soapTypos, applyTypoFix } from "./soap-check.js";
+import { drugCatalog } from "./formulary.js";
 import { canEditLog, canDeleteLog, canExport, getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
 
 const MAX_SOAP = 3000;
@@ -340,6 +342,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       <textarea id="so-${f.id}" class="field" rows="${f.rows}" maxlength="${MAX_SOAP}"></textarea>
       ${SOAP_SNIPPETS[f.id] ? `<div class="flex flex-wrap gap-1.5 mt-1.5">${SOAP_SNIPPETS[f.id].map((t) => `<button type="button" class="snippet-chip tabular-nums" data-snip="${escapeHtml(t)}" data-for="so-${f.id}">+ ${escapeHtml(t)}</button>`).join("")}</div>` : ""}
     </div>`).join("")}
+    <div id="soCheck" class="se-check" aria-live="polite" hidden></div>
     <div class="grid grid-cols-2 gap-3 items-end">
       <div>
         <label class="field-label" for="soFollow">วันนัดติดตาม <span class="font-normal text-slate-400">(ไม่บังคับ)</span></label>
@@ -413,6 +416,43 @@ export function openSoapForm({ note = null, preset = null } = {}) {
   body.addEventListener("input", persist);
   body.addEventListener("change", persist);
 
+  /* 🔎 ตรวจทาน SOAP: คำ/ชื่อยาที่อาจพิมพ์ผิด ค่าที่เป็นไปไม่ได้ คำซ้ำ — บอกช่อง S/O/A/P · ไม่แก้ข้อความเอง */
+  const ck = body.querySelector("#soCheck");
+  const ckIgnore = new Set();
+  let ckList = [], ckRaf = 0;
+  const ckCompute = () => soapTypos(Object.fromEntries(SOAP_FIELDS.map((x) => [x.id, f.text[x.id].value])), { drugs: drugCatalog(), ignore: ckIgnore });
+  function renderCheck() {
+    ckList = ckCompute();
+    const html = !ckList.length ? "" : `<p class="se-check-head"><span aria-hidden="true">🔎</span> ตรวจทาน SOAP — พบ <b class="tabular-nums">${ckList.length}</b> จุดที่ควรตรวจ <small>(ระบบไม่แก้เอง กด “แก้” เพื่อยืนยัน)</small></p>
+      <ul class="se-check-list">${ckList.map((x, i) => `<li class="se-ck se-ck-${x.kind}">
+        <span class="soap-letter soap-${x.letter.toLowerCase()}" title="ช่อง ${x.letter}">${x.letter}</span>
+        <span class="se-ck-msg">${escapeHtml(x.msg)}</span>
+        <span class="se-ck-act">${x.suggest ? `<button type="button" class="snippet-chip is-fix" data-ck-fix="${i}">✓ แก้เป็น “${escapeHtml(x.suggest)}”</button>` : ""}${x.start >= 0 ? `<button type="button" class="snippet-chip" data-ck-show="${i}" aria-label="ดูในข้อความ">🔍</button>` : ""}<button type="button" class="snippet-chip" data-ck-skip="${i}">ไม่ใช่</button></span>
+      </li>`).join("")}</ul>`;
+    if (ck.dataset.html !== html) { ck.innerHTML = html; ck.dataset.html = html; }
+    ck.hidden = !ckList.length;
+  }
+  const ckSoon = () => { cancelAnimationFrame(ckRaf); ckRaf = requestAnimationFrame(renderCheck); };
+  SOAP_FIELDS.forEach((x) => f.text[x.id].addEventListener("input", ckSoon));
+  ck.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ck-fix],[data-ck-show],[data-ck-skip]");
+    const x = b && ckList[Number(b.dataset.ckFix ?? b.dataset.ckShow ?? b.dataset.ckSkip)];
+    if (!x) return;
+    const t = f.text[x.field];
+    if (b.dataset.ckFix != null && t) {
+      const next = applyTypoFix(t.value, x);
+      if (next == null) { toast("ข้อความเปลี่ยนไปแล้ว — ตรวจใหม่อีกครั้ง", "warn", { duration: 1800 }); renderCheck(); return; }
+      t.value = next;
+      persist();
+      toast(`แก้ “${x.word}” → “${x.suggest}” ในช่อง ${x.letter} แล้ว`, "success", { duration: 1600 });
+    } else if (b.dataset.ckShow != null && t) {
+      t.focus({ preventScroll: true }); t.setSelectionRange(x.start, x.end); t.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    } else if (b.dataset.ckSkip != null) ckIgnore.add(x.id);
+    renderCheck();
+  });
+  renderCheck();
+
   // snippets / วันนัด
   body.addEventListener("click", (e) => {
     const sn = e.target.closest("[data-snip]");
@@ -426,6 +466,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       const idx = next.lastIndexOf("...");
       try { idx >= next.length - sn.dataset.snip.length ? ta.setSelectionRange(idx, idx + 3) : ta.setSelectionRange(next.length, next.length); } catch { /* ignore */ }
       persist();
+      ckSoon();
       return;
     }
     const fu = e.target.closest("[data-fu]");
@@ -478,6 +519,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       const ta = f.text.assessment;
       ta.value = ta.value.trim() ? `${ta.value.trim()}\n${lines}` : `DRP:\n${lines}`;
       persist();
+      ckSoon();
       toast("ใส่สรุป DRP ลงช่อง A แล้ว", "success", { duration: 1400 });
     });
   }
@@ -509,6 +551,13 @@ export function openSoapForm({ note = null, preset = null } = {}) {
         return;
       }
       if ((!editing || v.ward !== note.ward) && !isWardAllowed(v.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
+      // ยังมีจุดที่อาจพิมพ์ผิด → ถามก่อน (ไม่ห้ามบันทึก — บันทึกตามที่พิมพ์ทุกตัวอักษร)
+      const typos = ckCompute();
+      if (typos.length && !(await confirmDialog({
+        title: "🔎 ตรวจสอบก่อนบันทึก",
+        message: `${typos.slice(0, 6).map((x) => `• SOAP ช่อง ${x.letter}: ${x.msg}`).join("\n")}${typos.length > 6 ? `\n• … อีก ${typos.length - 6} จุด` : ""}\n\nบันทึกตามที่พิมพ์เลย หรือกลับไปแก้?`,
+        confirmText: "บันทึกตามนี้", cancelText: "กลับไปแก้",
+      }))) { renderCheck(); ck.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
       setButtonLoading(f.save, true);
       soSaving = true;
       let res;

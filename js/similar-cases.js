@@ -22,9 +22,9 @@ export function drugProblemStats(logs, drug, match) {
   if (!b) return [];
   const same = match ? (x) => match(x, drug) : (x) => baseOf(x) === b;
   const count = new Map();
-  for (const l of logs ?? []) {
-    if (!same(l?.drugName)) continue;
-    for (const v of l.drpCategories ?? []) if (KEY_OF[v]) count.set(v, (count.get(v) ?? 0) + 1);
+  for (const l of Array.isArray(logs) ? logs : []) {
+    if (!l || !same(l.drugName)) continue;
+    for (const v of Array.isArray(l.drpCategories) ? l.drpCategories : []) if (KEY_OF[v]) count.set(v, (count.get(v) ?? 0) + 1);
   }
   return [...count].map(([value, n]) => ({ key: KEY_OF[value], value, n })).sort((x, y) => y.n - x.n);
 }
@@ -40,9 +40,9 @@ export function similarCases(logs, { drug, drp, excludeId = "", match } = {}, li
   if (!b || !drp) return [];
   const same = match ? (x) => match(x, drug) : (x) => baseOf(x) === b;
   const scored = [];
-  for (const l of logs ?? []) {
-    if (!l || l.id === excludeId || l._pending || !same(l.drugName) || !(l.drpCategories ?? []).includes(drp)) continue;
-    if (!(l.interventions ?? []).length) continue;
+  for (const l of Array.isArray(logs) ? logs : []) {
+    if (!l || l.id === excludeId || l._pending || !same(l.drugName) || !(Array.isArray(l.drpCategories) && l.drpCategories.includes(drp))) continue;
+    if (!Array.isArray(l.interventions) || !l.interventions.length) continue;
     const det = l.drpDetails?.[KEY_OF[drp]] ?? {};
     const filled = Object.values(det).filter((v) => (Array.isArray(v) ? v.length : String(v ?? "").trim())).length;
     const score = (OUTCOME_SCORE[l.outcomeStatus] ?? 0) * 3 + (CLIN_SCORE[l.clinicalOutcome] ?? 0) * 2 + Math.min(filled, 4) + (l.clinicalNote ? 1 : 0) + (l._createdMs ?? 0) / 1e13;

@@ -1750,3 +1750,10 @@ html.lite .toast-warn { background: #92400e; }
 html.lite .card, html.lite .kpi-card, html.lite #tabNav, html.lite .modal-panel { box-shadow: 0 1px 2px rgba(15, 23, 42, .08) !important; }
 html.lite .card::after { display: none; }
 html.lite .rpl { display: none; }
+
+/* เป้าแตะเล็กในฟอร์มบันทึก → ขยายให้ ≥ 32–36px (แตะง่ายขณะเดินราวด์) */
+@media (pointer: coarse) {
+  .dose-chip { min-height: 2.25rem; }
+  .ql-miss-pill { min-height: 28px; }
+  #quickLogFields details > summary { min-height: 36px; padding-block: .4rem; }
+}

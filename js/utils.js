@@ -609,7 +609,8 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
     const body = one(text);
     const ex = extra.filter(Boolean);
     if (!body && !ex.length) return;
-    lines.push("", `${label}: ${body || "-"}`);
+    // ไม่ได้พิมพ์ช่องนี้แต่มีข้อมูลจากแบบบันทึก → หัวข้อเปล่า ตามด้วยรายการ (ไม่ขึ้น “A: -” ค้างไว้)
+    lines.push("", body ? `${label}: ${body}` : `${label}:`);
     ex.forEach((t) => lines.push(`- ${t}`));
   };
   sec("S", x.subjective);
@@ -629,6 +630,8 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
       return rest.split(" • ").map((part) => (all.length > 1 ? `${name}: ${part}` : part));
     }),
     ...tech,
+    // ความรุนแรงของอันตรายที่ป้องกันได้ (ระดับที่เลือกในแบบบันทึก)
+    l.severityLevel && `ความรุนแรง: ${SEVERITY_LEVELS.find((v) => v.value === Number(l.severityLevel))?.label ?? `ระดับ ${l.severityLevel}`}`,
   ] : []);
   const om = list.length ? outcomeMeta(l.outcomeStatus) : null;
   sec("P", x.plan, [
@@ -826,14 +829,14 @@ const VALUE_RANGES = [
   { label: "น้ำหนัก", re: /(?:น้ำหนัก|นน\.?|(?<![a-z])bw)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 0.5, max: 300 },
   { label: "อายุ", re: /อายุ\s*[:=]?\s*(\d+(?:\.\d+)?)\s*ปี/g, min: 0, max: 120 },
 ];
-/** หาค่าที่อยู่นอกช่วงที่เป็นไปได้ในข้อความค่าทางคลินิก → [{ label, value, min, max, hint }] */
+/** หาค่าที่อยู่นอกช่วงที่เป็นไปได้ในข้อความค่าทางคลินิก → [{ label, value, min, max, hint, index, length }] (index/length = ตำแหน่งในข้อความ) */
 export function implausibleValues(text) {
   const t = str(text);
   const out = [];
   for (const r of VALUE_RANGES) {
     for (const m of t.matchAll(r.re)) {
       const v = Number(m[1]);
-      if (Number.isFinite(v) && (v < r.min || v > r.max)) out.push({ label: r.label, value: m[1], min: r.min, max: r.max, hint: r.hint ?? "" });
+      if (Number.isFinite(v) && (v < r.min || v > r.max)) out.push({ label: r.label, value: m[1], min: r.min, max: r.max, hint: r.hint ?? "", index: m.index, length: m[0].trimEnd().length });
     }
   }
   return out;

@@ -2563,4 +2563,40 @@ html.dark .undo-btn::after {
     background-image: none;
     background-color: currentColor
 }
+html.dark .se-check {
+    background-image: none;
+    background-color: #2f280e;
+    border-color: #70622c;
+    border-left-color: #eeae44
+}
+html.dark .se-check-head {
+    color: #e6b495
+}
+html.dark .se-check-head small {
+    color: #e6aa7d
+}
+html.dark .se-ck {
+    background-image: none;
+    background-color: #181818;
+    border-color: #5c5024
+}
+html.dark .se-ck-ico {
+    background-image: none;
+    background-color: #331010;
+    color: #d87777
+}
+html.dark .se-ck-msg {
+    color: #d4dbe3
+}
+html.dark .se-ck-act .snippet-chip.is-fix {
+    background-image: none;
+    background-color: #112c20;
+    border-color: #3c765f;
+    color: #a8f0dc
+}
+html.dark .se-ck-conflict {
+    border-color: #5b2424;
+    background-image: none;
+    background-color: #290c0c
+}
 }

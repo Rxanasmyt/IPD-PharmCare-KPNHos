@@ -1776,3 +1776,19 @@ html.lite #syncStatus.sync-done .dot { animation: none; }
 html.theme-anim, html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after { transition: background-color .35s ease, border-color .35s ease, color .35s ease !important; }
 html.lite.theme-anim, html.lite.theme-anim * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) { html.theme-anim, html.theme-anim * { transition: none !important; } }
+
+/* ---------- 🔎 ตรวจทาน SOAP: คำพิมพ์ผิด / ข้อมูลไม่ตรงกับฟอร์ม ---------- */
+.se-check { margin-top: .5rem; padding: .55rem .65rem; border-radius: .9rem; background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; animation: ckIn .28s var(--ease-snappy) both; }
+.se-check-head { font-size: .8rem; font-weight: 700; color: #92400e; margin-bottom: .35rem; }
+.se-check-head small { font-weight: 500; color: #b45309; }
+.se-check-list { display: grid; gap: .3rem; }
+.se-ck { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; padding: .35rem .45rem; border-radius: .6rem; background: #fff; border: 1px solid #fef3c7; font-size: .8rem; line-height: 1.4; animation: ckIn .24s var(--ease-snappy) both; }
+.se-ck .soap-letter { flex: none; }
+.se-ck-ico { flex: none; display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: .45rem; background: #fee2e2; color: #b91c1c; font-weight: 800; }
+.se-ck-msg { flex: 1 1 12rem; color: #1f2937; }
+.se-ck-act { display: flex; flex-wrap: wrap; gap: .25rem; margin-left: auto; }
+.se-ck-act .snippet-chip { min-height: 1.9rem; }
+.se-ck-act .snippet-chip.is-fix { background: #ecfdf5; border-color: #6ee7b7; color: #047857; font-weight: 700; }
+.se-ck-conflict { border-color: #fecaca; background: #fff7f7; }
+@keyframes ckIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+html.lite .se-check, html.lite .se-ck { animation: none; }

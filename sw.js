@@ -41,6 +41,7 @@ const APP_SHELL = [
   "./js/similar-cases.js",
   "./js/ui-motion.js",
   "./js/theme.js",
+  "./js/soap-check.js",
   "./js/report.js",
   "./js/notify.js",
   "./js/history-handover.js",

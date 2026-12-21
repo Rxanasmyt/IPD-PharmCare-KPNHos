@@ -30,6 +30,9 @@
   -->
   <link rel="stylesheet" href="./css/tailwind.css" />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./css/dark.css" />
+  <!-- โหมดมืด: ใส่ class ก่อนวาดหน้าแรก กันจอขาววาบ (รายละเอียดใน js/theme.js) -->
+  <script>try{var t=localStorage.getItem("wardrx.theme");if(t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}</script>
 
   <!-- Chart.js (vendored, UMD → window.Chart) -->
   <script src="./vendor/chart.umd.min.js" defer></script>

@@ -15,6 +15,7 @@ import {
 } from "./state.js";
 import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
 import "./ui-motion.js"; // โหมดลื่นสำหรับเครื่องสเปกต่ำ + คลื่นสัมผัสเมื่อแตะ
+import "./theme.js"; // โหมดมืดสำหรับเวรดึก
 import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, formatServiceDate, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
 import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice, changeOwnPassword, signUp } from "./auth-rbac.js";
 import { subscribeLogs, subscribePendingLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow } from "./data-service.js";
@@ -190,6 +191,29 @@ function renderLoginMeta() {
 }
 function fmtTime(d) {
   try { return d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }); } catch { return ""; }
+}
+/* แจ้ง “ซิงค์ครบแล้ว” เฉพาะเมื่อรายการต้องรอจริง (บันทึกตอนออฟไลน์ หรือค้างนานเกิน SYNC_WAIT_MS)
+ * — บันทึกปกติตอนออนไลน์ขึ้นระบบในเสี้ยววินาที ไม่ต้องแจ้งซ้ำ */
+const SYNC_WAIT_MS = 4000;
+const syncWatch = { since: 0, peak: 0, offline: false };
+function watchSyncDone() {
+  if (isDemo() || state.mode !== "firebase") return;
+  const n = state.sync.pendingCount || 0;
+  const w = syncWatch;
+  if (n > 0) {
+    if (!w.since) w.since = Date.now();
+    w.peak = Math.max(w.peak, n);
+    if (!state.network.online) w.offline = true;
+    return;
+  }
+  if (!w.since || !state.network.online || state.sync.fromCache) return;
+  if (w.offline || Date.now() - w.since > SYNC_WAIT_MS) {
+    toast(`ซิงค์ขึ้นระบบครบแล้ว — ${w.peak} รายการที่บันทึกไว้ในเครื่อง`, "success", { duration: 4000 });
+    // จุดสถานะเด้งเขียวหนึ่งครั้ง (ใส่ที่ปุ่มสถานะ เพราะ renderSyncStatus เขียน class ของจุดใหม่ทุกครั้ง)
+    const box = $("#syncStatus");
+    box?.classList.remove("sync-done"); void box?.offsetWidth; box?.classList.add("sync-done");
+  }
+  Object.assign(w, { since: 0, peak: 0, offline: false });
 }
 function renderSyncStatus() {
   const dot = $("#syncDot");
@@ -760,6 +784,8 @@ async function boot() {
   setupInstall();
   registerServiceWorker();
   on("sync", renderSyncStatus);
+  on("sync", watchSyncDone);
+  on("network", watchSyncDone);
   on("logs", renderSyncStatus);
   on("pending-logs", renderSyncStatus);
   on("master", () => { if (state.mode === "firebase" || isDemo()) renderPharmacistSwitcher(); });

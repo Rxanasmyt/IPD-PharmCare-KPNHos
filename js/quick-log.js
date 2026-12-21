@@ -32,6 +32,7 @@ import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
 import { detailsFromSoap, recommendedDose } from "./soap-autofill.js";
+import { soapTypos, soapConflicts, applyTypoFix } from "./soap-check.js";
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor, RENAL_DOSE_DISCLAIMER } from "./renal-dose.js";
 import { consistencyIssues } from "./consistency.js";
@@ -205,6 +206,8 @@ export function createLogForm(root, opts = {}) {
   let readSoap = () => ({});
   let setSoap = () => {};
   let soapFeedback = () => [];
+  let soapIssues = () => []; // คำพิมพ์ผิด/ข้อมูลไม่ตรงกันใน SOAP ที่ยังไม่ได้แก้ (ใช้เตือนตอนบันทึก)
+  let soapCheckHook = null;
   const p = `lf${++formSeq}`;
   const { presets = true, anLookup = true, editingId = "", multiDrug = false } = opts;
   const model = {
@@ -324,12 +327,12 @@ export function createLogForm(root, opts = {}) {
         <p class="sec-sum" data-sum="drp" aria-live="polite" hidden></p>
         <div id="${p}-rules" class="rule-box" aria-live="polite" hidden></div>
         <div>
-          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span><span class="sel-count" data-count="drp" hidden></span></span>
+          <span class="field-label sub-head" data-no="3.1">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span><span class="sel-count" data-count="drp" hidden></span></span>
           <div id="${p}-drp" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
         <div id="${p}-drpdet" class="space-y-3" aria-live="polite"></div>
         <div>
-          <span class="field-label">การจัดการของเภสัชกร<span class="req">*</span> <span class="font-normal text-slate-400">— ชิปเส้นประ = แนะนำตามแท็กที่เลือก</span><span class="sel-count" data-count="int" hidden></span></span>
+          <span class="field-label sub-head" data-no="3.2">การจัดการของเภสัชกร<span class="req">*</span> <span class="font-normal text-slate-400">— ชิปเส้นประ = แนะนำตามแท็กที่เลือก</span><span class="sel-count" data-count="int" hidden></span></span>
           <div id="${p}-int" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
       </section>
@@ -1685,6 +1688,7 @@ export function createLogForm(root, opts = {}) {
   }
   /** ไอคอนหัวการ์ดเปลี่ยนเป็น ✓ เมื่อกรอกส่วนนั้นครบ (ช่วยกวาดตาว่าเหลือส่วนไหน) */
   function updateSections() {
+    soapCheckHook?.();
     const done = {
       ctx: !!(el.date.value && el.an.value.trim() && el.ward.value && el.pharm.value.trim()),
       drug: drugList().length > 0,
@@ -1748,6 +1752,7 @@ export function createLogForm(root, opts = {}) {
         <button type="button" id="${p}-soap-only" class="btn btn-ghost btn-sm" title="ไม่มีปัญหาเรื่องยา — บันทึกเฉพาะ SOAP Note (ต้องมีวันที่ AN Ward เภสัชกร)">📝 บันทึกเฉพาะ SOAP</button>
       </div>
       <div id="${p}-se-chips" class="se-chips" aria-live="polite"></div>
+      <div id="${p}-se-check" class="se-check" aria-live="polite" hidden></div>
       <div id="${p}-se-miss" class="se-chips se-miss" aria-live="polite"></div>
       <details id="${p}-se-learn" class="se-learn">
         <summary>📊 ความแม่นยำการอ่าน SOAP ของฉัน</summary>
@@ -1796,11 +1801,12 @@ export function createLogForm(root, opts = {}) {
     el.soapMiss = $(`#${p}-se-miss`, root);
     el.soapCopy = $(`#${p}-soap-copy`, root);
     let lastSoap = soapEl.subjective;
+    const ckIgnore = new Set(); // ข้อที่ผู้ใช้กด “ไม่ใช่” — ไม่เตือนซ้ำในเคสนี้
     let auto = {}; // ค่าที่ระบบเติมให้ล่าสุด — ช่องที่ผู้ใช้แก้เองแล้วจะไม่ถูกเขียนทับ
     autoNoteOf = () => auto.note ?? "";
     let seTimer = 0;
     readSoap = () => ({ ...Object.fromEntries(SOAP_KEYS.map((k) => [k.id, normalizeMultiline(soapEl[k.id].value, 3000)])), followUpDate: isValidYmd(soapEl.follow.value) ? soapEl.follow.value : "" });
-    setSoap = (v = {}) => { SOAP_KEYS.forEach((k) => { soapEl[k.id].value = str(v?.[k.id]); }); soapEl.follow.value = str(v?.followUpDate); soapEl.follow.removeAttribute("aria-invalid"); auto = {}; se.chips.replaceChildren(); delete se.chips.dataset.html; se.resetWhy?.(); };
+    setSoap = (v = {}) => { ckIgnore.clear(); SOAP_KEYS.forEach((k) => { soapEl[k.id].value = str(v?.[k.id]); }); soapEl.follow.value = str(v?.followUpDate); soapEl.follow.removeAttribute("aria-invalid"); auto = {}; se.chips.replaceChildren(); delete se.chips.dataset.html; se.resetWhy?.(); };
     const wardsList = () => [...el.ward.options].map((o) => o.value).filter(Boolean);
     const P = (t) => parseSmartEntry(t, { drugs: masterDrugs(), wards: wardsList() });
     /** อ่านทั้ง 4 ช่อง: AN/Ward/วันที่/ค่าแล็บ/แท็ก จากทุกช่อง · ยาจาก A+P ก่อน · DRP จาก A · การจัดการ/ผลจาก P */
@@ -2135,8 +2141,61 @@ export function createLogForm(root, opts = {}) {
         filled.forEach(flash);
       }
       paintChips(r);
+      renderCheck();
       if (filled.length) root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: r }));
     }
+    /* ---------- 🔎 ตรวจทาน SOAP: คำพิมพ์ผิด (บอกช่อง S/O/A/P) + ข้อมูลไม่ตรงกับฟอร์ม ---------- */
+    const ckEl = $(`#${p}-se-check`, root);
+    let ckList = [];
+    const ckFormVals = () => ({ an: el.an.value.trim(), drugs: drugList(), drpCategories: [...model.drpCategories], interventions: [...model.interventions], severityLevel: model.severityLevel || 0, outcomeStatus: model.outcomeStatus || "" });
+    const computeCheck = () => {
+      const s = readSoap();
+      if (!SOAP_KEYS.some((k) => s[k.id])) return [];
+      const typos = soapTypos(s, { drugs: masterDrugs(), ignore: ckIgnore });
+      const conf = lastParse ? soapConflicts(lastParse, ckFormVals(), s).filter((c) => !ckIgnore.has(`conf:${c.key}`)) : [];
+      return [...typos, ...conf];
+    };
+    soapIssues = () => computeCheck();
+    function renderCheck() {
+      ckList = computeCheck();
+      const html = !ckList.length ? "" : `<p class="se-check-head"><span aria-hidden="true">🔎</span> ตรวจทาน SOAP — พบ <b class="tabular-nums">${ckList.length}</b> จุดที่ควรตรวจ <small>(ระบบไม่แก้เอง กด “แก้” เพื่อยืนยัน)</small></p>
+        <ul class="se-check-list">${ckList.map((x, i) => `<li class="se-ck se-ck-${x.kind}">
+          ${x.letter ? `<span class="soap-letter soap-${x.letter.toLowerCase()}" title="ช่อง ${x.letter}">${x.letter}</span>` : `<span class="se-ck-ico" aria-hidden="true">≠</span>`}
+          <span class="se-ck-msg">${escapeHtml(x.msg)}</span>
+          <span class="se-ck-act">${x.suggest && x.kind !== "conflict" ? `<button type="button" class="snippet-chip is-fix" data-ck-fix="${i}">✓ แก้เป็น “${escapeHtml(x.suggest)}”</button>` : ""}${x.fix ? `<button type="button" class="snippet-chip is-fix" data-ck-use="${i}">ใช้ตาม SOAP</button>` : ""}${x.start >= 0 && x.field ? `<button type="button" class="snippet-chip" data-ck-show="${i}" aria-label="ดูในข้อความ">🔍</button>` : ""}<button type="button" class="snippet-chip" data-ck-skip="${i}">ไม่ใช่</button></span>
+        </li>`).join("")}</ul>`;
+      if (ckEl.dataset.html !== html) { ckEl.innerHTML = html; ckEl.dataset.html = html; }
+      ckEl.hidden = !ckList.length;
+    }
+    let ckRaf = 0;
+    soapCheckHook = () => { cancelAnimationFrame(ckRaf); ckRaf = requestAnimationFrame(renderCheck); };
+    ckEl.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ck-fix],[data-ck-use],[data-ck-show],[data-ck-skip]");
+      if (!b) return;
+      const x = ckList[Number(b.dataset.ckFix ?? b.dataset.ckUse ?? b.dataset.ckShow ?? b.dataset.ckSkip)];
+      if (!x) return;
+      const t = x.field ? soapEl[x.field] : null;
+      if (b.dataset.ckFix != null && t) {
+        const next = applyTypoFix(t.value, x);
+        if (next == null) { toast("ข้อความเปลี่ยนไปแล้ว — ตรวจใหม่อีกครั้ง", "warn", { duration: 1800 }); renderCheck(); return; }
+        t.value = next;
+        flash(t);
+        t.dispatchEvent(new Event("input", { bubbles: true }));
+        clearTimeout(seTimer); applySoap();
+        toast(`แก้ “${x.word}” → “${x.suggest}” ในช่อง ${x.letter} แล้ว`, "success", { duration: 1600 });
+      } else if (b.dataset.ckUse != null && x.fix) {
+        if (x.fix.sev) { model.severityLevel = x.fix.sev; renderSev(); flash(el.sev); }
+        if (x.fix.outcome) { model.outcomeStatus = x.fix.outcome; renderOutcome(); flash(el.outcome); }
+        updateSections();
+        root.dispatchEvent(new CustomEvent("smart-applied", { bubbles: true, detail: lastParse }));
+        renderCheck();
+      } else if (b.dataset.ckShow != null && t) {
+        t.focus({ preventScroll: true }); t.setSelectionRange(x.start, x.end); t.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else if (b.dataset.ckSkip != null) {
+        ckIgnore.add(x.kind === "conflict" ? `conf:${x.key}` : x.id);
+        renderCheck();
+      }
+    });
     SOAP_KEYS.forEach((k) => {
       const t = soapEl[k.id];
       t.addEventListener("focus", () => { lastSoap = t; });
@@ -2180,7 +2239,7 @@ export function createLogForm(root, opts = {}) {
   if (opts.initial) setValues(opts.initial);
 
   return { el, model, read, validate, reset, setValues, patch, fillPatient, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, ruleIssues, isDateManual: () => dateManual, refreshDetails: () => { renderDetails(); syncVal(); },
-    readSoap: () => readSoap(), setSoap: (v) => setSoap(v), soapFeedback: () => soapFeedback(), hasSoap: () => ["subjective", "objective", "assessment", "plan"].some((k) => readSoap()[k]) };
+    readSoap: () => readSoap(), setSoap: (v) => setSoap(v), soapFeedback: () => soapFeedback(), soapIssues: () => soapIssues(), hasSoap: () => ["subjective", "objective", "assessment", "plan"].some((k) => readSoap()[k]) };
 }
 
 /* =====================================================================
@@ -2617,6 +2676,8 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
   const out = [];
   // ข้อมูลที่ขัดกันเอง (DRP ↔ การจัดการ ↔ แบบฟอร์ม ↔ ค่าทางคลินิก)
   for (const x of consistencyIssues(v)) out.push({ msg: x.msg, node: issueNode(f, x) });
+  // SOAP: คำที่อาจพิมพ์ผิด (บอกช่อง) / ข้อมูลไม่ตรงกับฟอร์ม — ข้อที่กด “ไม่ใช่” แล้วไม่นับ
+  for (const x of fm.soapIssues?.() ?? []) out.push({ msg: `${x.letter ? `SOAP ช่อง ${x.letter}: ` : "SOAP: "}${x.msg}`, node: f.soap?.[x.field] || f.soap?.subjective || f.drug });
   // กฎทางคลินิก (ฐานความรู้ยา + แล็บ + แท็ก) — ข้อร้ายแรง (⛔) ขึ้นก่อน
   const rules = fm.ruleIssues?.(v) ?? [];
   for (const x of rules.filter((r) => r.level !== "high")) out.push({ msg: x.msg, node: issueNode(f, x) });

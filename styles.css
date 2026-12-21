@@ -1766,3 +1766,102 @@ html.lite .rpl { display: none; }
 @keyframes undoBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .undo-btn::after { display: none; } }
 html.lite .undo-btn::after { display: none; }
+
+/* ---------- ซิงค์ครบแล้ว: จุดสถานะเด้งเขียวหนึ่งครั้ง ---------- */
+#syncStatus.sync-done .dot { animation: syncPop .9s var(--ease-snappy, ease-out) 1; }
+@keyframes syncPop { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16,185,129,.55); } 40% { transform: scale(1.6); } 100% { transform: scale(1); box-shadow: 0 0 0 10px rgba(16,185,129,0); } }
+html.lite #syncStatus.sync-done .dot { animation: none; }
+
+/* ---------- โหมดมืด: ปรับมือ (ส่วนที่การแปลงอัตโนมัติใน css/dark.css ไม่พอ) ---------- */
+html.theme-anim, html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after { transition: background-color .35s ease, border-color .35s ease, color .35s ease !important; }
+html.lite.theme-anim, html.lite.theme-anim * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { html.theme-anim, html.theme-anim * { transition: none !important; } }
+
+/* ---------- 🔎 ตรวจทาน SOAP: คำพิมพ์ผิด / ข้อมูลไม่ตรงกับฟอร์ม ---------- */
+.se-check { margin-top: .5rem; padding: .55rem .65rem; border-radius: .9rem; background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; animation: ckIn .28s var(--ease-snappy) both; }
+.se-check-head { font-size: .8rem; font-weight: 700; color: #92400e; margin-bottom: .35rem; }
+.se-check-head small { font-weight: 500; color: #b45309; }
+.se-check-list { display: grid; gap: .3rem; }
+.se-ck { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; padding: .35rem .45rem; border-radius: .6rem; background: #fff; border: 1px solid #fef3c7; font-size: .8rem; line-height: 1.4; animation: ckIn .24s var(--ease-snappy) both; }
+.se-ck .soap-letter { flex: none; }
+.se-ck-ico { flex: none; display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: .45rem; background: #fee2e2; color: #b91c1c; font-weight: 800; }
+.se-ck-msg { flex: 1 1 12rem; color: #1f2937; }
+.se-ck-act { display: flex; flex-wrap: wrap; gap: .25rem; margin-left: auto; }
+.se-ck-act .snippet-chip { min-height: 1.9rem; }
+.se-ck-act .snippet-chip.is-fix { background: #ecfdf5; border-color: #6ee7b7; color: #047857; font-weight: 700; }
+.se-ck-conflict { border-color: #fecaca; background: #fff7f7; }
+@keyframes ckIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+html.lite .se-check, html.lite .se-ck { animation: none; }
+
+/* =====================================================================
+ * เอกลักษณ์ของแต่ละหัวข้อในแบบบันทึก — สีประจำหัวข้อ · แถบหัวการ์ด · ไทล์ไอคอนทึบ ·
+ *  ป้ายภาษาอังกฤษตัวเล็ก (Sora) เหนือชื่อหัวข้อ · หัวข้อย่อยมีเลขลำดับ · การ์ดเลื่อนขึ้นเมื่อเลื่อนจอถึง
+ *  ctx ฟ้า · drug อำพัน · tech ม่วง · drp แดงกุหลาบ · val คราม · out เขียว
+ * ===================================================================== */
+.log-form [data-sec="ctx"] { --sec-2: #0369A1; --kicker: "PATIENT · CONTEXT"; }
+.log-form [data-sec="drug"] { --sec-2: #92400E; --kicker: "MEDICATION · RISK"; }
+.log-form [data-sec="tech"] { --sec-2: #5B21B6; --kicker: "DEVICE TECHNIQUE"; }
+.log-form [data-sec="drp"] { --sec-2: #9F1239; --kicker: "PROBLEM · INTERVENTION"; }
+.log-form .val-sec { --sec: #4F46E5; --sec-2: #3730A3; --kicker: "CLINICAL VALUES · DETAILS"; }
+.log-form [data-sec="out"] { --sec-2: #166534; --kicker: "OUTCOME · SEVERITY"; }
+
+/* พื้นหัวการ์ดไล่สีอ่อนของหัวข้อ + แถบสีบนสุดติดตลอด (เข้มขึ้น/ไหลเมื่อกำลังกรอก) */
+.log-form > div > .card[data-sec], .log-form > div > .val-sec {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--sec) 7%, #fff) 0, #fff 5.5rem);
+  border-color: color-mix(in srgb, var(--sec) 16%, #e2e8f0);
+}
+.log-form > div > .card[data-sec]::before, .log-form > div > .val-sec::before {
+  left: 0; right: 0; top: 0; height: 4px; border-radius: 1.15rem 1.15rem 0 0; opacity: .55; transform: none;
+  background: linear-gradient(90deg, var(--sec), color-mix(in srgb, var(--sec) 35%, #fff), var(--sec)); background-size: 200% 100%;
+}
+.log-form > div > .card[data-sec]:focus-within::before, .log-form > div > .val-sec:focus-within::before { opacity: 1; animation: secFlow 2.4s linear infinite; }
+@keyframes secFlow { to { background-position: -200% 0; } }
+
+/* ชื่อหัวข้อ: ใหญ่ขึ้น สีเข้มของหัวข้อ + ป้ายอังกฤษตัวเล็กด้านบน */
+.log-form > div > .card[data-sec] .section-title, .log-form .val-sec .section-title {
+  font-size: 1.02rem; font-weight: 700; color: color-mix(in srgb, var(--sec-2) 82%, #0f172a); flex-wrap: wrap; row-gap: .1rem;
+}
+.log-form > div > .card[data-sec] .section-title::before, .log-form .val-sec .section-title::before {
+  content: var(--kicker); order: -1; flex: 0 0 100%; padding-left: 2.65rem; margin-bottom: -.2rem;
+  font-family: "Sora", system-ui, sans-serif; font-size: .58rem; font-weight: 700; letter-spacing: .16em; color: color-mix(in srgb, var(--sec) 75%, #fff);
+}
+/* ไทล์ไอคอนทึบสีหัวข้อ */
+.log-form [data-sec] .sec-ico, .log-form .val-sec .sec-ico {
+  width: 2.15rem; height: 2.15rem; border-radius: .8rem;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--sec) 22%, #fff), color-mix(in srgb, var(--sec) 42%, #fff));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sec) 30%, transparent), 0 8px 16px -10px var(--sec);
+}
+.log-form .is-done .sec-ico { animation: icoDone .5s var(--ease-spring); }
+@keyframes icoDone { 40% { transform: scale(1.18) rotate(6deg); } }
+/* ป้าย "ขั้น N" สีหัวข้อ */
+.log-form [data-sec]:not(.is-done) > .section-title .sec-no { color: var(--sec-2); background: color-mix(in srgb, var(--sec) 9%, #fff); border-color: color-mix(in srgb, var(--sec) 24%, #fff); font-family: "Sora", "Bai Jamjuree", system-ui, sans-serif; }
+
+/* หัวข้อย่อยในการ์ด (เช่น ประเภทปัญหา DRP / การจัดการของเภสัชกร) */
+.log-form .sub-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .45rem; padding: .1rem 0 .1rem .6rem; border-left: 3px solid var(--sec); font-size: .9rem; color: color-mix(in srgb, var(--sec-2) 85%, #0f172a); }
+.log-form .sub-head::before { content: attr(data-no); font-family: "Sora", system-ui, sans-serif; font-size: .68rem; font-weight: 800; color: #fff; background: var(--sec); border-radius: .4rem; padding: .05rem .35rem; align-self: center; }
+
+/* ป้ายช่องเป็นสีหัวข้อเมื่อเลือกค่าแล้ว (ชิปทึบสีหัวข้อ) */
+.log-form [data-sec="ctx"] .chip[aria-pressed="true"] { background-color: #0369a1; border-color: #0369a1; }
+.log-form [data-sec="out"] .seg-btn[aria-pressed="true"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sec) 22%, transparent); }
+
+/* ครบหัวข้อ → วงแสงสีของหัวข้อเอง */
+.log-form .card[data-sec].just-done, .log-form .val-sec.just-done { animation: secDoneTone .9s ease-out; }
+@keyframes secDoneTone { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sec) 45%, transparent); } 60% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: none; } }
+
+/* เลื่อนจอถึงการ์ด → ค่อย ๆ ชัดขึ้น (เฉพาะเบราว์เซอร์ที่รองรับ scroll-driven animation) */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not(.lite) .log-form > div > .card { animation: secReveal linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+    /* ไม่ใช้ transform: โค้ดกระโดดไปหัวข้อ/ช่องที่ขาดวัดตำแหน่งการ์ดด้วย getBoundingClientRect — การ์ดต้องไม่ขยับ */
+    @keyframes secReveal { from { opacity: .4; filter: saturate(.4); } }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .log-form > div > .card::before, .log-form .is-done .sec-ico, .log-form .card.just-done { animation: none !important; } }
+html.lite .log-form > div > .card::before, html.lite .log-form .card.just-done { animation: none !important; }
+/* โหมดมืด: ชื่อหัวข้อ/หัวข้อย่อย/ป้ายขั้น ใช้สีหัวข้อผสมขาว (สีเข้มของหัวข้ออ่านไม่ออกบนพื้นมืด) */
+html.dark .log-form > div > .card[data-sec] .section-title, html.dark .log-form .val-sec .section-title, html.dark .log-form .sub-head { color: color-mix(in srgb, var(--sec) 40%, #f1f5f9); }
+html.dark .log-form [data-sec]:not(.is-done) > .section-title .sec-no { color: color-mix(in srgb, var(--sec) 45%, #f1f5f9); background: color-mix(in srgb, var(--sec) 18%, #181818); }
+html.dark .log-form > div > .card[data-sec], html.dark .log-form > div > .val-sec { background-image: linear-gradient(180deg, color-mix(in srgb, var(--sec) 14%, #181818) 0, #181818 5.5rem); }
+html.dark .log-form [data-sec] .sec-ico, html.dark .log-form .val-sec .sec-ico { background: linear-gradient(145deg, color-mix(in srgb, var(--sec) 30%, #181818), color-mix(in srgb, var(--sec) 55%, #181818)); }
+html.dark .log-form > div > .card[data-sec] .section-title::before, html.dark .log-form .val-sec .section-title::before { color: color-mix(in srgb, var(--sec) 60%, #f1f5f9); }
+.log-form .sub-head .req { margin-left: -.4rem; }

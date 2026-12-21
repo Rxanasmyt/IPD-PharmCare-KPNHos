@@ -1,6 +1,7 @@
 // ทดสอบการวิเคราะห์ SOAP Note → DRP / การจัดการ / ผลการตอบรับ / แบบฟอร์มรายละเอียด
 // รัน: npm run test:soap   (ไม่ต้องใช้เบราว์เซอร์หรือ Firebase)
 // เพิ่มประโยคใหม่ที่เภสัชกรเขียนจริงได้ในตารางด้านล่าง — ถ้ามีการแก้คำสำคัญแล้วประโยคเดิมอ่านไม่ได้ ทดสอบนี้จะล้ม
+import { composeSoapNote } from "../js/utils.js";
 import { parseSmartEntry } from "../js/smart-entry.js";
 import { detailsFromSoap, naranjoFromSoap, recommendedDose, nccFromText, monitorResult } from "../js/soap-autofill.js";
 import { prefillDetails, strengthOf, labsOf } from "../js/detail-prefill.js";
@@ -12,6 +13,7 @@ import { DRP, INT, RISK, DRP_COMMON_CASES, DRP_DETAIL_FORMS, DRP_WIZARD, SOAP_TE
 import { clinicalRuleIssues, labValue } from "../js/clinical-rules.js";
 import { drugKnowledgeFor, maxDailyFor } from "../js/drug-knowledge.js";
 import { similarCases, drugProblemStats } from "../js/similar-cases.js";
+import { soapTypos, soapConflicts, applyTypoFix } from "../js/soap-check.js";
 
 const DRUGS = ["Vancomycin", "Warfarin", "Enoxaparin", "Ceftriaxone", "Meropenem", "Omeprazole", "Metformin", "Simvastatin", "Ciprofloxacin",
   "Amoxicillin", "Paracetamol", "Tramadol", "Furosemide", "Spironolactone", "Enalapril", "Potassium chloride inj.", "Insulin RI",
@@ -297,6 +299,52 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   }
   for (const [k, t] of Object.entries(SOAP_TEMPLATES)) if (!DRP[k] || !t.S || !t.O || !t.A || !t.P) bad.push(`soap ${k}`);
   check("wizard/SOAP templates: ตัวเลือกถูกต้อง", !bad.length, bad.join(", "));
+}
+
+/* ตรวจทาน SOAP: คำพิมพ์ผิด (บอกช่อง) · ไม่เตือนข้อความที่ถูกต้อง · ข้อมูล SOAP ↔ ฟอร์มไม่ตรงกัน */
+{
+  const TYPO_DRUGS = [...DRUGS, ...["Clopidogrel", "Gentamicin", "Digoxin", "Levofloxacin", "Pantoprazole", "Clarithromycin"].map((name) => ({ name }))];
+  const TYPOS = [["Vancomysin", "Vancomycin"], ["Warfrain", "Warfarin"], ["Ceftriazone", "Ceftriaxone"], ["Meropenam", "Meropenem"], ["Enoxaprin", "Enoxaparin"],
+    ["Omeprazol", "Omeprazole"], ["Paracetamal", "Paracetamol"], ["Furosamide", "Furosemide"], ["Simvastatn", "Simvastatin"], ["Amiodaron", "Amiodarone"],
+    ["Metfromin", "Metformin"], ["Ciprofloxacine", "Ciprofloxacin"], ["Amoxicilin", "Amoxicillin"], ["Clopidogrl", "Clopidogrel"], ["Gentamycin", "Gentamicin"],
+    ["Digoxine", "Digoxin"], ["Potasium", "Potassium"], ["creatinin", "creatinine"], ["recomend", "recommend"], ["monitering", "monitoring"], ["discontinu", "discontinue"]];
+  for (const [w, exp] of TYPOS) {
+    const r = soapTypos({ assessment: `ได้ ${w} ต่อ` }, { drugs: TYPO_DRUGS });
+    check(`typo ${w} → ${exp}`, r.length === 1 && r[0].suggest.toLowerCase() === exp.toLowerCase() && r[0].letter === "A", JSON.stringify(r.map((x) => x.suggest)));
+  }
+  const CLEAN = [
+    "Elderly male with CKD stage 4, receiving meropenem 1 g IV q8h. Dose not adjusted for renal function. Recommend reducing to 1 g IV q12h and monitoring renal function closely.",
+    "Patient on warfarin 3 mg daily, INR 4.8 today with gum bleeding. Hold warfarin tonight, recheck INR tomorrow morning.",
+    "Simvastatin 40 mg with clarithromycin - major interaction. Recommend holding simvastatin during the antibiotic course.",
+    "Levofloxacin 750 mg daily. Esomeprazole IV switched to oral pantoprazole. Patient educated, unchanged plan, doses reviewed.",
+    "ผู้ป่วยหญิง 65 ปี CrCl 28 ได้ enoxaparin 60 mg sc q12h ไม่ได้ปรับตามไต เสนอแพทย์ลดเป็นวันละครั้ง แพทย์ยอมรับ",
+    "BP 120/80 PR 88 SCr 1.2 eGFR 55 INR 2.5 K 4.1 Na 138 Hb 10 WBC 12000 DTX 140 Vanco trough 12",
+  ];
+  for (const t of CLEAN) { const r = soapTypos({ subjective: t, plan: t }, { drugs: TYPO_DRUGS }); check(`no false typo: ${t.slice(0, 30)}`, !r.length, JSON.stringify(r.map((x) => x.word))); }
+  const all = soapTypos({ objective: "SCr 1.1 K 45", plan: "ลด dose ให้ ให้ แพทย์" }, { drugs: TYPO_DRUGS });
+  check("implausible value in O", all.some((x) => x.kind === "value" && x.letter === "O" && /K 45/.test(x.word)));
+  check("value position points at text", all.some((x) => x.kind === "value" && "SCr 1.1 K 45".slice(x.start, x.end).startsWith("K")));
+  check("duplicate word in P", all.some((x) => x.kind === "dup" && x.letter === "P" && x.suggest === "ให้"));
+  const [fx] = soapTypos({ assessment: "ได้ Vancomysin สูง" }, { drugs: TYPO_DRUGS });
+  check("apply fix", applyTypoFix("ได้ Vancomysin สูง", fx) === "ได้ Vancomycin สูง");
+  check("fix refused when text moved", applyTypoFix("xx ได้ Vancomysin สูง", fx) === null);
+  check("ignored issue hidden", !soapTypos({ assessment: "ได้ Vancomysin สูง" }, { drugs: TYPO_DRUGS, ignore: new Set([fx.id]) }).length);
+  const c = soapConflicts({ an: "6910001", drugs: ["Vancomycin"], drpKeys: ["OVERDOSE"], severityLevel: 3, outcomeStatus: "Rejected" },
+    { an: "6910002", drugs: ["Meropenem"], drpCategories: [DRP.DDI], severityLevel: 2, outcomeStatus: "Accepted", interventions: [] },
+    { assessment: "vancomycin สูงเกิน", plan: "แพทย์ไม่รับ" });
+  for (const k of ["an", "drug:meropenem", "drp", "sev", "out"]) check(`conflict ${k}`, c.some((x) => x.key === k), JSON.stringify(c.map((x) => x.key)));
+  const same = soapConflicts({ an: "6910001", drugs: ["Vancomycin"], drpKeys: ["OVERDOSE"], severityLevel: 2, outcomeStatus: "Accepted" },
+    { an: "6910001", drugs: ["Vancomycin"], drpCategories: [DRP.OVERDOSE], severityLevel: 2, outcomeStatus: "Accepted", interventions: [] },
+    { assessment: "vancomycin สูงเกิน", plan: "แพทย์ยอมรับ" });
+  check("no conflict when consistent", !same.length, JSON.stringify(same.map((x) => x.key)));
+}
+
+// ── ข้อความสำหรับ HOSxP: บรรทัดความรุนแรง + ไม่ขึ้น “A: -” เมื่อมีรายการต่อท้าย ──
+{
+  const note = composeSoapNote({ subjective: "ปวดท้อง", assessment: "", plan: "ลดขนาดยา", serviceDate: "2026-12-21", an: "6910001" },
+    [{ drugName: "Enoxaparin", drpCategories: [DRP.OVERDOSE], interventions: [], severityLevel: 2 }]);
+  check("hosxp: severity line", /\n- ความรุนแรง: ระดับ 2/.test(note), note);
+  check("hosxp: empty A heading has no dash", /\nA:\n- ปัญหา/.test(note) && !/A: -/.test(note), note);
 }
 
 console.log(`\n${fail ? "❌" : "✅"} SOAP parse: ผ่าน ${pass}/${pass + fail}`);

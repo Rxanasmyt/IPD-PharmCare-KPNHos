@@ -1757,3 +1757,12 @@ html.lite .rpl { display: none; }
   .ql-miss-pill { min-height: 28px; }
   #quickLogFields details > summary { min-height: 36px; padding-block: .4rem; }
 }
+
+/* ---------- ↶ เลิกทำหลังบันทึก: แถบนับถอยหลังใต้ปุ่ม ---------- */
+.undo-btn { position: relative; overflow: hidden; margin-right: auto; color: #b45309; font-weight: 600; transition: opacity .2s, transform .2s; }
+.undo-btn .undo-sec { display: inline-block; min-width: 1.4em; font-variant-numeric: tabular-nums; opacity: .75; }
+.undo-btn::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: currentColor; opacity: .45; transform-origin: left; animation: undoBar var(--undo-dur, 10s) linear forwards; }
+.undo-btn.is-gone { opacity: 0; transform: scale(.94); }
+@keyframes undoBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .undo-btn::after { display: none; } }
+html.lite .undo-btn::after { display: none; }

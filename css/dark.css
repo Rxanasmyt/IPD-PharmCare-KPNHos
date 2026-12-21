@@ -2599,4 +2599,64 @@ html.dark .se-ck-conflict {
     background-image: none;
     background-color: #290c0c
 }
+html.dark .log-form > div > .card[data-sec],
+html.dark .log-form > div > .val-sec {
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--sec) 7%, #181818) 0, #181818 5.5rem);
+    border-color: color-mix(in srgb, var(--sec) 16%, #343c46)
+}
+html.dark .log-form > div > .card[data-sec]::before,
+html.dark .log-form > div > .val-sec::before {
+    background: linear-gradient(90deg, var(--sec), color-mix(in srgb, var(--sec) 35%, #181818), var(--sec));
+    background-size: 200% 100%
+}
+html.dark .log-form > div > .card[data-sec] .section-title,
+html.dark .log-form .val-sec .section-title {
+    color: color-mix(in srgb, var(--sec-2) 82%, #dfe4f0)
+}
+html.dark .log-form > div > .card[data-sec] .section-title::before,
+html.dark .log-form .val-sec .section-title::before {
+    color: color-mix(in srgb, var(--sec) 75%, #fff)
+}
+html.dark .log-form [data-sec] .sec-ico,
+html.dark .log-form .val-sec .sec-ico {
+    background: linear-gradient(145deg, color-mix(in srgb, var(--sec) 22%, #181818), color-mix(in srgb, var(--sec) 42%, #181818))
+}
+html.dark .log-form [data-sec]:not(.is-done) > .section-title .sec-no {
+    color: var(--sec-2);
+    background: color-mix(in srgb, var(--sec) 9%, #181818);
+    border-color: color-mix(in srgb, var(--sec) 24%, #333333)
+}
+html.dark .log-form .sub-head {
+    color: color-mix(in srgb, var(--sec-2) 85%, #dfe4f0)
+}
+html.dark .log-form .sub-head::before {
+    color: #fff;
+    background-image: none;
+    background-color: var(--sec)
+}
+html.dark .log-form [data-sec="ctx"] .chip[aria-pressed="true"] {
+    background-color: #0369a1;
+    border-color: #85cef6
+}
+html.dark.dark .log-form > div > .card[data-sec] .section-title,
+html.dark.dark .log-form .val-sec .section-title,
+html.dark.dark .log-form .sub-head {
+    color: color-mix(in srgb, var(--sec) 40%, #f1f5f9)
+}
+html.dark.dark .log-form [data-sec]:not(.is-done) > .section-title .sec-no {
+    color: color-mix(in srgb, var(--sec) 45%, #f1f5f9);
+    background: color-mix(in srgb, var(--sec) 18%, #181818)
+}
+html.dark.dark .log-form > div > .card[data-sec],
+html.dark.dark .log-form > div > .val-sec {
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--sec) 14%, #181818) 0, #181818 5.5rem)
+}
+html.dark.dark .log-form [data-sec] .sec-ico,
+html.dark.dark .log-form .val-sec .sec-ico {
+    background: linear-gradient(145deg, color-mix(in srgb, var(--sec) 30%, #181818), color-mix(in srgb, var(--sec) 55%, #181818))
+}
+html.dark.dark .log-form > div > .card[data-sec] .section-title::before,
+html.dark.dark .log-form .val-sec .section-title::before {
+    color: color-mix(in srgb, var(--sec) 60%, #f1f5f9)
+}
 }

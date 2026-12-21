@@ -327,12 +327,12 @@ export function createLogForm(root, opts = {}) {
         <p class="sec-sum" data-sum="drp" aria-live="polite" hidden></p>
         <div id="${p}-rules" class="rule-box" aria-live="polite" hidden></div>
         <div>
-          <span class="field-label">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span><span class="sel-count" data-count="drp" hidden></span></span>
+          <span class="field-label sub-head" data-no="3.1">ประเภทปัญหา (DRP)<span class="req">*</span> <span class="font-normal text-slate-400">— ไม่บังคับถ้าประเมินเทคนิคการใช้ยาแล้วผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน</span><span class="sel-count" data-count="drp" hidden></span></span>
           <div id="${p}-drp" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
         <div id="${p}-drpdet" class="space-y-3" aria-live="polite"></div>
         <div>
-          <span class="field-label">การจัดการของเภสัชกร<span class="req">*</span> <span class="font-normal text-slate-400">— ชิปเส้นประ = แนะนำตามแท็กที่เลือก</span><span class="sel-count" data-count="int" hidden></span></span>
+          <span class="field-label sub-head" data-no="3.2">การจัดการของเภสัชกร<span class="req">*</span> <span class="font-normal text-slate-400">— ชิปเส้นประ = แนะนำตามแท็กที่เลือก</span><span class="sel-count" data-count="int" hidden></span></span>
           <div id="${p}-int" class="chip-grid flex flex-wrap gap-2"></div>
         </div>
       </section>

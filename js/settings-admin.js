@@ -19,6 +19,7 @@ import { saveMasterData, seedMasterData, saveUserProfile, deleteUserDoc, updateO
 import { isAdmin, canManageMaster, sendReset } from "./auth-rbac.js";
 import { notifyPermission, isNotifyOn, setNotify, checkNow, pendingSummary } from "./notify.js";
 import { motionPref, setMotionPref, isLite, isLowEndDevice } from "./ui-motion.js";
+import { themePref, setThemePref, isDark } from "./theme.js";
 
 let ctx = {};
 let el = {};
@@ -655,6 +656,7 @@ function renderMe(root = el.me, pre = "s") {
     </dl>`;
   renderNotify(root, pre);
   renderMotion(root, pre);
+  renderTheme(root, pre);
   root.querySelector(`#${id("MeForm")}`).addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = normalizeText(root.querySelector(`#${id("MeName")}`).value, 120);
@@ -686,6 +688,28 @@ function renderMotion(root = el.me, pre = "s") {
     box.remove();
     renderMotion(root, pre);
     root.querySelector(`[data-motion="${b.dataset.motion}"]`)?.focus({ preventScroll: true });
+  });
+}
+/* ---------- ธีมสว่าง/มืด (เฉพาะเครื่องนี้) ---------- */
+function renderTheme(root = el.me, pre = "s") {
+  const id = (k) => `${pre}${k}`;
+  const box = document.createElement("div");
+  box.className = "theme-box mt-3 pt-3 border-t border-slate-100 space-y-2";
+  const cur = themePref();
+  const opts = [["auto", "ตามเครื่อง"], ["light", "☀️ สว่าง"], ["dark", "🌙 มืด"]];
+  box.innerHTML = `
+    <p id="${id("ThemeLabel")}" class="text-sm font-semibold">🌗 ธีมหน้าจอ</p>
+    <div class="seg seg-wrap" role="group" aria-labelledby="${id("ThemeLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-theme="${v}" aria-pressed="${v === cur}">${l}</button>`).join("")}</div>
+    <p class="text-xs text-slate-500"><b>มืด</b> ถนอมสายตาตอนเวรดึกในหอผู้ป่วยที่ปิดไฟ และไม่ส่องแสงรบกวนผู้ป่วย · <b>ตามเครื่อง</b> = เปลี่ยนเองตามโหมดมืดของโทรศัพท์/คอมพิวเตอร์${cur === "auto" ? ` (ตอนนี้: ${isDark() ? "มืด" : "สว่าง"})` : ""} · หน้าพิมพ์รายงานเป็นพื้นขาวเสมอ · ตั้งค่าเฉพาะเครื่องนี้</p>`;
+  root.appendChild(box);
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-theme]");
+    if (!b) return;
+    setThemePref(b.dataset.theme);
+    toast(isDark() ? "ใช้ธีมมืดแล้ว" : "ใช้ธีมสว่างแล้ว", "success");
+    box.remove();
+    renderTheme(root, pre);
+    root.querySelector(`[data-theme="${b.dataset.theme}"]`)?.focus({ preventScroll: true });
   });
 }
 /* ---------- แจ้งเตือนเคสค้างติดตาม ---------- */

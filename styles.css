@@ -1766,3 +1766,13 @@ html.lite .rpl { display: none; }
 @keyframes undoBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .undo-btn::after { display: none; } }
 html.lite .undo-btn::after { display: none; }
+
+/* ---------- ซิงค์ครบแล้ว: จุดสถานะเด้งเขียวหนึ่งครั้ง ---------- */
+#syncStatus.sync-done .dot { animation: syncPop .9s var(--ease-snappy, ease-out) 1; }
+@keyframes syncPop { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16,185,129,.55); } 40% { transform: scale(1.6); } 100% { transform: scale(1); box-shadow: 0 0 0 10px rgba(16,185,129,0); } }
+html.lite #syncStatus.sync-done .dot { animation: none; }
+
+/* ---------- โหมดมืด: ปรับมือ (ส่วนที่การแปลงอัตโนมัติใน css/dark.css ไม่พอ) ---------- */
+html.theme-anim, html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after { transition: background-color .35s ease, border-color .35s ease, color .35s ease !important; }
+html.lite.theme-anim, html.lite.theme-anim * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { html.theme-anim, html.theme-anim * { transition: none !important; } }

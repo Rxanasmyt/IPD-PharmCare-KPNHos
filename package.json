@@ -4,7 +4,8 @@
   "private": true,
   "description": "IPD PharmCare Log — PWA บันทึกการบริบาลทางเภสัชกรรมผู้ป่วยใน & DRP Tracking (Standalone, Firebase)",
   "scripts": {
-    "build:css": "tailwindcss -c tailwind.config.js -i ./src/tailwind.input.css -o ./css/tailwind.css --minify",
+    "build:css": "tailwindcss -c tailwind.config.js -i ./src/tailwind.input.css -o ./css/tailwind.css --minify && node scripts/build-dark-css.mjs",
+    "build:dark": "node scripts/build-dark-css.mjs",
     "watch:css": "tailwindcss -c tailwind.config.js -i ./src/tailwind.input.css -o ./css/tailwind.css --watch",
     "vendor:chart": "node -e \"require('fs').copyFileSync('node_modules/chart.js/dist/chart.umd.js','vendor/chart.umd.min.js')\"",
     "serve": "npx --yes http-server -p 8080 -c-1 .",

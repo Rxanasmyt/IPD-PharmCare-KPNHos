@@ -27,7 +27,7 @@ import {
   outcomeMeta, mapFirebaseError, arr, str, composeSoapNote, toHosxpText, cleanDrpDetails, cleanTechChecks, cleanRangeNum, patientInfoFromText, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
-import { createLog, createSoapNote, fetchLogsByAn, resolvePending } from "./data-service.js";
+import { createLog, createSoapNote, deleteLog, deleteSoapNote, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
@@ -3181,6 +3181,12 @@ async function submit() {
     setButtonLoading(btn, true);
     // ปัญหาต่อเนื่องของ AN เดิม → สะสมไว้รวมเป็นสรุปเดียว (เปลี่ยน AN = เริ่มชุดใหม่)
     if (batch.an !== payload.an) batch = { an: payload.an, items: [], history: currentAnLogs.slice() };
+    // เก็บสภาพฟอร์มและชุดปัญหาก่อนบันทึก → ใช้ "↶ เลิกทำ" ในหน้าต่างสรุป
+    const undo = {
+      snap: { ...form.read(), drugName: normalizeDrugName(form.el.drug.value), extraDrugs: form.model.extraDrugs.slice(), soap: form.readSoap() },
+      batch: { ...batch, items: batch.items.slice() },
+      logs: [], soapId: "",
+    };
     let res = { status: "synced" };
     for (let i = 0; i < payloads.length; i++) {
       let r;
@@ -3195,6 +3201,7 @@ async function submit() {
         throw err;
       }
       if (r?.status === "local") res = r; else if (res.status !== "local") res = r ?? res;
+      if (r?.id) undo.logs.push({ ...payloads[i], id: r.id });
       recordDrugUse(payloads[i].drugName);
       recordDetailUse(payloads[i].drugName, payloads[i].drpDetails);
       batch.items.push(payloads[i]);
@@ -3204,7 +3211,7 @@ async function submit() {
     let soapNote = null, soapLeft = null;
     if (form.hasSoap()) {
       const sp = soapPayload(payload, drugs);
-      try { const sr = await createSoapNote(sp); soapNote = sp; if (sr?.status === "local") res = sr; }
+      try { const sr = await createSoapNote(sp); soapNote = sp; undo.soapId = sr?.id || ""; if (sr?.status === "local") res = sr; }
       catch (err) { soapLeft = sp; toast(mapFirebaseError(err, "บันทึก DRP แล้ว แต่บันทึก SOAP Note ไม่สำเร็จ — กด “บันทึกเฉพาะ SOAP” อีกครั้ง"), "error", { duration: 6000 }); }
     }
     if (form.hasSoap()) recordSoapFeedback(form.soapFeedback());
@@ -3216,7 +3223,8 @@ async function submit() {
     if (soapLeft) { form.setValues({ serviceDate: soapLeft.serviceDate, an: soapLeft.an, ward: soapLeft.ward, pharmacistName: soapLeft.pharmacistName, soap: soapLeft }); writeDraftNow(); }
     goStep(1, { scroll: false });
     try { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(res.status === "local" ? [12, 60, 12] : 14); } catch { /* ไม่รองรับการสั่น */ }
-    openSummaryModal(done.items, res, { history: done.history, problems: done.saves, soap: soapNote, soapLogs: payloads });
+    // บันทึก SOAP ไม่สำเร็จ (ข้อความยังอยู่ในฟอร์ม) → ไม่มีปุ่มเลิกทำ กันฟอร์มถูกเขียนทับ
+    openSummaryModal(done.items, res, { history: done.history, problems: done.saves, soap: soapNote, soapLogs: payloads, undo: soapLeft || !undo.logs.length ? null : undo });
   } catch (err) {
     toast(mapFirebaseError(err, "บันทึกไม่สำเร็จ"), "error");
   } finally {
@@ -3332,6 +3340,50 @@ async function findSameDayDuplicates(payload, drugs = [payload.drugName]) {
  * @param {{status: string}} res
  * @param {{history?: object[], problems?: number}} [opts] ประวัติเดิมของ AN (ใช้หาประวัติแพ้ยา/ADR), จำนวนปัญหา (หลายยาในครั้งเดียวนับ 1)
  */
+/* ---------- ↶ เลิกทำหลังบันทึก ----------
+ * ปุ่มในหน้าต่างสรุป ใช้ได้ UNDO_SEC วินาที: ลบรายการที่เพิ่งบันทึก (และ SOAP Note ที่บันทึกคู่กัน)
+ * แล้วนำข้อมูลทั้งหมดกลับเข้าฟอร์ม — แก้แล้วกดบันทึกใหม่ได้ทันที (การลบมีบันทึกใน audit log ตามปกติ) */
+const UNDO_SEC = 10;
+function bindUndo(m, undo) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn btn-ghost undo-btn";
+  btn.style.setProperty("--undo-dur", `${UNDO_SEC}s`);
+  m.footer.prepend(btn);
+  let left = UNDO_SEC, busy = false;
+  const label = () => { btn.innerHTML = `<span aria-hidden="true">↶</span> เลิกทำ <span class="undo-sec">${left}</span>`; btn.setAttribute("aria-label", `เลิกทำการบันทึก (เหลือ ${left} วินาที)`); };
+  label();
+  const timer = setInterval(() => {
+    if (busy) return;
+    if (!btn.isConnected || --left <= 0) { clearInterval(timer); btn.classList.add("is-gone"); setTimeout(() => btn.remove(), 220); return; }
+    label();
+  }, 1000);
+  btn.addEventListener("click", async () => {
+    if (busy) return;
+    busy = true;
+    clearInterval(timer);
+    setButtonLoading(btn, true, "กำลังเลิกทำ…");
+    const failed = [];
+    for (const l of undo.logs) { try { await deleteLog(l.id, l); } catch (err) { failed.push([l, err]); } }
+    if (undo.soapId) { try { await deleteSoapNote(undo.soapId); } catch (err) { failed.push([{ drugName: "SOAP Note" }, err]); } }
+    if (failed.length) {
+      setButtonLoading(btn, false);
+      btn.remove();
+      haptic("error");
+      toast(mapFirebaseError(failed[0][1], `เลิกทำไม่สำเร็จบางรายการ (${failed.map(([l]) => l.drugName).join(", ")}) — ลบเองได้ที่แท็บประวัติ`), "error", { duration: 7000 });
+      return;
+    }
+    m.close();
+    batch = undo.batch.items.length ? undo.batch : { an: "", items: [], history: [] };
+    ctx.switchTab?.("log");
+    form.setValues(undo.snap);
+    writeDraftNow();
+    lookupAn().catch(() => {});
+    updateProgress(); updateBatchNote(); updatePreview();
+    haptic("ok");
+    toast("เลิกทำแล้ว — ข้อมูลกลับมาอยู่ในฟอร์ม แก้แล้วกดบันทึกใหม่ได้เลย", "success", { duration: 4000 });
+  });
+}
 export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
   const list = Array.isArray(logs) ? logs : [logs];
   const log = list[list.length - 1];
@@ -3378,6 +3430,7 @@ export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
   ], mode, (v) => { mode = v; refresh(); });
   refresh();
   m.footer.querySelector("#sumCopy").addEventListener("click", (e) => copyTextWithFeedback(text(), e.currentTarget, toast, mode === "hosxp" || mode === "soap" ? "คัดลอกแล้ว — นำไปวางใน HOSxP ได้เลย" : undefined));
+  if (opts.undo) bindUndo(m, opts.undo);
   m.footer.querySelector("#sumMore").addEventListener("click", () => {
     m.close();
     // ต่อชุดเดิม: สรุปครั้งถัดไปจะรวมปัญหาที่เพิ่งบันทึกด้วย

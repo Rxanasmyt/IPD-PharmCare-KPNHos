@@ -3,7 +3,7 @@
 // เพิ่มประโยคใหม่ที่เภสัชกรเขียนจริงได้ในตารางด้านล่าง — ถ้ามีการแก้คำสำคัญแล้วประโยคเดิมอ่านไม่ได้ ทดสอบนี้จะล้ม
 import { composeSoapNote, toHosxpText } from "../js/utils.js";
 import { readSoapNote } from "../js/soap-read.js";
-import { parseSmartEntry } from "../js/smart-entry.js";
+import { parseSmartEntry, drugMentions } from "../js/smart-entry.js";
 import { detailsFromSoap, naranjoFromSoap, recommendedDose, nccFromText, monitorResult, techFromSoap } from "../js/soap-autofill.js";
 import { prefillDetails, strengthOf, labsOf } from "../js/detail-prefill.js";
 import { labTrend } from "../js/lab-trend.js";
@@ -570,7 +570,7 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   ex("ปฏิเสธใน S ไม่ใช่ผลตอบรับ", ["ผู้ป่วยปฏิเสธการแพ้ยา", "", "vancomycin ขนาดต่ำเกินไป", "เพิ่มขนาดเป็น 1 g q8h"], ["Vancomycin", "SUBDOSE", "DOSE_ADJ", "", 0]);
   ex("ชื่อยาภาษาไทย", ["", "", "ผู้ป่วยได้รับวาร์ฟาริน INR 6 สูงเกินเป้าหมาย", "งดยา แพทย์ยอมรับ"], ["Warfarin", "OVERDOSE", "STOP", "Accepted", 0]);
   // ประโยคที่เภสัชกรเขียนจริงหลายสำนวน: 'ยา|DRP|การจัดการที่ต้องมี|ผล|ความรุนแรง'
-  const more = [...drugs, ...["Azithromycin", "Spironolactone", "Penicillin G sodium", "Amoxicillin", "Clindamycin", "Glipizide", "Gentamicin", "Metronidazole", "Allopurinol", "Colchicine", "Methyldopa", "Ferrous fumarate", "Hydralazine", "Hydroxyzine", "Salmeterol/Fluticasone (Seretide)", "Prednisolone", "Calcium carbonate", "Lorazepam", "Amitriptyline", "Aspirin", "Chlorpheniramine", "Nifedipine", "Diclofenac", "Furosemide"].map((name) => ({ name, info: "" }))];
+  const more = [...drugs, ...["Azithromycin", "Spironolactone", "Penicillin G sodium", "Amoxicillin", "Clindamycin", "Glipizide", "Gentamicin", "Metronidazole", "Allopurinol", "Colchicine", "Methyldopa", "Ferrous fumarate", "Hydralazine", "Hydroxyzine", "Salmeterol/Fluticasone (Seretide)", "Prednisolone", "Calcium carbonate", "Lorazepam", "Amitriptyline", "Aspirin", "Chlorpheniramine", "Nifedipine", "Diclofenac", "Furosemide", "Theophylline", "Losartan", "Insulin NPH/RI 70/30 (Mixtard)", "Folic acid", "Sertraline", "Gabapentin", "Piperacillin/Tazobactam", "Amiodarone", "Clarithromycin", "Metoclopramide", "Calcium gluconate", "Prednisolone", "Diazepam", "Domperidone"].map((name) => ({ name, info: "" }))];
   for (const [n, want] of [
     [{S:'หญิงไทย 65 ปี DM HT มาด้วยไข้ ไอ',O:'BT 38.5 WBC 15000 SCr 0.9',A:'CAP ได้รับ ceftriaxone 2 g IV od เหมาะสม แต่ยังไม่ได้ azithromycin',P:'เสนอแพทย์เพิ่ม azithromycin 500 mg od แพทย์รับทราบ จะพิจารณา'},'Ceftriaxone|INDICATION|START|Pending|0'],
     [{S:'ชาย 58 ปี',O:'K 6.1 SCr 1.9',A:'Hyperkalemia จาก enalapril ร่วมกับ spironolactone',P:'หยุด spironolactone ลด enalapril แพทย์เห็นด้วย ติดตาม K พรุ่งนี้'},'Enalapril|DDI|STOP|Accepted|0'],
@@ -605,11 +605,47 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
     [{O:'phenytoin level 6',A:'ระดับยา phenytoin ต่ำกว่าช่วงรักษา ผู้ป่วยลืมกินยา',P:'เน้นย้ำการกินยาสม่ำเสมอ'},'Phenytoin|SUBDOSE,ADHERENCE|COUNSEL||0'],
     [{S:'ผื่นแดงทั้งตัว',A:'สงสัยแพ้ co-trimoxazole',P:'แจ้งแพทย์หยุดยา ให้ CPM ออกบัตรแพ้ยา แพทย์เห็นชอบ ระดับความรุนแรง 3'},'Co-trimoxazole|ADR|STOP,CONSULT_MD|Accepted|3'],
     [{A:'nifedipine SR ถูกบดให้ทาง NG tube',P:'แจ้งพยาบาลห้ามบดยา เสนอเปลี่ยนเป็น amlodipine แพทย์เปลี่ยนให้'},'Nifedipine|ROUTE|NURSE,SWITCH|Accepted|0'],
-    [{A:'ใช้ omeprazole IV มา 5 วัน กินได้แล้ว',P:'เสนอเปลี่ยนเป็นยากิน แพทย์เห็นด้วย'},'Omeprazole||SWITCH|Accepted|0'],
+    [{A:'ใช้ omeprazole IV มา 5 วัน กินได้แล้ว',P:'เสนอเปลี่ยนเป็นยากิน แพทย์เห็นด้วย'},'Omeprazole|ROUTE|SWITCH|Accepted|0'],
     [{A:'Duplicate therapy: ibuprofen and diclofenac',P:'Recommend stop diclofenac. Accepted.'},'Ibuprofen|OMISSION|STOP|Accepted|0'],
     [{A:'ยา furosemide ที่กินประจำไม่ได้ถูกสั่งตอนนอน รพ.',P:'แจ้งแพทย์สั่งต่อ แพทย์สั่งให้แล้ว'},'Furosemide|OMISSION|START,CONSULT_MD|Accepted|0'],
     [{A:'ใช้ gentamicin มา 7 วัน ยังไม่มีผล SCr',P:'แนะนำส่ง SCr พรุ่งนี้เช้า แพทย์รับทราบ'},'Gentamicin|MONITOR|LAB,CONSULT_MD||0'],
     [{A:'dose ของ paracetamol 1 g q4h เกิน 4 g ต่อวัน',P:'เสนอลดเป็น 1 g q6h prn แพทย์ยอมรับ'},'Paracetamol|OVERDOSE|DOSE_ADJ|Accepted|0'],
+    [{S:'ชาย 60 ปี COPD',O:'theophylline 200 mg bid ร่วมกับ ciprofloxacin 500 mg bid',A:'ciprofloxacin เพิ่มระดับ theophylline อาจเกิดพิษ',P:'เสนอแพทย์เปลี่ยน ciprofloxacin เป็น ceftriaxone แพทย์เห็นด้วย'},'Ciprofloxacin|DDI|SWITCH,CONSULT_MD|Accepted|0'],
+    [{A:'ได้ losartan และ enalapril พร้อมกัน เป็นยากลุ่มเดียวกันซ้ำซ้อน',P:'หยุด enalapril แพทย์รับทราบ หยุดยาแล้ว'},'Losartan|OMISSION|STOP|Accepted|0'],
+    [{O:'K 6.1',A:'hyperkalemia จาก spironolactone',P:'แจ้งแพทย์หยุดยา แพทย์หยุดให้ ความรุนแรงระดับ 3'},'Spironolactone|ADR|STOP,CONSULT_MD|Accepted|3'],
+    [{A:'ฉีด vancomycin เร็วเกินไป เกิด red man syndrome',P:'แนะนำพยาบาลให้ยา drip อย่างน้อย 60 นาที'},'Vancomycin|ADR,ROUTE|NURSE||0'],
+    [{A:'gentamicin 240 mg OD ใน CrCl 28 ไม่ได้ปรับขนาดตามการทำงานของไต',P:'เสนอปรับเป็น 240 mg q48h และเจาะ trough แพทย์ยังไม่ตอบ'},'Gentamicin|OVERDOSE|DOSE_ADJ,LAB|Pending|0'],
+    [{A:'ผู้ป่วยเบาหวานฉีด Mixtard ผิดตำแหน่งเดิมซ้ำ ๆ เทคนิคไม่ถูกต้อง',P:'สอนฉีดยา ให้สาธิตกลับ'},'Insulin NPH/RI|ADHERENCE|TECH_TEACH||0'],
+    [{A:'diclofenac inj ในผู้ป่วย GI bleeding ห้ามใช้',P:'เสนอหยุดยา ใช้ paracetamol แทน แพทย์ตกลง'},'Diclofenac|SELECTION|STOP,SWITCH|Accepted|0'],
+    [{A:'ผู้ป่วยไม่ได้รับ folic acid ที่กินประจำ',P:'แจ้งแพทย์ แพทย์สั่งยาต่อให้แล้ว'},'Folic acid|OMISSION|CONSULT_MD|Accepted|0'],
+    [{A:'metronidazole 500 mg IV q8h ผู้ป่วยกินได้แล้ว ควรเปลี่ยน IV เป็น PO',P:'เสนอเปลี่ยนเป็น metronidazole 400 mg po tid แพทย์เปลี่ยนตามที่เสนอ'},'Metronidazole|ROUTE|IVPO|Accepted|0'],
+    [{A:'พยาบาลลืมให้ยา ceftriaxone มื้อ 14.00 น.',P:'แจ้งหัวหน้าตึก บันทึกความเสี่ยง'},'Ceftriaxone|MEDERROR|ME_REPORT||0'],
+    [{A:'allopurinol 300 mg od in CrCl 20 too high dose',P:'Suggest reduce to 100 mg od, MD agreed'},'Allopurinol|OVERDOSE|DOSE_ADJ|Accepted|0'],
+    [{A:'ใช้ tramadol ร่วมกับ sertraline เสี่ยง serotonin syndrome',P:'เสนอเปลี่ยน tramadol เป็น paracetamol แพทย์ไม่ปรับยา'},'Tramadol|DDI|SWITCH|Rejected|0'],
+    [{O:'BP 90/60',A:'hold amlodipine เนื่องจากความดันต่ำ',P:'แจ้งแพทย์ off amlodipine แพทย์ off ให้'},'Amlodipine|ADR|STOP,CONSULT_MD|Accepted|0'],
+    [{A:'ไม่มีการสั่งเจาะ INR ในผู้ป่วยที่ใช้ warfarin มา 3 เดือน',P:'เสนอตรวจ INR แพทย์สั่งตรวจแล้ว'},'Warfarin|MONITOR|LAB|Accepted|0'],
+    [{S:'ชาย 55 ปี ไตวายเรื้อรัง',O:'eGFR 18',A:'ได้ gabapentin 300 mg tid สูงกว่าขนาดที่แนะนำในผู้ป่วยไตเสื่อม',P:'เสนอลดเหลือ 300 mg od แพทย์เห็นชอบและปรับคำสั่ง'},'Gabapentin|OVERDOSE|DOSE_ADJ|Accepted|0'],
+    [{S:'คลื่นไส้อาเจียนหลังเริ่มยา',A:'คลื่นไส้จาก metformin',P:'แนะนำให้กินยาพร้อมอาหาร ติดตามอาการ'},'Metformin|ADR|COUNSEL,FOLLOW||0'],
+    [{A:'ผู้ป่วยไม่ได้ยา aspirin หลังเกิด MI ทั้งที่ไม่มีข้อห้าม',P:'เสนอแพทย์เริ่ม aspirin 81 mg แพทย์สั่งยาให้แล้ว'},'Aspirin|INDICATION|START,CONSULT_MD|Accepted|0'],
+    [{A:'ตรวจพบใบสั่งยามี ibuprofen และ diclofenac ซ้ำกลุ่มกัน',P:'โทรแจ้งแพทย์ ขอหยุด diclofenac แพทย์อนุญาต'},'Ibuprofen|OMISSION|STOP,CONSULT_MD|Accepted|0'],
+    [{A:'INR 1.4 ต่ำกว่าเป้า จาก warfarin ขนาดไม่เพียงพอ',P:'เพิ่ม warfarin เป็น 4 mg od นัดเจาะ INR 1 สัปดาห์'},'Warfarin|SUBDOSE|DOSE_ADJ,LAB||0'],
+    [{A:'แพทย์สั่ง piperacillin/tazobactam แต่ผลเพาะเชื้อไวต่อ ceftriaxone ควร de-escalate',P:'เสนอเปลี่ยนเป็น ceftriaxone 2 g od แพทย์ขอรอดูอาการก่อน'},'Piperacillin|SELECTION|SWITCH|Pending|0'],
+    [{A:'amikacin ให้วันละครั้ง ยังไม่มีการวัดระดับยา',P:'แนะนำเจาะ trough ก่อน dose ถัดไป หมอโอเค'},'Amikacin|MONITOR|LAB|Accepted|0'],
+    [{A:'ผู้ป่วยกิน omeprazole หลังอาหาร ไม่ถูกเวลา',P:'แนะนำให้กินก่อนอาหาร 30 นาที ผู้ป่วยเข้าใจ'},'Omeprazole|ADHERENCE|COUNSEL||0'],
+    [{A:'จัดยา amlodipine 10 mg แทน 5 mg พบก่อนจ่าย',P:'แก้ไขก่อนจ่าย ลงบันทึกความคลาดเคลื่อน ความรุนแรง 1'},'Amlodipine|MEDERROR|||1'],
+    [{A:'ให้ phenytoin IV push เร็วกว่า 50 mg/min',P:'แจ้งพยาบาลปรับอัตราเป็นไม่เกิน 50 mg/min พยาบาลปรับให้แล้ว'},'Phenytoin|ROUTE|DOSE_ADJ,NURSE|Accepted|0'],
+    [{A:'digoxin + amiodarone เพิ่มระดับ digoxin',P:'ลด digoxin เหลือครึ่งหนึ่ง ติดตามระดับยา แพทย์ปฏิเสธ'},'Digoxin|DDI|DOSE_ADJ,FOLLOW|Rejected|0'],
+    [{A:'ไม่พบปัญหาการใช้ยา',P:'ติดตามต่อเนื่อง'},'|||'+'|0'],
+    [{S:'หญิง 72 ปี เวียนศีรษะ หกล้ม',O:'BP 92/58 HR 58',A:'ความดันต่ำสัมพันธ์กับการได้ enalapril 20 mg',P:'ปรึกษาแพทย์ขอพักยา enalapril แพทย์ให้หยุดชั่วคราว'},'Enalapril|ADR|STOP,CONSULT_MD|Accepted|0'],
+    [{A:'ceftriaxone 1 g od น้อยกว่าขนาดที่แนะนำสำหรับ meningitis',P:'เสนอเพิ่มเป็น 2 g q12h แพทย์ปรับเพิ่มแล้ว'},'Ceftriaxone|SUBDOSE|DOSE_ADJ|Accepted|0'],
+    [{A:'ผู้ป่วยลืมกินยา warfarin บ่อย',P:'ให้คำแนะนำ จัดกล่องยา ญาติช่วยดูแล'},'Warfarin|ADHERENCE|COUNSEL||0'],
+    [{A:'clarithromycin ใช้คู่กับ simvastatin เสี่ยง rhabdomyolysis',P:'แนะนำหยุด simvastatin ระหว่างได้ยาปฏิชีวนะ แพทย์ทำตามคำแนะนำ'},'Clarithromycin|DDI|STOP|Accepted|0'],
+    [{A:'metoclopramide ในผู้ป่วยพาร์กินสันไม่เหมาะสม',P:'แนะนำเปลี่ยนเป็น domperidone หมอเปลี่ยนให้'},'Metoclopramide|SELECTION|SWITCH|Accepted|0'],
+    [{A:'ใช้ digoxin ยังไม่มีผล K และ Cr',P:'ขอส่งตรวจ K Cr แพทย์สั่งเจาะพรุ่งนี้'},'Digoxin|MONITOR|LAB|Accepted|0'],
+    [{A:'ฉีด ceftriaxone ผสมกับ calcium gluconate ในสายเดียวกัน',P:'แจ้งพยาบาลแยกสาย flush ก่อนให้ยา'},'Ceftriaxone|DDI|NURSE||0'],
+    [{A:'ยา metformin เดิมที่บ้าน แพทย์ไม่ได้สั่งต่อ',P:'แจ้งแพทย์ แพทย์ให้งดไว้ก่อนเนื่องจาก AKI'},'Metformin|OMISSION|STOP,CONSULT_MD||0'],
+    [{A:'พบ prednisolone จ่ายเกินจำนวน 10 เม็ด',P:'ตามผู้ป่วยกลับมาแก้ไข รายงานอุบัติการณ์'},'Prednisolone|MEDERROR|ME_REPORT||0'],
+    [{A:'diazepam ในผู้สูงอายุ เสี่ยงหกล้ม ไม่เหมาะสม',P:'เสนอหยุดยา แพทย์ขอใช้ต่อ ระดับ 2'},'Diazepam|SELECTION|STOP|Rejected|2'],
   ]) {
     const x = readSoapNote({ subjective: n.S ?? "", objective: n.O ?? "", assessment: n.A ?? "", plan: n.P ?? "" }, { drugs: more, wards: [] });
     const [d, p, i, o, v] = want.split("|");
@@ -645,6 +681,48 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   check("hosxp: อักขระพิเศษ", toHosxpText("50 μg 50 µg ½ tab 1½ tab 1.73m² ↑K 38℃ ≥5") === "50 ug 50 ug 1/2 tab 1 1/2 tab 1.73m2 เพิ่มK 38 องศา C >=5", toHosxpText("50 μg 50 µg ½ tab 1½ tab 1.73m² ↑K 38℃ ≥5"));
   const hx = composeSoapNote({ an: "6990555", ward: "ICU", serviceDate: "2026-12-22", subjective: "AN 6990555 ICU ปวดท้อง", objective: "90/60 mmHg", plan: "12.5 mg od\nย้ายออกจาก ICU" });
   check("hosxp: 12.5 mg · 90/60 · ICU ครบ", /S: ปวดท้อง/.test(hx) && /O: 90\/60 mmHg/.test(hx) && /P:\n12\.5 mg od\nย้ายออกจาก ICU/.test(hx), hx);
+}
+
+// ── SOAP → ทุกช่องของทุกแบบฟอร์ม (13 แบบ): เคสที่ตรวจทานแล้วใน scripts/soap-form-cases.json ใช้บัญชียาจริงของ รพ. ──
+{
+  const { readFileSync } = await import("node:fs");
+  const rd = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const drugs = [...rd("../js/formulary.js").matchAll(/\{"n": .*?\}/g)].map((m) => JSON.parse(m[0])).map((d) => ({ name: d.n, info: d.i ?? "" }));
+  const wards = ["อายุรกรรมชาย", "อายุรกรรมหญิง", "ICU"];
+  const read = (n) => { const s = { subjective: n.S ?? "", objective: n.O ?? "", assessment: n.A ?? "", plan: n.P ?? "" }; return { s, r: readSoapNote(s, { drugs, wards }) }; };
+  const norm = (v) => JSON.stringify(v);
+  for (const [form, n, want] of JSON.parse(rd("./soap-form-cases.json"))) {
+    const { s, r } = read(n);
+    const det = detailsFromSoap(s, r, { findDrugs: (t) => parseSmartEntry(t, { drugs, wards }).drugs, mentions: (t) => drugMentions(t, drugs), drug: r.drugs[0] })[form] ?? {};
+    const got = { drugs: r.drugs, drp: r.drpKeys.join(), out: r.outcomeStatus, ...det };
+    for (const k of new Set([...Object.keys(want), ...Object.keys(got)])) check(`form ${form}.${k}: ${n.A}`, norm(got[k]) === norm(want[k]), `${norm(got[k])} ≠ ${norm(want[k])}`);
+  }
+  // ข้อเสนอถึงแพทย์ ไม่ใช่คำตอบของแพทย์
+  for (const [t, o] of [["เสนอแพทย์ปรับให้เหมาะกับไต", ""], ["แจ้งแพทย์สั่งยาให้ผู้ป่วย", ""], ["ขอให้แพทย์หยุดยาให้", ""], ["แจ้งแพทย์ แพทย์สั่งยาต่อให้แล้ว", "Accepted"], ["แพทย์รับทราบ หยุดยาแล้ว", "Accepted"], ["แพทย์สั่งให้คงเดิม", "Rejected"]]) {
+    const g = parseSmartEntry(t, { drugs }).outcomeStatus; check(`reply: ${t}`, g === o, `${g} ≠ ${o}`);
+  }
+  check("ความรุนแรงนอกช่วง 1–3 → เตือน", soapConflicts({}, {}, { assessment: "ความรุนแรงระดับ 4" }).some((x) => /ระดับ 1–3/.test(x.msg)) && !soapConflicts({}, {}, { assessment: "ความรุนแรงระดับ 3" }).length);
+  const dl = { drugName: "Warfarin", drpCategories: [DRP.OVERDOSE], outcomeStatus: "Accepted", severityLevel: 1 };
+  check("hosxp: ค่าเริ่มต้นที่ไม่มีใครระบุ ไม่ใส่ในข้อความ", !/ผลการตอบรับ|- ความรุนแรง/.test(composeSoapNote({ assessment: "x" }, [dl], { omit: { outcome: true, severity: true } })) && /ผลการตอบรับ: ยอมรับ/.test(composeSoapNote({ assessment: "x" }, [dl])));
+  // ทุกชื่อในบัญชียา รพ. พิมพ์ชื่อ (ไม่ต้องใส่รูปแบบ/ความแรง) แล้วต้องอ่านเจอ · ที่กำกวมจริงไม่เดา: dextrose, sodium chloride, urea, insulin aspart (มีหลายชนิด/เป็นค่าแล็บ)
+  {
+    const { drugs: all } = { drugs: [...rd("../js/formulary.js").matchAll(/\{"n": .*?\}/g)].map((m) => JSON.parse(m[0])).map((d) => ({ name: d.n, info: d.i ?? "" })) };
+    const miss = [...new Set(all.map((d) => d.name))].map((n) => [n, n.replace(/\s*\(.*?\)/g, "").replace(/\s+(inj|tab|cap|syr|susp|cream|oint|drops?)\.?$/i, "").replace(/\s+\d.*$/, "").toLowerCase()])
+      .filter(([, t]) => !/^(dextrose|sodium chloride|urea|insulin aspart)$/.test(t) && !parseSmartEntry(`${t} ขนาดสูงเกินไป`, { drugs: all }).drugs.some((x) => x.toLowerCase().startsWith(t.slice(0, 5))));
+    check("ชื่อยาทุกตัวในบัญชียาอ่านเจอ", !miss.length, miss.map(([n]) => n).join(", "));
+  }
+  // รูปแบบยาตรงกับวิถีที่พิมพ์
+  for (const [t, d] of [["potassium chloride IV push", "Potassium chloride inj."], ["elixir KCl 30 ml po", "Potassium chloride (oral)"], ["morphine 3 mg IV", "Morphine inj."], ["morphine syrup 5 ml", "Morphine (oral)"], ["furosemide 40 mg IV", "Furosemide"], ["furosemide 40 mg od", "Furosemide 40 mg tab"], ["omeprazole 40 mg po", "Omeprazole"], ["omeprazole 40 mg IV", "Omeprazole 40 mg inj"], ["RI 10 unit sc", "Insulin RI (Regular)"], ["NPH 10 unit", "Insulin NPH"], ["mixtard 20 unit", "Insulin NPH/RI 70/30 (Mixtard)"]]) {
+    const g = parseSmartEntry(t, { drugs }).drugs.join(); check(`drug form: ${t}`, g === d, `${g} ≠ ${d}`);
+  }
+  check("ยาเดี่ยวไม่กลายเป็นยาสูตรผสม", !parseSmartEntry("amoxicillin 500 mg tid", { drugs: [{ name: "Amoxicillin/Clavulanate", info: "1 g tab" }] }).drugs.length && parseSmartEntry("piperacillin 4.5 g", { drugs }).drugs[0]?.startsWith("Piperacillin/Tazobactam") && parseSmartEntry("augmentin 1 g", { drugs }).drugs[0]?.startsWith("Amoxicillin/Clavulanate"));
+  const njSoap = { assessment: "แพ้ยา ceftriaxone Naranjo 6", plan: "หยุดยา" };
+  const njLog = { drugName: "Ceftriaxone", drpCategories: [DRP.ADR], drpDetails: { ADR: { kind: "แพ้ยา (Allergy)", naranjo: ["", "Y"] } } };
+  const njTxt = composeSoapNote(njSoap, [njLog]);
+  check("hosxp: Naranjo ที่พิมพ์เป็นหลัก", /Naranjo 6 น่าจะใช่/.test(njTxt) && !/Naranjo 2/.test(njTxt) && /Naranjo 2 คะแนน/.test(composeSoapNote({ assessment: "แพ้ยา" }, [njLog])), njTxt);
+  check("เตือน Naranjo ไม่ตรง", soapConflicts({}, { naranjo: { score: 2, answered: 1 } }, njSoap).some((x) => /= 6 คะแนน/.test(x.msg)) && !soapConflicts({}, { naranjo: { score: 6, answered: 5 } }, njSoap).length);
+  check("KCl ไม่ระบุวิถี → บอกว่าไม่ชัด", read({ A: "KCl ขนาดสูงเกินไป" }).r.ambig.length === 1 && !read({ O: "KCl IV drip", A: "KCl ขนาดสูงเกินไป" }).r.ambig.length && read({ O: "KCl 20 mEq IV drip", A: "KCl ขนาดสูงเกินไป" }).r.drugs[0] === "Potassium chloride inj.");
+  check("insulin ไม่ระบุชนิด → บอกว่าไม่ชัด", read({ A: "insulin ขนาดสูงเกินไป" }).r.vague.length === 1 && !read({ A: "insulin NPH ขนาดสูงเกินไป" }).r.vague.length);
 }
 
 console.log(`\n${fail ? "❌" : "✅"} SOAP parse: ผ่าน ${pass}/${pass + fail}`);

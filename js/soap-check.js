@@ -13,7 +13,7 @@
  *   ทุกข้อเป็นคำเตือน ไม่บล็อกการบันทึก (ระบบไม่เดาแทนผู้บันทึก)
  */
 import { DRP_CATEGORIES, INTERVENTIONS, OUTCOMES } from "./constants.js";
-import { implausibleValues, escapeHtml, patientInfoFromText } from "./utils.js";
+import { implausibleValues, escapeHtml, patientInfoFromText, naranjoInText } from "./utils.js";
 import { drugMentions, thaiDrugNames } from "./smart-entry.js";
 import { amountMg, perDay, dailyMg, labText } from "./clinical-parse.js";
 import { LABS } from "./lab-pad.js";
@@ -116,7 +116,7 @@ const THAI = `แพทย์ ยอมรับ บางส่วน ลดข
 ร่วมมือ จำหน่าย ประเมิน เสนอแพทย์ แจ้งแพทย์ เหมาะสม อันตราย ห้ามใช้ ลืมกินยา ความถี่ เป้าหมาย`.split(/\s+/);
 const THAI_SORTED = [...new Set(THAI)].sort((a, b) => b.length - a.length);
 /** คำที่ถูกต้องอยู่แล้วแต่ต่างจากคำด้านบน 1 ตัวอักษร */
-const THAI_OK = new Set(`เพิ่มยา ยอดรับ ห้ามให้ สถิติตาม อาเซียน อาหาร ความที่ ความทัน ความฝัน ความมัน ความบัน ความสัน ความรัน ความผัน ความถ่วง ความชัน ความคัน ผู้ช่วย น้ำหนวก เน้นหนัก ขาดยา ก่อนสอน ก่อนถอน ก่อนนำ ก่อนนับ หยดยา ปฏิบัติตาม ประพฤติตาม เตรียมรับ มลพิษ และนำ แบ่งส่วน สมทบทุน ติดตา ติดตั้ง ไกลโคไซด์ อ็อกซิน แพทยศาสตร์ แพทยสภา ศิลปศึกษา เปลี่ยนไป`.split(/\s+/));
+const THAI_OK = new Set(`สั่งตรวจ เพิ่มยา ยอดรับ ห้ามให้ สถิติตาม อาเซียน อาหาร ความที่ ความทัน ความฝัน ความมัน ความบัน ความสัน ความรัน ความผัน ความถ่วง ความชัน ความคัน ผู้ช่วย น้ำหนวก เน้นหนัก ขาดยา ก่อนสอน ก่อนถอน ก่อนนำ ก่อนนับ หยดยา ปฏิบัติตาม ประพฤติตาม เตรียมรับ มลพิษ และนำ แบ่งส่วน สมทบทุน ติดตา ติดตั้ง ไกลโคไซด์ อ็อกซิน แพทยศาสตร์ แพทยสภา ศิลปศึกษา เปลี่ยนไป`.split(/\s+/));
 const TH = "ก-๛";
 /** สระ/วรรณยุกต์ที่เรียงผิดหรือซ้ำ (มองแทบไม่เห็น แต่ทำให้ค้นหาและอ่านคำไม่ได้) → ข้อความที่ถูก */
 const thaiNormal = (t) => t.replace(/เเ/g, "แ").replace(/ํ([่-๋]?)า/g, "$1ำ").replace(/([ัิ-ฺ็-๎])\1+/g, "$1").replace(/([่-๋])([ัิ-ฺ])/g, "$2$1");
@@ -407,6 +407,11 @@ export function soapConflicts(p = {}, f = {}, soap = {}) {
       }
     }
   }
+  // ชื่อยาไม่ชัด: ไม่ระบุกิน/ฉีด (KCl, morphine) หรือไม่ระบุชนิดอินซูลิน
+  for (const x of p.ambig ?? []) if ((f.drugs ?? []).some((d) => d === x.name)) {
+    out.push({ kind: "conflict", key: `form:${x.name}`, field: "", letter: "", msg: `ไม่ได้ระบุว่าเป็นยากินหรือยาฉีด — ฟอร์มเลือก ${x.name} ให้ก่อน ถ้าไม่ใช่ให้พิมพ์ IV หรือ PO ต่อท้ายชื่อยา (อีกรูปแบบคือ ${x.other})` });
+  }
+  if ((p.vague ?? []).includes("insulin") && !(f.drugs ?? []).some((d) => /insulin/i.test(d))) out.push({ kind: "conflict", key: "vague:insulin", field: "", letter: "", msg: "เขียน insulin โดยไม่ระบุชนิด (RI / NPH / Mixtard ฯลฯ) — ระบบจึงยังไม่เลือกชื่อยาให้" });
   const lab = (list, k) => list.find((x) => x.key === k);
   // DRP: A ระบุปัญหาได้ แต่ฟอร์มเลือก DRP ที่ A ไม่ได้พูดถึง
   if (String(soap.assessment ?? "").trim() && (p.drpKeys ?? []).length) {
@@ -431,6 +436,11 @@ export function soapConflicts(p = {}, f = {}, soap = {}) {
     if (val == null || cur == null || Math.abs(val - cur) < (k === "crcl" ? 1.01 : 0.05)) continue;
     out.push({ kind: "conflict", key: `${k}:${val}`, field: "", letter: "", msg: `${name}ใน SOAP = ${val} ${unit} แต่ฟอร์มกรอก ${cur} ${unit}`, fix: { pt: [k, val] } });
   }
+  // ความรุนแรงนอกช่วงของแบบบันทึก (1–3) → ไม่ถูกอ่าน ต้องบอกให้รู้
+  const sv = /(?:ระดับ)?ความรุนแรง\s*(?:ระดับ)?\s*[:=]?\s*([04-9]|\d{2,})(?![\d.])/.exec(all);
+  if (sv) out.push({ kind: "conflict", key: `sevRange:${sv[1]}`, field: "", letter: "", msg: `ความรุนแรงใน SOAP = ${sv[1]} แต่แบบบันทึกมีระดับ 1–3 — ตรวจแล้วเลือกระดับในฟอร์ม` });
+  const nj = naranjoInText(soap);
+  if (nj !== null && f.naranjo?.answered && f.naranjo.score !== nj) out.push({ kind: "conflict", key: `naranjo:${nj}:${f.naranjo.score}`, field: "", letter: "", msg: `Naranjo ใน SOAP = ${nj} คะแนน แต่แบบประเมินในฟอร์มได้ ${f.naranjo.score} คะแนน (ตอบแล้ว ${f.naranjo.answered}/10 ข้อ) — ตอบข้อที่เหลือให้ครบ` });
   // ความรุนแรง / ผลตอบรับ: ระบุใน SOAP ชัด แต่ฟอร์มเลือกต่างออกไป
   if (p.severityLevel && f.severityLevel && Number(p.severityLevel) !== Number(f.severityLevel)) {
     out.push({ kind: "conflict", key: "sev", field: "", letter: "", msg: `ความรุนแรงใน SOAP = ระดับ ${p.severityLevel} แต่ฟอร์มเลือกระดับ ${f.severityLevel}`, fix: { sev: Number(p.severityLevel) } });

@@ -1857,6 +1857,8 @@ html.lite .se-check, html.lite .se-ck { animation: none; }
 .se-ck-all small { margin-left: .35rem; font-weight: 500; opacity: .85; }
 .soap-warn { margin-left: auto; padding: .05rem .45rem; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: .72rem; font-weight: 700; animation: ckIn .24s var(--ease-snappy) both; }
 .soap-cell.has-issue { border-color: #f59e0b; }
+.se-default:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
+.se-default > span { flex: 1 1 13rem; }
 .se-default { margin-top: .45rem; padding: .4rem .6rem; border-radius: .7rem; background: #f1f5f9; color: #475569; font-size: .78rem; line-height: 1.45; }
 html.lite .soap-warn { animation: none; }
 @media (prefers-reduced-motion: reduce) { .soap-warn { animation: none; } }

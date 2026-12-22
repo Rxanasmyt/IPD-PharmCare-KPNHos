@@ -583,9 +583,15 @@ const HOSXP_RULE = "-".repeat(40);
  * เรียบเรียง SOAP Note ให้เป็นระเบียบ อ่านง่าย สำหรับวางใน Progress note ของ HOSxP (สื่อสารทีมสหวิชาชีพ)
  *  S/O/A/P ที่พิมพ์ + ข้อมูลจากแบบบันทึก: ข้อมูลผู้ป่วย/ค่าทางคลินิก (O) · ปัญหา DRP + รายละเอียด (A) · การจัดการ/ผลตอบรับ/นัดติดตาม (P)
  * @param {object} soap { subjective, objective, assessment, plan, followUpDate, serviceDate, an, ward, pharmacistName }
+ * @param {{alerts?: object[], omit?: {outcome?: boolean, severity?: boolean}}} [opts] omit = ค่าเริ่มต้นของฟอร์มที่ยังไม่มีใครระบุ ไม่ใส่ในข้อความ
  * @param {object[]} [logs] บันทึก DRP ของเคสนี้ (1 รายการต่อยา) — ไม่มี = SOAP อย่างเดียว
  * @param {{ alerts?: object[] }} [opts]
  */
+/** คะแนน Naranjo ที่พิมพ์ไว้ใน SOAP ("Naranjo 6", "Naranjo score = 6 คะแนน") · ไม่ได้พิมพ์ → null */
+export function naranjoInText(soap) {
+  const m = /naranjo\S*\s*(?:algorithm|score|scale|คะแนน|ได้|รวม|[:=(]|\s)*(-?\d{1,2})(?!\s*(?:ข้อ|\/))/i.exec(["assessment", "plan", "objective", "subjective"].map((k) => str(soap?.[k])).join(" \n "));
+  return m && Number(m[1]) <= 13 ? Number(m[1]) : null;
+}
 export function composeSoapNote(soap, logs = [], opts = {}) {
   const x = soap ?? {};
   const list = arr(logs).filter(Boolean);
@@ -611,7 +617,11 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
   ];
   const pt = [l.patientAge != null && `อายุ ${ageYearsText(l.patientAge)} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
   if (pt.length) lines.push(`ข้อมูลผู้ป่วย: ${pt.join(", ")}`);
-  const alerts = opts.alerts ?? (list.length ? adrAlerts(list) : []);
+  // คะแนน Naranjo ที่พิมพ์ใน SOAP เป็นหลัก — ไม่ให้คะแนนจากแบบประเมินที่ยังตอบไม่ครบมาขัดกัน
+  const typedNj = naranjoInText(x), formNj = cleanDrpDetails(l.drpDetails).ADR?.naranjoScore;
+  const njDiffers = typedNj !== null && formNj !== undefined && typedNj !== formNj;
+  const alerts = (opts.alerts ?? (list.length ? adrAlerts(list) : []))
+    .map((a) => (njDiffers && a.level && a.score === formNj && drugMatches(a.drug, l.drugName) ? { ...a, score: typedNj, level: naranjoLevel(typedNj) } : a));
   if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertText).join("; ")}`);
   const sec = (label, text, extra = []) => {
     const body = one(text);
@@ -638,16 +648,16 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
     // รายละเอียดแต่ละแบบฟอร์ม: 1 หัวข้อต่อบรรทัด (อ่านง่ายกว่าต่อกันยาว)
     ...formatDrpDetailLines(l).flatMap((t, _i, all) => {
       const [name, rest = ""] = t.split(" — ");
-      return rest.split(" • ").map((part) => (all.length > 1 ? `${name}: ${part}` : part));
+      return rest.split(" • ").filter((part) => !(njDiffers && /^Naranjo \d|^Naranjo -\d/.test(part))).map((part) => (all.length > 1 ? `${name}: ${part}` : part));
     }),
     ...tech,
     // ความรุนแรงของอันตรายที่ป้องกันได้ (ระดับที่เลือกในแบบบันทึก)
-    l.severityLevel && `ความรุนแรง: ${SEVERITY_LEVELS.find((v) => v.value === Number(l.severityLevel))?.label ?? `ระดับ ${l.severityLevel}`}`,
+    l.severityLevel && !opts.omit?.severity && `ความรุนแรง: ${SEVERITY_LEVELS.find((v) => v.value === Number(l.severityLevel))?.label ?? `ระดับ ${l.severityLevel}`}`,
   ] : []);
   const om = list.length ? outcomeMeta(l.outcomeStatus) : null;
   sec("P", x.plan, [
     list.length && arr(l.interventions).length && `การจัดการ: ${arr(l.interventions).join(", ")}`,
-    om && `ผลการตอบรับ: ${om.th ?? om.label}`,
+    om && !opts.omit?.outcome && `ผลการตอบรับ: ${om.th ?? om.label}`,
     x.followUpDate && `นัดติดตาม: ${hosxpDate(x.followUpDate)}`,
   ]);
   if (lines[secAt] === "") lines.splice(secAt, 1); // หัวข้อแรกชิดเส้นคั่น

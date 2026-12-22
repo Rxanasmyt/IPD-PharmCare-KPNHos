@@ -2659,4 +2659,39 @@ html.dark.dark .log-form > div > .card[data-sec] .section-title::before,
 html.dark.dark .log-form .val-sec .section-title::before {
     color: color-mix(in srgb, var(--sec) 60%, #f1f5f9)
 }
+@media (max-width: 639px) {
+    html.dark .ql-ctx-bar {
+        background-image: none;
+        background-color: #181818;
+        border-bottom-color: #343c46
+    }
+}
+@media (max-width: 639px) {
+    html.dark .ql-ctx-bar .ql-ctx-btn {
+        background-image: none;
+        background-color: transparent
+    }
+}
+@media (max-width: 639px) {
+    html.dark .ql-ctx-bar .ql-secnav {
+        background-image: none;
+        background-color: transparent
+    }
+}
+@media (max-width: 639px) {
+    html.dark .ql-ctx-bar .ql-secnav button {
+        background-image: none;
+        background-color: #181e25
+    }
+}
+@media (max-width: 639px) {
+    html.dark .ql-ctx-bar .ql-secnav button.is-cur {
+        background-image: none;
+        background-color: var(--c-primary)
+    }
+}
+html.dark .chip-fold {
+    border-color: color-mix(in srgb, var(--sec, #a0efed) 45%, #3d454e);
+    color: var(--sec, #bdc5d2)
+}
 }

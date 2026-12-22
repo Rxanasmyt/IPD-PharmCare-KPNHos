@@ -36,6 +36,8 @@ const NEEDS_MONITOR = [
   [/amikacin|gentamicin|vanco|colistin|amphotericin|tenofovir/i, "การทำงานของไต (SCr/eGFR)"],
   [/isoniazid|rifampicin|pyrazinamide|amiodarone|valpro/i, "การทำงานของตับ"],
 ];
+/** INR ใช้ติดตาม warfarin — ยาต้านการแข็งตัวชนิดอื่น (LMWH/heparin/DOAC) ที่ไม่มี warfarin ร่วม ไม่ต้องทวงค่า INR */
+export const inrRelevant = (names) => /warfarin|orfarin/i.test(names) || !/heparin|enoxaparin|clexane|fondaparinux|rivaroxaban|apixaban|dabigatran|edoxaban/i.test(names);
 const RISK_MONITOR = { NTI: "ระดับยาในเลือด (TDM)", WARFARIN: "INR / การแข็งตัวของเลือด", RENAL: "การทำงานของไต (SCr/eGFR)", INSULIN: "ระดับน้ำตาลในเลือด", AMS: "ผลเพาะเชื้อ" };
 
 /**
@@ -92,7 +94,7 @@ export function prefillDetails(keys, ctx = {}) {
 
   /* สิ่งที่ต้องติดตาม: จากแท็กความเสี่ยง + ชนิดยา */
   const items = new Set();
-  for (const r of risks) if (RISK_MONITOR[r]) items.add(RISK_MONITOR[r]);
+  for (const r of risks) if (RISK_MONITOR[r] && (r !== "WARFARIN" || inrRelevant(drugs.join(" ")))) items.add(RISK_MONITOR[r]);
   if (TDM_RE.test(drug)) items.add("ระดับยาในเลือด (TDM)");
   for (const [re, it] of NEEDS_MONITOR) if (re.test(drug)) items.add(it);
   set("MONITOR", "items", [...items]);

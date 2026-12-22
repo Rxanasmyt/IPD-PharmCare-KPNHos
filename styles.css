@@ -1865,3 +1865,43 @@ html.dark .log-form > div > .card[data-sec], html.dark .log-form > div > .val-se
 html.dark .log-form [data-sec] .sec-ico, html.dark .log-form .val-sec .sec-ico { background: linear-gradient(145deg, color-mix(in srgb, var(--sec) 30%, #181818), color-mix(in srgb, var(--sec) 55%, #181818)); }
 html.dark .log-form > div > .card[data-sec] .section-title::before, html.dark .log-form .val-sec .section-title::before { color: color-mix(in srgb, var(--sec) 60%, #f1f5f9); }
 .log-form .sub-head .req { margin-left: -.4rem; }
+
+/* ===== พื้นที่ทำงานของฟอร์มบันทึก: แถบบน/ล่างชั้นเดียว ไม่บังหัวการ์ด + ตัวเลือกที่พับหลัง SOAP เติมให้ ===== */
+/* แถบลอย: AN · ยา กับปุ่มกระโดด รวมเป็นแผ่นทึบแผ่นเดียว */
+.ql-ctx-bar { flex-direction: row; justify-content: center; align-items: center; gap: .5rem; }
+.ql-ctx-bar .ql-ctx-btn { min-width: 0; }
+.ql-ctx-bar .ql-secnav { flex: none; margin-top: .4rem; }
+.ql-secnav button { transition: background-color .22s var(--ease-snappy), color .15s ease-out, transform .15s var(--ease-snappy); }
+.ql-secnav button:active { transform: scale(.95); }
+@media (max-width: 639px) {
+  .ql-ctx-bar { flex-direction: column; align-items: stretch; gap: 0; padding: 0 .75rem .35rem; background: #fff; border-bottom: 1px solid #e2e8f0; box-shadow: 0 12px 22px -18px rgba(10, 60, 60, .6); }
+  .ql-ctx-bar.is-shown { pointer-events: auto; }
+  .ql-ctx-bar .ql-ctx-btn { max-width: 100%; min-height: 30px; margin-top: 0; padding: .15rem .25rem; border: 0; box-shadow: none; background: none; }
+  .ql-ctx-bar .ql-secnav { margin: 0; padding: 0; max-width: 100%; border: 0; box-shadow: none; background: none; }
+  .ql-ctx-bar .ql-secnav button { flex: 1 0 auto; min-height: 36px; padding-inline: .5rem; background: #f1f5f9; }
+  .ql-ctx-bar .ql-secnav button.is-cur { background: var(--c-primary); }
+
+  /* แถบบันทึก: ความคืบหน้าอยู่ซ้าย ปุ่มอยู่ขวา แถวเดียว */
+  #quickLogForm .action-bar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .6rem .6rem .5rem .8rem; overflow: hidden; }
+  #quickLogForm .ql-progress { grid-column: auto; flex-wrap: wrap; gap: .1rem .5rem; min-width: 0; }
+  #quickLogForm .ql-progress-track { position: absolute; inset: 0 0 auto; height: 4px; border-radius: 0; }
+  #quickLogForm .ql-progress-text { white-space: normal; line-height: 1.35; }
+  #quickLogForm .ql-miss { flex: 1 0 100%; }
+  #qlSubmitPrimary { min-height: 3rem; padding-inline: 1.1rem; }
+  html.kb-open #qlSubmitPrimary { grid-column: 1 / -1; }
+  body.has-actionbar #toastContainer { bottom: calc(var(--nav-h) + 7rem + var(--safe-bottom)); }
+
+  /* ท้ายการ์ด SOAP: วันนัดหนึ่งแถว ปุ่มลัดหนึ่งแถว ปุ่มคำสั่งหนึ่งแถว */
+  .soap-entry .soap-follow { flex: 1 0 100%; margin-right: 0; }
+  .soap-entry .soap-follow .field { flex: 1 1 calc(100% - 7.5rem); }
+  .soap-entry .soap-follow .snippet-chip { flex: 1 1 auto; justify-content: center; text-align: center; white-space: nowrap; }
+  .soap-entry .soap-foot > .btn { flex: 1 1 0; min-width: 0; padding-inline: .5rem; font-size: .78rem; line-height: 1.3; white-space: normal; }
+}
+/* ชิปผลอ่าน SOAP: ใหญ่พอสำหรับนิ้ว */
+@media (pointer: coarse) {
+  .se-chip.is-why, .se-chip.is-miss, .se-chip.is-warn { min-height: 2.25rem; align-items: center; padding-inline: .75rem; }
+}
+/* ตัวเลือกที่พับไว้: กางออกไล่ทีละชิป */
+.chip-fold { border-color: color-mix(in srgb, var(--sec, #0E7C78) 45%, #cbd5e1); color: var(--sec, #334155); }
+.show-all > .chip.is-extra:nth-child(3n) { animation-delay: .05s; }
+.show-all > .chip.is-extra:nth-child(3n+1) { animation-delay: .1s; }

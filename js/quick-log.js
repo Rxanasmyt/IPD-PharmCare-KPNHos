@@ -36,7 +36,7 @@ import { soapTypos, soapConflicts, applyTypoFix } from "./soap-check.js";
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor, RENAL_DOSE_DISCLAIMER } from "./renal-dose.js";
 import { consistencyIssues } from "./consistency.js";
-import { prefillDetails, labsOf } from "./detail-prefill.js";
+import { prefillDetails, labsOf, inrRelevant } from "./detail-prefill.js";
 import { drugKnowledgeFor, KB_DISCLAIMER } from "./drug-knowledge.js";
 import { clinicalRuleIssues, labValue } from "./clinical-rules.js";
 import { haptic } from "./ui-motion.js";
@@ -672,9 +672,44 @@ export function createLogForm(root, opts = {}) {
     riskMore.textContent = riskAll ? "− ซ่อนแท็กที่ใช้น้อย" : `＋ แท็กอื่น (${n})`;
   }
   riskMore.addEventListener("click", () => { riskAll = !riskAll; markRiskExtra(); if (riskAll) el.risk.querySelector(".chip.is-extra")?.focus({ preventScroll: true }); });
+  /* SOAP เลือก DRP/การจัดการให้แล้ว → พับข้อที่ไม่ได้เลือก เหลือเฉพาะข้อที่ต้องตรวจทาน (ฟอร์มสั้นลงมากบนมือถือ)
+     ข้อที่เลือก/แนะนำแสดงเสมอ · ข้อที่ผู้ใช้เพิ่งเอาออกยังเห็นอยู่ (แตะกลับได้) · ไม่เหลือข้อที่เลือก → กางเอง · ผู้ใช้กางเองแล้วไม่พับซ้ำ */
+  const fold = Object.fromEntries([["drp", () => model.drpCategories, "ประเภทปัญหา"], ["int", () => model.interventions, "การจัดการ"]].map(([k, sel, name]) => {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "chip-more chip-fold"; btn.dataset.fold = k; btn.hidden = true;
+    el[k].after(btn);
+    return [k, { sel, name, btn, armed: false, open: false, seen: new Set() }];
+  }));
+  function markFold(k) {
+    const f = fold[k];
+    const sel = f.sel();
+    sel.forEach((v) => f.seen.add(v));
+    const can = f.armed && sel.size > 0;
+    let n = 0;
+    el[k].querySelectorAll(".chip[data-value]").forEach((b) => {
+      const hide = can && !f.seen.has(b.dataset.value) && !b.classList.contains("chip-suggested");
+      b.classList.toggle("is-extra", hide);
+      if (hide) n++;
+    });
+    el[k].classList.toggle("show-all", f.open);
+    f.btn.hidden = !n;
+    f.btn.setAttribute("aria-expanded", String(f.open));
+    f.btn.textContent = f.open ? `− ย่อ${f.name} เหลือเฉพาะที่เลือก` : `＋ ${f.name}อื่น (${n})`;
+  }
+  Object.entries(fold).forEach(([k, f]) => {
+    f.btn.addEventListener("click", () => {
+      f.open = !f.open;
+      if (!f.open) f.seen.clear();
+      markFold(k);
+      if (f.open) el[k].querySelector(".chip.is-extra")?.focus({ preventScroll: true });
+    });
+    el[k].addEventListener("click", () => requestAnimationFrame(() => markFold(k)));
+  });
+  const armFold = () => Object.keys(fold).forEach((k) => { fold[k].armed = true; markFold(k); });
+  const disarmFold = () => Object.values(fold).forEach((f) => { f.armed = false; f.open = false; f.seen.clear(); });
   /** วาดแท็กใหม่เฉพาะเมื่อชุดที่แนะนำเปลี่ยน (ไม่วาดทุกการพิมพ์) */
   const refreshRiskSuggest = () => { if ([...riskSuggest()].sort().join("|") !== riskSugKey) renderRisk(); };
-  const renderDrp = () => { renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); renderDetails(); renderTemplates(); } }); renderDetails(); renderTemplates(); };
+  const renderDrp = () => { renderChipGroup(el.drp, DRP_CATEGORIES.map((t) => ({ value: t.value })), model.drpCategories, { variant: "drp", onChange: () => { renderInt(); clearInvalid(el.drp); renderDetails(); renderTemplates(); } }); markFold("drp"); renderDetails(); renderTemplates(); };
 
   /* ---------- แม่แบบข้อความตาม DRP ที่เลือก ---------- */
   function renderTemplates() {
@@ -1252,6 +1287,7 @@ export function createLogForm(root, opts = {}) {
 
   function renderInt() {
     renderChipGroup(el.int, INTERVENTIONS.map((t) => ({ value: t.value })), model.interventions, { variant: "int", suggested: suggestedSet(), sortSuggestedFirst: true, onChange: () => clearInvalid(el.int) });
+    markFold("int");
   }
   const renderSource = () => renderSegmented(el.source, DETECTION_SOURCES.map((s) => ({ value: s.value, label: s.label })), model.detectionSource, (v) => { model.detectionSource = v; renderDetails(); });
   const renderOutcome = () => renderSegmented(el.outcome, OUTCOMES.map((o) => ({ value: o.value, label: o.label })), model.outcomeStatus, (v) => { model.outcomeStatus = v; updateSections(); });
@@ -1644,6 +1680,7 @@ export function createLogForm(root, opts = {}) {
   }
   /** reset หลังบันทึก — keepContext=true คงวันที่/AN/Ward/เภสัชกร (เพิ่มปัญหาถัดไปของ AN เดิม) */
   function reset({ keepContext = false } = {}) {
+    disarmFold();
     const keep = { serviceDate: (dateManual && el.date.value) || getTodayLocalDateString(), ward: el.ward.value, pharmacistName: el.pharm.value, an: keepContext ? el.an.value : "", detectionSource: keepContext ? model.detectionSource : "Proactive",
       // ปัญหาถัดไปของผู้ป่วยรายเดิม → คงอายุ/น้ำหนัก/CrCl
       ...(keepContext ? { patientAge: ptVal("age"), patientWeight: ptVal("wt"), crcl: ptVal("crcl") } : {}) };
@@ -1900,7 +1937,7 @@ export function createLogForm(root, opts = {}) {
       r.clinicalValues.forEach((v) => c.push(["ค่า", v, `val:${v}`]));
       r.drpKeys.forEach((k) => c.push(["DRP", label(DRP_CATEGORIES, k)?.short ?? k, `drp:${k}`]));
       r.intKeys.forEach((k) => c.push(["จัดการ", label(INTERVENTIONS, k)?.short ?? k, `int:${k}`]));
-      r.riskKeys.forEach((k) => c.push(["แท็ก", `${label(RISK_TAGS, k)?.icon ?? ""} ${label(RISK_TAGS, k)?.value.split(/\s[/(]/)[0] ?? k}`, `risk:${k}`]));
+      r.riskKeys.forEach((k) => c.push(["แท็ก", `${label(RISK_TAGS, k)?.icon ?? ""} ${k === "WARFARIN" ? "Warfarin / ยาต้านแข็งตัว" : label(RISK_TAGS, k)?.value.split(/\s[/(]/)[0] ?? k}`, `risk:${k}`]));
       if (r.detectionSource) c.push(["ที่มา", r.detectionSource]);
       if (r.outcomeStatus) c.push(["ผล", outcomeMeta(r.outcomeStatus).th ?? r.outcomeStatus, "out"]);
       if (r.severityLevel) c.push(["ระดับ", String(r.severityLevel)]);
@@ -2170,6 +2207,7 @@ export function createLogForm(root, opts = {}) {
       if (detN) filled.push(el.drpDet);
       if (applyTech(r)) filled.push(el.tech);
       r.detailFilled = auto.detDone?.size ?? 0;
+      if (filled.includes(el.drp) || filled.includes(el.int)) armFold();
       if (filled.length || r.drugs.length > 1) {
         detailsKey = "\u0000";
         renderSource(); renderRisk(); renderDrp(); renderInt(); renderOutcome(); renderSev(); renderHl(); renderExtraDrugs();
@@ -2524,7 +2562,7 @@ export function missingItems(v, f, soap) {
   }
   const text = `${v.clinicalValues} ${v.clinicalNote}`;
   if (v.riskTags.includes(RISK.RENAL) && !/(?<![a-z])(crcl|egfr|scr|cr)(?![a-z])/i.test(text) && v.crcl == null) out.push({ label: "ค่าไต (CrCl / SCr)", node: f.values });
-  if (v.riskTags.includes(RISK.WARFARIN) && !/(?<![a-z])inr(?![a-z])/i.test(text)) out.push({ label: "INR", node: f.values });
+  if (v.riskTags.includes(RISK.WARFARIN) && inrRelevant([v.drugName, f.xdrugs?.textContent ?? "", text].join(" ")) && !/(?<![a-z])inr(?![a-z])/i.test(text)) out.push({ label: "INR", node: f.values });
   if (v.riskTags.includes(RISK.PEDS) && v.patientWeight == null && !/น้ำหนัก|(?<![a-z])(kg|bw)(?![a-z])/i.test(text)) out.push({ label: "น้ำหนัก (เด็ก)", node: f.wt });
   return out;
 }
@@ -2737,7 +2775,7 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
   // ปรับขนาดตามไต (แท็ก Renal Dose หรือการจัดการ "คำนวณปรับขนาดตามไต/ตับ") → ควรมีค่าการทำงานของไต
   const renal = v.interventions.includes(INT.DOSE_CALC) || v.riskTags.includes(RISK.RENAL);
   if (renal && !/(?<![a-z])(crcl|egfr|scr|creat[a-z]*|clcr|child|ast|alt|bilirubin|tbil)(?![a-z])|ค่าไต|ค่าตับ/i.test(text)) out.push({ msg: "ปรับขนาดยาตามไต/ตับ แต่ยังไม่มีค่า CrCl / eGFR / SCr (หรือค่าการทำงานของตับ)", node: f.values });
-  if (v.riskTags.includes(RISK.WARFARIN) && !/(?<![a-z])inr(?![a-z])/i.test(text)) out.push({ msg: "แท็ก Warfarin/ยาต้านการแข็งตัวของเลือด แต่ยังไม่มีค่า INR", node: f.values });
+  if (v.riskTags.includes(RISK.WARFARIN) && inrRelevant([v.drugName, f.xdrugs?.textContent ?? "", text].join(" ")) && !/(?<![a-z])inr(?![a-z])/i.test(text)) out.push({ msg: "แท็ก Warfarin/ยาต้านการแข็งตัวของเลือด แต่ยังไม่มีค่า INR", node: f.values });
   if (v.riskTags.includes(RISK.PEDS) && !/น้ำหนัก|นน\.?|(?<![a-z])(kg|bw)(?![a-z])/i.test(text)) out.push({ msg: "ผู้ป่วยเด็ก แต่ยังไม่มีน้ำหนัก (ใช้คำนวณขนาดยา mg/kg)", node: f.values });
   if (v.drpCategories.includes(DRP.ADR) && !str(v.drpDetails?.ADR?.reaction).trim() && !note) out.push({ msg: "DRP เป็น ADR/แพ้ยา แต่ยังไม่ระบุอาการที่พบ", node: f.drp });
   // รายละเอียด DRP ที่ขาดแล้วทีมอ่านสรุปไม่เข้าใจ

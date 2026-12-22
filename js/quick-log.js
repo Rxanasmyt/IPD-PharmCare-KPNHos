@@ -2608,7 +2608,8 @@ function secNavItems() {
 }
 /** ส่วนที่กำลังอ่านอยู่ = ส่วนสุดท้ายที่หัวการ์ดเลื่อนพ้นแถบลอยแล้ว */
 function currentSec(items = secNavItems()) {
-  const line = (document.getElementById("qlCtxBar")?.getBoundingClientRect().bottom || 0) + 24;
+  // เส้นอ่าน = ใต้แถบลอยราว 1/5 จอ — การ์ดที่หัวเพิ่งขึ้นมาถึงช่วงบนของจอคือส่วนที่กำลังกรอก
+  const line = (document.getElementById("qlCtxBar")?.getBoundingClientRect().bottom || 0) + Math.min(160, window.innerHeight * 0.2);
   let cur = items[0]?.k ?? "";
   for (const x of items) if (x.sec.getBoundingClientRect().top <= line) cur = x.k;
   return cur;
@@ -2848,7 +2849,13 @@ function jumpTo(node) {
   const folded = node.closest?.(".val-body[hidden]");
   if (folded) folded.closest("section")?.querySelector(".val-add")?.click();
   showStepOf(node);
-  node.scrollIntoView({ behavior: "smooth", block: "center" });
+  // กลุ่มชิป (DRP/การจัดการ): เลื่อนให้หัวข้อย่อยอยู่ใต้แถบลอย — จัดกึ่งกลางจะทำให้หัวข้อกับข้อแนะนำแถวแรกโดนแถบบนบัง
+  if (node.classList.contains("chip-grid")) {
+    const top = (node.previousElementSibling ?? node).getBoundingClientRect().top + window.scrollY;
+    const hdr = document.getElementById("appHeader")?.getBoundingClientRect().bottom ?? 0;
+    const bar = document.getElementById("qlCtxBar")?.offsetHeight ?? 0;
+    window.scrollTo({ top: Math.max(0, top - Math.max(0, hdr) - bar - 12), behavior: "smooth" });
+  } else node.scrollIntoView({ behavior: "smooth", block: "center" });
   node.classList.remove("jump-flash"); void node.offsetWidth; node.classList.add("jump-flash");
   setTimeout(() => node.classList.remove("jump-flash"), 1400);
   if (["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => {

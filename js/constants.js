@@ -152,6 +152,7 @@ export const DRP_DETAIL_FORMS = Object.freeze({
       { id: "reaction", type: "text", label: "อาการที่พบ", placeholder: "เช่น ผื่นแดงคันทั่วตัว (MP rash)", max: 200 },
       { id: "onset", type: "text", label: "ระยะเวลาหลังได้รับยา", placeholder: "เช่น 2 ชั่วโมง / 3 วัน", max: 60 },
       { id: "seriousness", type: "seg", label: "ความรุนแรง", options: ["ไม่รุนแรง", "ปานกลาง", "รุนแรง (Serious)"] },
+      { id: "assess", type: "adr", label: "แบบประเมินแพ้ยา & ไทม์ไลน์การได้รับยา" },
       { id: "naranjo", type: "naranjo", label: "Naranjo's Algorithm" },
       { id: "actions", type: "chips", label: "การดำเนินการ", options: ["หยุดยาที่สงสัย", "ให้ยารักษาอาการ", "ออกบัตรแพ้ยา", "บันทึกประวัติแพ้ยาในระบบ รพ.", "รายงาน ADR (HPVC)"] },
       { id: "alternative", type: "text", label: "ยาที่แนะนำให้ใช้แทน", placeholder: "เช่น Clindamycin", max: 120, drugList: true },

@@ -31,6 +31,7 @@ import { createLog, createSoapNote, deleteLog, deleteSoapNote, fetchLogsByAn, re
 import { followUpAns } from "./today.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, drugMentions, sameDrug } from "./smart-entry.js";
+import { assessFromSoap, cleanAssess, timelineHtml, whoUmc } from "./adr-assess.js";
 import { readSoapNote, RISK_DRUG_HINTS } from "./soap-read.js";
 import { detailsFromSoap, techFromSoap } from "./soap-autofill.js";
 import { soapTypos, soapConflicts, applyTypoFix, applyAllFixes, checkListHtml } from "./soap-check.js";
@@ -1065,6 +1066,7 @@ export function createLogForm(root, opts = {}) {
       return `<div><span class="field-label">${escapeHtml(f.label)} <span class="font-normal text-slate-400">${f.type === "chips" ? "(เลือกได้หลายข้อ)" : "(แตะซ้ำเพื่อยกเลิก)"}</span></span>
         <div class="flex flex-wrap gap-1.5" role="group" aria-label="${escapeHtml(f.label)}">${f.options.map((o) => `<button type="button" class="chip chip-sm" data-dk="${key}" data-df="${f.id}" data-dt="${f.type}" data-opt="${escapeHtml(o)}" aria-pressed="${sel.includes(o)}">${escapeHtml(o)}</button>`).join("")}</div></div>`;
     }
+    if (f.type === "adr") return `<div data-adr-card="${key}" data-dk="${key}" data-df="${f.id}" tabindex="-1">${adrCardHtml(rec)}</div>`;
     if (f.type === "naranjo") {
       const ans = arr(rec.naranjo);
       return `<details class="naranjo" open>
@@ -1081,12 +1083,76 @@ export function createLogForm(root, opts = {}) {
     }
     return "";
   }
+  /* ---------- แบบประเมินแพ้ยา + ไทม์ไลน์ ---------- */
+  function adrCardHtml(rec) {
+    const a = cleanAssess(rec.assess);
+    if (!a) return `<div class="adr-card"><div class="adr-card-head"><p><b>🩺 แบบประเมินแพ้ยา</b><br>เติมจาก SOAP ให้ · วาดไทม์ไลน์การได้รับยา · ตอบ Naranjo และ WHO-UMC พร้อมเหตุผล</p>
+      <button type="button" class="btn btn-primary btn-sm" data-adr-open>เปิดแบบประเมิน</button></div></div>`;
+    const w = whoUmc(a, rec.naranjo), drug = el.drug.value.trim();
+    const other = drug && !arr(a.drugs).some((d) => d.suspect && (sameDrug(d.name, drug) || drugMatches(drug, d.name)));
+    return `<div class="adr-card is-done"><div class="adr-card-head"><p><b>🩺 แบบประเมินแพ้ยา</b> · WHO-UMC <b>${escapeHtml(w.en)}</b> (${escapeHtml(w.th)})</p>
+      <span class="flex flex-wrap gap-1.5"><button type="button" class="btn btn-ghost btn-sm" data-adr-open>แก้ไข / พิมพ์</button><button type="button" class="btn btn-ghost btn-sm" data-adr-clear>ลบแบบประเมิน</button></span></div>
+      ${other ? `<p class="adr-card-warn">⚠️ ยาในฟอร์ม (${escapeHtml(drug)}) ไม่อยู่ในรายการยาที่สงสัยของแบบประเมินนี้ — เปิดเพื่อตรวจ หรือลบแล้วประเมินใหม่</p>` : ""}
+      ${timelineHtml(a, el.date.value)}</div>`;
+  }
+  function refreshAdrCard() {
+    const box = el.drpDet.querySelector("[data-adr-card]");
+    if (!box) return;
+    const html = adrCardHtml(model.drpDetails.ADR ?? {});
+    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  }
+  /** ค่าที่อ่านได้จาก SOAP / ฟอร์ม / บันทึกเดิมของ AN นี้ → เติมแบบประเมิน */
+  function adrAuto() {
+    const rec = model.drpDetails.ADR ?? {}, date = el.date.value || getTodayLocalDateString(), an = el.an.value.trim();
+    const v = (n) => str(el.soap?.[n]?.value);
+    const soap = { S: v("subjective"), O: v("objective"), A: v("assessment"), P: v("plan") };
+    if (!Object.values(soap).some((x) => x.trim())) soap.S = el.note.value;
+    const auto = assessFromSoap(soap, { date, suspects: drugList(), mentions: (t) => drugMentions(t, masterDrugs()), reaction: str(rec.reaction).trim() });
+    if (auto.events[0] && rec.seriousness) auto.events[0].sev = rec.seriousness;
+    const known = !editingId && lookedUpAn === an ? currentAnLogs : [];
+    if (!auto.hx && currentAlerts.length) auto.hx = currentAlerts.map((x) => `${x.drug}${x.reaction ? ` (${x.reaction})` : ""}`).join(", ").slice(0, 200);
+    const labs = [], take = (text, d) => {
+      const eos = /\beos\w*\s*[:=]?\s*(\d[\d,.]*\s*%?)/i.exec(str(text));
+      if (eos) labs.push({ name: "Eosinophil", value: eos[1].trim(), date: d });
+      for (const s of labsOf(text)) { const m = /^(\S+)\s+(.+)$/.exec(s); if (m && /^(?:alt|ast|s?cr|egfr|wbc|plt|platelet)$/i.test(m[1])) labs.push({ name: m[1], value: m[2], date: d }); }
+    };
+    [...known].sort((x, y) => str(x.serviceDate).localeCompare(str(y.serviceDate))).forEach((l) => take(l.clinicalValues, l.serviceDate));
+    take(el.values.value, date);
+    auto.labs = labs.filter((l, i) => labs.findIndex((x) => x.name.toLowerCase() === l.name.toLowerCase() && x.value === l.value && x.date === l.date) === i).slice(-12);
+    return auto;
+  }
+  let adrOpening = false;
+  async function openAdr() {
+    if (adrOpening) return;
+    adrOpening = true;
+    try {
+      flushSoap();
+      const { openAdrForm } = await import("./adr-form.js");
+      const rec = detRec("ADR"), an = el.an.value.trim();
+      openAdrForm({
+        saved: rec.assess, auto: adrAuto(), naranjo: arr(rec.naranjo), date: el.date.value || getTodayLocalDateString(), an, reviewer: str(getActivePharmacist?.() ?? ""), listId: `${p}-drug-list`,
+        onApply: (r) => {
+          const now = detRec("ADR"), own = (k) => preUser.add(`ADR.${k}`);
+          now.assess = r.assess;
+          now.naranjo = r.naranjo;
+          for (const k of ["reaction", "onset", "seriousness"]) if (r[k]) { now[k] = r[k]; own(k); }
+          if (r.stopped && !arr(now.actions).includes("หยุดยาที่สงสัย")) { now.actions = ["หยุดยาที่สงสัย", ...arr(now.actions)]; own("actions"); }
+          if (r.better && !now.adrOutcome) { now.adrOutcome = "ดีขึ้น"; own("adrOutcome"); }
+          addInts(["NARANJO"]);
+          renderDetails(true);
+          scheduleAssist();
+          el.drpDet.querySelector("[data-adr-open]")?.focus({ preventScroll: true });
+          toast("ใส่ผลประเมินในฟอร์มแล้ว — กดบันทึกเพื่อเก็บลงประวัติ", "success");
+        },
+      });
+    } catch (err) { console.error(err); toast("เปิดแบบประเมินไม่สำเร็จ — ตรวจอินเทอร์เน็ตแล้วลองใหม่", "error"); } finally { adrOpening = false; }
+  }
   /** วาดใหม่เฉพาะเมื่อชุด DRP ที่เลือกเปลี่ยน (ไม่ให้ช่องที่กำลังพิมพ์เสียโฟกัส) */
   function renderDetails(force = false) {
     const keys = [...DRP_CATEGORIES.filter((d) => model.drpCategories.has(d.value) && DRP_DETAIL_FORMS[d.key]).map((d) => d.key), ...activeActivities()];
     const sig = keys.join(",");
     const changed = prefill(keys);
-    if (!force && sig === detailsKey) { if (changed.length) patchDetails(changed); refreshMemo(); refreshSimilar(); return; }
+    if (!force && sig === detailsKey) { if (changed.length) patchDetails(changed); refreshMemo(); refreshSimilar(); refreshAdrCard(); return; }
     const before = new Set(String(detailsKey || "").split(","));
     detailsKey = sig;
     el.drpDet.innerHTML = keys.map((key) => {
@@ -1103,7 +1169,7 @@ export function createLogForm(root, opts = {}) {
     refreshSimilar();
   }
   /* เคสคล้ายกันของทีม (ยาเดียวกัน + DRP เดียวกัน) — ดูเป็นตัวอย่าง แตะ “ใช้การจัดการนี้” เติมเฉพาะการจัดการและตัวเลือก (ไม่คัดลอกขนาดยา) */
-  const detSummary = (rec) => Object.entries(rec ?? {}).filter(([k, v]) => k !== "naranjo" && (Array.isArray(v) ? v.length : str(v).trim()))
+  const detSummary = (rec) => Object.entries(rec ?? {}).filter(([k, v]) => k !== "naranjo" && k !== "assess" && (Array.isArray(v) ? v.length : str(v).trim()))
     .map(([, v]) => (Array.isArray(v) ? v.join(", ") : str(v))).join(" · ").slice(0, 160);
   function similarHtml(key) {
     const drug = canonDrugName(el.drug.value);
@@ -1234,6 +1300,7 @@ export function createLogForm(root, opts = {}) {
   function updateNaranjoSummary(key) {
     const box = el.drpDet.querySelector(`[data-naranjo-sum="${key}"]`);
     if (box) box.innerHTML = naranjoSummaryHtml(model.drpDetails[key] ?? {});
+    refreshAdrCard();
   }
   el.drpDet.addEventListener("input", (e) => {
     const t = e.target.closest("input[data-dk]");
@@ -1242,7 +1309,12 @@ export function createLogForm(root, opts = {}) {
     const ak = `${t.dataset.dk}.${t.dataset.df}`;
     if (preAuto[ak] !== undefined && t.value !== preAuto[ak]) { preUser.add(ak); t.classList.remove("is-prefill"); t.removeAttribute("title"); }
   });
-  el.drpDet.addEventListener("click", (e) => {
+  el.drpDet.addEventListener("click", async (e) => {
+    if (e.target.closest("[data-adr-open]")) { openAdr(); return; }
+    if (e.target.closest("[data-adr-clear]")) {
+      if (!(await confirmDialog({ title: "ลบแบบประเมินแพ้ยา?", message: "ไทม์ไลน์และข้อมูลในแบบประเมินจะถูกลบออกจากฟอร์มนี้ (คำตอบ Naranjo และช่องอื่นยังอยู่)", confirmText: "ลบแบบประเมิน", danger: true }))) return;
+      delete detRec("ADR").assess; refreshAdrCard(); return;
+    }
     const clr = e.target.closest("[data-naranjo-clear]");
     if (clr) {
       const key = clr.dataset.naranjoClear;
@@ -2202,6 +2274,7 @@ export function createLogForm(root, opts = {}) {
           if (drop.length) { rec[id] = arr(rec[id]).filter((o) => !drop.includes(o)); n++; }
           if (!arr(rec[id]).length) done.delete(ak);
         } else if (f.type === "naranjo") {
+          if (rec.assess) { done.delete(ak); seenDet[ak]?.clear?.(); continue; } // ยืนยันในแบบประเมินแล้ว — แก้ SOAP ทีหลังไม่ลบคำตอบ
           const mine = seenDet[ak], cur = Array.from({ length: NARANJO_QUESTIONS.length }, (_, i) => arr(rec.naranjo)[i] ?? "");
           let changed = false;
           [...(mine ?? [])].forEach(([i, a]) => { if (a && arr(v)[i] !== a && cur[i] === a) { cur[i] = ""; mine.delete(i); changed = true; } });
@@ -2801,7 +2874,7 @@ function scheduleFollow() { cancelAnimationFrame(followRaf); followRaf = request
 /* ---------- แถบความครบถ้วนของช่องบังคับ ---------- */
 /* ---------- ช่องที่ยังไม่ได้เติม (แจ้งใต้กล่อง SOAP) — ช่องบังคับ + S/O/A/P + รายละเอียดของ DRP/กิจกรรมที่เลือก + ค่าแล็บที่ควรมี ---------- */
 /** ช่องรายละเอียดที่ไม่ต้องเตือน (มักทราบภายหลัง หรือไม่จำเป็นทุกเคส) */
-const DETAIL_OPTIONAL = new Set(["MONITOR.result", "MEDERROR.prevention", "ADR.alternative", "ADR.adrOutcome", "DISCHARGE.followUp", "DISCHARGE.materials", "SELECTION.evidence", "DDI.management"]);
+const DETAIL_OPTIONAL = new Set(["ADR.assess", "MONITOR.result", "MEDERROR.prevention", "ADR.alternative", "ADR.adrOutcome", "DISCHARGE.followUp", "DISCHARGE.materials", "SELECTION.evidence", "DDI.management"]);
 export function missingItems(v, f, soap) {
   const out = [];
   for (const i of requiredStatusOf(v, f)) if (!i.ok) out.push({ label: i.label, node: i.node, req: true });

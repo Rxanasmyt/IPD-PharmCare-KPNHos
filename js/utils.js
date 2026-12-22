@@ -9,6 +9,7 @@ import {
   TECH_DEVICES, MAX_TECH_CHECKS, techScore, CLINICAL_OUTCOMES, COST_TYPES, PATIENT_LIMITS,
 } from "./constants.js";
 import { maskDoses, inrRelevant, infantYears } from "./clinical-parse.js";
+import { cleanAssess, assessParts } from "./adr-assess.js";
 
 /* ---------- ความปลอดภัย (XSS) ---------- */
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
@@ -357,6 +358,9 @@ export function cleanDrpDetails(raw, selected = null, activities = null) {
         const ans = NARANJO_QUESTIONS.map((_, i) => (["Y", "N", "U"].includes(arr(v.naranjo)[i]) ? arr(v.naranjo)[i] : ""));
         const { score, answered } = naranjoScore(ans);
         if (answered) { rec.naranjo = ans; rec.naranjoScore = score; }
+      } else if (f.type === "adr") {
+        const a = cleanAssess(v[f.id]);
+        if (a) rec[f.id] = a;
       }
     }
     if (Object.keys(rec).length) out[d.key] = rec;
@@ -376,6 +380,8 @@ export function formatDrpDetailLines(log) {
           const lv = naranjoLevel(rec.naranjoScore);
           parts.push(`Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})`);
         }
+      } else if (f.type === "adr") {
+        parts.push(...assessParts(rec[f.id], rec.naranjo));
       } else if (rec[f.id] !== undefined) {
         parts.push(`${f.label}: ${Array.isArray(rec[f.id]) ? rec[f.id].join(", ") : rec[f.id]}${f.unit ? ` ${f.unit}` : ""}`);
       }

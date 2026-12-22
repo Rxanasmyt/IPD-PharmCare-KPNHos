@@ -2873,4 +2873,230 @@ html.dark .fix-item.is-high {
         background-color: #330f11
     }
 }
+html.dark .atl-legend {
+    color: #acb5c1
+}
+html.dark .atl-key {
+    background-image: none;
+    background-color: #474e58
+}
+html.dark .atl-key.is-suspect,
+html.dark .atl-row.is-suspect .atl-bar {
+    background-image: none;
+    background-color: var(--c-primary)
+}
+html.dark .atl-key.is-other,
+html.dark .atl-row.is-other .atl-bar {
+    background-image: none;
+    background-color: #474e58
+}
+html.dark .atl-key.is-event,
+html.dark .atl-row.is-event .atl-bar {
+    background-image: none;
+    background-color: #4f2028
+}
+html.dark .atl-key.is-better,
+html.dark .atl-dot.is-better {
+    background-image: none;
+    background-color: #15803d
+}
+html.dark .atl-key.is-lab,
+html.dark .atl-dot.is-lab {
+    background-image: none;
+    background-color: #1d4ed8
+}
+html.dark .atl-lab {
+    color: #919ba9
+}
+html.dark .atl-lab b {
+    color: #d2d8e3
+}
+html.dark .atl-lab em {
+    color: #e28ba3
+}
+html.dark .atl-track {
+    background-image: none;
+    background-color: rgb(71 78 88 /.16)
+}
+html.dark .atl-dot.is-onset {
+    background-image: none;
+    background-color: #be123c
+}
+html.dark .atl-track s {
+    border-left-color: rgb(83 90 99 /.45)
+}
+html.dark .atl-track s.is-onset {
+    border-left-color: #e05372
+}
+html.dark .atl-track s.is-better {
+    border-left-color: #82e8a8
+}
+html.dark .atl-axis span {
+    color: #919ba9
+}
+html.dark .adrf-auto {
+    border-color: #2e5d74;
+    background-image: none;
+    background-color: #0d202d;
+    color: #9fd1ec
+}
+html.dark .adrf-sec {
+    border-color: #343c46;
+    background-image: none;
+    background-color: #181818
+}
+html.dark .adrf-sec.is-timeline {
+    border-color: #3f5e5a;
+    background-image: linear-gradient(180deg, #152624, #181818);
+    background-color: transparent
+}
+html.dark .adrf-sec h3 {
+    color: #dfe4f0
+}
+html.dark .adrf-sec h3 small {
+    color: #919ba9
+}
+html.dark .adrf-n {
+    background-image: none;
+    background-color: var(--c-primary);
+    color: #fff
+}
+html.dark .adrf-sec > details > summary h3::after {
+    color: #94a3b8
+}
+html.dark .adrf-item {
+    border-color: #343c46;
+    border-left-color: #535a63
+}
+html.dark .adrf-item.is-suspect {
+    border-left-color: #a0efed
+}
+html.dark .adrf-item.is-event {
+    border-left-color: #ea6e8c
+}
+html.dark .adrf-more > summary {
+    color: #a5e8e6
+}
+html.dark .adrf-empty {
+    color: #919ba9
+}
+html.dark .adrf-bad {
+    background-image: none;
+    background-color: #2e200d;
+    color: #e2a48f
+}
+html.dark .adrf-nj > li {
+    background-image: none;
+    background-color: #151b21;
+    color: #bdc5d2
+}
+html.dark .adrf-nj > li.is-blank {
+    background-image: none;
+    background-color: #2f280e
+}
+html.dark .adrf-why {
+    color: #919ba9
+}
+html.dark .adrf-why i,
+html.dark .adrf-check i {
+    background-image: none;
+    background-color: #112634;
+    color: #9fd1ec
+}
+html.dark .adrf-nj > li.is-mine .adrf-why i {
+    background-image: none;
+    background-color: #13351f;
+    color: #b4e5c7
+}
+html.dark .adrf-nj > li.is-blank .adrf-why i {
+    background-image: none;
+    background-color: #403714;
+    color: #e6b495
+}
+html.dark .adrf-crit {
+    border-color: #343c46
+}
+html.dark .adrf-crit > summary span {
+    color: #919ba9
+}
+html.dark .adrf-crit.is-met {
+    border-color: #672931;
+    background-image: none;
+    background-color: #2c0d0f
+}
+html.dark .adrf-crit.is-met > summary,
+html.dark .adrf-crit.is-met > summary span {
+    color: #e28ba3
+}
+html.dark .adrf-check {
+    color: #bdc5d2
+}
+html.dark .adrf-check[aria-checked="true"] {
+    color: #dfe4f0
+}
+html.dark .adrf-hint {
+    color: #e28ba3
+}
+html.dark .adrf-adv {
+    background-image: none;
+    background-color: #151b21;
+    color: #bdc5d2
+}
+html.dark .adrf-adv h4 {
+    color: #dfe4f0
+}
+html.dark .adrf-adv h4 small {
+    color: #919ba9
+}
+html.dark .adrf-adv .is-avoid b {
+    color: #df758f
+}
+html.dark .adrf-adv .is-use b {
+    color: #a1e3ba
+}
+html.dark .adrf-cite {
+    color: #919ba9
+}
+html.dark .adrf-sum {
+    color: #bdc5d2
+}
+html.dark .adrf-sum small {
+    color: #919ba9
+}
+html.dark .adrf-who {
+    background-image: none;
+    background-color: #181e25;
+    color: #bdc5d2
+}
+html.dark .adrf-who.is-bad {
+    background-image: none;
+    background-color: #330f11;
+    color: #e28ba3
+}
+html.dark .adrf-who.is-warn {
+    background-image: none;
+    background-color: #403714;
+    color: #e6b495
+}
+html.dark .adr-card {
+    background-image: none;
+    background-color: #152624
+}
+html.dark .adr-card.is-done {
+    background-image: none;
+    background-color: #181818
+}
+html.dark .adr-card-head p {
+    color: #acb5c1
+}
+html.dark .adr-card-warn {
+    color: #e2a48f;
+    background-image: none;
+    background-color: #2e200d
+}
+html.dark .drp-detail-view .atl {
+    border-color: #343c46;
+    background-image: none;
+    background-color: #181818
+}
 }

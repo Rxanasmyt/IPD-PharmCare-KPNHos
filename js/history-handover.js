@@ -7,6 +7,7 @@
  *  - Export CSV (UTF-8 BOM) ตามสิทธิ์
  * ===================================================================== */
 
+import { timelineHtml } from "./adr-assess.js";
 import { HISTORY_QUICK_FILTERS, OUTCOMES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS } from "./constants.js";
 import { state, on, lock, unlock, getActivePharmacist, isDemo } from "./state.js";
 import {
@@ -275,7 +276,7 @@ function drpDetailsHtml(l) {
   const lines = formatDrpDetailLines(l);
   const tech = formatTechCheckLines(l);
   if (!lines.length && !tech.length) return "";
-  return `<div class="drp-detail-view">${lines.map((t) => `<p>📋 ${escapeHtml(t)}</p>`).join("")}${tech.map((t) => `<p>🫁 ${escapeHtml(t)}</p>`).join("")}</div>`;
+  return `<div class="drp-detail-view">${lines.map((t) => `<p>📋 ${escapeHtml(t)}</p>`).join("")}${tech.map((t) => `<p>🫁 ${escapeHtml(t)}</p>`).join("")}${l?.drpDetails?.ADR?.assess ? timelineHtml(l.drpDetails.ADR.assess, l.serviceDate) : ""}</div>`;
 }
 /** ข้อมูลผู้ป่วย + ผลลัพธ์ทางคลินิก + มูลค่าที่ประหยัดได้ (แสดงเฉพาะที่กรอก) */
 function extraInfoHtml(l) {

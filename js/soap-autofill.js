@@ -185,7 +185,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
     set("ADR", "kind", /แพ้|allerg|ผื่น|ลมพิษ|urticaria|angioedema|anaphyla|\bsjs\b|\bten\b/.test(low) ? "แพ้ยา (Allergy)" : (/adr|ผลข้างเคียง|side ?effect|อาการไม่พึงประสงค์|hypoglyc|น้ำตาลต่ำ|เลือดออก|bleed/.test(low) ? "อาการไม่พึงประสงค์ (ADR)" : ""));
     // อาการที่ปฏิเสธ ("ไม่มีไข้ ไม่หอบ") ไม่นับ · ไข้/บวม/ปวดท้องใน S/O อาจเป็นโรคเดิม ใช้เฉพาะที่ประเมินไว้ใน A
     const noNeg = (t) => t.replace(/(?:ไม่มี|ไม่พบ|ปฏิเสธ|ไม่)\s*(?:อาการ)?\s*(?:ผื่น|คัน|ลมพิษ|ปากบวม|ตาบวม|หน้าบวม|หายใจ|หอบ|แน่นหน้าอก|เลือดออก|คลื่นไส้|อาเจียน|ท้องเสีย|ปวดท้อง|บวม|ไข้|เวียนศีรษะ|ใจสั่น)\S*/g, " ");
-    const sym = [...new Set([...(noNeg([S, O].join(" ")).match(ADR_SYMPTOMS) ?? []).filter((x) => !/^(?:ไข้|บวม|ปวดท้อง)$/.test(x.trim())), ...(noNeg(A).match(ADR_SYMPTOMS) ?? [])].map((x) => x.trim()))]
+    const sym = [...new Set([...(noNeg([S, O].join(" ")).match(ADR_SYMPTOMS) ?? []).filter((x) => !/^(?:ไข้|บวม|ปวดท้อง)$/.test(x.trim())), ...(noNeg(A).match(ADR_SYMPTOMS) ?? [])].map((x) => x.trim().replace(/(?<=\S{3})ขึ้น$/, "")).filter((x) => !/(?:ยุบ|จางลง|ดีขึ้น|หายแล้ว)/.test(x)))]
       .filter((x, i, a) => !a.some((y, k) => k !== i && y !== x && y.includes(x)) && !(/^บวมที่/.test(x) && a.some((y) => /.+บวม$/.test(y))));
     set("ADR", "reaction", clip(sym.join(", "), 200));
     const on = /(\d+\s*(?:นาที|ชม\.?|ชั่วโมง|วัน|สัปดาห์|เดือน|min|hr?s?|days?))\s*(?:หลัง|after)/i.exec(all) || /หลัง(?:จาก)?(?:ได้รับ|ได้|ให้|กิน|ฉีด|เริ่ม|ใช้)?\s*(?:ยา)?(?:ไป)?\s*(?:[a-z][\w/-]*\s*){0,3}(?:\d+(?:\.\d+)?\s*m?c?g\s*)?(?:ไป|มา|แล้ว)?\s*(\d+\s*(?:นาที|ชม\.?|ชั่วโมง|วัน|สัปดาห์|เดือน))/i.exec(all);

@@ -13,6 +13,8 @@ import { DRP, INT, RISK, DRP_COMMON_CASES, DRP_DETAIL_FORMS, DRP_WIZARD, SOAP_TE
 import { clinicalRuleIssues, labValue } from "../js/clinical-rules.js";
 import { drugKnowledgeFor, maxDailyFor } from "../js/drug-knowledge.js";
 import { similarCases, drugProblemStats } from "../js/similar-cases.js";
+import { amountMg, perDay, dailyMg, doseFits, perKgHint, isTopical } from "../js/clinical-parse.js";
+import { formatHandoverLogText, implausibleValues } from "../js/utils.js";
 import { soapTypos, soapConflicts, applyTypoFix } from "../js/soap-check.js";
 
 const DRUGS = ["Vancomycin", "Warfarin", "Enoxaparin", "Ceftriaxone", "Meropenem", "Omeprazole", "Metformin", "Simvastatin", "Ciprofloxacin",
@@ -253,6 +255,114 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   check("rule: ไม่มีข้อมูล → ว่าง", rules({ drugName: "Paracetamol" }).length === 0);
   check("rule: อ่านค่าแล็บ", labValue("SCr 1.2, K 5.8 mEq/L", ["k"]) === 5.8);
   check("rule: ไม่สับสน K กับ Kcal", labValue("อาหาร 1500 Kcal", ["k"]) == null);
+}
+
+/* ความถูกต้องทางคลินิก: อ่านค่าแล็บ/ขนาดยา */
+{
+  const eq = (n, got, want) => check(`parse: ${n}`, got === want, JSON.stringify(got));
+  eq("vitamin K 10 mg ≠ K", labValue("ให้ vitamin K 10 mg IV", ["k"]), null);
+  eq("Vit K1 10 mg ≠ K", labValue("Vit K1 10 mg", ["k"]), null);
+  eq("K 5.8 mEq/L", labValue("vitamin K 10 mg, K 5.8 mEq/L", ["k"]), 5.8);
+  eq("K 3.2 mEq (ไม่มี /L)", labValue("K 3.2 mEq", ["k"]), 3.2);
+  eq("digoxin 62.5 mcg = ขนาดยา", labValue("digoxin 62.5 mcg OD", ["digoxin"]), null);
+  eq("digoxin 2.4 ng/mL = ระดับยา", labValue("digoxin level 2.4 ng/mL", ["digoxin"]), 2.4);
+  eq("vancomycin 1000 mg = ขนาดยา", labValue("vanco 1000 mg q12h", ["vanco"]), null);
+  eq("50% glucose 50 ml = สารน้ำ", labValue("50% glucose 50 ml", ["glucose"]), null);
+  eq("glucose 45 mg/dL", labValue("glucose 45 mg/dL", ["glucose"]), 45);
+  eq("แนวโน้มใช้ค่าล่าสุด", labValue("INR 1.8 → 5.6", ["inr"]), 5.6);
+  eq("เป้าหมายไม่ใช่ค่าแล็บ", labValue("target INR 2-3", ["inr"]), null);
+  eq("Plt 45,000", labValue("Plt 45,000", ["plt"]), 45000);
+  check("parse: SOAP ไม่สร้างค่า K จาก vitamin K", !P("warfarin INR 6 ให้ vitamin K 10 mg").clinicalValues.some((v) => /^K /.test(v)), P("warfarin INR 6 ให้ vitamin K 10 mg").clinicalValues.join("|"));
+  check("parse: SOAP K จริงยังอ่านได้", P("enalapril K 6.1").clinicalValues.includes("K 6.1 mEq/L"));
+  check("parse: labsOf ไม่รวมขนาดยา", labsOf("vitamin K 10 mg, INR 5").join() === "INR 5", labsOf("vitamin K 10 mg, INR 5").join());
+  check("parse: vitamin K ไม่ใช่ค่าผิดช่วง", !implausibleValues("vitamin K 10 mg").length && implausibleValues("K 45").length === 1);
+  eq("1,000 mg", amountMg("1,000 mg"), 1000);
+  eq("mg/kg ไม่มีน้ำหนัก", amountMg("1 mg/kg"), null);
+  eq("mg/kg มีน้ำหนัก", amountMg("1 mg/kg", 60), 60);
+  eq("500 mg 2 tab q6h", dailyMg("500 mg 2 tab q6h"), 4000);
+  eq("500 mg 2x4 pc", dailyMg("500 mg 2x4 pc"), 4000);
+  eq("500 mg 1x3 pc", dailyMg("500 mg 1x3 pc"), 1500);
+  eq("37.5/325 mg tid", dailyMg("37.5/325 mg tid"), 975);
+  eq("วันละ 1 ครั้ง", perDay("วันละ 1 ครั้ง"), 1);
+  eq("วันละ 3 ครั้ง", perDay("วันละ 3 ครั้ง"), 3);
+  eq("q4-6h ใช้ค่าห่างสุด", perDay("q4-6h prn"), 4);
+  eq("วันเว้นวัน", perDay("25 mg วันเว้นวัน"), 0.5);
+  eq("400 mg/วัน", dailyMg("400 mg/วัน"), 400);
+  const fit = (n, a, b, w, want) => eq(`fit: ${n}`, doseFits(a, b, w), want);
+  const T = (d, c) => renalDoseFor([d], c)[0].text;
+  fit("enoxaparin ตามน้ำหนัก", "60 mg SC OD", T("Enoxaparin", 22), 60, true);
+  fit("enoxaparin เกิน", "60 mg SC q12h", T("Enoxaparin", 22), 60, false);
+  fit("enoxaparin ไม่ทราบน้ำหนัก", "60 mg SC OD", T("Enoxaparin", 22), null, null);
+  fit("cipro ช่วงล่าง", "250 mg PO q12h", T("Ciprofloxacin", 40), null, true);
+  fit("cipro ถี่เกิน", "500 mg PO q8h", T("Ciprofloxacin", 40), null, false);
+  fit("gabapentin รวมต่อวัน", "300 mg bid", T("Gabapentin", 40), null, true);
+  fit("gabapentin เกินต่อวัน", "600 mg tid", T("Gabapentin", 40), null, false);
+  fit("metformin รวมต่อวัน", "500 mg bid", T("Metformin", 40), null, true);
+  fit("metformin เกิน", "850 mg bid", T("Metformin", 40), null, false);
+  fit("meropenem", "1 g q12h", T("Meropenem", 40), null, true);
+  fit("meropenem ถี่เกิน", "1 g q8h", T("Meropenem", 40), null, false);
+  fit("loading ไม่ใช่ขนาดต่อเนื่อง", "500 mg q24h", T("Levofloxacin", 40), null, false);
+  fit("levofloxacin สูตร 500", "250 mg q24h", T("Levofloxacin", 40), null, true);
+  fit("cefepime สูตร", "2 g q12h", T("Cefepime", 45), null, true);
+  fit("ตารางไม่มีตัวเลข", "1 g q24h", T("Vancomycin", 40), null, null);
+  eq("ช่วยคำนวณ mg/kg", perKgHint("รักษา 1 mg/kg SC OD", 60), "1 mg/kg ≈ 60 mg");
+  eq("ช่วยคำนวณช่วง", perKgHint("5–10 mg/kg q12h", 50), "5–10 mg/kg ≈ 250–500 mg");
+  check("topical", isTopical("Chloramphenicol (eye/ear)") && isTopical("Betamethasone cream") && !isTopical("Gelofusine") && !isTopical("Ceftriaxone"));
+  const con = consistencyIssues({ drugName: "Enoxaparin", crcl: 22, patientWeight: 60, interventions: [INT.DOSE_ADJ], drpCategories: [DRP.OVERDOSE], drpDetails: { OVERDOSE: { ordered: "60 mg SC q12h", recommended: "60 mg SC OD" } } });
+  check("consistency: enoxaparin ถูกขนาดแล้วไม่เตือน", !con.length, con.map((x) => x.msg).join("|"));
+}
+
+/* ความถูกต้องทางคลินิก: กฎ คู่ยา ตารางไต */
+{
+  const rules = (v, o) => clinicalRuleIssues({ drpCategories: [], interventions: [], riskTags: [], ...v }, o);
+  const get = (r, v, o) => rules(v, o).find((x) => x.rule === r);
+  const lv = (a, b) => findDdiPairs([a, b])[0]?.level ?? "";
+  const inr = (n, extra = "") => get("inr", { drugName: "Warfarin", clinicalValues: `INR ${n} ${extra}` });
+  check("inr 3.6 = ทบทวน", inr(3.6)?.level === "warn" && !/vitamin K/.test(inr(3.6).msg));
+  check("inr 6 ไม่แนะนำ vitamin K เป็นประจำ", inr(6)?.level === "high" && /ไม่แนะนำให้ vitamin K เป็นประจำ/.test(inr(6).msg));
+  check("inr 12 ให้ vitamin K ชนิดกิน", /vitamin K ชนิดกิน/.test(inr(12)?.msg));
+  check("inr ลิ้นหัวใจเทียม", !inr(3.3, "ลิ้นหัวใจเทียม") && !!inr(3.8, "ลิ้นหัวใจเทียม"));
+  check("inr ต่ำ", !!get("inr-low", { drugName: "Warfarin", clinicalValues: "INR 1.3" }) && !get("inr-low", { drugName: "Enoxaparin", clinicalValues: "INR 1.1" }));
+  check("k: vitamin K ไม่เตือน K สูง", !get("k-high", { drugName: "Enalapril", clinicalValues: "vitamin K 10 mg" }));
+  check("plt: 45,000 และ 45000", !!get("plt", { drugName: "Aspirin", clinicalValues: "Plt 45,000" }) && !!get("plt", { drugName: "Aspirin", clinicalValues: "Plt 45000" }) && !get("plt", { drugName: "Aspirin", clinicalValues: "Plt 150,000" }));
+  check("hit: LMWH + Plt ต่ำ", /HIT/.test(get("hit", { drugName: "Enoxaparin", clinicalValues: "Plt 80" })?.msg) && !get("hit", { drugName: "Aspirin", clinicalValues: "Plt 80" }));
+  const od = (d, dose, x = {}, o) => get("max", { drugName: d, drpDetails: { SUBDOSE: { ordered: dose } }, ...x }, o);
+  check("max: tramadol ตามไต", !od("Tramadol", "50 mg q6h") && !od("Tramadol", "50 mg q6h", { crcl: 20 }) && !!od("Tramadol", "100 mg q6h", { crcl: 20 }) && !od("Tramadol", "100 mg q6h", { crcl: 90 }));
+  check("max: paracetamol ตับ", !!od("Paracetamol", "1 g q6h", { riskTags: [RISK.HEPATIC] }) && !od("Paracetamol", "1 g q6h"));
+  check("max: simvastatin + amlodipine", !!od("Simvastatin", "40 mg hs", {}, { drugs: ["Amlodipine"] }) && !od("Simvastatin", "20 mg hs", {}, { drugs: ["Amlodipine"] }) && !!od("Simvastatin", "20 mg hs", {}, { drugs: ["Diltiazem"] }));
+  check("max: metformin eGFR 40", !!od("Metformin", "850 mg bid", { crcl: 40 }) && !od("Metformin", "500 mg bid", { crcl: 40 }));
+  const lact = { drugName: "Warfarin", riskTags: [RISK.PREG], clinicalNote: "มารดาให้นมบุตร" };
+  check("ให้นม: warfarin ไม่เตือนแบบตั้งครรภ์", !get("preg", lact) && !get("lact", lact));
+  check("ให้นม: tramadol หลีกเลี่ยง", !!get("lact", { ...lact, drugName: "Tramadol" }));
+  check("ตั้งครรภ์ + ให้นม = ใช้เกณฑ์ตั้งครรภ์", !!get("preg", { ...lact, clinicalNote: "ตั้งครรภ์ GA 20 wk ยังให้นมบุตร" }));
+  check("เด็ก: tramadol < 12 ปี", get("peds", { drugName: "Tramadol", patientAge: 8 })?.level === "high" && !get("peds", { drugName: "Tramadol", patientAge: 14 }) && !get("peds", { drugName: "Tramadol" }));
+  check("G6PD: primaquine", !!get("g6pd", { drugName: "Primaquine", clinicalNote: "G6PD deficiency" }) && !get("g6pd", { drugName: "Primaquine", clinicalNote: "G6PD ปกติ" }) && !get("g6pd", { drugName: "Primaquine" }));
+  check("triple whammy", !!get("triple", { drugName: "Enalapril" }, { drugs: ["Furosemide", "Ibuprofen"] }) && !get("triple", { drugName: "Enalapril" }, { drugs: ["Furosemide"] }));
+  check("ยาหยอดตาไม่เข้ากฎ", !rules({ drugName: "Ciprofloxacin eye drop" }, { drugs: ["Warfarin", "Tizanidine"] }).some((x) => x.rule === "ddi"));
+  check("ddi: spironolactone ไม่ใช่ iron", !lv("Ciprofloxacin", "Spironolactone") && lv("Ciprofloxacin", "Triferdine (Iron/Folic acid/Iodine)") === "Moderate");
+  check("ddi: nystatin ไม่ใช่ statin", !lv("Nystatin", "Gemfibrozil") && lv("Atorvastatin", "Gemfibrozil") === "Major" && lv("Simvastatin", "Gemfibrozil") === "Contraindicated");
+  check("ddi: เลือกข้อที่รุนแรงสุด", lv("Domperidone", "Clarithromycin") === "Contraindicated");
+  check("ddi: zinc oxide paste เป็นยาทา", !lv("Ciprofloxacin", "Zinc oxide paste") && lv("Ciprofloxacin", "Zinc sulfate") === "Moderate");
+  check("ddi: warfarin + rifapentine", lv("Warfarin", "Isoniazid/Rifapentine (3HP)") === "Major");
+  check("ddi: DOAC", lv("Apixaban", "Rifampicin") === "Major" && lv("Dabigatran", "Itraconazole") === "Contraindicated" && lv("Rivaroxaban", "Lopinavir/Ritonavir") === "Major");
+  check("ddi: ergotamine / febuxostat", lv("Ergotamine/Caffeine (Cafergot)", "Clarithromycin") === "Contraindicated" && lv("Febuxostat", "Azathioprine") === "Contraindicated");
+  check("ddi: dolutegravir", lv("Dolutegravir/Lamivudine/Tenofovir (TLD)", "Calcium carbonate") === "Moderate" && lv("Dolutegravir/Lamivudine/Tenofovir (TLD)", "Rifampicin") === "Major");
+  check("ddi: TCA + aspirin ไม่เตือนแบบ SSRI", !lv("Amitriptyline", "Aspirin") && lv("Sertraline", "Aspirin") === "Moderate");
+  const rn = (d, c) => renalDoseFor([d], c).map((x) => x.name).join();
+  check("renal: apixaban", /2\.5 mg bid/.test(renalDoseFor(["Apixaban"], 20)[0]?.text) && /ไม่แนะนำ/.test(renalDoseFor(["Apixaban"], 10)[0]?.text) && !rn("Apixaban", 45));
+  check("renal: Tenofovir = TDF, TAF ไม่ใช่", /TDF/.test(rn("Tenofovir", 40)) && !rn("Tenofovir alafenamide", 40) && /TLD/.test(rn("Dolutegravir/Lamivudine/Tenofovir (TLD)", 40)) && !/disoproxil/.test(rn("Dolutegravir/Lamivudine/Tenofovir (TLD)", 40)));
+  check("renal: quinolone ไม่ปนกัน", rn("Ofloxacin", 40) === "Ofloxacin" && rn("Levofloxacin", 40) === "Levofloxacin" && rn("Ciprofloxacin", 40) === "Ciprofloxacin" && !rn("Norfloxacin", 40));
+  check("renal: amoxicillin ไม่ปน amoxi/clav", rn("Amoxicillin", 20) === "Amoxicillin (PO)" && rn("Amoxicillin/Clavulanate", 20) === "Amoxicillin/clavulanate");
+  check("renal: valacyclovir ไม่ใช้ขนาด acyclovir IV", !rn("Valacyclovir", 20) && /Acyclovir/.test(rn("Acyclovir", 20)));
+  check("renal: NSAIDs/gemfibrozil CrCl < 30", /NSAIDs/.test(rn("Naproxen", 25)) && get("renal", { drugName: "Gemfibrozil", crcl: 25 })?.level === "high");
+  check("beers: tolperisone ไม่อยู่ใน AGS", !drugKnowledgeFor(["Tolperisone"], { geri: true }).length && !!drugKnowledgeFor(["Benzhexol (Trihexyphenidyl)"], { geri: true }).length);
+  const tr = (d1, v1, d2, v2) => labTrend([{ serviceDate: d1, clinicalValues: `SCr ${v1}` }], { values: `SCr ${v2}`, date: d2 })[0]?.flag ?? "";
+  check("aki: ≥0.3 ใน 48 ชม.", /เข้าเกณฑ์ AKI/.test(tr("2026-12-20", 1.0, "2026-12-22", 1.3)));
+  check("aki: 0.3 ใน 5 วัน ไม่เข้าเกณฑ์", /นอกกรอบเวลา/.test(tr("2026-12-17", 1.0, "2026-12-22", 1.3)));
+  check("aki: 1.5 เท่าใน 7 วัน", /เข้าเกณฑ์ AKI/.test(tr("2026-12-16", 1.0, "2026-12-22", 1.5)));
+  check("aki: คงที่ไม่เตือน", !tr("2026-12-20", 1.0, "2026-12-22", 1.1));
+  const ho = (d) => formatHandoverLogText({ drugName: d, riskTags: [RISK.WARFARIN], drpCategories: [], interventions: [] });
+  check("ส่งต่อ: enoxaparin ไม่สั่งติดตาม INR", !/INR/.test(ho("Enoxaparin")) && /เลือดออก/.test(ho("Enoxaparin")) && /ติดตาม INR/.test(ho("Warfarin")));
 }
 
 /* ฐานความรู้ยา */

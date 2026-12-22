@@ -6,6 +6,8 @@
  * ===================================================================== */
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor } from "./renal-dose.js";
+import { labText, inrRelevant } from "./clinical-parse.js";
+export { inrRelevant };
 
 const lower = (t) => String(t ?? "").toLowerCase();
 const clip = (t, n = 200) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -20,7 +22,7 @@ const LAB_RE = /\b(CrCl|eGFR|SCr|Cr|BUN|INR|K|Na|Mg|ALT|AST|TB|Alb|Plt|WBC|ANC|H
 /** ค่าแล็บในข้อความค่าทางคลินิก เช่น "SCr 2.1 mg/dL, K 5.8" */
 export function labsOf(text) {
   const out = [];
-  for (const m of String(text ?? "").matchAll(LAB_RE)) {
+  for (const m of labText(text).matchAll(LAB_RE)) {
     const s = [m[1], m[2], m[3]].filter(Boolean).join(" ");
     if (!out.some((x) => lower(x.split(" ")[0]) === lower(m[1]))) out.push(s);
   }
@@ -36,8 +38,6 @@ const NEEDS_MONITOR = [
   [/amikacin|gentamicin|vanco|colistin|amphotericin|tenofovir/i, "การทำงานของไต (SCr/eGFR)"],
   [/isoniazid|rifampicin|pyrazinamide|amiodarone|valpro/i, "การทำงานของตับ"],
 ];
-/** INR ใช้ติดตาม warfarin — ยาต้านการแข็งตัวชนิดอื่น (LMWH/heparin/DOAC) ที่ไม่มี warfarin ร่วม ไม่ต้องทวงค่า INR */
-export const inrRelevant = (names) => /warfarin|orfarin/i.test(names) || !/heparin|enoxaparin|clexane|fondaparinux|rivaroxaban|apixaban|dabigatran|edoxaban/i.test(names);
 const RISK_MONITOR = { NTI: "ระดับยาในเลือด (TDM)", WARFARIN: "INR / การแข็งตัวของเลือด", RENAL: "การทำงานของไต (SCr/eGFR)", INSULIN: "ระดับน้ำตาลในเลือด", AMS: "ผลเพาะเชื้อ" };
 
 /**

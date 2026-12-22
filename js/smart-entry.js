@@ -5,6 +5,7 @@
  * → { an, ward, drugs[], clinicalValues, drpKeys[], intKeys[], riskKeys[], outcomeStatus, severityLevel, ... }
  * ฟังก์ชันล้วน (ไม่แตะ DOM) — ทดสอบได้ใน Node
  * ===================================================================== */
+import { labText } from "./clinical-parse.js";
 
 /* ---------- ค่าทางคลินิก ---------- */
 const NUM = "(\\d+(?:\\.\\d+)?)";
@@ -223,8 +224,9 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   for (const [st, en] of [...taken].sort((x, y) => y[0] - x[0])) lowD = `${lowD.slice(0, st)} ยา ${lowD.slice(en)}`;
 
   // ค่าทางคลินิก
+  const labRaw = labText(raw); // ขนาดยา (vitamin K 10 mg) ไม่ใช่ค่าแล็บ
   for (const rule of VALUE_RULES) {
-    const m = rule.re.exec(raw);
+    const m = rule.re.exec(labRaw);
     if (!m) continue;
     const n = m.slice(1).find((x) => x !== undefined);
     if (!n) continue;

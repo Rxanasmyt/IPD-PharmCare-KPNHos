@@ -38,7 +38,8 @@ import { renalDoseFor, RENAL_DOSE_DISCLAIMER } from "./renal-dose.js";
 import { consistencyIssues } from "./consistency.js";
 import { prefillDetails, labsOf, inrRelevant } from "./detail-prefill.js";
 import { drugKnowledgeFor, KB_DISCLAIMER } from "./drug-knowledge.js";
-import { clinicalRuleIssues, labValue } from "./clinical-rules.js";
+import { clinicalRuleIssues, labValue, hasG6pd } from "./clinical-rules.js";
+import { doseFits, perKgHint } from "./clinical-parse.js";
 import { haptic } from "./ui-motion.js";
 import { drugProblemStats, similarCases } from "./similar-cases.js";
 import { labTrend } from "./lab-trend.js";
@@ -461,7 +462,7 @@ export function createLogForm(root, opts = {}) {
   function renderTrend() {
     if (!el.trend) return;
     const an = committedAn(el.an);
-    const rows = !editingId && an && lookedUpAn === an ? labTrend(currentAnLogs, { values: el.values.value, crcl: el.crcl.dataset.auto === "history" ? null : ptVal("crcl") }) : [];
+    const rows = !editingId && an && lookedUpAn === an ? labTrend(currentAnLogs, { values: el.values.value, date: el.date.value, crcl: el.crcl.dataset.auto === "history" ? null : ptVal("crcl") }) : [];
     const key = JSON.stringify(rows);
     if (key === trendKey) return;
     trendKey = key;
@@ -483,12 +484,13 @@ export function createLogForm(root, opts = {}) {
     const m = /\b(?:crcl|egfr)\s*[:=]?\s*(\d+(?:\.\d+)?)/i.exec(el.values.value);
     const crcl = ptVal("crcl") ?? (m ? Number(m[1]) : null);
     const rows = renalDoseFor(drugList(), crcl);
-    const key = JSON.stringify([crcl, rows]);
+    const wt = ptVal("wt");
+    const key = JSON.stringify([crcl, wt, rows]);
     if (key === renalKey) return;
     renalKey = key;
     el.renal.hidden = !rows.length;
     el.renal.innerHTML = rows.length ? `<p class="renal-title">🫘 ขนาดยาตามการทำงานของไต <span class="tabular-nums">(CrCl ${escapeHtml(String(crcl))} mL/min)</span></p>
-      <ul class="renal-list">${rows.map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.basis !== "CrCl" ? ` <small>(ตาม ${escapeHtml(r.basis)})</small>` : ""}: ${escapeHtml(r.text)}<br><small class="text-slate-500">ขนาดปกติ ${escapeHtml(r.usual)}${r.note ? ` · ${escapeHtml(r.note)}` : ""}</small></li>`).join("")}</ul>
+      <ul class="renal-list">${rows.map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.basis !== "CrCl" ? ` <small>(ตาม ${escapeHtml(r.basis)})</small>` : ""}: ${escapeHtml(r.text)}${perKgHint(r.text, wt) ? `<br><span class="renal-kg">🧮 นน. ${escapeHtml(String(wt))} kg: ${escapeHtml(perKgHint(r.text, wt))}</span>` : ""}<br><small class="text-slate-500">ขนาดปกติ ${escapeHtml(r.usual)}${r.note ? ` · ${escapeHtml(r.note)}` : ""}</small></li>`).join("")}</ul>
       <p class="renal-warn">⚠️ ${escapeHtml(RENAL_DOSE_DISCLAIMER)}</p>` : "";
   }
   /* ---------- ตัวช่วยไม่ใช้ AI: ฐานความรู้ยา · กฎทางคลินิก · ปัญหาที่ทีมเคยพบกับยานี้ ---------- */
@@ -502,6 +504,7 @@ export function createLogForm(root, opts = {}) {
     const groups = drugKnowledgeFor(drugList(), {
       hepatic: model.riskTags.has(RISK.HEPATIC) || lftNow() > 120, preg: model.riskTags.has(RISK.PREG),
       geri: model.riskTags.has(RISK.GERI) || (age !== null && age >= 65), ng: model.riskTags.has(RISK.NG), masterDrugs: state.masterData?.drugs,
+      age, g6pd: hasG6pd(`${el.values.value} ${el.note.value} ${ruleText()}`),
     });
     const key = JSON.stringify(groups);
     if (key === kbKey) return;
@@ -517,20 +520,46 @@ export function createLogForm(root, opts = {}) {
   const ruleDrugs = () => [...drugList(), ...parseSmartEntry(el.values.value, { drugs: masterDrugs() }).drugs];
   const ruleText = () => { const s = readSoap(); return [s.subjective, s.objective].filter(Boolean).join(" "); };
   function ruleIssues(v = read()) { return v.drugName || drugList().length ? clinicalRuleIssues(v, { drugs: ruleDrugs(), text: ruleText() }) : []; }
-  let rulesKey = "";
+  let rulesKey = "", rulesOpen = false;
+  /** ข้อที่กด “ทบทวนแล้ว” (ของเคสนี้) — จำทั้งข้อความ ถ้าค่าแล็บ/ยา/ขนาดเปลี่ยน ข้อความเปลี่ยน → เตือนใหม่ */
+  const rulesAck = new Set();
+  const RULES_SHOWN = 3;
   function renderRules() {
     if (!el.rules) return;
-    const items = ruleIssues();
-    const key = JSON.stringify([items, [...model.drpCategories]]);
+    const all = ruleIssues();
+    const items = all.filter((x) => !rulesAck.has(x.msg)), acked = all.length - items.length;
+    const key = JSON.stringify([items, acked, rulesOpen, [...model.drpCategories]]);
     if (key === rulesKey) return;
+    const seen = new Set([...el.rules.querySelectorAll(".rule-item")].map((n) => n.dataset.rule));
     rulesKey = key;
     const shortOfKey = (k) => DRP_CATEGORIES.find((d) => d.key === k)?.short ?? k;
-    el.rules.hidden = !items.length;
-    el.rules.innerHTML = items.length ? `<p class="rule-title">🩺 ตรวจกฎทางคลินิก <span class="font-normal">(${items.length} ข้อ)</span></p>
-      <ul class="rule-list">${items.map((x) => `<li class="rule-item is-${x.level}"><span>${escapeHtml(x.msg)}</span>${x.suggest && !model.drpCategories.has(DRP[x.suggest]) ? ` <button type="button" class="snippet-chip rule-drp" data-rule-drp="${x.suggest}">＋ บันทึกเป็น DRP: ${escapeHtml(shortOfKey(x.suggest))}</button>` : ""}</li>`).join("")}</ul>
+    const high = items.filter((x) => x.level === "high").length;
+    const shown = rulesOpen ? items : items.slice(0, Math.max(RULES_SHOWN, high));
+    const row = (x) => {
+      const t = x.msg.replace(/^(?:⛔|⚠️)\s*/u, ""), m = / — |: /.exec(t); // หัวข้อ (ตัวหนา) | สิ่งที่ควรทำ
+      return `<li class="rule-item is-${x.level}${seen.has(x.msg) ? "" : " is-new"}" data-rule="${escapeHtml(x.msg)}">
+        <span class="rule-lv">${x.level === "high" ? "⛔ ควรแก้ไข" : "⚠️ ควรทบทวน"}</span>
+        <p class="rule-msg"><b>${escapeHtml(m ? t.slice(0, m.index) : t)}</b>${m ? `<span class="rule-do">${escapeHtml(t.slice(m.index + m[0].length))}</span>` : ""}</p>
+        <span class="rule-acts">${x.suggest && !model.drpCategories.has(DRP[x.suggest]) ? `<button type="button" class="snippet-chip rule-drp" data-rule-drp="${x.suggest}" aria-label="บันทึกเป็น DRP: ${escapeHtml(shortOfKey(x.suggest))}">＋ DRP: ${escapeHtml(shortOfKey(x.suggest))}</button>` : ""}<button type="button" class="snippet-chip rule-ack" data-rule-ack>✓ ทบทวนแล้ว</button></span></li>`;
+    };
+    el.rules.hidden = !all.length;
+    el.rules.classList.toggle("has-high", high > 0);
+    el.rules.innerHTML = all.length ? `<p class="rule-title">🩺 ตรวจกฎทางคลินิก <span class="font-normal">(${items.length} ข้อ)</span></p>
+      ${items.length ? `<ul class="rule-list">${shown.map(row).join("")}</ul>` : ""}
+      ${items.length > shown.length || (rulesOpen && items.length > Math.max(RULES_SHOWN, high)) ? `<button type="button" class="rule-more" data-rule-more aria-expanded="${rulesOpen}">${rulesOpen ? "ย่อรายการ ▴" : `ดูอีก ${items.length - shown.length} ข้อ ▾`}</button>` : ""}
+      ${acked ? `<button type="button" class="rule-more is-ack" data-rule-unack>✓ ทบทวนแล้ว ${acked} ข้อ · แสดงอีกครั้ง</button>` : ""}
       <p class="rule-note">คำเตือนช่วยตรวจจากฐานความรู้ยา — เภสัชกรประเมินเอง · ข้อที่จัดการแล้ว (เลือก DRP/การจัดการที่เกี่ยวข้อง) จะหายไป</p>` : "";
   }
   el.rules?.addEventListener("click", (e) => {
+    const act = e.target.closest("[data-rule-ack], [data-rule-more], [data-rule-unack]");
+    if (act) {
+      if (act.matches("[data-rule-ack]")) { rulesAck.add(act.closest(".rule-item").dataset.rule); haptic?.(); }
+      else if (act.matches("[data-rule-unack]")) rulesAck.clear();
+      else rulesOpen = !rulesOpen;
+      renderRules();
+      (el.rules.querySelector(act.matches("[data-rule-more]") ? "[data-rule-more]" : "[data-rule-ack], [data-rule-unack]"))?.focus({ preventScroll: true });
+      return;
+    }
     const b = e.target.closest("[data-rule-drp]");
     if (!b || !DRP[b.dataset.ruleDrp]) return;
     model.drpCategories.add(DRP[b.dataset.ruleDrp]);
@@ -1684,6 +1713,7 @@ export function createLogForm(root, opts = {}) {
     const keep = { serviceDate: (dateManual && el.date.value) || getTodayLocalDateString(), ward: el.ward.value, pharmacistName: el.pharm.value, an: keepContext ? el.an.value : "", detectionSource: keepContext ? model.detectionSource : "Proactive",
       // ปัญหาถัดไปของผู้ป่วยรายเดิม → คงอายุ/น้ำหนัก/CrCl
       ...(keepContext ? { patientAge: ptVal("age"), patientWeight: ptVal("wt"), crcl: ptVal("crcl") } : {}) };
+    rulesAck.clear(); rulesOpen = false;
     setValues(keep);
     if (!keepContext) el.anBanner.innerHTML = "";
     [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int].forEach(clearInvalid);
@@ -1885,11 +1915,10 @@ export function createLogForm(root, opts = {}) {
       }
       // ข้อมูลอ้างอิงขนาดยาตามไต (แสดงเป็นชิปให้เทียบกับขนาดที่เสนอใน P — ไม่เติมให้)
       r.renalRef = kidney != null ? renalDoseFor(r.drugs, kidney).map((x) => ({ ...x, crcl: kidney })) : [];
-      // ขนาดที่เสนอใน P ("ลดเป็น 1 g q12h") ไม่ตรงกับขนาดในตารางอ้างอิง → เตือนให้ตรวจ (เทียบเฉพาะเมื่อตารางระบุตัวเลขขนาด)
+      // ขนาดที่เสนอใน P ("ลดเป็น 1 g q12h") ไม่ตรงกับขนาดในตารางอ้างอิง → เตือนให้ตรวจ (เทียบช่วงขนาด + ความถี่ เฉพาะเมื่อตารางระบุตัวเลขขนาด)
       const rec = recommendedDose(s.plan || "");
-      const amt = (t) => (String(t).toLowerCase().match(/\d+(?:\.\d+)?\s*(?:mg|g|mcg|units?)(?![a-z])/g) ?? []).map((x) => x.replace(/\s+/g, " "));
-      const recAmt = amt(rec);
-      r.renalMismatch = recAmt.length ? r.renalRef.filter((x) => amt(x.text).length && !recAmt.some((a) => amt(x.text).includes(a))).map((x) => ({ ...x, rec })) : [];
+      const wtRec = n.weight ?? ptVal("wt");
+      r.renalMismatch = r.renalRef.filter((x) => doseFits(rec, x.text, wtRec) === false).map((x) => ({ ...x, rec }));
       r.note = noteFromEntry([s.assessment, s.plan].filter(Boolean).join(" "), r);
       r.src = sourcesOf(r, s, pa, s.plan ? P(s.plan) : null);
       return r;
@@ -2313,7 +2342,7 @@ export function createLogForm(root, opts = {}) {
   renderAll();
   if (opts.initial) setValues(opts.initial);
 
-  return { el, model, read, validate, reset, setValues, patch, fillPatient, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, ruleIssues, isDateManual: () => dateManual, refreshDetails: () => { renderDetails(); syncVal(); },
+  return { el, model, read, validate, reset, setValues, patch, fillPatient, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, ruleIssues, isRuleAcked: (m) => rulesAck.has(m), isDateManual: () => dateManual, refreshDetails: () => { renderDetails(); syncVal(); },
     readSoap: () => readSoap(), setSoap: (v) => setSoap(v), soapFeedback: () => soapFeedback(), soapIssues: () => soapIssues(), hasSoap: () => ["subjective", "objective", "assessment", "plan"].some((k) => readSoap()[k]) };
 }
 
@@ -2755,7 +2784,7 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
   // SOAP: คำที่อาจพิมพ์ผิด (บอกช่อง) / ข้อมูลไม่ตรงกับฟอร์ม — ข้อที่กด “ไม่ใช่” แล้วไม่นับ
   for (const x of fm.soapIssues?.() ?? []) out.push({ msg: `${x.letter ? `SOAP ช่อง ${x.letter}: ` : "SOAP: "}${x.msg}`, node: f.soap?.[x.field] || f.soap?.subjective || f.drug });
   // กฎทางคลินิก (ฐานความรู้ยา + แล็บ + แท็ก) — ข้อร้ายแรง (⛔) ขึ้นก่อน
-  const rules = fm.ruleIssues?.(v) ?? [];
+  const rules = (fm.ruleIssues?.(v) ?? []).filter((x) => !fm.isRuleAcked?.(x.msg)); // ข้อที่กด “ทบทวนแล้ว” ไม่เตือนซ้ำ
   for (const x of rules.filter((r) => r.level !== "high")) out.push({ msg: x.msg, node: issueNode(f, x) });
   out.unshift(...rules.filter((r) => r.level === "high").map((x) => ({ msg: x.msg, node: issueNode(f, x) })));
   // ช่อง "..." จากแม่แบบที่ยังไม่ได้กรอก — ไม่นับเป็นค่าที่กรอกแล้ว (เช่น "CrCl ... ml/min")

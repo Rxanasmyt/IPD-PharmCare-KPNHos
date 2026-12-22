@@ -8,6 +8,7 @@ import {
   DRP_CATEGORIES, DRP_DETAIL_FORMS, ACTIVITY_FORMS, NARANJO_QUESTIONS, naranjoScore, naranjoLevel,
   TECH_DEVICES, MAX_TECH_CHECKS, techScore, CLINICAL_OUTCOMES, COST_TYPES, PATIENT_LIMITS,
 } from "./constants.js";
+import { maskDoses, inrRelevant } from "./clinical-parse.js";
 
 /* ---------- ความปลอดภัย (XSS) ---------- */
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
@@ -509,7 +510,7 @@ function followUpPoints(l) {
   const risks = arr(l.riskTags);
   if (l.outcomeStatus === "Pending") points.push("รอติดตามการตอบรับคำแนะนำจากแพทย์/ทีม");
   if (l.outcomeStatus === "Rejected") points.push("แพทย์ไม่ยอมรับ — เฝ้าระวังผลลัพธ์ทางคลินิกต่อเนื่อง");
-  if (risks.includes(RISK.WARFARIN)) points.push("ติดตาม INR / อาการเลือดออก");
+  if (risks.includes(RISK.WARFARIN)) points.push(inrRelevant(`${str(l.drugName)} ${str(l.clinicalValues)}`) ? "ติดตาม INR / อาการเลือดออก" : "ติดตามอาการเลือดออก / CBC / การทำงานของไต");
   if (risks.includes(RISK.RENAL)) points.push("ติดตาม SCr / CrCl และปรับขนาดยาตามค่าไตล่าสุด");
   if (risks.includes(RISK.AMS)) points.push("ทบทวนผลเพาะเชื้อ / ระยะเวลาให้ยาปฏิชีวนะ");
   if (risks.includes(RISK.ADR)) points.push("เฝ้าระวังอาการไม่พึงประสงค์ซ้ำ / บันทึกประวัติแพ้ยา");
@@ -831,7 +832,7 @@ const VALUE_RANGES = [
 ];
 /** หาค่าที่อยู่นอกช่วงที่เป็นไปได้ในข้อความค่าทางคลินิก → [{ label, value, min, max, hint, index, length }] (index/length = ตำแหน่งในข้อความ) */
 export function implausibleValues(text) {
-  const t = str(text);
+  const t = maskDoses(text); // ขนาดยา (vitamin K 10 mg) ไม่ใช่ค่าแล็บ
   const out = [];
   for (const r of VALUE_RANGES) {
     for (const m of t.matchAll(r.re)) {

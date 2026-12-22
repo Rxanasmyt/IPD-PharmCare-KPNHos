@@ -2454,11 +2454,53 @@ html.dark .rule-box {
     border-color: #654927;
     color: #e5b5a4
 }
+html.dark .rule-box.has-high {
+    background-image: none;
+    background-color: #2a0f0f;
+    border-color: #5b2424
+}
+html.dark .rule-item {
+    background-image: none;
+    background-color: #181818;
+    border-color: #70622c;
+    border-left-color: #eeae44
+}
 html.dark .rule-item.is-high {
-    color: #dc8e8e
+    border-color: #5b2424;
+    border-left-color: #db5555
+}
+html.dark .rule-lv {
+    color: #e6b495
+}
+html.dark .rule-item.is-high .rule-lv {
+    color: #d87777
+}
+html.dark .rule-msg {
+    color: #d2d8e3
+}
+html.dark .rule-do {
+    color: #acb5c1
+}
+html.dark .rule-ack {
+    color: #acb5c1
+}
+html.dark .rule-more {
+    color: #e2a48f
+}
+html.dark .rule-more.is-ack {
+    color: #a9e8e3
+}
+@media (hover: hover) {
+    html.dark .rule-more:hover {
+        background-image: none;
+        background-color: rgb(131 81 41 /.12)
+    }
 }
 html.dark .rule-note {
     color: #e2a48f
+}
+html.dark .renal-kg {
+    color: #8bcaec
 }
 html.dark .det-wiz {
     border-color: #3c7c72;

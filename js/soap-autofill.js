@@ -5,6 +5,7 @@
  * ===================================================================== */
 
 import { TECH_DEVICES, TECH_GUESS, MAX_TECH_CHECKS } from "./constants.js";
+import { labText } from "./clinical-parse.js";
 
 const clip = (t, n = 200) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const lower = (t) => String(t ?? "").toLowerCase();
@@ -77,7 +78,7 @@ const LEVEL_RE = /\b(?:vanco(?:mycin)?\s*)?(trough|peak|level|inr|digoxin(?:\s*l
 /** "trough 18 mcg/mL → คงขนาดเดิม": ค่าระดับยา/ผลแล็บที่วัดได้ + แผนต่อไปจาก P */
 export function monitorResult(all, P = "") {
   const vals = [];
-  for (const m of String(all).matchAll(LEVEL_RE)) {
+  for (const m of labText(all).matchAll(LEVEL_RE)) {
     const s = [m[1], m[2], m[3]].filter(Boolean).join(" ");
     if (!vals.some((v) => lower(v) === lower(s))) vals.push(s);
   }

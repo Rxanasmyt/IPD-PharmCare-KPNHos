@@ -14,6 +14,8 @@
  *     note  = หมายเหตุเพิ่มเติม (ถ้ามี)
  * ===================================================================== */
 
+import { isTopical } from "./clinical-parse.js";
+
 export const RENAL_DOSE_DISCLAIMER = "ข้อมูลอ้างอิงเบื้องต้นสำหรับผู้ใหญ่ — ตรวจสอบกับแหล่งอ้างอิงและแนวทางของ รพ. ก่อนใช้ทุกครั้ง";
 
 export const RENAL_DOSE = [
@@ -33,7 +35,7 @@ export const RENAL_DOSE = [
     bands: [{ lt: 50, text: "750 mg q48h (สูตร 500 mg: 500 mg ครั้งแรก แล้ว 250 mg q24h)" }, { lt: 20, text: "750 mg ครั้งแรก แล้ว 500 mg q48h (สูตร 500 mg: 250 mg q48h)" }] },
   { re: /co-?trimoxazole|bactrim|sulfamethoxazole|smx/i, name: "Co-trimoxazole", usual: "ตามข้อบ่งใช้",
     bands: [{ lt: 30, text: "ลดขนาด 50%" }, { lt: 15, text: "หลีกเลี่ยง (ถ้าจำเป็น ลด 50% และติดตาม K/SCr)" }] },
-  { re: /acyclovir|aciclovir/i, name: "Acyclovir (IV)", usual: "5–10 mg/kg IV q8h",
+  { re: /(?<!val)(?:acyclovir|aciclovir)/i, name: "Acyclovir (IV)", usual: "5–10 mg/kg IV q8h",
     bands: [{ lt: 50, text: "5–10 mg/kg q12h" }, { lt: 25, text: "5–10 mg/kg q24h" }, { lt: 10, text: "2.5–5 mg/kg q24h" }] },
   { re: /ceftazidime|fortum/i, name: "Ceftazidime", usual: "1–2 g IV q8h",
     bands: [{ lt: 51, text: "1 g q12h" }, { lt: 31, text: "1 g q24h" }, { lt: 16, text: "500 mg q24h" }, { lt: 6, text: "500 mg q48h" }] },
@@ -95,8 +97,40 @@ export const RENAL_DOSE = [
     bands: [{ lt: 30, text: "15–25 mg/kg 3 ครั้ง/สัปดาห์ (ไม่ทุกวัน)" }], note: "ติดตามการมองเห็น" },
   { re: /pyrazinamide/i, name: "Pyrazinamide", usual: "20–25 mg/kg OD",
     bands: [{ lt: 30, text: "25–35 mg/kg 3 ครั้ง/สัปดาห์ (ไม่ทุกวัน)" }] },
-  { re: /tenofovir disoproxil|\btdf\b|viread/i, name: "Tenofovir disoproxil (TDF)", usual: "300 mg OD",
+  { re: /^(?!.*(?:dolutegravir|efavirenz)).*(?:tenofovir(?!\s*(?:alafenamide|\/))|\btdf\b|viread)/i, name: "Tenofovir disoproxil (TDF)", usual: "300 mg OD",
     bands: [{ lt: 50, text: "300 mg q48h" }, { lt: 30, text: "300 mg q72–96h (พิจารณาเปลี่ยนยา)" }, { lt: 10, text: "ผู้ฟอกเลือด: 300 mg ทุก 7 วัน หลังฟอกเลือด" }] },
+  { re: /dolutegravir\/lamivudine\/tenofovir|\btld\b|tenofovir\/efavirenz|gpo-vir t/i, name: "ยาต้านไวรัสเม็ดรวมที่มี TDF (TLD / TDF+FTC+EFV)", usual: "1 เม็ด OD",
+    bands: [{ lt: 50, text: "ไม่แนะนำเม็ดรวม (ปรับขนาดแต่ละตัวไม่ได้) — แยกเม็ดแล้วปรับขนาดรายตัว" }] },
+  { re: /apixaban|eliquis/i, name: "Apixaban (AF)", usual: "5 mg bid (2.5 mg bid ถ้าเข้าเกณฑ์ ≥ 2 ข้อ: อายุ ≥ 80 · นน. ≤ 60 kg · SCr ≥ 1.5)",
+    bands: [{ lt: 30, text: "2.5 mg bid" }, { lt: 15, text: "ไม่แนะนำ (ข้อมูลจำกัด)" }], note: "ตามเอกสารกำกับยา EU — ฉลาก US ใช้เกณฑ์อายุ/น้ำหนัก/SCr แทน CrCl" },
+  { re: /edoxaban|lixiana/i, name: "Edoxaban", usual: "60 mg OD (30 mg OD ถ้า นน. ≤ 60 kg)",
+    bands: [{ lt: 51, text: "30 mg OD" }, { lt: 15, text: "ไม่แนะนำ" }] },
+  { re: /bemiparin|hibor/i, name: "Bemiparin", usual: "ป้องกัน 2,500–3,500 IU SC OD · รักษา 115 IU/kg SC OD",
+    bands: [{ lt: 30, text: "ป้องกัน: ลดเป็น 2,500 IU OD · รักษา: ลดเหลือ 75% (~85 IU/kg OD)" }], note: "พิจารณาติดตาม anti-Xa" },
+  { re: /ibuprofen|diclofenac|naproxen|celecoxib|etoricoxib|piroxicam|meloxicam|indomethacin|mefenamic|ketorolac|parecoxib|tenoxicam/i, name: "NSAIDs", usual: "ตามข้อบ่งใช้",
+    bands: [{ lt: 30, text: "หลีกเลี่ยง (เสี่ยงไตวายเฉียบพลัน K สูง บวมน้ำ)" }] },
+  { re: /metoclopramide|plasil/i, name: "Metoclopramide", usual: "10 mg ไม่เกินวันละ 3 ครั้ง (≤ 5 วัน)",
+    bands: [{ lt: 60, text: "ลดขนาดต่อวัน 50%" }, { lt: 15, text: "ลดขนาดต่อวัน 75%" }] },
+  { re: /pethidine|meperidine/i, name: "Pethidine", usual: "ตามอาการปวด",
+    bands: [{ lt: 30, text: "หลีกเลี่ยง (normeperidine สะสม เสี่ยงชัก)" }] },
+  { re: /amoxicillin(?!\s*\/?\s*clav)/i, name: "Amoxicillin (PO)", usual: "250–500 mg q8h หรือ 500–875 mg q12h",
+    bands: [{ lt: 30, text: "250–500 mg q12h (ไม่ใช้เม็ด 875 mg)" }, { lt: 10, text: "250–500 mg q24h" }] },
+  { re: /cephalexin|cefalexin/i, name: "Cephalexin", usual: "250–1000 mg q6–12h (สูงสุด 4 g/วัน)",
+    bands: [{ lt: 60, text: "สูงสุด 1 g/วัน" }, { lt: 30, text: "250 mg q8–12h" }, { lt: 15, text: "250 mg q24h" }] },
+  { re: /norfloxacin/i, name: "Norfloxacin", usual: "400 mg q12h",
+    bands: [{ lt: 30, text: "400 mg q24h" }] },
+  { re: /\bofloxacin/i, name: "Ofloxacin", usual: "200–400 mg q12h",
+    bands: [{ lt: 50, text: "200–400 mg q24h" }, { lt: 20, text: "100–200 mg q24h" }] },
+  { re: /colistin|colistimethate/i, name: "Colistin (IV)", usual: "ให้ loading dose แล้วต่อด้วย maintenance ตาม CrCl",
+    bands: [{ lt: 90, text: "ให้ loading dose ตามปกติ แล้วคำนวณ maintenance dose ตาม CrCl (International Consensus 2019) ติดตาม SCr ใกล้ชิด" }] },
+  { re: /empagliflozin|jardiance/i, name: "Empagliflozin", basis: "eGFR", usual: "10–25 mg OD",
+    bands: [{ lt: 30, text: "ไม่แนะนำเพื่อลดน้ำตาล (ได้ผลน้อย) · ข้อบ่งใช้หัวใจล้มเหลว/CKD 10 mg OD" }, { lt: 20, text: "ไม่แนะนำให้เริ่มยาใหม่ (ข้อมูลจำกัด)" }] },
+  { re: /fenofibrate/i, name: "Fenofibrate", basis: "eGFR", usual: "145–200 mg OD (ตามรูปแบบยา)",
+    bands: [{ lt: 60, text: "เริ่มขนาดต่ำสุดที่มี ติดตาม SCr ก่อนเพิ่มขนาด" }, { lt: 30, text: "ห้ามใช้ (ไตบกพร่องรุนแรง)" }] },
+  { re: /gemfibrozil/i, name: "Gemfibrozil", usual: "600 mg bid",
+    bands: [{ lt: 30, text: "ห้ามใช้ (ไตบกพร่องรุนแรง)" }] },
+  { re: /topiramate/i, name: "Topiramate", usual: "ตามข้อบ่งใช้",
+    bands: [{ lt: 70, text: "ลดขนาด 50% ปรับเพิ่มช้ากว่าปกติ" }] },
   { re: /baclofen/i, name: "Baclofen", usual: "5–20 mg tid",
     bands: [{ lt: 50, text: "ลดขนาด (เช่น 5 mg bid–tid) เฝ้าระวังซึม/สับสน" }, { lt: 30, text: "หลีกเลี่ยง (เสี่ยงพิษต่อระบบประสาท)" }] },
   { re: /magnesium hydroxide|milk of magnesia|\bmom\b/i, name: "Magnesium hydroxide (MOM)", usual: "15–30 mL/วัน",
@@ -111,15 +145,16 @@ export const RENAL_DOSE = [
  * ยาที่ควรปรับขนาดตามไต ณ ค่า CrCl ที่ให้มา
  * @param {string[]} names ชื่อยา
  * @param {number|null} crcl mL/min
+ * ยาใช้ภายนอก (หยอดตา ครีม) ไม่นับ — ดูดซึมน้อย
  * @returns {{name: string, basis: string, usual: string, text: string, note?: string}[]}
  */
 export function renalDoseFor(names, crcl) {
   if (crcl === null || crcl === undefined || !Number.isFinite(Number(crcl))) return [];
   const c = Number(crcl);
-  const text = (names ?? []).join(" | ");
+  const list = (names ?? []).map((n) => String(n ?? "")).filter((n) => n && !isTopical(n));
   const out = [];
   for (const d of RENAL_DOSE) {
-    if (!d.re.test(text)) continue;
+    if (!list.some((n) => d.re.test(n))) continue;
     const band = d.bands.filter((b) => c < b.lt).sort((x, y) => x.lt - y.lt)[0];
     if (band) out.push({ name: d.name, basis: d.basis ?? "CrCl", usual: d.usual, text: band.text, note: d.note });
   }

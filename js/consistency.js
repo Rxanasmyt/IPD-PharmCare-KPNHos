@@ -7,6 +7,7 @@ import { DRP, INT, RISK } from "./constants.js";
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor } from "./renal-dose.js";
 import { amountMg, perDay, doseFits } from "./clinical-parse.js";
+import { crclPair, crclMismatch, labNow } from "./lab-pad.js";
 
 const str = (x) => String(x ?? "").trim();
 const low = (x) => str(x).toLowerCase();
@@ -35,6 +36,9 @@ export function consistencyIssues(v = {}) {
   const crcl = Number.isFinite(Number(v.crcl)) && v.crcl !== null && v.crcl !== "" ? Number(v.crcl) : null;
   const weight = Number(v.patientWeight) > 0 ? Number(v.patientWeight) : null;
   const age = Number.isFinite(Number(v.patientAge)) && v.patientAge !== null && v.patientAge !== "" ? Number(v.patientAge) : null;
+
+  const cg = crclPair({ age, weight, scr: labNow(v.clinicalValues, "scr") });
+  if (crclMismatch(crcl, cg)) out.push({ msg: `CrCl ${crcl} mL/min ไม่ตรงกับ SCr ${labNow(v.clinicalValues, "scr")} ที่กรอก (คำนวณได้ หญิง ${cg.f} / ชาย ${cg.m}) — อาจเป็นค่าเก่าหรือพิมพ์ผิด`, at: "crcl" });
 
   if (has(drps, DRP.OVERDOSE) && has(drps, DRP.SUBDOSE)) out.push({ msg: "เลือกทั้ง “ขนาดยาสูงเกินไป” และ “ขนาดยาต่ำเกินไป” — ตรวจว่าเป็นยาคนละตัวหรือเลือกผิด", at: "drp" });
 

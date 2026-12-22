@@ -15,6 +15,7 @@ import { drugKnowledgeFor, maxDailyFor } from "../js/drug-knowledge.js";
 import { similarCases, drugProblemStats } from "../js/similar-cases.js";
 import { amountMg, perDay, dailyMg, doseFits, perKgHint, isTopical } from "../js/clinical-parse.js";
 import { formatHandoverLogText, implausibleValues } from "../js/utils.js";
+import { labsForDrugs, setLab, labNow, labFlag, labIssue, crclPair, crclMismatch, albuminAdjusted, LABS } from "../js/lab-pad.js";
 import { soapTypos, soapConflicts, applyTypoFix } from "../js/soap-check.js";
 
 const DRUGS = ["Vancomycin", "Warfarin", "Enoxaparin", "Ceftriaxone", "Meropenem", "Omeprazole", "Metformin", "Simvastatin", "Ciprofloxacin",
@@ -310,6 +311,38 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   check("topical", isTopical("Chloramphenicol (eye/ear)") && isTopical("Betamethasone cream") && !isTopical("Gelofusine") && !isTopical("Ceftriaxone"));
   const con = consistencyIssues({ drugName: "Enoxaparin", crcl: 22, patientWeight: 60, interventions: [INT.DOSE_ADJ], drpCategories: [DRP.OVERDOSE], drpDetails: { OVERDOSE: { ordered: "60 mg SC q12h", recommended: "60 mg SC OD" } } });
   check("consistency: enoxaparin ถูกขนาดแล้วไม่เตือน", !con.length, con.map((x) => x.msg).join("|"));
+}
+
+/* แป้นค่าแล็บ + CrCl */
+{
+  const eq = (n, got, want) => check(`lab: ${n}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+  eq("warfarin", labsForDrugs(["Warfarin"]), ["inr", "hb", "alb"]);
+  eq("digoxin", labsForDrugs(["Digoxin"]), ["digoxin", "k", "scr", "mg"]);
+  eq("ยาทา/ยาไม่เกี่ยว", labsForDrugs(["Chloramphenicol (eye/ear)", "Nystatin"]), []);
+  check("lab: ยาที่ปรับตามไตต้องดู SCr", ["Meropenem", "Allopurinol", "Gabapentin"].every((d) => labsForDrugs([d]).includes("scr")));
+  for (const l of LABS) { const x = l.min + 1; eq(`ใส่แล้วอ่านกลับ ${l.label}`, labNow(setLab("vitamin K 10 mg", l.key, x), l.key), x); }
+  eq("แทนที่ ไม่ซ้ำ", setLab("SCr 2.1 mg/dL, K 5.8 mEq/L", "scr", "1.8"), "SCr 1.8 mg/dL, K 5.8 mEq/L");
+  eq("แทนช่อง ...", setLab("K ... mEq/L", "k", 4), "K 4 mEq/L");
+  eq("แทนแนวโน้มทั้งชุด", setLab("K 5.1 → 5.8 mEq/L", "k", "4.2"), "K 4.2 mEq/L");
+  eq("ในประโยค", setLab("วันนี้ K 5.1 หลังให้ยา", "k", "4.2"), "วันนี้ K 4.2 หลังให้ยา");
+  eq("Plt มีจุลภาค", setLab("Plt 45,000, INR 2", "plt", 60), "Plt 60, INR 2");
+  eq("ไม่แตะ vitamin K", setLab("vitamin K 10 mg", "k", 4), "vitamin K 10 mg, K 4 mEq/L");
+  const cg = "CrCl 30 ml/min (CG: อายุ 70 ปี, BW 50 kg, SCr 1.4 mg/dL, หญิง)";
+  eq("SCr ใหม่ชนะ SCr ในวงเล็บ", labNow(setLab(cg, "scr", 2), "scr"), 2);
+  eq("ใช้ SCr ในวงเล็บเมื่อไม่มีค่าอื่น", labNow(cg, "scr"), 1.4);
+  eq("Ca ใหม่ลบ Corrected เดิม", setLab("Ca 7.6 mg/dL, Corrected Ca 8.9 mg/dL", "ca", 8), "Ca 8 mg/dL");
+  check("lab: flag", labFlag("k", 5.8) === "high" && labFlag("plt", 90) === "low" && labFlag("k", 4) === "" && labFlag("k", 5.8, 3) === "");
+  check("lab: ค่าเป็นไปไม่ได้", !!labIssue("k", 58) && !labIssue("k", 5.8) && /88\.4/.test(labIssue("scr", 150)));
+  eq("CrCl สองเพศ", crclPair({ age: 72, weight: 60, scr: 2.1 }), { m: 27, f: 23 });
+  eq("CrCl ไม่คำนวณในเด็ก/ข้อมูลไม่ครบ", [crclPair({ age: 12, weight: 40, scr: 0.6 }), crclPair({ age: 72, weight: null, scr: 2 })], [null, null]);
+  check("lab: CrCl ไม่ตรง", crclMismatch(80, { m: 27, f: 23 }) && !crclMismatch(28, { m: 27, f: 23 }) && !crclMismatch(80, null));
+  const adj = (t, c, a) => albuminAdjusted(t, c, a).map((x) => x.text);
+  eq("Ca ปรับตาม albumin", adj("Ca 7.6, Alb 2.4"), ["Corrected Ca 8.9 mg/dL"]);
+  eq("phenytoin ปรับตาม albumin", adj("Phenytoin level 8, Alb 2.4"), ["Corrected phenytoin 13.8 mcg/mL"]);
+  eq("phenytoin ไตวาย → ไม่คำนวณ", adj("Phenytoin level 8, Alb 2.4", 5), [""]);
+  eq("albumin ปกติ → ไม่ปรับ", adj("Ca 9, Alb 4.2"), []);
+  const con = (crcl) => consistencyIssues({ drugName: "Enoxaparin", crcl, patientAge: 72, patientWeight: 60, clinicalValues: "SCr 2.1" }).filter((x) => /ไม่ตรงกับ SCr/.test(x.msg));
+  check("lab: ก่อนบันทึกเตือน CrCl ไม่ตรง SCr", con(80).length === 1 && !con(25).length && !con(null).length);
 }
 
 /* ความถูกต้องทางคลินิก: กฎ คู่ยา ตารางไต */

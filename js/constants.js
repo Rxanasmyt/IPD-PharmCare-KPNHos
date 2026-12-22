@@ -803,10 +803,6 @@ export const CLINICAL_PRESETS = Object.freeze([
 ]);
 
 /** Snippet สั้น ๆ — "..." คือจุดที่เคอร์เซอร์จะถูกเลือกให้พิมพ์ค่าแทน */
-export const VALUE_SNIPPETS = Object.freeze([
-  "CrCl ... ml/min", "eGFR ... ml/min/1.73m²", "SCr ... mg/dL", "INR ...",
-  "น้ำหนัก ... kg", "อายุ ... ปี", "K ... mEq/L", "DTX ... mg/dL", "Vanco trough ... mcg/mL",
-]);
 export const NOTE_SNIPPETS = Object.freeze([
   "ขอปรับขนาดยาตาม CrCl", "แจ้งแพทย์แล้ว รอคำสั่ง", "ประสานพยาบาลปรับเวลาให้ยา",
   "ติดตาม INR ซ้ำ", "เฝ้าระวังอาการไม่พึงประสงค์", "เสนอเปลี่ยน IV → PO", "หยุดยาซ้ำซ้อน",

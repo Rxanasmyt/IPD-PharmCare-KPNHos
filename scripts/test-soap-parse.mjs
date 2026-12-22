@@ -719,6 +719,14 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
     const got = { drugs: r.drugs, drp: r.drpKeys.join(), out: r.outcomeStatus, ...det };
     for (const k of new Set([...Object.keys(want), ...Object.keys(got)])) check(`form ${form}.${k}: ${n.A}`, norm(got[k]) === norm(want[k]), `${norm(got[k])} ≠ ${norm(want[k])}`);
   }
+  // คำตอบแพทย์: เทียบขนาด/ยาที่เสนอกับที่แพทย์สั่งจริง · ยังไม่ตอบ = ว่าง (ห้ามเดาว่ายอมรับ)
+  for (const [plan, out] of [["แจ้งแพทย์ปรับขนาดเป็น 1 g q24h", ""], ["แพทย์เวรพิจารณาปรับขนาด", ""], ["ถ้าแพทย์เห็นด้วยจะปรับเป็น 1 g od", ""], ["เสนอลดเป็น 1 g od ติดต่อแพทย์ไม่ได้", ""], ["เสนอ 1 g od แพทย์เพิ่มเติมว่าผู้ป่วยมีไข้", ""], ["แจ้งแพทย์แล้ว รอคำตอบ", "Pending"],
+    ["เสนอ 1 g od แพทย์สั่ง 1 g od", "Accepted"], ["เสนอ 1000 mg od แพทย์ให้ 1 g od", "Accepted"], ["เสนอ 1 g q24h แพทย์ปรับเป็น 1 g od", "Accepted"], ["แจ้งแพทย์ แพทย์ลดขนาดยา", "Accepted"], ["เสนอ 1 g od แพทย์สั่ง 2 g od", "Modified"], ["เสนอ 1 g od แพทย์ลดเหลือ 1 g q12h", "Modified"], ["เสนอเปลี่ยนเป็น cefotaxime แพทย์เปลี่ยนเป็น meropenem", "Modified"],
+    ["เสนอเปลี่ยนเป็น cefotaxime แพทย์เปลี่ยนเป็น cefotaxime", "Accepted"], ["เสนอหยุดยา แพทย์ให้ยาต่อ", "Rejected"], ["เสนอหยุดยา แพทย์สั่งต่ออีก 3 วัน", "Rejected"], ["เสนอ 1 g od แพทย์ไม่ปรับ", "Rejected"]]) {
+    const g = readSoapNote({ subjective: "", objective: "", assessment: "ceftriaxone 2 g q12h ขนาดสูงเกินไป", plan }, { drugs }).outcomeStatus; check(`คำตอบแพทย์: ${plan}`, g === out, `${g} ≠ ${out}`);
+  }
+  // การจัดการ: "เสนอ <ขนาด>" = เสนอปรับขนาดยา
+  for (const [plan, key] of [["เสนอ 1 g q24h แพทย์เห็นด้วย", "DOSE_ADJ"], ["แนะนำ 500 mg bid", "DOSE_ADJ"]]) { const g = readSoapNote({ subjective: "", objective: "", assessment: "ceftriaxone 2 g q12h ขนาดสูงเกินไป", plan }, { drugs }).intKeys; check(`การจัดการ: ${plan}`, g.includes(key), g.join()); }
   // ข้อเสนอถึงแพทย์ ไม่ใช่คำตอบของแพทย์
   for (const [t, o] of [["เสนอแพทย์ปรับให้เหมาะกับไต", ""], ["แจ้งแพทย์สั่งยาให้ผู้ป่วย", ""], ["ขอให้แพทย์หยุดยาให้", ""], ["แจ้งแพทย์ แพทย์สั่งยาต่อให้แล้ว", "Accepted"], ["แพทย์รับทราบ หยุดยาแล้ว", "Accepted"], ["แพทย์สั่งให้คงเดิม", "Rejected"]]) {
     const g = parseSmartEntry(t, { drugs }).outcomeStatus; check(`reply: ${t}`, g === o, `${g} ≠ ${o}`);

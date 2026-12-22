@@ -5,11 +5,11 @@
  *   A        : ยาของเคส · ปัญหา DRP (ไม่เดาจาก S/O)
  *   P        : การจัดการ · ผลตอบรับ
  */
-import { parseSmartEntry, noteFromEntry, drugMentions, vagueDrugs, sameDrug } from "./smart-entry.js";
-import { recommendedDose, switchTarget, startTarget } from "./soap-autofill.js";
+import { parseSmartEntry, noteFromEntry, drugMentions, vagueDrugs, drugLikeWords, sameDrug } from "./smart-entry.js";
+import { recommendedDose, switchTarget, startTarget, withoutReply } from "./soap-autofill.js";
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor } from "./renal-dose.js";
-import { doseFits } from "./clinical-parse.js";
+import { doseFits, perDay } from "./clinical-parse.js";
 import { crclCG } from "./lab-pad.js";
 
 /* กลุ่มยา → แท็กความเสี่ยงที่แนะนำ */
@@ -24,6 +24,48 @@ export const RISK_DRUG_HINTS = [
 const FLUID = /^(?:NSS|D5|D10|Dextrose|Lactated|Sterile water|Sodium chloride|Acetar)/i;
 const FIELDS = [["subjective", "S"], ["objective", "O"], ["assessment", "A"], ["plan", "P"]];
 const str = (v) => String(v ?? "");
+
+const DOSE = /\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|ml|units?|mEq)(?![a-z])(?:\s*(?:iv|po|sc|im|oral))?(?:\s*(?:q\s*\d+\s*h\w*|od|bid|tid|qid|hs|วันละ\s*\d+\s*ครั้ง))?|q\s*\d+\s*h(?![a-z])/gi;
+const doseList = (t) => (str(t).match(DOSE) ?? []).map((x) => {
+  const m = /^(\d+(?:[.,]\d+)?)\s*(mg|mcg|g|ml|units?|mEq)/i.exec(x), u = m?.[2].toLowerCase();
+  return { mg: m ? Number(m[1].replace(",", ".")) * ({ g: 1000, mcg: 0.001 }[u] ?? 1) : null, u: { ml: "ml", unit: "unit", units: "unit", meq: "meq" }[u] ?? "mg", f: perDay(x) };
+});
+const sameDose = (a, b) => (a.mg == null || b.mg == null || a.u === b.u) && (a.mg == null || b.mg == null || Math.abs(a.mg - b.mg) < 1e-6) && (a.f == null || b.f == null || a.f === b.f) && ((a.mg != null && b.mg != null) || (a.f != null && b.f != null));
+const PROPOSE = /(?:ขอให้|ขอ|เสนอ(?:ต่อ)?|แนะนำ|แจ้ง(?:เตือน)?|ปรึกษา|รอ|ให้|โทร(?:หา|แจ้ง)?|ถ้า|หาก|กับ|รายงาน|ถาม|เรียน|ประสาน|ทักท้วง|consult|notify|inform)\s*$|ต่อ$/i;
+/**
+ * คำตอบของแพทย์จากประโยค "แพทย์…" (แพทย์เป็นผู้ทำ ไม่ใช่ "แจ้งแพทย์…")
+ *  • มีขนาดยาที่แพทย์สั่ง: ตรงกับที่เสนอ = ยอมรับ · ไม่ตรง = ปรับบางส่วน
+ *  • "ขอดูระดับยาก่อน" = รอผล · "ยังให้ใช้ต่อ" ทั้งที่เสนอหยุด/เปลี่ยน = ไม่ยอมรับ
+ * @returns {{ status: string, text: string } | null}
+ */
+export function replyFromPlan(plan, intKeys = [], mentions = () => []) {
+  const t = str(plan), acted = /^(?:แพทย์|หมอ|พญ\.|นพ\.)\s*(?:หยุด|งด|off(?![a-z])|เปลี่ยน|ปรับ|ลด|เพิ่ม(?!เติม)|เริ่ม|สั่ง|แก้ไข|แก้|ดำเนินการ)/i;
+  let out = null;
+  for (const m of t.matchAll(/(?:แพทย์|หมอ|พญ\.|นพ\.)(?:(?!แพทย์|หมอ|พญ\.|นพ\.)[^,;\n])*/g)) {
+    const before = t.slice(0, m.index), c = m[0].trim();
+    if (PROPOSE.test(before) || /^(?:แพทย์|หมอ)(?:ผู้|เฉพาะ|เวร)?\s*(?:พิจารณา|เพื่อ|ให้ช่วย)/.test(c)) continue;
+    if (/ก่อน(?![ก-๙])/.test(c) && /ขอ\s*(?:ดู|รอ|ปรึกษา|คุย|ตรวจ|เจาะ|พิจารณา|ติดตาม|ทบทวน|ประเมิน)/.test(c)) { out = { status: "Pending", text: c }; continue; }
+    if (/(?:ยัง|คง|ขอ|ยืนยัน)\s*(?:คง)?\s*(?:ให้|ใช้|สั่ง)[^,;\n]*(?:ต่อ|เดิม)(?!ไป)/.test(c) && intKeys.some((k) => ["STOP", "SWITCH", "DOSE_ADJ", "IVPO"].includes(k))) { out = { status: "Rejected", text: c }; continue; }
+    if (/^(?:แพทย์|หมอ)\s*(?:สั่ง|ให้)[^,;\n]*(?:ต่อ|เดิม)(?=$|\s|อีก|ไป|จน|ครบ)/.test(c) && intKeys.includes("STOP")) { out = { status: "Rejected", text: c }; continue; }
+    // เสนอปรับขนาด แต่แพทย์ให้งด/หยุดยา = ไม่ได้ทำตามที่เสนอทั้งหมด
+    if (/^(?:แพทย์|หมอ|พญ\.|นพ\.)\s*(?:สั่ง|ให้|ขอ)?\s*(?:หยุด|งด|พัก|off(?![a-z]))/i.test(c) && intKeys.includes("DOSE_ADJ") && doseList(before).length && !/หยุด|งด|พัก|\boff\b|\bhold\b|\bstop\b/i.test(before)) { out = { status: "Modified", text: c }; continue; }
+    // ลด 30% ที่เสนอ เทียบกับ 20% ที่แพทย์สั่ง
+    const pc = (x) => (x.match(/\d+(?:\.\d+)?(?=\s*%)/g) ?? []).map(Number), wantP = pc(before), gotP = pc(c);
+    if (wantP.length && gotP.length) { out = { status: gotP.some((x) => wantP.includes(x)) ? "Accepted" : "Modified", text: c }; continue; }
+    // เปลี่ยนเป็นยาคนละตัวกับที่เสนอ
+    const gd = mentions(c).map((x) => x.name), wd = mentions(before).map((x) => x.name);
+    if (acted.test(c) && /เปลี่ยน|ให้|สั่ง/.test(c) && intKeys.includes("SWITCH") && gd.length && wd.length && !gd.some((d) => wd.some((w) => sameDrug(d, w)))) { out = { status: "Modified", text: c }; continue; }
+    if (/(?:ปรับ|ลด|เพิ่ม|ให้|สั่ง|เปลี่ยน)[^,;\n]*\d/.test(c)) {
+      const want = doseList(before), got = doseList(c);
+      if (want.length && got.length) out = got.some((g) => want.some((w) => sameDose(w, g))) ? { status: "Accepted", text: c } : got.every((g) => want.every((w) => !sameDose(w, g) && ((w.mg != null && g.mg != null) || (w.f != null && g.f != null)))) ? { status: "Modified", text: c } : out;
+      else if (!out && (!want.length || !got.length) && acted.test(c)) out = { status: "Accepted", text: c };
+    } else if (!out && acted.test(c)) out = { status: "Accepted", text: c };
+  }
+  return out;
+}
+/* โรค/ภาวะของผู้ป่วยที่ยาบางตัวไม่เหมาะ — ใช้เมื่อ A ไม่ระบุปัญหาอื่น และ P เสนอเปลี่ยน/หยุดยา */
+const CONDITION = /ตั้งครรภ์|ให้นมบุตร|pregnan|lactat|ต่อมลูกหมากโต|\bbph\b|หอบหืด|\basthma\b|\bcopd\b|ถุงลมโป่งพอง|g-?6-?pd|เกาต์|\bgout\b|parkinson|พาร์กินสัน|ลมชัก|epilep|myasthenia|ต้อหิน|glaucoma|heart failure|\bchf\b|หัวใจล้มเหลว|แผลในกระเพาะ|peptic ulcer/i;
+const DEVICE = /inhaler|haler|\bmdi\b|\bdpi\b|respimat|evohaler|เขย่า|กลั้นหายใจ|สูด|พ่น|เข็ม|ปากกา|หยอด/i;
 
 /**
  * @param s   { subjective, objective, assessment, plan }
@@ -69,6 +111,11 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
     const solid = r.drugs.filter((d) => !FLUID.test(d) || (inA(d) && !/ผสม/.test(str(s.assessment))));
     if (solid.length) r.drugs = solid;
   }
+  // "ผลเชื้อไวต่อ ampicillin" = ยาที่ใช้ได้ ไม่ใช่ยาของเคส
+  if (r.drugs.length > 1) {
+    const sens = new Set(P([...str(s.assessment).matchAll(/(?:ไวต่อ|sensitive to|susceptible to)\s*([^,;\n]*)/gi)].map((m) => m[1]).join(" , ")).drugs), keep = r.drugs.filter((d) => !sens.has(d));
+    if (keep.length) r.drugs = keep;
+  }
   // "แพ้ X แต่ได้รับ Y": ยาของเคสคือ Y (X = ยาที่แพ้) · "ยังไม่ได้ Z" = ยาที่ขาด ใช้เป็นยาของเคสเมื่อไม่มียาอื่น
   const al = /แพ้\s*(?:ยา\s*)?([^\n,;]*?)\s*แต่/i.exec(join(["assessment", "subjective", "objective"]));
   if (al && r.drugs.length > 1) { const bad = new Set(P(al[1]).drugs); const keep = r.drugs.filter((d) => !bad.has(d)); if (keep.length) r.drugs = keep; }
@@ -78,12 +125,31 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
   const noDdi = /ไม่(?:มี|พบ)\s*(?:ddi|(?:drug )?interaction|ปฏิกิริยา|ปัญหา)|\bno (?:\w+ ){0,2}interaction/i.test(str(s.assessment));
   r.ddi = noDdi ? [] : findDdiPairs([...r.drugs, ...ddiDrugs, ...formDrugs].filter((d, i, a) => a.findIndex((x) => sameDrug(x, d)) === i)); // "Warfarin" กับ "Warfarin 3 mg tab" = ยาตัวเดียวกัน
   if (r.ddi.length && s.assessment && !r.drpKeys.length) r.drpKeys = ["DDI"];
+  if (!r.drpKeys.length && r.drugs.length && rp?.intKeys.some((k) => k === "SWITCH" || k === "STOP") && !/ไม่(?:มี|พบ)\s*ปัญหา/.test(str(s.assessment))) {
+    const m = CONDITION.exec(str(s.assessment));
+    if (m) { r.drpKeys = ["SELECTION"]; pa.ev["drp:SELECTION"] = m[0]; }
+  }
+  // "เสนอ de-escalate" / "ปรับยาตามผลเชื้อ" → เลือกยาให้เหมาะสม
+  if (!r.drpKeys.length && r.drugs.length && rp) { const m = /de-?\s?escalat\w*|(?:ปรับ|เปลี่ยน)ยา(?:ฆ่าเชื้อ)?ตามผล\s*(?:เชื้อ|c\/s|culture)/i.exec(str(s.plan)); if (m) { r.drpKeys = ["SELECTION"]; if (pa) pa.ev["drp:SELECTION"] = m[0]; } }
   // การจัดการ/ผลตอบรับ = P · ยังไม่มี P ใช้ A เฉพาะเมื่อพูดถึงแพทย์/พยาบาล ("ผู้ป่วยปฏิเสธการแพ้ยา" ใน S ไม่ใช่ Rejected)
-  if (rp) r.intKeys = rp.intKeys;
+  if (rp) {
+    // สิ่งที่แพทย์ทำ ("แพทย์ให้งดยา") ไม่ใช่ข้อเสนอของเภสัชกร — ใช้เมื่อส่วนของเภสัชกรระบุการจัดการไว้แล้ว
+    const own = new Set(P(withoutReply(s.plan)).intKeys);
+    r.intKeys = [...own].some((k) => k !== "CONSULT_MD") ? rp.intKeys.filter((k) => own.has(k) || k === "CONSULT_MD") : rp.intKeys;
+  }
   // "เสนอ cefazolin 3 g" = ยาเดิมของเคส → ปรับขนาด · "เสนอ KCl elixir 30 ml" = ยาใหม่ → เริ่มยา
   if (rp && !r.intKeys.some((k) => ["DOSE_ADJ", "START", "SWITCH", "IVPO"].includes(k))) {
     const h = drugMentions(str(s.plan), drugs, routeText).find((x) => /(?:เสนอ|แนะนำ)(?:แพทย์|หมอ)?\s*(?:ให้|ใช้)?\s*(?:ยา)?\s*$/.test(s.plan.slice(0, x.start)) && /^[^,;\n]{0,24}?\d/.test(s.plan.slice(x.end)));
     if (h) { const k = r.drugs.some((d) => sameDrug(d, h.name)) ? "DOSE_ADJ" : "START"; r.intKeys.push(k); rp.ev[`int:${k}`] = s.plan.slice(h.start, h.end); }
+  }
+  // ขาดยาที่ควรได้ + "เสนอให้ magnesium sulfate" (ไม่ระบุขนาด) → เริ่มยา
+  if (rp && !r.intKeys.some((k) => ["DOSE_ADJ", "START", "SWITCH", "IVPO", "STOP"].includes(k)) && r.drpKeys.some((k) => k === "INDICATION" || k === "OMISSION")) {
+    const h = drugMentions(str(s.plan), drugs, routeText).find((x) => /(?:เสนอ|แนะนำ)(?:แพทย์|หมอ)?\s*(?:ให้|เพิ่ม|ใช้)\s*(?:ยา)?\s*$/.test(s.plan.slice(0, x.start)));
+    if (h) { r.intKeys.push("START"); rp.ev["int:START"] = s.plan.slice(h.start, h.end); }
+  }
+  // "สอนการใช้ใหม่" เมื่อปัญหาคือเทคนิคของอุปกรณ์ → สอนเทคนิคการใช้ยา
+  if (rp && r.intKeys.includes("COUNSEL") && !r.intKeys.includes("TECH_TEACH") && r.drpKeys.includes("ADHERENCE") && /^สอน/.test(rp.ev["int:COUNSEL"] ?? "") && DEVICE.test(str(s.assessment))) {
+    r.intKeys = r.intKeys.map((k) => (k === "COUNSEL" ? "TECH_TEACH" : k)); rp.ev["int:TECH_TEACH"] = rp.ev["int:COUNSEL"];
   }
   if (/med\s*-?\s*rec|medication reconciliation|ทบทวนยาเดิม/i.test(str(s.assessment)) && !r.intKeys.includes("MEDREC")) { r.intKeys.push("MEDREC"); if (rp) rp.ev["int:MEDREC"] = /med\s*-?\s*rec|medication reconciliation|ทบทวนยาเดิม/i.exec(s.assessment)[0]; }
   if (/naranjo/i.test(str(s.assessment)) && !r.intKeys.includes("NARANJO")) { r.intKeys.push("NARANJO"); if (rp) rp.ev["int:NARANJO"] = "Naranjo"; } // ประเมิน Naranjo เขียนไว้ใน A
@@ -96,7 +162,11 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
   r.vague = /(?<![a-z])insulin(?![a-z])|อินซูลิน/i.test(join(["assessment", "plan"])) && !ddiDrugs.concat(r.drugs, [...alt]).some((d) => /insulin/i.test(d)) ? ["insulin"] : [];
   // "antivenom" · "penicillin" · "isosorbide" พิมพ์ไม่ครบชื่อ → ไม่เลือกให้ แต่บอกตัวเลือก
   r.unclear = vagueDrugs(join(["assessment", "plan"]), drugs).filter((x) => !r.drugs.some((d) => x.options.some((o) => sameDrug(d, o))));
+  // ยาที่ไม่มีในบัญชี ("linezolid") → ไม่เติมเอง แต่ให้แตะใช้คำที่พิมพ์ได้
+  r.offList = r.drugs.length || r.unclear.length ? [] : drugLikeWords(str(s.assessment)).slice(0, 3);
   r.outcomeStatus = rp?.outcomeStatus || (/แพทย์|หมอ|พยาบาล|\b(?:md|dr|physician|nurse)\b/i.test(str(s.assessment)) ? pa?.outcomeStatus : "") || (!pa && !rp && /แพทย์|หมอ/.test(join(["subjective", "objective"])) ? r.outcomeStatus : "") || "";
+  const reply = rp ? replyFromPlan(s.plan, r.intKeys, (t) => drugMentions(t, drugs, routeText)) : null;
+  if (reply && (!r.outcomeStatus || (r.outcomeStatus === "Accepted" && reply.status !== "Accepted"))) { r.outcomeStatus = reply.status; rp.ev[`out:${reply.status}`] = reply.text; }
   // แจ้งว่ายาเดิมไม่ได้สั่ง แล้ว "แพทย์ให้งดไว้ก่อน" = ไม่ได้สั่งยาตามที่แจ้ง → ไม่เดาผล ให้เภสัชกรเลือกเอง
   if (r.outcomeStatus === "Accepted" && /^(?:แพทย์|หมอ)\s*ให้\s*(?:หยุด|งด|พัก)/.test(rp?.ev["out:Accepted"] ?? "") && r.drpKeys.some((k) => k === "OMISSION" || k === "INDICATION") && !r.drpKeys.some((k) => k === "ADR" || k === "DDI")) r.outcomeStatus = "";
   // เสนอหยุดยา แต่แพทย์ "ปรับลดเป็น prn แทน" = ทำบางส่วน

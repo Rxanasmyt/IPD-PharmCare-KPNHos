@@ -23,6 +23,7 @@ import { openAuditHistory } from "./audit-view.js";
 import { loadSoapDraft, saveSoapDraft } from "./prefs.js";
 import { soapTypos, applyTypoFix, applyAllFixes, checkListHtml } from "./soap-check.js";
 import { drugCatalog } from "./formulary.js";
+import { readSoapNote } from "./soap-read.js";
 import { canEditLog, canDeleteLog, canExport, getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
 
 const MAX_SOAP = 3000;
@@ -48,6 +49,12 @@ const saveDraft = saveSoapDraft;
 const hasSoapText = (n) => SOAP_FIELDS.some((f) => str(n?.[f.id]).trim());
 
 /** โน้ตที่ "ถึงกำหนดติดตาม": มีวันนัด ≤ วันนี้ และยังไม่มี SOAP ใหม่กว่าของ AN เดียวกันตั้งแต่วันนัด */
+/** ผลตอบรับ "ยอมรับ" / ความรุนแรงระดับ 1 ที่บันทึกไว้แต่ไม่ได้เขียนใน SOAP = อาจเป็นแค่ค่าเริ่มต้นของฟอร์ม → ไม่ใส่ในข้อความที่คัดลอก */
+function unstatedInSoap(n, log) {
+  if (!log || !hasSoapText(n)) return {};
+  const r = readSoapNote(n, { drugs: drugCatalog() });
+  return { outcome: log.outcomeStatus === "Accepted" && !r.outcomeStatus, severity: Number(log.severityLevel) === 1 && !r.severityLevel };
+}
 /**
  * ข้อความ SOAP สำหรับคัดลอก — เรียบเรียงแบบเดียวกับหน้าบันทึก (composeSoapNote)
  * รวมบันทึก DRP ที่บันทึกพร้อม SOAP นี้ (AN/วันที่/เภสัชกรเดียวกัน ภายใน 3 นาที — บันทึกครั้งเดียวกัน) เพื่อแสดงปัญหา รายละเอียด การจัดการ ผลตอบรับ
@@ -56,7 +63,7 @@ function soapCopyText(n) {
   const near = (l) => l.an === n.an && l.serviceDate === n.serviceDate && l.pharmacistName === n.pharmacistName && Math.abs((l._createdMs ?? 0) - (n._createdMs ?? 0)) <= 3 * 60000;
   const logs = (state.logs ?? []).filter(near).sort((a, b) => (a._createdMs ?? 0) - (b._createdMs ?? 0));
   const all = (state.logs ?? []).filter((l) => l.an === n.an);
-  return composeSoapNote(n, logs, { alerts: adrAlerts(all) });
+  return composeSoapNote(n, logs, { alerts: adrAlerts(all), omit: unstatedInSoap(n, logs[0]) });
 }
 function isDue(n, pool) {
   if (!n.followUpDate || n.followUpDate > today()) return false;

@@ -2553,15 +2553,22 @@ export function createLogForm(root, opts = {}) {
       // เขียน A แล้วแต่อ่านชื่อยา/DRP ไม่พบ → บอกให้เลือกเอง (ไม่ปล่อยให้ว่างเงียบ ๆ)
       const lost = [], a = s.assessment ?? "";
       if (lastParse && a.trim().length >= 8 && !/ไม่(?:มี|พบ)\s*(?:ปัญหา|drps?\b|drug.related)|(?<!ไม่)เหมาะสม(?:แล้ว|ดี)?|med\s*-?\s*rec|ทบทวนยาเดิม|จำหน่าย|discharge/i.test(a)) {
-        if (!lastParse.drugs.length && !drugList().length) lost.push("ชื่อยา (ถ้าไม่มีในบัญชียา รพ. ให้พิมพ์เองในช่องชื่อยา)");
+        if (!lastParse.drugs.length && !drugList().length) lost.push((lastParse.offList ?? []).length ? "ชื่อยาในบัญชียา รพ." : "ชื่อยา (ถ้าไม่มีในบัญชียา รพ. ให้พิมพ์เองในช่องชื่อยา)");
         if (!lastParse.drpKeys.length && !model.drpCategories.size) lost.push("ปัญหา DRP");
       }
-      const lostHtml = lost.length ? `<span data-soap-lost>⚠️ <b>อ่านไม่พบจาก A:</b> ${escapeHtml(lost.join(" และ "))} — กรุณาเลือกเองในฟอร์ม</span>` : "";
+      const lostHtml = lost.length ? `<span data-soap-lost>⚠️ <b>อ่านไม่พบจาก A:</b> ${escapeHtml(lost.join(" และ "))} — กรุณาเลือกเองในฟอร์ม</span>${!drugList().length ? (lastParse.offList ?? []).map((w) => `<button type="button" class="snippet-chip" data-use-drug="${escapeHtml(w)}">＋ ใช้ชื่อยา “${escapeHtml(w)}” ตามที่พิมพ์</button>`).join("") : ""}` : "";
       const note = lostHtml + (miss.length ? `<span>ℹ️ อ่านไม่พบใน SOAP: ${escapeHtml(miss.join(" และ "))} — เป็นค่าเริ่มต้นของฟอร์ม จะบันทึกตามนี้ แต่<b>ยังไม่ใส่ในข้อความ HOSxP</b> จนกว่าจะพิมพ์ใน P เลือกในฟอร์ม หรือกดยืนยัน</span><button type="button" class="snippet-chip" data-def-ok>✓ ถูกต้อง</button>` : "");
       if (defEl.dataset.html !== note) { defEl.innerHTML = note; defEl.dataset.html = note; }
       defEl.hidden = !note;
     }
     defEl.addEventListener("click", (e) => {
+      const use = e.target.closest("[data-use-drug]");
+      if (use) {
+        el.drug.value = use.dataset.useDrug; flash(el.drug);
+        el.drug.dispatchEvent(new Event("input", { bubbles: true })); el.drug.dispatchEvent(new Event("change", { bubbles: true }));
+        renderCheck();
+        return;
+      }
       if (!e.target.closest("[data-def-ok]")) return;
       picked.outcome = true; picked.severity = true; renderCheck();
       toast("ยืนยันแล้ว — จะใส่ผลตอบรับและความรุนแรงในข้อความ HOSxP", "success", { duration: 1800 });

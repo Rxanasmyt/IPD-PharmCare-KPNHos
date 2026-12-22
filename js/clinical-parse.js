@@ -37,6 +37,16 @@ export function labValue(text, names) {
   return null;
 }
 
+/* ---------- อายุของทารก ---------- */
+// ไม่นับ "หมดอายุ 6 เดือน" · "อายุ 72 วันที่ 5" · "เด็ก 3 วันก่อนมีไข้"
+export const INFANT = /(?:(?<!หมด)อายุ|(?<![a-z])age|ทารก|เด็ก)\s*[:=]?\s*(\d{1,3})\s*(เดือน|months?|mo(?![a-z])|สัปดาห์|weeks?|วัน|days?)(?!\s*(?:ที่|นี้|ก่อน|แล้ว|หลัง|ago))/i;
+/** "อายุ 8 เดือน" → 0 · "อายุ 18 เดือน" → 1 (ปีเต็ม) · ไม่ได้เขียนเป็นเดือน/สัปดาห์/วัน → null */
+export function infantYears(text) {
+  const m = INFANT.exec(String(text ?? ""));
+  if (!m) return null;
+  return Math.floor(Number(m[1]) / (/^(?:เดือน|mo)/i.test(m[2]) ? 12 : /^(?:สัปดาห์|week)/i.test(m[2]) ? 52 : 365));
+}
+
 /* ---------- ขนาดยา ---------- */
 const N = "\\d+(?:\\.\\d+)?";
 const uncomma = (t) => str(t).replace(/(?<![\d.])\d{1,3}(?:,\d{3})+(?!\d)/g, (x) => x.replace(/,/g, ""));
@@ -57,6 +67,8 @@ function freqs(t) {
   if (/\b(?:qid|q\.i\.d)\b|four times (?:a day|daily)/.test(s)) out.push(4);
   if (/\b(?:eod|qod)\b|วันเว้นวัน/.test(s)) out.push(0.5);
   if (/once weekly/.test(s)) out.push(1 / 7);
+  const vx = /(?:ml|cc|มล\.?|ช้อนชา|ชช\.?|tsp|ช้อนโต๊ะ|tbsp)\s*[x×*]\s*(\d)(?!\d)/.exec(s); // 5 ml x 3 pc
+  if (!out.length && vx) out.push(Number(vx[1]));
   const x = /(?<![\d.])\d+(?:\.\d+)?\s*[x×*]\s*(\d)(?!\d|\s*(?:mg|g|mcg|วัน|day))/.exec(s); // 1x3 pc
   if (!out.length && x) out.push(Number(x[1]));
   if (!out.length && /\b(?:od|qd|once daily|daily|q24|hs)\b|ก่อนนอน|วันละครั้ง/.test(s)) out.push(1);
@@ -72,9 +84,27 @@ function unitsPerDose(t) {
   const m = new RegExp(`(?:mg|mcg|g)(?![a-z]).*?(?<![\\d.])(${N})\\s*(?:tabs?|เม็ด|caps?|แคปซูล|[x×*]\\s*\\d(?!\\d))`, "i").exec(t);
   return m && Number(m[1]) > 0 && Number(m[1]) <= 20 ? Number(m[1]) : 1;
 }
+/* ยาน้ำ: ความเข้มข้น + ปริมาตรต่อครั้ง เช่น "120 mg/5 ml 10 ml q6h" = 240 mg/ครั้ง (ช้อนชา 5 ml · ช้อนโต๊ะ 15 ml) */
+const CONC = new RegExp(`(${N})\\s*(mcg|µg|mg|g)\\s*(?:\\/|ต่อ)\\s*(${N})?\\s*(?:ml|cc|มล\\.?|tsp|ช้อนชา)`, "i");
+const VOL = new RegExp(`(${N})\\s*(ml|cc|มล\\.?|tsp|ช้อนชา|ชช\\.?|tbsp|ช้อนโต๊ะ)(?!\\s*\\/)`, "i");
+function liquidMg(s) {
+  const c = CONC.exec(s);
+  if (!c) return null;
+  const v = VOL.exec(s.slice(0, c.index) + " " + s.slice(c.index + c[0].length));
+  if (!v) return null;
+  const per = Number(c[3] ?? 1) * (/tsp|ช้อนชา/i.test(c[0]) ? 5 : 1);
+  const ml = Number(v[1]) * (/tsp|ช้อนชา|ชช/i.test(v[2]) ? 5 : /tbsp|ช้อนโต๊ะ/i.test(v[2]) ? 15 : 1);
+  return per > 0 ? (toMg(Number(c[1]), c[2]) / per) * ml : null;
+}
+/** ขนาดที่เขียนเป็นปริมาตรอย่างเดียว ("10 ml q6h") + ความเข้มข้นจากชื่อยา ("Paracetamol syr 120 mg/5 ml") → ข้อความที่คำนวณได้ */
+export function withStrength(dose, drugName) {
+  const d = str(dose), c = CONC.exec(str(drugName));
+  return c && !AMOUNT.test(d) && VOL.test(d) ? `${c[0]} ${d}` : d;
+}
 /** ช่วงปริมาณยาต่อครั้ง (mg) → [ต่ำ, สูง] · ขนาด mg/kg ต้องมีน้ำหนัก ไม่เช่นนั้น = null (ไม่อ่าน "1 mg/kg" เป็น 1 mg) */
 function amountRange(t, weight = null) {
-  const s = uncomma(t), m = AMOUNT.exec(s);
+  const s = uncomma(t), liq = liquidMg(s), m = AMOUNT.exec(s);
+  if (liq != null) return [liq, liq];
   if (!m) return null;
   let hi = toMg(Number(m[2]), m[3]), lo = m[1] ? toMg(Number(m[1]), m[3]) : hi;
   if (lo > hi) lo = hi; // "100 mcg–1 mg": หน่วยต่างกัน ใช้ค่าหลัง

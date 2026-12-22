@@ -13,9 +13,9 @@ import { DRP, INT, RISK, DRP_COMMON_CASES, DRP_DETAIL_FORMS, DRP_WIZARD, SOAP_TE
 import { clinicalRuleIssues, labValue } from "../js/clinical-rules.js";
 import { drugKnowledgeFor, maxDailyFor } from "../js/drug-knowledge.js";
 import { similarCases, drugProblemStats } from "../js/similar-cases.js";
-import { amountMg, perDay, dailyMg, doseFits, perKgHint, isTopical } from "../js/clinical-parse.js";
-import { formatHandoverLogText, implausibleValues } from "../js/utils.js";
-import { labsForDrugs, setLab, labNow, labFlag, labIssue, crclPair, crclMismatch, albuminAdjusted, LABS } from "../js/lab-pad.js";
+import { amountMg, perDay, dailyMg, doseFits, perKgHint, isTopical, withStrength, infantYears } from "../js/clinical-parse.js";
+import { formatHandoverLogText, implausibleValues, patientInfoFromText } from "../js/utils.js";
+import { labsForDrugs, setLab, labNow, labFlag, labIssue, crclPair, crclMismatch, albuminAdjusted, LABS, cgWeight, schwartz } from "../js/lab-pad.js";
 import { soapTypos, soapConflicts, applyTypoFix } from "../js/soap-check.js";
 
 const DRUGS = ["Vancomycin", "Warfarin", "Enoxaparin", "Ceftriaxone", "Meropenem", "Omeprazole", "Metformin", "Simvastatin", "Ciprofloxacin",
@@ -343,6 +343,45 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   eq("albumin ปกติ → ไม่ปรับ", adj("Ca 9, Alb 4.2"), []);
   const con = (crcl) => consistencyIssues({ drugName: "Enoxaparin", crcl, patientAge: 72, patientWeight: 60, clinicalValues: "SCr 2.1" }).filter((x) => /ไม่ตรงกับ SCr/.test(x.msg));
   check("lab: ก่อนบันทึกเตือน CrCl ไม่ตรง SCr", con(80).length === 1 && !con(25).length && !con(null).length);
+}
+
+/* ผู้ป่วยเด็ก + น้ำหนักเกิน */
+{
+  const eq = (n, got, want) => check(`peds: ${n}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+  eq("ยาน้ำ", dailyMg("120 mg/5 ml 10 ml q6h"), 960);
+  eq("ช้อนชา x ครั้ง", dailyMg("120 mg/5 ml 1 ช้อนชา x 4"), 480);
+  eq("prefilled ไม่เปลี่ยน", amountMg("40 mg/0.4 ml SC OD"), 40);
+  eq("สารน้ำไม่ใช่ปริมาตรยา", dailyMg("1 g + NSS 100 ml q8h"), 3000);
+  eq("ความเข้มข้นจากชื่อยา", dailyMg(withStrength("10 ml q6h", "Paracetamol syr 120 mg/5 ml")), 960);
+  eq("8 เดือน", infantYears("อายุ 8 เดือน"), 0);
+  eq("18 เดือน", infantYears("อายุ 18 เดือน"), 1);
+  eq("2 ปี 6 เดือน", infantYears("อายุ 2 ปี 6 เดือน"), null);
+  eq("ไม่ใช่อายุทารก", ["อายุ 72 วันที่ 5/12", "ยาหมดอายุ 6 เดือน", "ผู้ป่วยเด็ก 3 วันก่อนมีไข้", "เด็ก 2 สัปดาห์ที่แล้ว"].map(infantYears), [null, null, null, null]);
+  check("peds: SOAP อายุ 72 วันที่", P("อายุ 72 วันที่ 5 warfarin").age === 72);
+  eq("ช่องอายุ", ["อายุ 8 เดือน BW 8 kg", "อายุ 72 ปี", "อายุ 2 ปี 6 เดือน"].map((t) => patientInfoFromText(t).patientAge), [0, 72, 2]);
+  const inf = P("ทารก อายุ 8 เดือน น้ำหนัก 8 kg paracetamol");
+  check("peds: SOAP 8 เดือน", inf.age === 0 && inf.clinicalValues.includes("อายุ 8 เดือน") && !inf.clinicalValues.some((v) => /8 ปี/.test(v)), JSON.stringify([inf.age, inf.clinicalValues]));
+  check("peds: SOAP 18 ปี ไม่ถูกตัด", P("อายุ 18 ปี paracetamol").age === 18 && P("ผู้ป่วยอายุ 72 warfarin").age === 72);
+  const R = (drug, age, wt, ordered, x = {}) => clinicalRuleIssues({ drugName: drug, patientAge: age, patientWeight: wt, drpCategories: [], interventions: [], riskTags: [], drpDetails: ordered ? { SUBDOSE: { ordered } } : {}, ...x });
+  const hit = (...a) => R(...a).filter((x) => x.rule === "max").map((x) => x.msg).join("|");
+  check("peds: paracetamol 12 kg เกิน/ไม่เกิน", /250 mg\/kg\/วัน/.test(hit("Paracetamol", 2, 12, "500 mg q4h")) && !hit("Paracetamol", 2, 12, "180 mg q6h") && !hit("Paracetamol", 2, 12, "120 mg/5 ml 5 ml q4-6h"));
+  check("peds: ต่อครั้งเกิน แม้ไม่ทราบความถี่", /mg\/ครั้ง/.test(hit("Paracetamol", 2, 12, "500 mg")) && /mg\/ครั้ง/.test(hit("Paracetamol", 2, 12, "500 mg OD")));
+  check("peds: ยาน้ำ", !!hit("Paracetamol syr 120 mg/5 ml", 2, 12, "15 ml q6h") && !hit("Paracetamol syr 120 mg/5 ml", 2, 12, "5 ml q6h"));
+  check("peds: ibuprofen/gentamicin/ceftriaxone/amikacin", !!hit("Ibuprofen", 5, 18, "400 mg tid") && !hit("Ibuprofen", 5, 18, "200 mg tid") && !!hit("Gentamicin", 3, 14, "240 mg OD") && !hit("Gentamicin", 3, 14, "100 mg OD") && !hit("Ceftriaxone", 4, 16, "800 mg q12h") && !!hit("Ceftriaxone", 4, 16, "2 g q12h") && !hit("Amikacin", 3, 14, "280 mg OD"));
+  check("peds: เพดานผู้ใหญ่ในเด็กโต", /4,000 mg\/วัน/.test(hit("Paracetamol", 16, 70, "1 g q4h")) && !hit("Paracetamol", 16, 70, "1 g q6h"));
+  check("peds: ผู้ใหญ่ไม่ใช้ mg/kg เด็ก", !hit("Paracetamol", 40, 45, "1 g q6h"));
+  check("peds: ไม่มีน้ำหนัก → เตือนให้ใส่", R("Paracetamol", 2, null, "500 mg q6h").some((x) => x.rule === "peds-wt") && !R("Paracetamol", 2, null, "").some((x) => x.rule === "peds-wt"));
+  check("peds: ยาไม่มีตารางเด็ก ใช้เพดานผู้ใหญ่ + บอก", /เพดานของผู้ใหญ่/.test(hit("Naproxen", 10, 30, "1 g bid")));
+  check("peds: loperamide/tetracycline", R("Loperamide", 1).some((x) => x.rule === "peds" && x.level === "high") && R("Oxytetracycline (Terramycin)", 6).some((x) => x.rule === "peds" && x.level === "warn") && !R("Loperamide", 5).some((x) => x.rule === "peds"));
+  check("peds: ระดับระวังอยู่ในกล่องข้อมูล ไม่ขึ้นกฎ", !R("Doxycycline", 6).some((x) => x.rule === "peds") && /ริกเก็ตเซีย/.test(JSON.stringify(drugKnowledgeFor(["Doxycycline"], { age: 6 }))) && !drugKnowledgeFor(["Doxycycline"], { age: 9 }).length);
+  check("peds: กล่องข้อมูลคำนวณเพดานตามน้ำหนัก", /12 kg ไม่เกิน 900 mg/.test(JSON.stringify(drugKnowledgeFor(["Paracetamol"], { age: 2, weight: 12 }))) && /กรอกน้ำหนัก/.test(JSON.stringify(drugKnowledgeFor(["Paracetamol"], { age: 2 }))) && !drugKnowledgeFor(["Paracetamol"], { age: 40, weight: 60 }).length);
+  check("peds: amoxi/clav ไม่ใช้เพดาน amoxicillin", !drugKnowledgeFor(["Amoxicillin/Clavulanate"], { age: 5, weight: 18 }).length && !!drugKnowledgeFor(["Amoxicillin"], { age: 5, weight: 18 }).length);
+  const rn = (age) => consistencyIssues({ drugName: "Meropenem", crcl: 20, patientAge: age, patientWeight: 20, interventions: [INT.DOSE_ADJ], drpCategories: [DRP.OVERDOSE], drpDetails: { OVERDOSE: { recommended: "200 mg q8h" } } }).filter((x) => /ตารางอ้างอิง/.test(x.msg)).length;
+  check("peds: ไม่เทียบเด็กกับตารางไตของผู้ใหญ่", rn(6) === 0 && rn(60) === 1);
+  eq("Schwartz", [schwartz({ age: 5, height: 110, scr: 0.6 }), schwartz({ age: 0, height: 60, scr: 0.4 }), schwartz({ age: 20, height: 160, scr: 1 })], [76, null, null]);
+  const w = (weight, height, female) => { const x = cgWeight({ weight, height, female }); return `${x.kind} ${Math.round(x.kg)}`; };
+  eq("น้ำหนัก CG", [w(45, 165), w(65, 170), w(100, 165), w(100, null)], ["น้ำหนักจริง 45", "IBW 66", "AdjBW 77", " 100"].map((x, i) => (i === 1 ? "น้ำหนักจริง 65" : x)));
+  eq("CrCl อ้วน", (({ m, f }) => ({ m, f }))(crclPair({ age: 60, weight: 100, scr: 1.5, height: 165 })), { m: 57, f: 47 });
 }
 
 /* ความถูกต้องทางคลินิก: กฎ คู่ยา ตารางไต */

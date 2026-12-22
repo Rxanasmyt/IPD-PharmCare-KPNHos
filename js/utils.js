@@ -8,7 +8,7 @@ import {
   DRP_CATEGORIES, DRP_DETAIL_FORMS, ACTIVITY_FORMS, NARANJO_QUESTIONS, naranjoScore, naranjoLevel,
   TECH_DEVICES, MAX_TECH_CHECKS, techScore, CLINICAL_OUTCOMES, COST_TYPES, PATIENT_LIMITS,
 } from "./constants.js";
-import { maskDoses, inrRelevant } from "./clinical-parse.js";
+import { maskDoses, inrRelevant, infantYears } from "./clinical-parse.js";
 
 /* ---------- ความปลอดภัย (XSS) ---------- */
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
@@ -300,16 +300,18 @@ export function cleanRangeNum(v, [min, max], dec = 1) {
 export const clinicalOutcomeMeta = (v) => CLINICAL_OUTCOMES.find((o) => o.value === v) ?? null;
 export const costTypeMeta = (v) => COST_TYPES.find((o) => o.value === v) ?? null;
 export const fmtBaht = (n) => `${num(n).toLocaleString("th-TH", { maximumFractionDigits: 0 })} บาท`;
+const ageYearsText = (a) => (Number(a) === 0 ? "< 1" : a);
 /** ข้อความสั้นของข้อมูลผู้ป่วย เช่น "อายุ 72 ปี • 55 kg • CrCl 28" */
 export function patientInfoText(l) {
-  return [l?.patientAge != null ? `อายุ ${l.patientAge} ปี` : "", l?.patientWeight != null ? `${l.patientWeight} kg` : "", l?.crcl != null ? `CrCl ${l.crcl} mL/min` : ""].filter(Boolean).join(" • ");
+  return [l?.patientAge != null ? `อายุ ${ageYearsText(l.patientAge)} ปี` : "", l?.patientWeight != null ? `${l.patientWeight} kg` : "", l?.crcl != null ? `CrCl ${l.crcl} mL/min` : ""].filter(Boolean).join(" • ");
 }
 /** ดึง อายุ / น้ำหนัก / CrCl จากข้อความค่าทางคลินิก (ใช้เติมช่องอัตโนมัติ + ข้อมูลเก่า) */
 export function patientInfoFromText(text) {
   const t = str(text);
   const pick = (re) => { const m = t.match(re); return m ? m[1] : ""; };
+  const infant = infantYears(t); // "อายุ 8 เดือน" ไม่ใช่ 8 ปี
   return {
-    patientAge: cleanRangeNum(pick(/(?:อายุ|age)\s*[:=]?\s*(\d{1,3})(?:\s*(?:ปี|y|yr|yrs|years?)\b)?/i) || pick(/(?:^|[\s,])(\d{1,3})\s*(?:ปี|yr?s?|years?)(?=[\s,]|$)/i), PATIENT_LIMITS.patientAge, 0),
+    patientAge: infant !== null ? infant : cleanRangeNum(pick(/(?:อายุ|age)\s*[:=]?\s*(\d{1,3})(?:\s*(?:ปี|y|yr|yrs|years?)\b)?/i) || pick(/(?:^|[\s,])(\d{1,3})\s*(?:ปี|yr?s?|years?)(?=[\s,]|$)/i), PATIENT_LIMITS.patientAge, 0),
     patientWeight: cleanRangeNum(pick(/(?:น้ำหนัก|นน\.?|BW|wt|weight)\s*[:=]?\s*(\d{1,3}(?:\.\d)?)/i) || pick(/(\d{1,3}(?:\.\d)?)\s*kg\b/i), PATIENT_LIMITS.patientWeight, 1),
     crcl: cleanRangeNum(pick(/CrCl\s*[:=]?\s*(\d{1,3}(?:\.\d)?)/i), PATIENT_LIMITS.crcl, 1),
   };
@@ -602,7 +604,7 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
     `SOAP Note (Pharmacist) ${hosxpDate(head.serviceDate)}`,
     `AN ${dash(head.an)} Ward ${dash(head.ward)}${str(head.pharm).trim() ? ` | เภสัชกร ${str(head.pharm).trim()}` : ""}`,
   ];
-  const pt = [l.patientAge != null && `อายุ ${l.patientAge} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
+  const pt = [l.patientAge != null && `อายุ ${ageYearsText(l.patientAge)} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
   if (pt.length) lines.push(`ข้อมูลผู้ป่วย: ${pt.join(", ")}`);
   const alerts = opts.alerts ?? (list.length ? adrAlerts(list) : []);
   if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertText).join("; ")}`);
@@ -617,7 +619,7 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
   sec("S", x.subjective);
   // O: ค่าทางคลินิกที่ยังไม่ได้เขียนไว้ใน O
   const oLow = str(x.objective).toLowerCase();
-  const inPt = (v) => (l.patientAge != null && /^อายุ\s/.test(v)) || (l.patientWeight != null && /^น้ำหนัก\s/.test(v)) || (l.crcl != null && /^crcl\s/i.test(v));
+  const inPt = (v) => (l.patientAge != null && /^อายุ\s/.test(v) && infantYears(v) === null) || (l.patientWeight != null && /^น้ำหนัก\s/.test(v)) || (l.crcl != null && /^crcl\s/i.test(v));
   const vals = str(l.clinicalValues).split(/\s*[,;]\s*/).map((v) => v.trim()).filter((v) => v && !inPt(v) && !oLow.includes(v.split(/\s+/)[0].toLowerCase()));
   sec("O", x.objective, [vals.length && `ค่าทางคลินิก: ${vals.join(", ")}`]);
   const drugs = [...new Set(list.flatMap((g) => [g.drugName, ...arr(g.extraDrugs)]).map((d) => str(d).trim()).filter(Boolean))];

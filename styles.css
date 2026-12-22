@@ -1399,6 +1399,12 @@ ol.guide-list { list-style: decimal; }
 .calc-sex b { margin-left: .25rem; font-size: 1rem; }
 .calc-sex[aria-pressed="true"] { background: #0369a1; border-color: #0369a1; color: #ffffff; }
 .calc-sex:active, .calc-add:active { transform: scale(.97); }
+.calc-out { display: grid; gap: .35rem; }
+.calc-row .calc-sex small { display: block; font-size: .68rem; color: inherit; opacity: .85; }
+.calc-ht { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; font-size: .78rem; color: #0c4a6e; }
+.calc-ht[hidden] { display: none; }
+.calc-ht .field { width: 6rem; min-height: 40px; padding: .3rem .6rem; text-align: center; }
+.calc-ht-note { color: #475569; }
 @keyframes labPop { from { opacity: .4; transform: scale(.92); } to { opacity: 1; transform: none; } }
 @keyframes labOpen { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lab-chip.has-val, .lab-entry, .pt-calc { animation: none; } }

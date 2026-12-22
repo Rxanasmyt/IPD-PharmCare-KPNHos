@@ -2177,6 +2177,12 @@ html.dark .calc-sex[aria-pressed="true"] {
     border-color: #85cef6;
     color: #ffffff
 }
+html.dark .calc-ht {
+    color: #afd5eb
+}
+html.dark .calc-ht-note {
+    color: #acb5c1
+}
 html.dark .co-box {
     border-color: #3c4c4b;
     background-image: linear-gradient(180deg, #15211e, #181818);

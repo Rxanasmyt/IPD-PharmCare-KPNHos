@@ -9,8 +9,8 @@
 import { DRP, INT, RISK } from "./constants.js";
 import { renalDoseFor } from "./renal-dose.js";
 import { findDdiPairs } from "./ddi.js";
-import { HEPATIC, PREGNANCY, BEERS, PEDS, G6PD_RISK, NO_CRUSH, maxDailyFor } from "./drug-knowledge.js";
-import { labValue, dailyMg, isTopical } from "./clinical-parse.js";
+import { HEPATIC, PREGNANCY, BEERS, PEDS, G6PD_RISK, NO_CRUSH, maxDailyFor, pedsMaxFor } from "./drug-knowledge.js";
+import { labValue, dailyMg, isTopical, amountMg, withStrength } from "./clinical-parse.js";
 export { labValue, dailyMg };
 
 const str = (x) => String(x ?? "").trim();
@@ -126,7 +126,11 @@ export function clinicalRuleIssues(v = {}, opt = {}) {
   }
   // 8.1) เด็ก: ยาที่ห้ามใช้ตามอายุ
   if (age != null && age < 18) {
-    for (const d of PEDS) if (age < d.lt && any(d.re)) add("peds", "high", `⛔ เด็กอายุ ${age === 0 ? "< 1" : fmt(age)} ปี + ${d.name}: ${d.level} — ${d.text}`, { fixDrp: ["SELECTION"], fixInt: ["STOP", "SWITCH"] });
+    for (const d of PEDS) {
+      if (age >= d.lt || !any(d.re) || d.level === "ระวัง") continue; // ระดับ "ระวัง" แสดงในกล่องข้อมูลยา
+      const hi = d.level === "ห้ามใช้";
+      add("peds", hi ? "high" : "warn", `${hi ? "⛔" : "⚠️"} เด็กอายุ ${age === 0 ? "< 1" : fmt(age)} ปี + ${d.name}: ${d.level} — ${d.text}`, { fixDrp: ["SELECTION"], fixInt: ["STOP", "SWITCH"] });
+    }
   }
   // 8.2) พร่องเอนไซม์ G6PD
   if (hasG6pd(text)) {
@@ -142,13 +146,32 @@ export function clinicalRuleIssues(v = {}, opt = {}) {
   }
   // 11) ขนาดยาต่อวันเกินขนาดสูงสุด (จากขนาดที่สั่ง/ขนาดปัจจุบัน และขนาดที่แนะนำ)
   const w = num(v.patientWeight);
-  const mx = maxDailyFor(main, { crcl, age, hepatic: risks.has(RISK.HEPATIC), has: any });
+  const child = age != null && age < 18, pm = child ? pedsMaxFor(main, w) : null;
+  if (pm) {
+    // เด็ก: เทียบ mg/kg เผื่อการปัดตามรูปแบบยา: ต่อวัน 10% · ต่อครั้ง 15% (เช่น ibuprofen 200 mg ในเด็ก 18 kg)
+    let dosed = false;
+    for (const [src, label, fix] of [[det.OVERDOSE?.ordered, "ขนาดที่สั่ง", true], [det.SUBDOSE?.ordered, "ขนาดที่สั่ง", true], [det.ROUTE?.current, "ขนาดปัจจุบัน", true],
+      [det.OVERDOSE?.recommended, "ขนาดที่แนะนำ", false], [det.SUBDOSE?.recommended, "ขนาดที่แนะนำ", false]]) {
+      const t = withStrength(src, main), one = amountMg(t, w), day = dailyMg(t, w);
+      if (one == null) continue;
+      dosed = true;
+      if (pm.max == null) continue;
+      const kg = (x) => fmt(Math.round((x / w) * 10) / 10);
+      const msg = day != null && day > pm.max * 1.1 ? `⛔ เด็ก ${fmt(w)} kg — ${pm.name} ${label} ${str(src)} = ${fmt(Math.round(day))} mg/วัน (${kg(day)} mg/kg/วัน) เกินขนาดสูงสุด ${fmt(Math.round(pm.max))} mg/วัน (${fmt(pm.perKg)} mg/kg/วัน)`
+        : pm.maxDose && one > pm.maxDose * 1.15 ? `⛔ เด็ก ${fmt(w)} kg — ${pm.name} ${label} ${str(src)} = ${fmt(Math.round(one * 10) / 10)} mg/ครั้ง (${kg(one)} mg/kg) เกิน ${fmt(pm.dose)} mg/kg/ครั้ง (${fmt(Math.round(pm.maxDose * 10) / 10)} mg)` : "";
+      if (!msg) continue;
+      if (fix) add("max", "high", msg, { fixDrp: ["OVERDOSE"] });
+      else add("max-rec", "high", msg, { at: "detail", detail: [drps.has(DRP.SUBDOSE) ? "SUBDOSE" : "OVERDOSE", "recommended"] });
+    }
+    if (dosed && pm.max == null) add("peds-wt", "warn", `⚠️ เด็กอายุ ${age === 0 ? "< 1" : fmt(age)} ปี: ยังไม่มีน้ำหนัก — เทียบขนาด ${pm.name} แบบ mg/kg ไม่ได้`, { at: "wt" });
+  }
+  const mx = pm?.max != null ? null : maxDailyFor(main, { crcl, age, hepatic: risks.has(RISK.HEPATIC), has: any });
   if (mx) {
     for (const [src, label, fix] of [[det.OVERDOSE?.ordered, "ขนาดที่สั่ง", true], [det.SUBDOSE?.ordered, "ขนาดที่สั่ง", true], [det.ROUTE?.current, "ขนาดปัจจุบัน", true], [main, "ขนาดที่สั่ง", true],
       [det.OVERDOSE?.recommended, "ขนาดที่แนะนำ", false], [det.SUBDOSE?.recommended, "ขนาดที่แนะนำ", false]]) {
-      const d = dailyMg(src, w);
+      const d = dailyMg(withStrength(src, main), w);
       if (d == null || d <= mx.max * 1.0001) continue;
-      const msg = `⛔ ${mx.name} ${label} ${str(src)} = ${fmt(d)} mg/วัน เกินขนาดสูงสุด ${fmt(mx.max)} mg/วัน${mx.why ? ` เมื่อ ${mx.why}` : mx.note ? ` (${mx.note})` : ""}`;
+      const msg = `⛔ ${mx.name} ${label} ${str(src)} = ${fmt(d)} mg/วัน เกินขนาดสูงสุด ${fmt(mx.max)} mg/วัน${mx.why ? ` เมื่อ ${mx.why}` : mx.note ? ` (${mx.note})` : ""}${child ? " — เป็นเพดานของผู้ใหญ่ เด็กต้องคำนวณตามน้ำหนัก" : ""}`;
       if (fix) add("max", "high", msg, { fixDrp: ["OVERDOSE"] });
       else add("max-rec", "high", msg, { at: "detail", detail: [drps.has(DRP.SUBDOSE) ? "SUBDOSE" : "OVERDOSE", "recommended"] });
     }

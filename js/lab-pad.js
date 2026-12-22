@@ -125,13 +125,27 @@ export function crclCG({ age, weight, scr, female }) {
   if (!(age > 0 && weight > 0 && scr > 0)) return null;
   return ((140 - age) * weight) / (72 * scr) * (female ? 0.85 : 1);
 }
-/** CrCl จากอายุ/น้ำหนัก/SCr ที่กรอกไว้ — ไม่ทราบเพศจึงคืนทั้งสองค่า · null = ข้อมูลไม่พอ หรืออายุ < 18 */
-export function crclPair({ age, weight, scr }) {
-  if (!(age >= 18 && age <= 120 && weight >= 20 && weight <= 300 && scr >= 0.1 && scr <= 20)) return null;
-  return { m: Math.round(crclCG({ age, weight, scr })), f: Math.round(crclCG({ age, weight, scr, female: true })) };
+/**
+ * น้ำหนักที่ใช้ใน Cockcroft–Gault เมื่อทราบส่วนสูง (Winter 2012): น้ำหนักน้อย → จริง · ปกติ → IBW · BMI ≥ 25 → AdjBW 0.4
+ * IBW = Devine (ชาย 50 / หญิง 45.5 + 2.3 kg ต่อนิ้วที่เกิน 5 ฟุต)
+ */
+export function cgWeight({ weight, height, female }) {
+  if (!(height >= 120 && height <= 220)) return { kg: weight, kind: "" };
+  const ibw = (female ? 45.5 : 50) + 2.3 * (height / 2.54 - 60), bmi = weight / (height / 100) ** 2;
+  if (bmi < 18.5 || weight <= ibw) return { kg: weight, kind: "น้ำหนักจริง" };
+  return bmi >= 25 ? { kg: ibw + 0.4 * (weight - ibw), kind: "AdjBW" } : { kg: ibw, kind: "IBW" };
 }
-/** CrCl ที่กรอกต่างจากที่คำนวณได้ทั้งสองเพศเกิน 25% (อาจเป็นค่าเก่า หรือพิมพ์ผิด) */
-export const crclMismatch = (crcl, pair) => !!pair && crcl != null && (crcl < pair.f * 0.75 - 1 || crcl > pair.m * 1.25 + 1);
+/** Bedside Schwartz (CKiD 2009) เด็ก 1–17 ปี → mL/min/1.73 m² หรือ null */
+export const schwartz = ({ age, height, scr }) => (age >= 1 && age < 18 && height >= 45 && height <= 210 && scr >= 0.1 && scr <= 20 ? Math.round((0.413 * height) / scr) : null);
+/** CrCl จากอายุ/น้ำหนัก/SCr ที่กรอกไว้ — ไม่ทราบเพศจึงคืนทั้งสองค่า · null = ข้อมูลไม่พอ หรืออายุ < 18 */
+export function crclPair({ age, weight, scr, height = null }) {
+  if (!(age >= 18 && age <= 120 && weight >= 20 && weight <= 300 && scr >= 0.1 && scr <= 20)) return null;
+  const wm = cgWeight({ weight, height }), wf = cgWeight({ weight, height, female: true });
+  const out = { m: Math.round(crclCG({ age, weight: wm.kg, scr })), f: Math.round(crclCG({ age, weight: wf.kg, scr, female: true })) };
+  return wm.kind ? { ...out, use: { m: wm, f: wf } } : out;
+}
+/** CrCl ที่กรอกต่างจากที่คำนวณได้ทั้งสองเพศเกิน 25% (อาจเป็นค่าเก่า หรือพิมพ์ผิด) · น้ำหนัก ≥ 70 kg เผื่อการใช้ IBW/AdjBW */
+export const crclMismatch = (crcl, pair, weight = null) => !!pair && crcl != null && (crcl < pair.f * (weight >= 70 ? 0.55 : 0.75) - 1 || crcl > pair.m * 1.25 + 1);
 
 const r1 = (x) => Math.round(x * 10) / 10;
 /** ค่าที่ปรับตาม albumin → [{ key, text, note }] */

@@ -5,7 +5,7 @@
  * → { an, ward, drugs[], clinicalValues, drpKeys[], intKeys[], riskKeys[], outcomeStatus, severityLevel, ... }
  * ฟังก์ชันล้วน (ไม่แตะ DOM) — ทดสอบได้ใน Node
  * ===================================================================== */
-import { labText } from "./clinical-parse.js";
+import { labText, infantYears, INFANT } from "./clinical-parse.js";
 
 /* ---------- ค่าทางคลินิก ---------- */
 const NUM = "(\\d+(?:\\.\\d+)?)";
@@ -40,7 +40,8 @@ const VALUE_RULES = [
   { re: new RegExp(`(?:\\bbt\\b|\\btemp\\b|อุณหภูมิ|ไข้)\\s*[:=]?\\s*(3[4-9](?:\\.\\d)?|4[0-2](?:\\.\\d)?)`, "i"), out: (n) => `BT ${n} °C` },
   { re: new RegExp(`\\b(?:spo2|o2\\s*sat|sat)\\s*[:=]?\\s*${NUM}`, "i"), out: (n) => `SpO2 ${n} %` },
   { re: new RegExp(`(?:\\bbw\\b|\\bwt\\b|น้ำหนัก|นน\\.?)\\s*[:=]?\\s*${NUM}\\s*(?:kg|กก\\.?|กิโล)?|${NUM}\\s*(?:kg|กก\\.)(?![a-z])`, "i"), out: (n) => `น้ำหนัก ${n} kg`, key: "weight" },
-  { re: new RegExp(`(?:อายุ|\\bage\\b)\\s*[:=]?\\s*${NUM}\\s*(?:ปี|y(?:rs?|ears?)?)?|${NUM}\\s*(?:ปี|yo|y/o)(?![a-z])`, "i"), out: (n) => `อายุ ${n} ปี`, key: "age" },
+  { re: INFANT, out: (n, m) => `อายุ ${n} ${m[2]}`, key: "infant" }, // อายุเป็นเดือน/วัน ไม่ใช่ปี
+  { re: new RegExp(`(?:อายุ|\\bage\\b)\\s*[:=]?\\s*${NUM}(?![\\d.]|\\s*(?:เดือน|สัปดาห์|วัน(?!ที่|นี้)))\\s*(?:ปี|y(?:rs?|ears?)?)?|${NUM}\\s*(?:ปี|yo|y/o)(?![a-z])`, "i"), out: (n) => `อายุ ${n} ปี`, key: "age" },
 ];
 
 /* ---------- คำสำคัญ → DRP / การจัดการ / แท็ก (ตรวจบนข้อความตัวเล็ก) ---------- */
@@ -232,8 +233,10 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
     if (!n) continue;
     // ไม่ให้เลข AN กลายเป็นค่าแล็บ
     if (r.an && r.an.includes(n) && n.length >= 4) continue;
-    r.clinicalValues.push(rule.out(n));
-    r.ev[`val:${rule.out(n)}`] = m[0].trim();
+    const txt = rule.out(n, m);
+    r.clinicalValues.push(txt);
+    r.ev[`val:${txt}`] = m[0].trim();
+    if (rule.key === "infant") { r.age = infantYears(m[0]); continue; }
     if (rule.key === "age") r.age = Number(n);
     if (rule.key) r.nums[rule.key] = Number(n);
   }

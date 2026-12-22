@@ -25,7 +25,7 @@ export const KB_SOURCES = Object.freeze({
   hepatic: "Lexicomp, เอกสารกำกับยา (Child-Pugh)",
   preg: "Briggs’ Drugs in Pregnancy and Lactation, LactMed, Lexicomp",
   beers: "AGS Beers Criteria® 2023",
-  peds: "เอกสารกำกับยา, US FDA, EMA",
+  peds: "เอกสารกำกับยา, US FDA, EMA, KIDs List 2020, แนวทางยาเด็กของ NHS/UCSF/PCH",
   g6pd: "CPIC Guideline: G6PD (2022)",
   crush: "ISMP “Oral Dosage Forms That Should Not Be Crushed”",
   max: "Lexicomp, เอกสารกำกับยา, EMA (metoclopramide/domperidone)",
@@ -113,7 +113,36 @@ export const PEDS = [
   { re: /codeine|tramadol/, lt: 12, name: "Codeine / Tramadol", level: "ห้ามใช้", text: "อายุ < 12 ปี: เสี่ยงกดการหายใจถึงชีวิต (ทุกอายุ < 18 ปี: ห้ามใช้หลังผ่าตัดทอนซิล/อะดีนอยด์)" },
   { re: /promethazine/, lt: 2, name: "Promethazine", level: "ห้ามใช้", text: "อายุ < 2 ปี: เสี่ยงกดการหายใจถึงชีวิต" },
   { re: /metoclopramide/, lt: 1, name: "Metoclopramide", level: "ห้ามใช้", text: "อายุ < 1 ปี: เสี่ยง extrapyramidal" },
+  { re: /loperamide/, lt: 2, name: "Loperamide", level: "ห้ามใช้", text: "อายุ < 2 ปี: เสี่ยง ileus และง่วงซึม — เน้นให้ ORS" },
+  { re: /^(?!.*doxy).*(?:tetracycline|minocycline)/, lt: 8, name: "Tetracycline", level: "หลีกเลี่ยง", text: "อายุ < 8 ปี: ฟันเปลี่ยนสีถาวร เคลือบฟันผิดปกติ" },
+  { re: /doxycycline/, lt: 8, name: "Doxycycline", level: "ระวัง", text: "อายุ < 8 ปี: ใช้เมื่อจำเป็น ระยะสั้น — โรคริกเก็ตเซีย CDC/AAP แนะนำได้ทุกอายุ (ไม่พบฟันเปลี่ยนสีจากการใช้ระยะสั้น)" },
+  { re: /aspirin/, lt: 18, name: "Aspirin", level: "ระวัง", text: "เลี่ยงเมื่อสงสัยติดเชื้อไวรัส (ไข้หวัดใหญ่ อีสุกอีใส): เสี่ยง Reye syndrome — ยกเว้นมีข้อบ่งใช้ เช่น Kawasaki" },
+  { re: /ofloxacin|ciprofloxacin|norfloxacin|moxifloxacin/, lt: 18, name: "Fluoroquinolone", level: "ระวัง", text: "ใช้เมื่อไม่มีทางเลือกอื่นที่ปลอดภัยและได้ผล (AAP) — ติดตามอาการปวดข้อ/เอ็น" },
+  { re: /ceftriaxone/, lt: 1, name: "Ceftriaxone", level: "ระวัง", text: "ทารกแรกเกิด: ห้ามให้ถ้าต้องได้สารน้ำที่มีแคลเซียม IV และหลีกเลี่ยงเมื่อตัวเหลือง (bilirubin สูง)" },
+  { re: /ibuprofen/, lt: 1, name: "Ibuprofen", level: "ระวัง", text: "ไม่แนะนำในอายุ < 3 เดือน หรือน้ำหนัก < 5 kg" },
 ];
+
+/**
+ * ขนาดสูงสุดในเด็ก (< 18 ปี): perKg = mg/kg/วัน · cap = mg/วัน ไม่ว่าน้ำหนักเท่าใด · dose = mg/kg/ครั้ง
+ * เป็น "เพดาน" สำหรับจับขนาดผิด ไม่ใช่ขนาดที่แนะนำ (ขนาดรักษาขึ้นกับข้อบ่งใช้)
+ */
+export const PEDS_MAX = [
+  { re: /paracetamol|acetaminophen/, name: "Paracetamol", perKg: 75, cap: 4000, dose: 15 },
+  { re: /ibuprofen/, name: "Ibuprofen", perKg: 40, cap: 2400, dose: 10 },
+  { re: /^(?!.*clav).*amoxicillin/, name: "Amoxicillin", perKg: 90, cap: 4000 },
+  { re: /ceftriaxone/, name: "Ceftriaxone", perKg: 100, cap: 4000 },
+  { re: /gentamicin/, name: "Gentamicin", perKg: 7.5, cap: 560 },
+  { re: /amikacin/, name: "Amikacin", perKg: 20, cap: 1500 },
+  { re: /vancomycin/, name: "Vancomycin", perKg: 80, cap: 3600 },
+  { re: /metoclopramide/, name: "Metoclopramide", perKg: 0.5, cap: 30, dose: 0.15 },
+];
+const n1 = (x) => (Math.round(x * 10) / 10).toLocaleString("en-US");
+/** ขนาดสูงสุดของเด็กรายนี้ → { name, perKg, max, dose, maxDose } (max = null ถ้าไม่ทราบน้ำหนัก) หรือ null */
+export function pedsMaxFor(name, weight = null) {
+  const t = low(name), d = t && !isTopical(t) ? PEDS_MAX.find((x) => x.re.test(t)) : null, w = Number(weight);
+  if (!d) return null;
+  return { ...d, max: w > 0 ? Math.min(d.perKg * w, d.cap) : null, maxDose: d.dose && w > 0 ? Math.min(d.dose * w, d.cap / 4) : null };
+}
 
 /** พร่องเอนไซม์ G6PD: ยาเสี่ยงสูงต่อเม็ดเลือดแดงแตก */
 export const G6PD_RISK = [
@@ -216,7 +245,15 @@ export function drugKnowledgeFor(names, ctx = {}) {
     if (r.length) groups.push({ kind: "preg", title: "🤰 ตั้งครรภ์ / ให้นมบุตร", rows: r, source: KB_SOURCES.preg });
   }
   if (ctx.geri) { const r = pick(BEERS); if (r.length) groups.push({ kind: "beers", title: "👴 ผู้สูงอายุ (Beers)", rows: r, source: KB_SOURCES.beers }); }
-  if (ctx.age != null) { const r = pick(PEDS.filter((d) => ctx.age < d.lt), (d) => ({ name: d.name, level: d.level, text: d.text })); if (r.length) groups.push({ kind: "preg", title: "👶 ผู้ป่วยเด็ก", rows: r, source: KB_SOURCES.peds }); }
+  if (ctx.age != null && ctx.age < 18) {
+    const r = pick(PEDS.filter((d) => ctx.age < d.lt), (d) => ({ name: d.name, level: d.level, text: d.text }));
+    for (const n of text) {
+      const m = pedsMaxFor(n, ctx.weight);
+      if (m) r.push({ name: m.name, text: m.max == null ? `ไม่เกิน ${m.perKg} mg/kg/วัน (สูงสุด ${n1(m.cap)} mg/วัน) — กรอกน้ำหนักเพื่อคำนวณ`
+        : `ที่ ${n1(Number(ctx.weight))} kg ไม่เกิน ${n1(m.max)} mg/วัน (${m.perKg} mg/kg/วัน)${m.maxDose ? ` · ครั้งละไม่เกิน ${n1(m.maxDose)} mg` : ""} — ขนาดรักษาขึ้นกับข้อบ่งใช้` });
+    }
+    if (r.length) groups.push({ kind: "preg", title: "👶 ผู้ป่วยเด็ก", rows: r, source: KB_SOURCES.peds });
+  }
   if (ctx.g6pd) { const r = pick(G6PD_RISK); if (r.length) groups.push({ kind: "hepatic", title: "🩸 พร่องเอนไซม์ G6PD", rows: r, source: KB_SOURCES.g6pd }); }
   if (ctx.ng) { const r = pick(NO_CRUSH); if (r.length) groups.push({ kind: "crush", title: "🥄 กลืนลำบาก / ให้ทางสายยาง", rows: r, source: KB_SOURCES.crush }); }
   return groups;

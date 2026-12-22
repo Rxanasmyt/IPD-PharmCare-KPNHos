@@ -38,7 +38,7 @@ export function consistencyIssues(v = {}) {
   const age = Number.isFinite(Number(v.patientAge)) && v.patientAge !== null && v.patientAge !== "" ? Number(v.patientAge) : null;
 
   const cg = crclPair({ age, weight, scr: labNow(v.clinicalValues, "scr") });
-  if (crclMismatch(crcl, cg)) out.push({ msg: `CrCl ${crcl} mL/min ไม่ตรงกับ SCr ${labNow(v.clinicalValues, "scr")} ที่กรอก (คำนวณได้ หญิง ${cg.f} / ชาย ${cg.m}) — อาจเป็นค่าเก่าหรือพิมพ์ผิด`, at: "crcl" });
+  if (crclMismatch(crcl, cg, weight)) out.push({ msg: `CrCl ${crcl} mL/min ไม่ตรงกับ SCr ${labNow(v.clinicalValues, "scr")} ที่กรอก (คำนวณได้ หญิง ${cg.f} / ชาย ${cg.m}) — อาจเป็นค่าเก่าหรือพิมพ์ผิด`, at: "crcl" });
 
   if (has(drps, DRP.OVERDOSE) && has(drps, DRP.SUBDOSE)) out.push({ msg: "เลือกทั้ง “ขนาดยาสูงเกินไป” และ “ขนาดยาต่ำเกินไป” — ตรวจว่าเป็นยาคนละตัวหรือเลือกผิด", at: "drp" });
 
@@ -55,7 +55,7 @@ export function consistencyIssues(v = {}) {
     const renalCause = (det[k]?.causes ?? []).includes("ไม่ได้ปรับตามการทำงานของไต");
     if (renalCause && crcl != null && crcl >= 60) out.push({ msg: `${label}: สาเหตุ “ไม่ได้ปรับตามไต” แต่ CrCl ${crcl} mL/min (≥ 60)`, at: "detail", detail: [k, "causes"] });
     // ขนาดที่แนะนำ เทียบตารางขนาดยาตามไต (เฉพาะเมื่อตารางระบุตัวเลข)
-    if (rec && crcl != null) {
+    if (rec && crcl != null && !(age != null && age < 18)) { // ตารางเป็นขนาดผู้ใหญ่
       for (const x of renalDoseFor([drug], crcl)) {
         if (doseFits(rec, x.text, weight) === false) out.push({ msg: `${x.name} ที่ ${x.basis} ${crcl}: ตารางอ้างอิงแนะนำ ${x.text} แต่ขนาดที่แนะนำคือ ${rec} — ทบทวนก่อนบันทึก`, at: "detail", detail: [k, "recommended"] });
       }

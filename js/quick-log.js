@@ -40,7 +40,7 @@ import { prefillDetails, labsOf, inrRelevant } from "./detail-prefill.js";
 import { drugKnowledgeFor, KB_DISCLAIMER } from "./drug-knowledge.js";
 import { clinicalRuleIssues, labValue, hasG6pd } from "./clinical-rules.js";
 import { doseFits, perKgHint } from "./clinical-parse.js";
-import { LABS, labDef, labsForDrugs, labNow, labFlag, labIssue, setLab, crclCG, crclPair, crclMismatch, albuminAdjusted } from "./lab-pad.js";
+import { LABS, labDef, labsForDrugs, labNow, labFlag, labIssue, setLab, crclCG, crclPair, crclMismatch, albuminAdjusted, schwartz } from "./lab-pad.js";
 import { haptic } from "./ui-motion.js";
 import { drugProblemStats, similarCases } from "./similar-cases.js";
 import { labTrend } from "./lab-trend.js";
@@ -81,7 +81,7 @@ function openCrclCalc(input, model, onResult) {
   const t = input.value;
   const num = (re) => { const m = t.match(re); return m ? m[1] : ""; };
   const pre = {
-    age: num(/อายุ\s*(\d{1,3})/),
+    age: num(/อายุ\s*(\d{1,3})(?!\d|\s*(?:เดือน|สัปดาห์|วัน(?!ที่|นี้)))/),
     weight: num(/(?:น้ำหนัก|นน\.?|(?<![a-z])bw)\s*(\d{1,3}(?:\.\d+)?)/i),
     scr: num(/(?<![a-z])(?:scr|cr)\s*(\d{1,2}(?:\.\d+)?)/i),
   };
@@ -351,7 +351,8 @@ export function createLogForm(root, opts = {}) {
             <input id="${p}-crcl" type="text" inputmode="decimal" class="field tabular-nums" maxlength="5" autocomplete="off" enterkeyhint="next" placeholder="เช่น 28" /></div>
         </div>
         <p id="${p}-pt-hint" class="text-xs text-slate-500 -mt-1" hidden></p>
-        <div id="${p}-calc" class="pt-calc" aria-live="polite" hidden></div>
+        <div id="${p}-calc" class="pt-calc" hidden><div class="calc-out" aria-live="polite"></div>
+          <div class="calc-ht" hidden><label for="${p}-ht">ส่วนสูง <small>(cm)</small></label><input id="${p}-ht" type="text" inputmode="decimal" class="field tabular-nums" maxlength="5" autocomplete="off" placeholder="เช่น 160" /><small class="calc-ht-note"></small></div></div>
         <div>
           <label class="field-label" for="${p}-values">ค่าอ้างอิง (CrCl / eGFR, INR, น้ำหนัก / อายุ)</label>
           <input id="${p}-values" type="text" class="field tabular-nums" maxlength="300" placeholder="เช่น CrCl 28 ml/min, INR 3.8" autocomplete="off" enterkeyhint="next" />
@@ -419,7 +420,7 @@ export function createLogForm(root, opts = {}) {
     ward: $(`#${p}-ward`, root), pharm: $(`#${p}-pharm`, root), pharmList: $(`#${p}-pharm-list`, root),
     source: $(`#${p}-source`, root), presets: $(`#${p}-presets`, root), drug: $(`#${p}-drug`, root), drugClear: $(`#${p}-drug-clear`, root),
     drugList: $(`#${p}-drug-list`, root), drugDym: $(`#${p}-drug-dym`, root), drugInfo: $(`#${p}-drug-info`, root), renal: $(`#${p}-renal`, root), kb: $(`#${p}-kb`, root), team: $(`#${p}-team`, root), rules: $(`#${p}-rules`, root), trend: $(`#${p}-trend`, root), had: $(`#${p}-had`, root), risk: $(`#${p}-risk`, root), drp: $(`#${p}-drp`, root), drpDet: $(`#${p}-drpdet`, root), int: $(`#${p}-int`, root),
-    values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), labEntry: $(`#${p}-lab-entry`, root), labIn: $(`#${p}-lab-in`, root), calc: $(`#${p}-calc`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root), tpl: $(`#${p}-tpl`, root),
+    values: $(`#${p}-values`, root), valuesSnips: $(`#${p}-values-snips`, root), labEntry: $(`#${p}-lab-entry`, root), labIn: $(`#${p}-lab-in`, root), calc: $(`#${p}-calc`, root), ht: $(`#${p}-ht`, root), note: $(`#${p}-note`, root), noteSnips: $(`#${p}-note-snips`, root), tpl: $(`#${p}-tpl`, root),
     valSec: $(`#${p}-val-sec`, root), valBody: $(`#${p}-val-body`, root), valAdd: $(`#${p}-val-add`, root),
     outcome: $(`#${p}-outcome`, root), sev: $(`#${p}-sev`, root), hlAuto: $(`#${p}-hl-auto`, root),
     fav: $(`#${p}-fav`, root), myPresets: $(`#${p}-mypresets`, root),
@@ -558,36 +559,43 @@ export function createLogForm(root, opts = {}) {
 
   /* ---------- CrCl จากอายุ/น้ำหนัก/SCr ที่กรอกไว้: แตะเพศครั้งเดียว · SCr เปลี่ยน → คำนวณใหม่ · CrCl เก่าไม่ตรง → เตือน ---------- */
   let calcSex = "", calcKey = "";
+  const htNow = () => { const v = Number(el.ht.value.trim().replace(",", ".")); return v >= 45 && v <= 220 ? v : null; }; // ใช้คำนวณเท่านั้น ไม่บันทึก
   function renderCalc() {
-    const text = el.values.value, scr = labNow(text, "scr"), age = ageNow(), wt = ptVal("wt");
-    const pair = crclPair({ age, weight: wt, scr });
+    const text = el.values.value, scr = labNow(text, "scr"), age = ageNow(), wt = ptVal("wt"), ht = htNow(), child = age !== null && age < 18;
+    const pair = crclPair({ age, weight: wt, scr, height: ht });
     if (el.crcl.dataset.auto === "calc") { // ค่าที่ระบบคำนวณ → ตามค่าที่กรอกล่าสุดเสมอ
       const v = pair && calcSex ? String(pair[calcSex]) : "";
       if (el.crcl.value !== v) { el.crcl.value = v; if (!v) delete el.crcl.dataset.auto; setTimeout(() => afterPointer(refreshRiskSuggest), 0); }
     }
     const cur = ptVal("crcl") ?? labNow(text, "egfr"), src = el.crcl.dataset.auto;
-    const stale = ptVal("crcl") !== null && pair && src !== "calc" && (src === "history" ? cur < pair.f - 1 || cur > pair.m + 1 : crclMismatch(cur, pair));
+    const stale = ptVal("crcl") !== null && pair && src !== "calc" && (src === "history" ? cur < pair.f - 1 || cur > pair.m + 1 : crclMismatch(cur, pair, wt));
+    const gfr = child ? schwartz({ age, height: ht, scr }) : null, gfrIn = labNow(text, "egfr");
     const adj = albuminAdjusted(text, cur, age);
     const lack = pair || cur !== null || scr === null || (age !== null && age < 18) ? [] : [age === null && "อายุ", wt === null && "น้ำหนัก"].filter(Boolean);
-    const key = JSON.stringify([pair, cur, src, stale, calcSex, adj, lack, scrUnstable, scr]);
+    const key = JSON.stringify([pair, cur, src, stale, calcSex, adj, lack, scrUnstable, scr, child, gfr, gfrIn, ht]);
     if (key === calcKey) return;
     calcKey = key;
-    const btn = (s, t) => `<button type="button" class="calc-sex" data-calc-sex="${s}" aria-pressed="${src === "calc" && calcSex === s}">${t} <b class="tabular-nums">${pair[s]}</b></button>`;
+    const btn = (s, t) => `<button type="button" class="calc-sex" data-calc-sex="${s}" aria-pressed="${src === "calc" && calcSex === s}">${t} <b class="tabular-nums">${pair[s]}</b>${pair.use ? `<small>${pair.use[s].kind} ${Math.round(pair.use[s].kg)} kg</small>` : ""}</button>`;
     const sexes = pair ? `<span class="calc-row">${btn("m", "ชาย")}${btn("f", "หญิง")}<small>mL/min</small></span>` : "";
     const out = [];
     if (stale) out.push(`<p class="calc-line is-warn">⚠️ CrCl <b>${cur}</b> ${src === "history" ? "มาจากบันทึกเดิม" : "ที่กรอก"} ไม่ตรงกับ SCr ${scr} — แตะเพศเพื่อใช้ค่าที่คำนวณใหม่</p>${sexes}`);
     else if (pair && (cur === null || src === "calc")) out.push(`<p class="calc-line">🧮 CrCl จาก SCr ${scr} (Cockcroft–Gault)${src === "calc" ? "" : " — แตะเพศเพื่อใส่ค่า"}</p>${sexes}`);
     else if (lack.length) out.push(`<p class="calc-line">🧮 เติม${lack.join("และ")} แล้วระบบจะคำนวณ CrCl ให้</p>`);
-    if (out.length && pair && scrUnstable) out.push('<p class="calc-line is-warn">⚠️ SCr กำลังเปลี่ยน (อาจเป็น AKI) — CrCl จากสูตรอาจสูงกว่าจริง</p>');
+    if (gfr !== null) out.push(`<p class="calc-line">🧮 eGFR เด็ก <b>${gfr}</b> mL/min/1.73 m² (Bedside Schwartz)${gfrIn === gfr ? " ✓" : ` <button type="button" class="calc-add" data-calc-gfr="${gfr}">＋ ใส่ค่า</button>`}</p>`);
+    else if (child && age >= 1 && scr !== null) out.push('<p class="calc-line">🧮 เติมส่วนสูง แล้วระบบจะคำนวณ eGFR เด็ก (Bedside Schwartz) ให้</p>');
+    if (out.length && (pair || gfr !== null) && scrUnstable) out.push('<p class="calc-line is-warn">⚠️ SCr กำลังเปลี่ยน (อาจเป็น AKI) — ค่าจากสูตรอาจสูงกว่าจริง</p>');
     adj.forEach((a) => out.push(`<p class="calc-line">🧮 ${a.text ? `<b>${escapeHtml(a.text)}</b> <button type="button" class="calc-add" data-calc-add="${escapeHtml(a.text)}">＋ ใส่ค่า</button>` : ""}<small>${escapeHtml(a.note)}</small></p>`));
+    const askHt = (child && age >= 1 && scr !== null) || (!!pair && (stale || cur === null || src === "calc"));
     el.calc.hidden = !out.length;
-    el.calc.innerHTML = out.join("");
+    el.calc.querySelector(".calc-out").innerHTML = out.join("");
+    el.calc.querySelector(".calc-ht").hidden = !askHt;
+    el.calc.querySelector(".calc-ht-note").textContent = child ? "" : "ไม่บังคับ — ใช้ปรับน้ำหนักเมื่อผอม/น้ำหนักเกิน";
   }
   el.calc.addEventListener("click", (e) => {
-    const s = e.target.closest("[data-calc-sex]"), a = e.target.closest("[data-calc-add]");
+    const s = e.target.closest("[data-calc-sex]"), a = e.target.closest("[data-calc-add]"), g = e.target.closest("[data-calc-gfr]");
     if (s) {
       calcSex = s.dataset.calcSex;
-      const pair = crclPair({ age: ageNow(), weight: ptVal("wt"), scr: labNow(el.values.value, "scr") });
+      const pair = crclPair({ age: ageNow(), weight: ptVal("wt"), scr: labNow(el.values.value, "scr"), height: htNow() });
       if (!pair) return;
       el.crcl.value = String(pair[calcSex]);
       el.crcl.dataset.auto = "calc";
@@ -599,6 +607,9 @@ export function createLogForm(root, opts = {}) {
       el.values.dispatchEvent(new Event("input", { bubbles: true })); // อัปเดตกล่องที่เกี่ยวข้อง + ฉบับร่าง
       refreshRiskSuggest();
       el.calc.querySelector(`[data-calc-sex="${calcSex}"]`)?.focus({ preventScroll: true });
+    } else if (g) {
+      const next = setLab(el.values.value, "egfr", g.dataset.calcGfr);
+      if (next.length <= 300) { el.values.value = next; el.values.dispatchEvent(new Event("input", { bubbles: true })); }
     } else if (a) {
       const next = [el.values.value.trim(), a.dataset.calcAdd].filter(Boolean).join(", ");
       if (next.length <= 300) { el.values.value = next; el.values.dispatchEvent(new Event("input", { bubbles: true })); }
@@ -612,10 +623,16 @@ export function createLogForm(root, opts = {}) {
     const crcl = ptVal("crcl") ?? (m ? Number(m[1]) : null);
     const rows = renalDoseFor(drugList(), crcl);
     const wt = ptVal("wt");
-    const key = JSON.stringify([crcl, wt, rows]);
+    const child = ageNow() !== null && ageNow() < 18;
+    const key = JSON.stringify([crcl, wt, rows, child]);
     if (key === renalKey) return;
     renalKey = key;
     el.renal.hidden = !rows.length;
+    if (rows.length && child) { // ตารางเป็นขนาดผู้ใหญ่ — ไม่แสดงตัวเลขให้เด็ก
+      el.renal.innerHTML = `<p class="renal-title">🫘 ยาที่ต้องปรับตามการทำงานของไต <span class="tabular-nums">(${escapeHtml(String(crcl))} mL/min)</span></p>
+      <p>${rows.map((r) => `<b>${escapeHtml(r.name)}</b>`).join(" · ")}</p><p class="renal-warn">👶 ผู้ป่วยเด็ก: ตารางในแอปเป็นขนาดผู้ใหญ่จึงไม่แสดง — คำนวณ mg/kg จากแหล่งอ้างอิงยาเด็ก</p>`;
+      return;
+    }
     el.renal.innerHTML = rows.length ? `<p class="renal-title">🫘 ขนาดยาตามการทำงานของไต <span class="tabular-nums">(CrCl ${escapeHtml(String(crcl))} mL/min)</span></p>
       <ul class="renal-list">${rows.map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.basis !== "CrCl" ? ` <small>(ตาม ${escapeHtml(r.basis)})</small>` : ""}: ${escapeHtml(r.text)}${perKgHint(r.text, wt) ? `<br><span class="renal-kg">🧮 นน. ${escapeHtml(String(wt))} kg: ${escapeHtml(perKgHint(r.text, wt))}</span>` : ""}<br><small class="text-slate-500">ขนาดปกติ ${escapeHtml(r.usual)}${r.note ? ` · ${escapeHtml(r.note)}` : ""}</small></li>`).join("")}</ul>
       <p class="renal-warn">⚠️ ${escapeHtml(RENAL_DOSE_DISCLAIMER)}</p>` : "";
@@ -631,7 +648,7 @@ export function createLogForm(root, opts = {}) {
     const groups = drugKnowledgeFor(drugList(), {
       hepatic: model.riskTags.has(RISK.HEPATIC) || lftNow() > 120, preg: model.riskTags.has(RISK.PREG),
       geri: model.riskTags.has(RISK.GERI) || (age !== null && age >= 65), ng: model.riskTags.has(RISK.NG), masterDrugs: state.masterData?.drugs,
-      age, g6pd: hasG6pd(`${el.values.value} ${el.note.value} ${ruleText()}`),
+      age, weight: ptVal("wt"), g6pd: hasG6pd(`${el.values.value} ${el.note.value} ${ruleText()}`),
     });
     const key = JSON.stringify(groups);
     if (key === kbKey) return;
@@ -1846,7 +1863,7 @@ export function createLogForm(root, opts = {}) {
       ...(keepContext ? { patientAge: ptVal("age"), patientWeight: ptVal("wt"), crcl: ptVal("crcl") } : {}) };
     rulesAck.clear(); rulesOpen = false;
     setValues(keep);
-    if (!keepContext) { calcSex = ""; renderCalc(); }
+    if (!keepContext) { calcSex = ""; el.ht.value = ""; renderCalc(); }
     if (!keepContext) el.anBanner.innerHTML = "";
     [el.date, el.an, el.ward, el.pharm, el.drug, el.drp, el.int].forEach(clearInvalid);
   }
@@ -2050,7 +2067,7 @@ export function createLogForm(root, opts = {}) {
       // ขนาดที่เสนอใน P ("ลดเป็น 1 g q12h") ไม่ตรงกับขนาดในตารางอ้างอิง → เตือนให้ตรวจ (เทียบช่วงขนาด + ความถี่ เฉพาะเมื่อตารางระบุตัวเลขขนาด)
       const rec = recommendedDose(s.plan || "");
       const wtRec = n.weight ?? ptVal("wt");
-      r.renalMismatch = r.renalRef.filter((x) => doseFits(rec, x.text, wtRec) === false).map((x) => ({ ...x, rec }));
+      r.renalMismatch = (r.age ?? ageNow() ?? 99) < 18 ? [] : r.renalRef.filter((x) => doseFits(rec, x.text, wtRec) === false).map((x) => ({ ...x, rec }));
       r.note = noteFromEntry([s.assessment, s.plan].filter(Boolean).join(" "), r);
       r.src = sourcesOf(r, s, pa, s.plan ? P(s.plan) : null);
       return r;
@@ -2906,7 +2923,7 @@ function nextStep() {
 /** ส่วนของฟอร์มที่ควรไปแก้ ตามผลตรวจความสอดคล้อง */
 function issueNode(f, x) {
   if (x.at === "detail" && x.detail) return f.drpDet?.querySelector(`[data-dk="${x.detail[0]}"][data-df="${x.detail[1]}"]`) || f.drpDet?.querySelector(`[data-detail="${x.detail[0]}"]`) || f.drp;
-  return { drp: f.drp, int: f.int, risk: f.risk, values: f.values, crcl: f.crcl }[x.at] || f.drp;
+  return { drp: f.drp, int: f.int, risk: f.risk, values: f.values, crcl: f.crcl, wt: f.wt }[x.at] || f.drp;
 }
 function sanityWarnings(v, { fm = form, history = true } = {}) {
   const f = fm.el;

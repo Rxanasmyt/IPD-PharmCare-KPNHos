@@ -2550,7 +2550,14 @@ export function createLogForm(root, opts = {}) {
         if (unstated().outcome && model.outcomeStatus) miss.push(`ผลตอบรับ “${outcomeMeta(model.outcomeStatus).th ?? model.outcomeStatus}”`);
         if (unstated().severity && model.severityLevel) miss.push(`ความรุนแรงระดับ ${model.severityLevel}`);
       }
-      const note = miss.length ? `<span>ℹ️ อ่านไม่พบใน SOAP: ${escapeHtml(miss.join(" และ "))} — เป็นค่าเริ่มต้นของฟอร์ม จะบันทึกตามนี้ แต่<b>ยังไม่ใส่ในข้อความ HOSxP</b> จนกว่าจะพิมพ์ใน P เลือกในฟอร์ม หรือกดยืนยัน</span><button type="button" class="snippet-chip" data-def-ok>✓ ถูกต้อง</button>` : "";
+      // เขียน A แล้วแต่อ่านชื่อยา/DRP ไม่พบ → บอกให้เลือกเอง (ไม่ปล่อยให้ว่างเงียบ ๆ)
+      const lost = [], a = s.assessment ?? "";
+      if (lastParse && a.trim().length >= 8 && !/ไม่(?:มี|พบ)\s*(?:ปัญหา|drps?\b|drug.related)|(?<!ไม่)เหมาะสม(?:แล้ว|ดี)?|med\s*-?\s*rec|ทบทวนยาเดิม|จำหน่าย|discharge/i.test(a)) {
+        if (!lastParse.drugs.length && !drugList().length) lost.push("ชื่อยา (ถ้าไม่มีในบัญชียา รพ. ให้พิมพ์เองในช่องชื่อยา)");
+        if (!lastParse.drpKeys.length && !model.drpCategories.size) lost.push("ปัญหา DRP");
+      }
+      const lostHtml = lost.length ? `<span data-soap-lost>⚠️ <b>อ่านไม่พบจาก A:</b> ${escapeHtml(lost.join(" และ "))} — กรุณาเลือกเองในฟอร์ม</span>` : "";
+      const note = lostHtml + (miss.length ? `<span>ℹ️ อ่านไม่พบใน SOAP: ${escapeHtml(miss.join(" และ "))} — เป็นค่าเริ่มต้นของฟอร์ม จะบันทึกตามนี้ แต่<b>ยังไม่ใส่ในข้อความ HOSxP</b> จนกว่าจะพิมพ์ใน P เลือกในฟอร์ม หรือกดยืนยัน</span><button type="button" class="snippet-chip" data-def-ok>✓ ถูกต้อง</button>` : "");
       if (defEl.dataset.html !== note) { defEl.innerHTML = note; defEl.dataset.html = note; }
       defEl.hidden = !note;
     }

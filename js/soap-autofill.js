@@ -17,15 +17,27 @@ const DOSE_SRC = `\\d+(?:,\\d{3})*(?:\\.\\d+)?(?:\\s*-\\s*\\d+(?:\\.\\d+)?)?\\s*
 const DOSE_RE = new RegExp(`(?<![\\d.])${DOSE_SRC}`, "gi");
 const doses = (t) => (String(t ?? "").match(DOSE_RE) ?? []).map((x) => x.replace(/\s+/g, " ").trim());
 /** คำที่บอกว่าจบส่วนขนาดยาแล้ว (แผน/ผลตอบรับ) */
-const DOSE_END = "(?=\\s+(?:แพทย์|หมอ|และ|หรือ|เนื่องจาก|เพราะ|ติดตาม|รอ|เจาะ|ส่ง|ตรวจ|แจ้ง|พร้อม|ให้|งด|หยุด|นัด|ประเมิน|then|md|dr|physician|accepted|agreed)|[,;\\n]|$)";
+const DOSE_END = "(?=\\s+(?:[ก-๙]{0,12}แพทย์|หมอ|และ|หรือ|เนื่องจาก|เพราะ|ติดตาม|รอ|เจาะ|ส่ง|ตรวจ|แจ้ง|พร้อม|ให้|งด|หยุด|นัด|ประเมิน|then|md|dr|physician|accepted|agreed)|[,;\\n]|$)";
 const DOSE_TO = new RegExp(`(?:ลด|เพิ่ม|ปรับ)\\s*(?:ขนาด)?\\s*(?:ยา)?(?:\\s*[a-z][\\w\\-/.]*){0,3}?\\s*(?:ลง|ขึ้น)?\\s*(?:(?:จาก)?\\s*${DOSE_SRC}\\s*)?(?:เป็น|เหลือ)\\s*([^,;\\n]+?)${DOSE_END}`, "i");
 const DOSE_ARROW = new RegExp(`(?:→|->)\\s*([^,;\\n]+?)${DOSE_END}`, "i");
 const DOSE_DIRECT = new RegExp(`(?:(?:ลด|ปรับ|เพิ่ม)(?:ขนาด|dose)?(?:ยา)?|เสนอ|แนะนำ|suggest\\w*|recommend\\w*|(?:reduc|decreas|increas|adjust)\\w*(?:\\s+(?:the\\s+)?dose)?(?:\\s+to)?)\\s*(${DOSE_SRC})`, "i");
 
 /** ข้อเสนอขนาดยาใหม่: "ลดเป็น 2 mg", "ลดขนาดจาก 5 mg เป็น 3 mg od", "→ 2 mg", "Suggest 0.125 mg OD" */
-export function recommendedDose(plan) {
-  const m = DOSE_TO.exec(plan) || DOSE_ARROW.exec(plan) || DOSE_DIRECT.exec(plan);
-  return m ? clip(m[1], 120) : "";
+const DOSE_LOAD = new RegExp(`(load(?:ing)?\\s*(?:dose\\s*)?\\d[^,;\\n]*?)${DOSE_END}`, "i");
+/** @param {(t:string)=>{name:string,start:number,end:number}[]} [mentions] ใช้อ่าน "เสนอ cefazolin 3 g" (เฉพาะยาของเคส) */
+export function recommendedDose(plan, mentions = null, drug = "") {
+  const m = DOSE_TO.exec(plan) || DOSE_ARROW.exec(plan) || DOSE_LOAD.exec(plan) || DOSE_DIRECT.exec(plan);
+  if (m) return clip(m[1], 120);
+  if (!mentions || !drug) return "";
+  const t = String(plan ?? ""), h = mentions(t).find((x) => sameDrug(x.name, drug) && /(?:เสนอ|แนะนำ|suggest\w*|recommend\w*)(?:แพทย์|หมอ)?\s*(?:ให้|ใช้)?\s*(?:ยา)?\s*$/i.test(t.slice(0, x.start)));
+  const d = h && new RegExp(`^\\s*(${DOSE_SRC})`, "i").exec(t.slice(h.end));
+  return d ? clip(d[1], 120) : "";
+}
+/** ข้อเสนอแนะใน P โดยไม่รวมคำตอบของแพทย์ ("เสนอหยุดยา แพทย์เห็นด้วย" → "เสนอหยุดยา") — คำตอบอยู่ในช่องผลการตอบรับแล้ว */
+const REPLY = /(?<!(?:ขอให้|ขอ|เสนอ|แนะนำ|แจ้ง|ปรึกษา|รอ|ให้|โทร|ถ้า|หาก|กับ|ต่อ|หา)\s*)(?:^|(?<=[\s,;]))[ก-๙]{0,12}(?:แพทย์|หมอ)(?:ยัง|ขอ|ไม่|เห็น|ยอมรับ|ตกลง|รับทราบ|สั่ง|ปรับ|เปลี่ยน|หยุด|งด|ลด|เพิ่ม|เริ่ม|ให้|ส่ง|ปฏิเสธ|อนุ|ยืนยัน|แก้|ทำ|โอเค|\s*off|\s*ok|\s+(?=ยัง|ขอ|ไม่|เห็น|ยอมรับ|ตกลง|รับทราบ|สั่ง|ปรับ|เปลี่ยน|หยุด|งด|ลด|เพิ่ม|เริ่ม|ให้|ส่ง|ปฏิเสธ|อนุ|ยืนยัน|แก้|ทำ|โอเค))(?:(?!(?<=\s)(?:แจ้ง|ติดตาม|นัด|แนะนำ|เจาะ|ตรวจ))[^,;\n])*/gi;
+export function adviceOf(plan) {
+  const t = String(plan ?? ""), x = t.replace(REPLY, " ").replace(/\s*([,;])\s*(?=[,;]|$)/g, "").replace(/^[\s,;]+|[\s,;]+$/g, "");
+  return clip(x || t, 200);
 }
 /** ข้อความชื่อยาใหม่ใน P: "เปลี่ยน X เป็น Y" → Y · "เปลี่ยนเป็น Y" · "ใช้ Y แทน" */
 export function switchTarget(plan) {
@@ -42,7 +54,7 @@ function pickOptions(text, table) {
   return table.filter(([, re]) => re.test(t)).map(([opt]) => opt);
 }
 
-const ADR_SYMPTOMS = /(?:ข้อเท้า|ขา|เท้า)\s*บวม|บวมที่\S+|ผื่น\S*|คัน|ลมพิษ|ปากบวม|ตาบวม|หน้าบวม|หายใจ(ลำบาก|ไม่สะดวก|หอบ)|แน่นหน้าอก|ความดันต่ำ|ช็อก|เลือดออก\S*|จ้ำเลือด|น้ำตาลต่ำ|ใจสั่น|คลื่นไส้|อาเจียน|ท้องเสีย|ปวดท้อง|มึนงง|เวียนศีรษะ|ง่วงซึม|สับสน|ซึมลง|ตัวเหลือง|ตาเหลือง|ไอแห้ง|บวม|ไข้|angioedema|urticaria|mp rash|maculopapular rash|\brash\b|\bsjs\b|\bten\b|dress|anaphyla\w*|hypoglyc\w*|qt prolong\w*|bleed\w*/gi;
+const ADR_SYMPTOMS = /(?:hypo|hyper)(?:kal|natr|magnes|calc)(?:a?emia)|ตับอักเสบ|ปัสสาวะ(?:คั่ง|ไม่ออก|ลำบาก)|คอบิด|ลิ้นแข็ง|(?:acute )?dystonia|(?:ข้อเท้า|ขา|เท้า)\s*บวม|บวมที่\S+|ผื่น\S*|คัน|ลมพิษ|ปากบวม|ตาบวม|หน้าบวม|หายใจ(ลำบาก|ไม่สะดวก|หอบ)|แน่นหน้าอก|ความดันต่ำ|ช็อก|เลือดออก\S*|จ้ำเลือด|น้ำตาลต่ำ|ใจสั่น|คลื่นไส้|อาเจียน|ท้องเสีย|ปวดท้อง|มึนงง|เวียนศีรษะ|ง่วงซึม|สับสน|ซึมลง|ตัวเหลือง|ตาเหลือง|ไอแห้ง|บวม|ไข้|angioedema|urticaria|mp rash|maculopapular rash|\brash\b|\bsjs\b|\bten\b|dress|anaphyla\w*|hypoglyc\w*|qt prolong\w*|bleed\w*/gi;
 
 /**
  * ตอบ Naranjo บางข้อจากข้อความ SOAP (ข้อที่ข้อความไม่บอก = "" ให้เภสัชกรตอบเอง)
@@ -148,7 +160,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
 
   /* ขนาดยาสูง/ต่ำ */
   for (const key of ["OVERDOSE", "SUBDOSE"]) {
-    const rec = recommendedDose(P);
+    const rec = recommendedDose(P, mentions, drug);
     const was = /จาก\s*([^,;\n]+?)\s*(?:เป็น|เหลือ|→|->)/.exec(P);
     const same = (a, b) => lower(a).replace(/\s+/g, "") === lower(b).replace(/\s+/g, "");
     const ordered = [O, A, S, was?.[1] ?? ""].map((t) => doseOf(t)).find((d) => d && !same(d, rec)) ?? "";
@@ -159,7 +171,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
     set(key, "causes", pickOptions(A, [
       ["ไม่ได้ปรับตามการทำงานของไต", renalCause(key) ? /./ : /$^/],
       ["ไม่ได้ปรับตามการทำงานของตับ", hepCause ? /./ : /$^/],
-      ["ไม่เหมาะกับน้ำหนัก/อายุ", /น้ำหนัก|mg\/kg|อายุ|ผู้สูงอายุ|เด็ก/],
+      ["ไม่เหมาะกับน้ำหนัก/อายุ", /น้ำหนัก|หนัก\s*\d|mg\/kg|อายุ|ผู้สูงอายุ|เด็ก/],
       ["ระดับยาในเลือดไม่อยู่ในช่วงเป้าหมาย", /trough|level|ระดับยา|\binr\b/],
       ["คำนวณ/คัดลอกคำสั่งผิด", /คำนวณผิด|คัดลอกผิด|สั่งผิด|transcri/],
     ]));
@@ -170,7 +182,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
     const lvl = /contraindicat|ห้ามใช้ร่วม/.test(low) ? "Contraindicated" : /\bmajor\b|รุนแรงมาก/.test(low) ? "Major" : /\bmoderate\b|ปานกลาง/.test(low) ? "Moderate" : /\bminor\b|เล็กน้อย/.test(low) ? "Minor" : "";
     set("DDI", "level", lvl);
     const why = /(ทำให้[^,;\n]{3,}|(?:ลด|รบกวน)การดูดซึม\S*|เสี่ยง[^,;\n]{3,})/.exec(A);
-    const eff = why ? [0, why[1].replace(/\s*(?:ความรุนแรง\S*(?:\s*(?:ระดับ)?\s*\d)?|(?:ระดับ)?ปานกลาง|major|moderate|minor|แพทย์.*)\s*$/i, "")] : /((?:เพิ่ม|ลด)(?:ระดับ|ฤทธิ์)?(?:ยา)?\s*\S+(?:\s+(?:เสี่ยง|ทำให้)\S*)?|เสี่ยง(?:ต่อ)?(?:การ)?\S+|qt prolong\S*|serotonin syndrome|bleeding risk|hyperkal\S*)/i.exec(A || all);
+    const eff = why ? [0, why[1].replace(/\s*(?:ความรุนแรง\S*(?:\s*(?:ระดับ)?\s*\d)?|(?:ระดับ)?ปานกลาง|major|moderate|minor|แพทย์.*|ยังไม่ได้.*)\s*$/i, "")] : /((?:เพิ่ม|ลด)(?:ระดับ|ฤทธิ์)?(?:ยา)?\s*\S+(?:\s+(?:เสี่ยง|ทำให้)\S*)?|เสี่ยง(?:ต่อ)?(?:การ)?\S+|qt prolong\S*|serotonin syndrome|โพแทสเซียมสูง|inr\s*(?:สูง|เพิ่ม)(?:ขึ้น)?|bleeding risk|hyperkal\S*)/i.exec(A || all);
     if (eff) set("DDI", "effect", clip(eff[1], 200));
     const mg = [];
     if (ints.has("STOP") || ints.has("SWITCH")) mg.push("หยุด/เปลี่ยนยา");
@@ -182,18 +194,23 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
 
   /* ADR / แพ้ยา */
   {
-    set("ADR", "kind", /แพ้|allerg|ผื่น|ลมพิษ|urticaria|angioedema|anaphyla|\bsjs\b|\bten\b/.test(low) ? "แพ้ยา (Allergy)" : (/adr|ผลข้างเคียง|side ?effect|อาการไม่พึงประสงค์|hypoglyc|น้ำตาลต่ำ|เลือดออก|bleed/.test(low) ? "อาการไม่พึงประสงค์ (ADR)" : ""));
+    // "ปฏิเสธการแพ้ยา / ไม่มีผื่น" ไม่ใช่การแพ้ยาครั้งนี้
+    const neg = low.replace(/(?:ปฏิเสธ|ไม่มี|ไม่เคย|ไม่พบ)\s*(?:ประวัติ)?\s*(?:การ)?\s*(?:แพ้|ผื่น|ลมพิษ)\S*|\bnkda\b|no known (?:drug )?allerg\w*/g, " ");
+    set("ADR", "kind", /แพ้|allerg|ผื่น|ลมพิษ|urticaria|angioedema|anaphyla|\bsjs\b|\bten\b/.test(neg) ? "แพ้ยา (Allergy)" : (r.drpKeys?.includes("ADR") || /adr|ผลข้างเคียง|side ?effect|อาการไม่พึงประสงค์|hypoglyc|น้ำตาลต่ำ|เลือดออก|bleed/.test(low) ? "อาการไม่พึงประสงค์ (ADR)" : ""));
     // อาการที่ปฏิเสธ ("ไม่มีไข้ ไม่หอบ") ไม่นับ · ไข้/บวม/ปวดท้องใน S/O อาจเป็นโรคเดิม ใช้เฉพาะที่ประเมินไว้ใน A
     const noNeg = (t) => t.replace(/(?:ไม่มี|ไม่พบ|ปฏิเสธ|ไม่)\s*(?:อาการ)?\s*(?:ผื่น|คัน|ลมพิษ|ปากบวม|ตาบวม|หน้าบวม|หายใจ|หอบ|แน่นหน้าอก|เลือดออก|คลื่นไส้|อาเจียน|ท้องเสีย|ปวดท้อง|บวม|ไข้|เวียนศีรษะ|ใจสั่น)\S*/g, " ");
-    const sym = [...new Set([...(noNeg([S, O].join(" ")).match(ADR_SYMPTOMS) ?? []).filter((x) => !/^(?:ไข้|บวม|ปวดท้อง)$/.test(x.trim())), ...(noNeg(A).match(ADR_SYMPTOMS) ?? [])].map((x) => x.trim().replace(/(?<=\S{3})ขึ้น$/, "")).filter((x) => !/(?:ยุบ|จางลง|ดีขึ้น|หายแล้ว)/.test(x)))]
+    const sym = [...new Set([...(noNeg([S, O].join(" ")).match(ADR_SYMPTOMS) ?? []).filter((x) => !/^(?:ไข้|บวม|ปวดท้อง|ตับอักเสบ|ปัสสาวะ.*|(?:hypo|hyper).*emia)$/i.test(x.trim())), ...(noNeg(A).match(ADR_SYMPTOMS) ?? [])].map((x) => x.trim().replace(/(?<=\S{3})ขึ้น$/, "")).filter((x) => !/(?:ยุบ|จางลง|ดีขึ้น|หายแล้ว)/.test(x)))]
       .filter((x, i, a) => !a.some((y, k) => k !== i && y !== x && y.includes(x)) && !(/^บวมที่/.test(x) && a.some((y) => /.+บวม$/.test(y))));
     set("ADR", "reaction", clip(sym.join(", "), 200));
     const on = /(\d+\s*(?:นาที|ชม\.?|ชั่วโมง|วัน|สัปดาห์|เดือน|min|hr?s?|days?))\s*(?:หลัง|after)/i.exec(all) || /หลัง(?:จาก)?(?:ได้รับ|ได้|ให้|กิน|ฉีด|เริ่ม|ใช้)?\s*(?:ยา)?(?:ไป)?\s*(?:[a-z][\w/-]*\s*){0,3}(?:\d+(?:\.\d+)?\s*m?c?g\s*)?(?:ไป|มา|แล้ว)?\s*(\d+\s*(?:นาที|ชม\.?|ชั่วโมง|วัน|สัปดาห์|เดือน))/i.exec(all);
     if (on) set("ADR", "onset", clip(on[1], 60));
     set("ADR", "seriousness", /\bsjs\b|\bten\b|anaphyla|\bdress\b|\bserious\b|(?<!ไม่)รุนแรง(?!น้อย)|หายใจลำบาก|ช็อก|shock|ความดันต่ำ/.test(low.replace(/ไม่รุนแรง\S*|ความรุนแรง\s*(?:(?:ระดับ)?\s*[:=]?\s*\d)?|severity\s*\S*/g, " ")) ? "รุนแรง (Serious)" : /ปานกลาง|moderate/.test(low) ? "ปานกลาง" : /เล็กน้อย|ไม่รุนแรง|\bmild\b/.test(low) ? "ไม่รุนแรง" : "");
-    set("ADR", "actions", pickOptions([A, P].join(" "), [
+    // "เสนอหยุด CPM" = หยุดยาที่สงสัย ไม่ใช่ให้ CPM รักษาอาการ → ไม่นับชื่อยาของเคส
+    const noCase = (t) => mentions(t).filter((x) => drug && sameDrug(x.name, drug)).sort((a, b) => b.start - a.start).reduce((x, h) => `${x.slice(0, h.start)} ${x.slice(h.end)}`, t);
+    const act = `${noCase(A)} ${noCase(P)}`;
+    set("ADR", "actions", pickOptions(act, [
       ["หยุดยาที่สงสัย", /หยุดยา|หยุด|งดยา|\bstop\b|\bhold\b|\boff\b|discontinu/],
-      ["ให้ยารักษาอาการ", /ให้ยา(แก้แพ้|รักษา|ลดอาการ)|antihistamine|\bcpm\b|chlorphen|hydrocortisone|dexa|prednisolone|adrenaline|epinephrine|cetirizine|loratadine|50\s*%\s*(?:glucose|dextrose)|glucose|vitamin k|calcium gluconate|naloxone|flumazenil|protamine/],
+      ["ให้ยารักษาอาการ", /ให้ยา(แก้แพ้|รักษา|ลดอาการ)|antihistamine|\bcpm\b|chlorphen|hydrocortisone|dexa|prednisolone|adrenaline|epinephrine|cetirizine|loratadine|50\s*%\s*(?:glucose|dextrose)|glucose|vitamin k|calcium gluconate|benztropine|diphenhydramine|naloxone|flumazenil|protamine/],
       ["ออกบัตรแพ้ยา", /บัตรแพ้ยา|allergy card/],
       ["บันทึกประวัติแพ้ยาในระบบ รพ.", /บันทึก(ประวัติ)?(การ)?แพ้ยา|ลงระบบ|ใน hosxp|ประวัติแพ้ยาในระบบ/],
       ["รายงาน ADR (HPVC)", /hpvc|รายงาน ?adr|ส่งรายงาน/],
@@ -206,28 +223,28 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
   /* ลืมสั่ง / ซ้ำซ้อน */
   set("OMISSION", "kind", /ซ้ำ|duplicat/.test(low) ? "สั่งยาซ้ำซ้อน (Duplication)" : /ลืม|omission|ไม่ได้สั่ง|ขาดยาเดิม|ยาเดิม|ไม่ได้ (continue|cont)/.test(low) ? "ลืมสั่งยาเดิม (Omission)" : "");
   set("OMISSION", "relatedDrug", clip((r.drugs ?? []).join(", "), 200));
-  set("OMISSION", "recommended", clip(P, 200));
+  set("OMISSION", "recommended", adviceOf(P));
 
   /* วิถีให้ยา / รูปแบบ / ระยะเวลา */
   set("ROUTE", "issues", pickOptions(all, [
     ["วิถีการให้ยา", /วิถี|route|ทาง(ปาก|หลอดเลือด|กล้าม)/],
     ["รูปแบบยา", /รูปแบบ(ยา)?|dosage form/],
     ["ความถี่/เวลาให้ยา", /ความถี่|เวลาให้ยา|frequency|ก่อนอาหาร|หลังอาหาร/],
-    ["ระยะเวลาการให้ยา", /ระยะเวลา|duration|นานเกิน|วันที่ \d+|day \d+|ครบ \d+ วัน/],
-    ["เปลี่ยน IV → PO", /iv ?(→|->|to|เป็น) ?po|ฉีดเป็น(ยา)?กิน/],
+    ["ระยะเวลาการให้ยา", ints.has("IVPO") ? /ระยะเวลา|duration|นานเกิน/ : /ระยะเวลา|duration|นานเกิน|วันที่ \d+|day \d+|ครบ \d+ วัน/],
+    ["เปลี่ยน IV → PO", ints.has("IVPO") ? /./ : /iv ?(→|->|to|เป็น) ?po|ฉีดเป็น(ยา)?กิน/],
     ["วิธีผสม/อัตราเร็วการให้ยา", /ผสม|อัตราเร็ว|dilut|push|infus|drip/],
     ["บดยา/ให้ทางสายยาง (NG)", /บด|สายยาง|\bng\b|tube/],
   ]));
   set("ROUTE", "current", clip(A, 200));
-  set("ROUTE", "recommended", clip(P, 200));
+  set("ROUTE", "recommended", adviceOf(P));
 
   /* ข้อบ่งใช้ */
   set("INDICATION", "kind", /ไม่มีข้อบ่งใช้|no indication|ไม่มี indication|ไม่จำเป็น|unnecessary/.test(low) ? "ยาไม่มีข้อบ่งใช้ (No indication)" : /ขาดยา|untreated|ไม่ได้รับยา|ควรได้รับ|ควรเริ่ม|ยังไม่ได้รับ/.test(low) ? "ขาดยาที่จำเป็น (Untreated)" : "");
   {
-    const cond = /(?:ป้องกัน|รักษา|ข้อบ่งใช้|indication|ภาวะ)\s*([^,;\n]{2,60})/i.exec(A);
+    const cond = /(?:ป้องกัน|รักษา|(?<!ไม่มี\s*)ข้อบ่งใช้|indication|ภาวะ)\s*([^,;\n]{2,60})/i.exec(A);
     if (cond) set("INDICATION", "condition", clip(cond[0], 200));
   }
-  set("INDICATION", "recommended", clip(P, 200));
+  set("INDICATION", "recommended", adviceOf(P));
 
   /* เลือกยาไม่เหมาะสม */
   set("SELECTION", "reasons", pickOptions(all, [
@@ -257,7 +274,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
     ["ผลเพาะเชื้อ", /culture|เพาะเชื้อ|h\/c|u\/c|s\/c/],
     ["สัญญาณชีพ/อาการทางคลินิก", /\bbp\b|\bhr\b|\bpr\b|\bbt\b|\brr\b|spo2|สัญญาณชีพ|v\/s|vital/],
   ]));
-  set("MONITOR", "detail", clip(P, 200));
+  set("MONITOR", "detail", adviceOf(P));
   set("MONITOR", "result", monitorResult(all, P));
 
   /* การใช้ยาของผู้ป่วย */
@@ -284,7 +301,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
   set("MEDERROR", "types", pickOptions(`${all} \n ${plain(all)}`, [
     ["ผิดผู้ป่วย", /ผิดคน|ผิดผู้ป่วย|wrong patient/],
     ["ผิดชนิดยา", /ผิดชนิด|ผิดตัว|wrong drug|\blasa\b|ยา ผิดเป็น ยา|จ่าย ยา แทน ยา|ให้ ยา แทน ยา/],
-    ["ผิดขนาด/ความแรง", /ผิดขนาด|ผิดความแรง|wrong dose|ผิด[^,;\n]*\d\s*(?:mg|g|mcg|units?|ml|ยูนิต)\s*(?:เป็น|แทน)\s*\d/],
+    ["ผิดขนาด/ความแรง", /ผิดขนาด|ผิดความแรง|wrong dose|ผิด[^,;\n]*\d\s*(?:mg|g|mcg|units?|ml|ยูนิต)\s*(?:เป็น|แทน)\s*\d|\d\s*(?:mg|g|mcg|units?|ml|ยูนิต)\s*แทน(?:ที่)?(?:จะ)?(?:เป็น)?\s*\d/],
     ["ผิดวิถีทาง", /ผิดวิถี|ผิดทาง|wrong route/],
     ["ผิดเวลา/ความถี่", /ผิดเวลา|ผิดความถี่|(?:เร็ว|ช้า)กว่าเวลา/],
     ["ผิดรูปแบบยา", /ผิดรูปแบบ/],

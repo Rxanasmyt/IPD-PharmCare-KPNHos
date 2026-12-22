@@ -48,6 +48,9 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
   // ยาที่เสนอให้ใช้แทน/เริ่มเพิ่ม ("เปลี่ยนเป็น X", "switch to X", "เริ่ม X") ไม่ใช่ยาของเคส — ไปอยู่ในรายละเอียด (ยาที่แนะนำ) แทน
   const sw = switchTarget(s.plan);
   const alt = new Set(P([sw, startTarget(s.plan)].filter(Boolean).join(" , ")).drugs);
+  // "ไอจากยา ACEI → เปลี่ยนเป็น losartan" (A ไม่ได้พิมพ์ชื่อยา): ยาของเคส = ยาเดิมใน S/O ไม่ใช่ยาที่เปลี่ยนไปใช้
+  const swd = new Set(sw ? P(sw).drugs : []);
+  if (r.drugs.length && r.drugs.every((d) => swd.has(d))) { const old = P(join(["subjective", "objective"])).drugs.filter((d) => !swd.has(d)); if (old.length) { r.drugs = old; ddiDrugs = old.slice(); } }
   if (alt.size && r.drugs.length > 1) {
     const before = new Set(P(join(["subjective", "objective", "assessment"])).drugs);
     const keep = r.drugs.filter((d) => !alt.has(d) || (pa?.drugs.includes(d) && !sw));
@@ -77,6 +80,11 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
   if (r.ddi.length && s.assessment && !r.drpKeys.length) r.drpKeys = ["DDI"];
   // การจัดการ/ผลตอบรับ = P · ยังไม่มี P ใช้ A เฉพาะเมื่อพูดถึงแพทย์/พยาบาล ("ผู้ป่วยปฏิเสธการแพ้ยา" ใน S ไม่ใช่ Rejected)
   if (rp) r.intKeys = rp.intKeys;
+  // "เสนอ cefazolin 3 g" = ยาเดิมของเคส → ปรับขนาด · "เสนอ KCl elixir 30 ml" = ยาใหม่ → เริ่มยา
+  if (rp && !r.intKeys.some((k) => ["DOSE_ADJ", "START", "SWITCH", "IVPO"].includes(k))) {
+    const h = drugMentions(str(s.plan), drugs, routeText).find((x) => /(?:เสนอ|แนะนำ)(?:แพทย์|หมอ)?\s*(?:ให้|ใช้)?\s*(?:ยา)?\s*$/.test(s.plan.slice(0, x.start)) && /^[^,;\n]{0,24}?\d/.test(s.plan.slice(x.end)));
+    if (h) { const k = r.drugs.some((d) => sameDrug(d, h.name)) ? "DOSE_ADJ" : "START"; r.intKeys.push(k); rp.ev[`int:${k}`] = s.plan.slice(h.start, h.end); }
+  }
   if (/med\s*-?\s*rec|medication reconciliation|ทบทวนยาเดิม/i.test(str(s.assessment)) && !r.intKeys.includes("MEDREC")) { r.intKeys.push("MEDREC"); if (rp) rp.ev["int:MEDREC"] = /med\s*-?\s*rec|medication reconciliation|ทบทวนยาเดิม/i.exec(s.assessment)[0]; }
   if (/naranjo/i.test(str(s.assessment)) && !r.intKeys.includes("NARANJO")) { r.intKeys.push("NARANJO"); if (rp) rp.ev["int:NARANJO"] = "Naranjo"; } // ประเมิน Naranjo เขียนไว้ใน A
   // "เปลี่ยนเป็น metronidazole 400 mg po" ขณะยาเดิมเป็น IV ตัวเดียวกัน = เปลี่ยน IV → PO ไม่ใช่เปลี่ยนตัวยา
@@ -89,6 +97,11 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
   r.outcomeStatus = rp?.outcomeStatus || (/แพทย์|หมอ|พยาบาล|\b(?:md|dr|physician|nurse)\b/i.test(str(s.assessment)) ? pa?.outcomeStatus : "") || (!pa && !rp && /แพทย์|หมอ/.test(join(["subjective", "objective"])) ? r.outcomeStatus : "") || "";
   // แจ้งว่ายาเดิมไม่ได้สั่ง แล้ว "แพทย์ให้งดไว้ก่อน" = ไม่ได้สั่งยาตามที่แจ้ง → ไม่เดาผล ให้เภสัชกรเลือกเอง
   if (r.outcomeStatus === "Accepted" && /^(?:แพทย์|หมอ)\s*ให้\s*(?:หยุด|งด|พัก)/.test(rp?.ev["out:Accepted"] ?? "") && r.drpKeys.some((k) => k === "OMISSION" || k === "INDICATION") && !r.drpKeys.some((k) => k === "ADR" || k === "DDI")) r.outcomeStatus = "";
+  // เสนอหยุดยา แต่แพทย์ "ปรับลดเป็น prn แทน" = ทำบางส่วน
+  if (r.outcomeStatus !== "Rejected" && r.intKeys.includes("STOP") && !r.intKeys.includes("SWITCH")) {
+    const m = /(?:แพทย์|หมอ)\s*(?:ขอ)?\s*(?:ปรับ|ลด)[^,;\n]{0,40}แทน/.exec(str(s.plan));
+    if (m) { r.outcomeStatus = "Modified"; rp.ev["out:Modified"] = m[0]; }
+  }
   if (r.drugs.some(isHad)) r.riskKeys = [...new Set(["HAD", ...r.riskKeys])]; // ยา HAD → แท็ก HAD เหมือนเลือกยาเอง
   const names = r.drugs.join(" ");
   if (names) for (const [k, re] of RISK_DRUG_HINTS) if (re.test(names) && !r.riskKeys.includes(k)) r.riskKeys.push(k);
@@ -112,7 +125,7 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
     if (r.intKeys.some((k) => k === "DOSE_ADJ" || k === "CONSULT_MD") && !r.intKeys.includes("DOSE_CALC")) r.intKeys.push("DOSE_CALC");
   }
   // ขนาดที่เสนอใน P ("ลดเป็น 1 g q12h") ไม่ตรงกับขนาดในตารางอ้างอิง → เตือนให้ตรวจ (เฉพาะเมื่อตารางระบุตัวเลขขนาด)
-  const rec = recommendedDose(str(s.plan));
+  const rec = recommendedDose(str(s.plan), (t) => drugMentions(t, drugs, routeText), r.drugs[0]);
   r.renalMismatch = (r.age ?? age ?? 99) < 18 ? [] : r.renalRef.filter((x) => doseFits(rec, x.text, n.weight ?? weight) === false).map((x) => ({ ...x, rec }));
   r.note = noteFromEntry([s.assessment, s.plan].filter(Boolean).join(" "), r);
   r.src = sourcesOf(r, s, pa, rp, isHad);

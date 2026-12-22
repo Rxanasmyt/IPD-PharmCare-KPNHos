@@ -367,6 +367,9 @@ export function cleanDrpDetails(raw, selected = null, activities = null) {
   }
   return out;
 }
+/** ตอบ Naranjo ยังไม่ครบ 10 ข้อ → บอกจำนวนที่ตอบ (คะแนนยังไม่ใช่ผลสรุป) */
+const njPart = (ans) => { const n = naranjoScore(ans).answered; return n && n < NARANJO_QUESTIONS.length ? ` - ตอบ ${n}/${NARANJO_QUESTIONS.length} ข้อ` : ""; };
+
 /** ข้อความสรุปรายละเอียด DRP (1 บรรทัดต่อประเภท) */
 export function formatDrpDetailLines(log) {
   const details = cleanDrpDetails(log?.drpDetails);
@@ -378,7 +381,7 @@ export function formatDrpDetailLines(log) {
       if (f.type === "naranjo") {
         if (rec.naranjo) {
           const lv = naranjoLevel(rec.naranjoScore);
-          parts.push(`Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})`);
+          parts.push(`Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})${njPart(rec.naranjo)}`);
         }
       } else if (f.type === "adr") {
         parts.push(...assessParts(rec[f.id], rec.naranjo));
@@ -450,7 +453,7 @@ export function adrAlerts(logs) {
       drug,
       kind: det?.kind ?? "",
       reaction: det?.reaction ?? "",
-      score: det?.naranjo ? det.naranjoScore : null,
+      score: det?.naranjo ? det.naranjoScore : null, partial: det?.naranjo ? njPart(det.naranjo) : "",
       level: det?.naranjo ? naranjoLevel(det.naranjoScore) : null,
       date: str(l.serviceDate),
       isAllergy: /Allergy/.test(det?.kind ?? ""),
@@ -482,7 +485,7 @@ export function drugMatches(a, b) {
 }
 /** ข้อความสั้นของ 1 รายการแพ้ยา */
 export function adrAlertText(a) {
-  return [a.drug, a.kind ? a.kind.replace(/ \(.*\)$/, "") : "", a.reaction, a.level ? `Naranjo ${a.score} ${a.level.th}` : ""].filter(Boolean).join(" • ");
+  return [a.drug, a.kind ? a.kind.replace(/ \(.*\)$/, "") : "", a.reaction, a.level ? `Naranjo ${a.score} ${a.level.th}${a.partial ?? ""}` : ""].filter(Boolean).join(" • ");
 }
 
 /** รูปแบบบันทึกทั่วไป (บรรทัดเดียว) */

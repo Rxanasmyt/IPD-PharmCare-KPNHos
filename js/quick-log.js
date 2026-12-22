@@ -2329,7 +2329,8 @@ export function createLogForm(root, opts = {}) {
       let n = 0;
       const drop = (v) => { if (model.interventions.delete(v)) n++; };
       if (auto.naranjoInt && !arr(model.drpDetails.ADR?.naranjo).some(Boolean) && !r.intKeys.includes("NARANJO")) { drop(INT.NARANJO); auto.naranjoInt = false; }
-      if (model.techChecks.length) return n;
+      // ผู้ใช้กดถอดอุปกรณ์เอง แต่ SOAP ยังเขียนผลประเมินเทคนิคอยู่ → คง DRP/การจัดการไว้
+      if (model.techChecks.length || techFromSoap(readSoap(), { drugs: r.drugs }).length) return n;
       if (auto.techInt && !r.intKeys.includes("TECH_TEACH")) { drop(INT.TECH_TEACH); auto.techInt = false; }
       if (auto.techDrp && !r.drpKeys.includes("ADHERENCE")) {
         if (JSON.stringify(model.drpDetails.ADHERENCE ?? {}) === auto.techDrp && model.drpCategories.delete(DRP.ADHERENCE)) { forgetDetail("ADHERENCE"); n++; }
@@ -2602,11 +2603,13 @@ export function createLogForm(root, opts = {}) {
         renderCheck();
       }
     });
+    // กำลังกดปุ่มอยู่ → รอปล่อยนิ้วก่อน (วาดฟอร์มใหม่ระหว่างกด = การแตะครั้งนั้นหาย)
+    const applyWhenFree = () => afterPointer(() => { if (seTimer) { clearTimeout(seTimer); seTimer = 0; applySoap(); } });
     SOAP_KEYS.forEach((k) => {
       const t = soapEl[k.id];
       t.addEventListener("focus", () => { lastSoap = t; });
-      t.addEventListener("input", () => { clearTimeout(seTimer); seTimer = setTimeout(() => { seTimer = 0; applySoap(); }, 700); });
-      t.addEventListener("blur", () => { clearTimeout(seTimer); seTimer = 0; applySoap(); });
+      t.addEventListener("input", () => { clearTimeout(seTimer); seTimer = setTimeout(applyWhenFree, 700); });
+      t.addEventListener("blur", () => { clearTimeout(seTimer); seTimer = -1; applyWhenFree(); });
     });
     // บันทึก/คัดลอกทันทีหลังพิมพ์ → อ่านข้อความล่าสุดก่อน (บางเครื่องกดปุ่มแล้วช่องพิมพ์ยังไม่เสียโฟกัส)
     flushSoap = () => { if (seTimer) { clearTimeout(seTimer); seTimer = 0; applySoap(); } };

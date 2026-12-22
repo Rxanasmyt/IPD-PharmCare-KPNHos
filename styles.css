@@ -1247,7 +1247,7 @@ ol.guide-list { list-style: decimal; }
 .an-expand span:last-child { color: #64748b; }
 
 /* 5) บันทึกสำเร็จ: วงกลม + เครื่องหมายถูกวาดเส้น */
-.done-check { width: 3rem; height: 3rem; margin: 0 auto .25rem; display: block; }
+.done-check { width: 2rem; height: 2rem; flex: none; display: block; }
 .done-check circle { fill: var(--c-brand-50); stroke: var(--c-primary); stroke-width: 3; stroke-dasharray: 151; stroke-dashoffset: 151; animation: drawStroke .55s var(--ease-out-expo) forwards; }
 .done-check path { fill: none; stroke: var(--c-primary-2); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: drawStroke .35s var(--ease-out-expo) .4s forwards; }
 @keyframes drawStroke { to { stroke-dashoffset: 0; } }
@@ -1905,3 +1905,26 @@ html.dark .log-form > div > .card[data-sec] .section-title::before, html.dark .l
 .chip-fold { border-color: color-mix(in srgb, var(--sec, #0E7C78) 45%, #cbd5e1); color: var(--sec, #334155); }
 .show-all > .chip.is-extra:nth-child(3n) { animation-delay: .05s; }
 .show-all > .chip.is-extra:nth-child(3n+1) { animation-delay: .1s; }
+
+/* ===== ตรวจสอบก่อนบันทึก: แต่ละข้อแตะไปยังช่องได้ ===== */
+.fix-list { display: grid; gap: .45rem; margin: 0 0 .75rem; padding: 0; list-style: none; }
+.fix-list > li { animation: fadeSlideIn .26s var(--ease-snappy) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.fix-item {
+  display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 3rem; padding: .6rem .8rem; border-radius: .9rem; text-align: left; cursor: pointer;
+  font-size: .875rem; line-height: 1.5; color: #78350f; background: #fffbeb; border: 1px solid #fde68a;
+  transition: background-color .15s ease-out, transform .15s var(--ease-snappy);
+}
+.fix-item.is-high { color: #9f1239; background: #fff1f2; border-color: #fecdd3; }
+.fix-msg { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fix-go { flex: none; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.fix-item:active { transform: scale(.98); }
+.fix-item:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 2px; }
+@media (hover: hover) { .fix-item:hover { background: #fef3c7; } .fix-item.is-high:hover { background: #ffe4e6; } }
+@media (prefers-reduced-motion: reduce) { .fix-list > li { animation: none; } }
+html.lite .fix-list > li { animation: none; }
+/* หน้าต่างสรุปบนมือถือ: เลือกรูปแบบข้อความได้ในแถวเดียว */
+@media (max-width: 639px) {
+  #sumSeg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  #sumSeg:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #sumSeg .seg-btn { padding: .35rem .25rem; font-size: .76rem; line-height: 1.3; white-space: normal; }
+}

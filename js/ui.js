@@ -241,7 +241,7 @@ export function closeAllModals() {
 }
 
 /** confirmDialog → Promise<boolean> */
-export function confirmDialog({ title = "ยืนยันการทำรายการ", message = "", confirmText = "ยืนยัน", cancelText = "ยกเลิก", danger = false } = {}) {
+export function confirmDialog({ title = "ยืนยันการทำรายการ", message = "", confirmText = "ยืนยัน", cancelText = "ยกเลิก", danger = false, items = null, onPick } = {}) {
   return new Promise((resolve) => {
     let result = false;
     const footer = document.createElement("div");
@@ -250,8 +250,15 @@ export function confirmDialog({ title = "ยืนยันการทำรา
       <button type="button" class="btn ${danger ? "btn-danger" : "btn-primary"}" data-act="ok">${escapeHtml(confirmText)}</button>`;
     const m = openModal({
       title, size: "narrow",
-      body: `<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(message)}</p>`,
+      body: `${items?.length ? `<ul class="fix-list">${items.map((t, i) => `<li style="--i:${Math.min(i, 8)}"><button type="button" class="fix-item${/^(⛔|🚫|⚠️)/u.test(t) ? " is-high" : ""}" data-pick="${i}"><span class="fix-msg">${escapeHtml(t)}</span><span class="fix-go">ไปแก้ <span aria-hidden="true">→</span></span></button></li>`).join("")}</ul>` : ""}<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(message)}</p>`,
       footer, onClose: () => resolve(result),
+    });
+    // รายการที่แตะได้: ปิดหน้าต่าง (= ยังไม่ยืนยัน) แล้วพาไปยังข้อที่เลือก
+    m.body.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pick]");
+      if (!b) return;
+      onPick?.(Number(b.dataset.pick));
+      m.close("pick");
     });
     footer.addEventListener("click", (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;

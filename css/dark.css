@@ -2694,4 +2694,28 @@ html.dark .chip-fold {
     border-color: color-mix(in srgb, var(--sec, #a0efed) 45%, #3d454e);
     color: var(--sec, #bdc5d2)
 }
+html.dark .fix-item {
+    color: #e8bfa7;
+    background-image: none;
+    background-color: #2f280e;
+    border-color: #70622c
+}
+html.dark .fix-item.is-high {
+    color: #e28ba3;
+    background-image: none;
+    background-color: #2c0d0f;
+    border-color: #59232a
+}
+@media (hover: hover) {
+    html.dark .fix-item:hover {
+        background-image: none;
+        background-color: #403714
+    }
+}
+@media (hover: hover) {
+    html.dark .fix-item.is-high:hover {
+        background-image: none;
+        background-color: #330f11
+    }
+}
 }

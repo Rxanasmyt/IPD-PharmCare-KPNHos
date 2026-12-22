@@ -3294,14 +3294,17 @@ async function submit() {
     const warns = sanityWarnings(payload);
     if (warns.length) {
       haptic("warn");
+      let pick = 0;
       const go = await confirmDialog({
         title: "🔎 ตรวจสอบก่อนบันทึก",
-        message: `${warns.map((w) => `• ${w.msg}`).join("\n")}\n\nบันทึกตามนี้เลย หรือกลับไปเพิ่มข้อมูล?`,
+        items: warns.map((w) => w.msg),
+        onPick: (i) => { pick = i; },
+        message: `${warns.length > 1 ? `พบ ${warns.length} ข้อ — แตะข้อที่ต้องการเพื่อไปแก้ช่องนั้น` : "แตะข้อความเพื่อไปแก้ช่องนั้น"} หรือบันทึกตามนี้ได้เลย`,
         confirmText: "บันทึกตามนี้",
         cancelText: "กลับไปแก้ไข",
       });
       if (!go) {
-        jumpTo(warns[0].node);
+        jumpTo(warns[pick]?.node ?? warns[0].node);
         return;
       }
     }
@@ -3367,7 +3370,7 @@ async function submit() {
     goStep(1, { scroll: false });
     try { if (!matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate?.(res.status === "local" ? [12, 60, 12] : 14); } catch { /* ไม่รองรับการสั่น */ }
     // บันทึก SOAP ไม่สำเร็จ (ข้อความยังอยู่ในฟอร์ม) → ไม่มีปุ่มเลิกทำ กันฟอร์มถูกเขียนทับ
-    openSummaryModal(done.items, res, { history: done.history, problems: done.saves, soap: soapNote, soapLogs: payloads, undo: soapLeft || !undo.logs.length ? null : undo });
+    openSummaryModal(done.items, res, { history: done.history, problems: done.saves, soap: soapNote, soapLogs: payloads, toTop: true, undo: soapLeft || !undo.logs.length ? null : undo });
   } catch (err) {
     toast(mapFirebaseError(err, "บันทึกไม่สำเร็จ"), "error");
   } finally {
@@ -3516,7 +3519,7 @@ function bindUndo(m, undo) {
       toast(mapFirebaseError(failed[0][1], `เลิกทำไม่สำเร็จบางรายการ (${failed.map(([l]) => l.drugName).join(", ")}) — ลบเองได้ที่แท็บประวัติ`), "error", { duration: 7000 });
       return;
     }
-    m.close();
+    m.close("undo");
     batch = undo.batch.items.length ? undo.batch : { an: "", items: [], history: [] };
     ctx.switchTab?.("log");
     form.setValues(undo.snap);
@@ -3541,11 +3544,15 @@ export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
     : `<span class="badge badge-accepted">✓ บันทึกขึ้นระบบแล้ว${isDemo() ? " (Demo)" : ""}</span>`;
   const m = openModal({
     title: "บันทึกเคสเรียบร้อย",
+    // ปิดหลังบันทึก → กลับขึ้นต้นฟอร์มพร้อมเริ่มเคสถัดไป (เดิมค้างอยู่ท้ายฟอร์มที่ว่างแล้ว)
+    onClose: (reason) => {
+      if (!opts.toTop || reason === "more" || reason === "undo" || state.activeTab !== "log") return;
+      window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    },
     subtitle: `AN ${log.an} • ${log.ward}${problems > 1 ? ` • รวม ${problems} ปัญหา` : ""}${list.length > problems ? ` • ${list.length} ยา` : ""}`,
     body: `
       <div class="space-y-3">
-        ${res.status === "local" ? "" : `<svg class="done-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37 19"/></svg>`}
-        <div class="flex flex-wrap items-center gap-2">${statusHtml}</div>
+        <div class="flex flex-wrap items-center gap-2">${res.status === "local" ? "" : `<svg class="done-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37 19"/></svg>`}${statusHtml}</div>
         <div id="sumSeg" class="seg seg-wrap"></div>
         <p id="sumHint" class="text-xs text-slate-500"></p>
         <pre id="sumPreview" class="copy-preview"></pre>
@@ -3575,7 +3582,7 @@ export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
   m.footer.querySelector("#sumCopy").addEventListener("click", (e) => copyTextWithFeedback(text(), e.currentTarget, toast, mode === "hosxp" || mode === "soap" ? "คัดลอกแล้ว — นำไปวางใน HOSxP ได้เลย" : undefined));
   if (opts.undo) bindUndo(m, opts.undo);
   m.footer.querySelector("#sumMore").addEventListener("click", () => {
-    m.close();
+    m.close("more");
     // ต่อชุดเดิม: สรุปครั้งถัดไปจะรวมปัญหาที่เพิ่งบันทึกด้วย
     batch = { an: log.an, items: list.slice(), history: arr(opts.history), saves: problems };
     prefillFromLog(log);

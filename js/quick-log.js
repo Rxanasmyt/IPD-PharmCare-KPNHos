@@ -2426,7 +2426,7 @@ export function createLogForm(root, opts = {}) {
         if (!lastParse.outcomeStatus && model.outcomeStatus) miss.push(`ผลตอบรับ “${outcomeMeta(model.outcomeStatus).th ?? model.outcomeStatus}”`);
         if (!lastParse.severityLevel && model.severityLevel) miss.push(`ความรุนแรงระดับ ${model.severityLevel}`);
       }
-      const note = miss.length ? `ℹ️ SOAP ไม่ได้ระบุ ${miss.join(" และ ")} — เป็นค่าที่เลือกในฟอร์ม และจะแสดงในข้อความ HOSxP ตรวจให้ตรงกับความจริง` : "";
+      const note = miss.length ? `ℹ️ อ่านไม่พบใน SOAP: ${miss.join(" และ ")} — เป็นค่าที่เลือกในฟอร์ม และจะแสดงในข้อความ HOSxP ตรวจให้ตรงกับความจริง` : "";
       if (defEl.textContent !== note) defEl.textContent = note;
       defEl.hidden = !note;
     }

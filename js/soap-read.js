@@ -44,7 +44,7 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
   if (ap.drugs.length) r.drugs = ap.drugs;
   // ยาที่เสนอให้ใช้แทน/เริ่มเพิ่ม ("เปลี่ยนเป็น X", "switch to X", "เริ่ม X") ไม่ใช่ยาของเคส — ไปอยู่ในรายละเอียด (ยาที่แนะนำ) แทน
   const sw = /(?:เปลี่ยน(?:เป็น)?(?:ยา)?|switch(?: to)?|change to|แทนด้วย)\s*(.+)/i.exec(str(s.plan));
-  const add = [...str(s.plan).matchAll(/(?:เริ่ม(?:ยา)?|เพิ่มยา|start|add)\s*([^\n,;]+)/gi)].map((m) => m[1]).join(" , ");
+  const add = [...str(s.plan).matchAll(/(?:เริ่ม(?:ยา)?|เพิ่ม(?:ยา|\s+(?=[a-z]{4})(?!(?:(?!แพทย์|หมอ)[^\n,;])*(?:เป็น|จาก)))|\bstart|\badd)\s*([^\n,;]+)/gi)].map((m) => m[1]).join(" , ");
   const alt = new Set(P([sw?.[1], add].filter(Boolean).join(" , ")).drugs);
   if (alt.size && r.drugs.length > 1) {
     const before = new Set(P(join(["subjective", "objective", "assessment"])).drugs);
@@ -52,6 +52,9 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
     if (keep.length) r.drugs = keep;
     ddiDrugs = ddiDrugs.filter((d) => !alt.has(d) || before.has(d));
   }
+  // "แพ้ X แต่ได้รับ Y": ยาของเคสคือ Y (X = ยาที่แพ้) · "ยังไม่ได้ Z" = ยาที่ขาด ใช้เป็นยาของเคสเมื่อไม่มียาอื่น
+  const al = /แพ้\s*(?:ยา\s*)?([^\n,;]*?)\s*แต่/i.exec(join(["assessment", "subjective", "objective"]));
+  if (al && r.drugs.length > 1) { const bad = new Set(P(al[1]).drugs); const keep = r.drugs.filter((d) => !bad.has(d)); if (keep.length) r.drugs = keep; }
   // ปัญหา DRP = การประเมิน (A) เท่านั้น — ไม่เดาจาก S/O (เช่น "เลือดออกตามไรฟัน" ใน S ยังไม่ใช่ ADR จนกว่าจะประเมิน)
   r.drpKeys = pa ? pa.drpKeys : [];
   // คู่ยาที่มี DDI ที่รู้จัก (จากยาใน SOAP + ยาที่ผู้ใช้กรอกในฟอร์ม) → ถ้า A ยังไม่ระบุปัญหาอื่น ให้เลือก DRP ปฏิกิริยาระหว่างยา

@@ -569,6 +569,53 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   ex("แพทย์ไม่เห็นด้วย", ["", "", "paracetamol ขนาดสูงเกินไป", "เสนอลดขนาด แพทย์ไม่เห็นด้วย"], ["Paracetamol", "OVERDOSE", "DOSE_ADJ", "Rejected", 0]);
   ex("ปฏิเสธใน S ไม่ใช่ผลตอบรับ", ["ผู้ป่วยปฏิเสธการแพ้ยา", "", "vancomycin ขนาดต่ำเกินไป", "เพิ่มขนาดเป็น 1 g q8h"], ["Vancomycin", "SUBDOSE", "DOSE_ADJ", "", 0]);
   ex("ชื่อยาภาษาไทย", ["", "", "ผู้ป่วยได้รับวาร์ฟาริน INR 6 สูงเกินเป้าหมาย", "งดยา แพทย์ยอมรับ"], ["Warfarin", "OVERDOSE", "STOP", "Accepted", 0]);
+  // ประโยคที่เภสัชกรเขียนจริงหลายสำนวน: 'ยา|DRP|การจัดการที่ต้องมี|ผล|ความรุนแรง'
+  const more = [...drugs, ...["Azithromycin", "Spironolactone", "Penicillin G sodium", "Amoxicillin", "Clindamycin", "Glipizide", "Gentamicin", "Metronidazole", "Allopurinol", "Colchicine", "Methyldopa", "Ferrous fumarate", "Hydralazine", "Hydroxyzine", "Salmeterol/Fluticasone (Seretide)", "Prednisolone", "Calcium carbonate", "Lorazepam", "Amitriptyline", "Aspirin", "Chlorpheniramine", "Nifedipine", "Diclofenac", "Furosemide"].map((name) => ({ name, info: "" }))];
+  for (const [n, want] of [
+    [{S:'หญิงไทย 65 ปี DM HT มาด้วยไข้ ไอ',O:'BT 38.5 WBC 15000 SCr 0.9',A:'CAP ได้รับ ceftriaxone 2 g IV od เหมาะสม แต่ยังไม่ได้ azithromycin',P:'เสนอแพทย์เพิ่ม azithromycin 500 mg od แพทย์รับทราบ จะพิจารณา'},'Ceftriaxone|INDICATION|START|Pending|0'],
+    [{S:'ชาย 58 ปี',O:'K 6.1 SCr 1.9',A:'Hyperkalemia จาก enalapril ร่วมกับ spironolactone',P:'หยุด spironolactone ลด enalapril แพทย์เห็นด้วย ติดตาม K พรุ่งนี้'},'Enalapril|DDI|STOP|Accepted|0'],
+    [{A:'ผู้ป่วยแพ้ penicillin แต่ได้รับ amoxicillin',P:'แจ้งแพทย์เปลี่ยนเป็น clindamycin แพทย์เปลี่ยนให้แล้ว ระดับ 3'},'Amoxicillin|SELECTION|SWITCH,CONSULT_MD|Accepted|3'],
+    [{O:'DTX 52',A:'hypoglycemia จาก glipizide',P:'หยุด glipizide ให้ 50% glucose แพทย์สั่งหยุดยาแล้ว'},'Glipizide|ADR|STOP|Accepted|0'],
+    [{A:'ได้ gentamicin 240 mg od CrCl 35 ขนาดยาสูงไป',P:'แนะนำปรับเป็น 120 mg od แพทย์ปรับตาม'},'Gentamicin|OVERDOSE|DOSE_ADJ|Accepted|0'],
+    [{S:'กินยาวันละครั้งแทนที่จะเป็น 3 ครั้ง',A:'metformin ผู้ป่วยเข้าใจวิธีใช้ยาผิด',P:'อธิบายวิธีใช้ยาใหม่ ผู้ป่วยเข้าใจ'},'Metformin|ADHERENCE|COUNSEL||0'],
+    [{A:'warfarin กับ metronidazole มี interaction เสี่ยงเลือดออก',P:'ลดขนาด warfarin 30% และเจาะ INR ใน 3 วัน แพทย์ OK'},'Warfarin|DDI|DOSE_ADJ,LAB|Accepted|0'],
+    [{A:'Omeprazole ไม่มีข้อบ่งใช้แล้ว',P:'เสนอ off แพทย์ off'},'Omeprazole|INDICATION|STOP|Accepted|0'],
+    [{A:'ceftriaxone ละลายใน Ringer lactate ไม่เข้ากัน',P:'แจ้งพยาบาลเปลี่ยนเป็น NSS'},'Ceftriaxone|ROUTE|NURSE||0'],
+    [{A:'Allopurinol 300 mg/day in CKD stage 4, dose too high',P:'Recommend reduce to 100 mg/day. Dr. accepted'},'Allopurinol|OVERDOSE|DOSE_ADJ|Accepted|0'],
+    [{A:'ได้ simvastatin 40 mg ร่วมกับ amlodipine 10 mg',P:'เสนอลด simvastatin เหลือ 20 mg แพทย์ไม่ปรับ เนื่องจากใช้มานาน'},'Simvastatin|DDI|DOSE_ADJ|Rejected|0'],
+    [{S:'ไม่มีอาการผิดปกติ',O:'INR 2.4',A:'warfarin INR อยู่ในช่วงเป้าหมาย ไม่พบ DRP',P:'ให้ขนาดเดิม นัด INR 1 เดือน'},'Warfarin||FOLLOW||0'],
+    [{S:'ชาย 45 ปี ปวดบวมข้อเท้า',O:'uric 9.2 SCr 1.6',A:'gouty arthritis ได้ colchicine 0.6 mg ทุก 1 ชม. เกินขนาดที่แนะนำ เสี่ยงพิษ',P:'แจ้งแพทย์ขอปรับเป็น 0.6 mg bid แพทย์รับข้อเสนอ'},'Colchicine|OVERDOSE|DOSE_ADJ,CONSULT_MD|Accepted|0'],
+    [{S:'หญิง 30 ปี ตั้งครรภ์ 20 wk',A:'ได้ enalapril ซึ่งห้ามใช้ในหญิงตั้งครรภ์',P:'เสนอเปลี่ยนเป็น methyldopa แพทย์ยินยอม'},'Enalapril|SELECTION|SWITCH|Accepted|0'],
+    [{A:'กิน ferrous fumarate พร้อม ciprofloxacin ลดการดูดซึมยา',P:'แนะนำผู้ป่วยกินห่างกัน 2 ชม.'},'Ferrous|DDI|COUNSEL||0'],
+    [{A:'ผู้ป่วยหยุดยา amlodipine เอง เพราะขาบวม',P:'แนะนำแพทย์เปลี่ยนเป็น losartan รอแพทย์ตอบ'},'Amlodipine|ADR,ADHERENCE|SWITCH,CONSULT_MD|Pending|0'],
+    [{O:'Trough 24 SCr 1.0→1.7',A:'vancomycin trough สูงกว่าเป้าหมาย มี AKI',P:'งด vancomycin 1 dose แล้วเจาะ random level แพทย์ตกลงตามเสนอ'},'Vancomycin|OVERDOSE|STOP,LAB|Accepted|0'],
+    [{A:'ใบสั่งยาไม่มี metformin ที่ผู้ป่วยเคยใช้',P:'โทรแจ้งแพทย์ แพทย์สั่งเพิ่มให้'},'Metformin|OMISSION|CONSULT_MD|Accepted|0'],
+    [{A:'ยา ceftriaxone ให้มา 14 วันแล้ว นานเกินความจำเป็น',P:'เสนอหยุด แพทย์ขอให้ต่ออีก 3 วัน'},'Ceftriaxone|ROUTE|STOP|Rejected|0'],
+    [{A:'ห้องยาจ่าย hydralazine แทน hydroxyzine (LASA)',P:'เรียกคืนยา และรายงานความเสี่ยง'},'Hydralazine|MEDERROR|ME_REPORT||0'],
+    [{A:'Digoxin 0.25 mg OD, age 82, CrCl 28 - dose not adjusted for renal function',P:'Suggest 0.125 mg OD. Physician declined.'},'Digoxin|OVERDOSE|DOSE_ADJ|Rejected|0'],
+    [{A:'ผู้ป่วยพ่น Seretide ไม่ถูกวิธี',P:'สอนการพ่นยาและให้สาธิตกลับ'},'Salmeterol|ADHERENCE|TECH_TEACH||0'],
+    [{O:'Plt 60000',A:'enoxaparin สงสัยทำให้เกล็ดเลือดต่ำ (HIT)',P:'หยุดยา ส่ง CBC แพทย์เห็นด้วยและหยุดยา'},'Enoxaparin|ADR|STOP,LAB|Accepted|0'],
+    [{A:'ได้ prednisolone ระยะยาวแต่ไม่ได้ยาป้องกันกระดูกพรุน',P:'เสนอเพิ่ม calcium carbonate แพทย์รับไว้พิจารณา'},'Prednisolone|INDICATION|START|Pending|0'],
+    [{A:'lorazepam ในผู้สูงอายุ เสี่ยงหกล้ม ตาม Beers criteria',P:'เสนอลดขนาดและหยุดใน 2 สัปดาห์ แพทย์ยอมรับบางส่วน'},'Lorazepam|SELECTION|DOSE_ADJ,STOP|Modified|0'],
+    [{A:'ได้ amoxicillin 250 mg tid ใน BW 80 kg ขนาดต่ำกว่าที่ควร',P:'เสนอปรับ 1 g tid นพ.เห็นด้วย ความรุนแรง 2'},'Amoxicillin|SUBDOSE|DOSE_ADJ|Accepted|2'],
+    [{S:'หญิง 80 ปี หกล้มบ่อย',A:'ได้ amitriptyline 25 mg hs ไม่เหมาะกับผู้ป่วยสูงอายุ',P:'เสนอแพทย์หยุดยา แพทย์รับทราบและหยุดยาแล้ว'},'Amitriptyline|SELECTION|STOP,CONSULT_MD|Accepted|0'],
+    [{O:'SCr 3.2 CrCl 14',A:'enoxaparin 60 mg q12h สูงเกินไปสำหรับ CrCl <30',P:'เสนอปรับเป็น 60 mg q24h แพทย์ปรับให้'},'Enoxaparin|OVERDOSE|DOSE_ADJ|Accepted|0'],
+    [{A:'ผู้ป่วยได้ยาครบ ไม่พบปัญหาการใช้ยา paracetamol',P:'ติดตามอาการต่อ'},'Paracetamol||FOLLOW||0'],
+    [{A:'ได้ aspirin ร่วมกับ warfarin เพิ่มความเสี่ยงเลือดออก',P:'ปรึกษาแพทย์พิจารณาหยุด aspirin แพทย์ให้คงยาเดิม'},'Aspirin|DDI|STOP,CONSULT_MD|Rejected|0'],
+    [{O:'phenytoin level 6',A:'ระดับยา phenytoin ต่ำกว่าช่วงรักษา ผู้ป่วยลืมกินยา',P:'เน้นย้ำการกินยาสม่ำเสมอ'},'Phenytoin|SUBDOSE,ADHERENCE|COUNSEL||0'],
+    [{S:'ผื่นแดงทั้งตัว',A:'สงสัยแพ้ co-trimoxazole',P:'แจ้งแพทย์หยุดยา ให้ CPM ออกบัตรแพ้ยา แพทย์เห็นชอบ ระดับความรุนแรง 3'},'Co-trimoxazole|ADR|STOP,CONSULT_MD|Accepted|3'],
+    [{A:'nifedipine SR ถูกบดให้ทาง NG tube',P:'แจ้งพยาบาลห้ามบดยา เสนอเปลี่ยนเป็น amlodipine แพทย์เปลี่ยนให้'},'Nifedipine|ROUTE|NURSE,SWITCH|Accepted|0'],
+    [{A:'ใช้ omeprazole IV มา 5 วัน กินได้แล้ว',P:'เสนอเปลี่ยนเป็นยากิน แพทย์เห็นด้วย'},'Omeprazole||SWITCH|Accepted|0'],
+    [{A:'Duplicate therapy: ibuprofen and diclofenac',P:'Recommend stop diclofenac. Accepted.'},'Ibuprofen|OMISSION|STOP|Accepted|0'],
+    [{A:'ยา furosemide ที่กินประจำไม่ได้ถูกสั่งตอนนอน รพ.',P:'แจ้งแพทย์สั่งต่อ แพทย์สั่งให้แล้ว'},'Furosemide|OMISSION|START,CONSULT_MD|Accepted|0'],
+    [{A:'ใช้ gentamicin มา 7 วัน ยังไม่มีผล SCr',P:'แนะนำส่ง SCr พรุ่งนี้เช้า แพทย์รับทราบ'},'Gentamicin|MONITOR|LAB,CONSULT_MD||0'],
+    [{A:'dose ของ paracetamol 1 g q4h เกิน 4 g ต่อวัน',P:'เสนอลดเป็น 1 g q6h prn แพทย์ยอมรับ'},'Paracetamol|OVERDOSE|DOSE_ADJ|Accepted|0'],
+  ]) {
+    const x = readSoapNote({ subjective: n.S ?? "", objective: n.O ?? "", assessment: n.A ?? "", plan: n.P ?? "" }, { drugs: more, wards: [] });
+    const [d, p, i, o, v] = want.split("|");
+    check(`soap: ${n.A}`, (x.drugs[0] ?? "").startsWith(d) && x.drpKeys.join() === p && i.split(",").filter(Boolean).every((k) => x.intKeys.includes(k)) && x.outcomeStatus === o && (x.severityLevel || 0) === Number(v), `${x.drugs}|${x.drpKeys}|${x.intKeys}|${x.outcomeStatus}|${x.severityLevel || 0} ≠ ${want}`);
+    check(`no typo: ${n.A}`, !soapTypos({ subjective: n.S, objective: n.O, assessment: n.A, plan: n.P }, { drugs: more }).length, JSON.stringify(soapTypos({ subjective: n.S, objective: n.O, assessment: n.A, plan: n.P }, { drugs: more }).map((y) => y.msg)));
+  }
   const v = R("INR เดิม 2.1", "INR 5.8 SCr 2.1", "INR สูง", "target INR 2-3").clinicalValues;
   check("soap: แล็บจาก O ก่อน ไม่ใช้ค่าเป้าหมาย", v.includes("INR 5.8") && v.filter((x) => /^INR/.test(x)).length === 1, v.join());
   check("soap: แนวโน้มใช้ค่าล่าสุด", R("", "INR 1.8 → 5.6", "", "").clinicalValues.join() === "INR 5.6");

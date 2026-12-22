@@ -4,6 +4,8 @@
  *   ฟอร์มเติมเฉพาะช่องที่ยังว่าง (หรือยังเป็นค่าที่ระบบเติมไว้) — ไม่เขียนทับสิ่งที่ผู้ใช้กรอกเอง
  * ===================================================================== */
 
+import { TECH_DEVICES, TECH_GUESS, MAX_TECH_CHECKS } from "./constants.js";
+
 const clip = (t, n = 200) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const lower = (t) => String(t ?? "").toLowerCase();
 
@@ -320,4 +322,117 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
     ["แจ้ง รพ.แม่ข่าย/รพ.ที่รับต่อ", /แม่ข่าย|รพ\.?ที่รับ|แจ้ง ?รพ/],
   ]));
   return out;
+}
+
+/* =====================================================================
+ * เทคนิคการใช้ยาเทคนิคพิเศษ (ยาสูดพ่น / ปากกาฉีด) จาก SOAP
+ *  อุปกรณ์: ชื่อยา/อุปกรณ์ที่พิมพ์ (Seretide Evohaler, Symbicort, spacer, ปากกาอินซูลิน ...) — เฉพาะเมื่อ SOAP พูดถึงการประเมิน/สอนเทคนิค
+ *  ผลแต่ละขั้น: ข้อผิดพลาดที่เขียน (ไม่เขย่า, ไม่กลั้นหายใจ, สูดไม่แรง ...) → ✗ ที่ขั้นนั้น
+ *               "ทำถูกทุกขั้นตอน" → ✓ ทุกข้อ · ข้อความหลัง "หลังสอน / สาธิตกลับ" = ผลหลังสอน
+ *  ไม่เดา: ขั้นที่ไม่ได้เขียนถึงปล่อยว่าง (ยกเว้นเขียนว่าขั้นอื่นถูก/ทุกขั้นถูก)
+ * ===================================================================== */
+const TECH_CONTEXT = /เทคนิค|วิธี(?:การ)?(?:ใช้|พ่น|สูด|ฉีด)|สาธิต|teach\s*-?\s*back|technique|สอน(?:การ)?(?:ใช้|พ่น|สูด|ฉีด)|ประเมิน(?:การ)?(?:ใช้|พ่น|สูด|ฉีด)|(?:พ่น|สูด|ฉีด)(?:ยา)?\S{0,6}(?:ไม่)?ถูก|ทำ(?:ได้)?(?:ไม่)?ถูก/i;
+/** อุปกรณ์จากคำในข้อความ (นอกเหนือ TECH_GUESS ของชื่อยา) — ลำดับสำคัญ: เฉพาะเจาะจงก่อน */
+const TECH_TEXT = [
+  [/ปากกา(?:อินซูลิน|ฉีด(?:อินซูลิน)?)|อินซูลิน(?:ชนิด)?ปากกา|insulin\s*pen/i, "INSULIN_PEN"],
+  [/(?:อินซูลิน|insulin)\S*\s*(?:\S+\s*){0,3}?(?:ขวด|vial|ไซริงค์|syringe)|(?:ไซริงค์|syringe)\S*\s*(?:\S+\s*){0,3}?(?:อินซูลิน|insulin)/i, "INSULIN_VIAL"],
+  [/ยาพ่น\S*\s*(?:\S+\s*){0,3}?(?:กับ|ร่วมกับ|ผ่าน|ต่อ)?\s*spacer|spacer/i, "PMDI_SPACER"],
+  [/ยา(?:พ่น|สูด)(?:ชนิด)?(?:ละออง|สเปรย์)|ยาพ่นแบบกด|\bp?mdi\b/i, "PMDI"],
+];
+/** แนวคิดของแต่ละขั้น: step = คำในข้อความขั้นตอน (ใช้หาว่าขั้นไหนของอุปกรณ์) · bad = วลีบอกว่าทำผิดในขั้นนั้น */
+const TECH_CONCEPTS = [
+  { step: /^(?:เปิดฝาครอบ\s*)?เขย่า|ชนิดขุ่น:\s*คลึง/, bad: /(?:ไม่|ลืม|ไม่ได้)\s*(?:เขย่า|คลึง(?!\S*\s*(?:ตำแหน่ง|จุด)ฉีด)|พลิก)|not shak/i },
+  { step: /หายใจออกให้สุด/, bad: /(?:ไม่|ไม่ได้|ลืม)\s*หายใจออก|เป่า(?:ลม)?\s*(?:เข้า|ใส่)\s*(?:หลอด|เครื่อง|อุปกรณ์)|not exhal/i },
+  { step: /อมปาก/, bad: /อมปาก\S*\s*ไม่(?:สนิท|แน่น)|ไม่(?:ได้)?อมปาก|ปากไม่สนิท|ลมรั่ว|ปิดปากไม่สนิท/ },
+  { step: /กดพ่น.*พร้อม|กดปุ่มปล่อยยา\s*พร้อม/, bad: /(?:กด|พ่น)\S*\s*(?:\S+\s*){0,3}?ไม่พร้อม(?:กัน)?|ไม่สัมพันธ์กับ(?:การ)?หายใจ|กดก่อนหายใจ|หายใจ\S*ไม่ทัน|coordinat/i },
+  { step: /สูด(?:หายใจ)?เข้า\S*\s*(?:\S+\s*){0,2}?เร็ว|เร็ว แรง|เร็วและลึก/, bad: /สูด\S*\s*(?:ไม่แรง|เบา|ไม่ลึก|ไม่พอ)|แรงสูด\S*\s*ไม่พอ|weak inhal/i },
+  { step: /หายใจเข้า\S*\s*ช้า|ยาว สม่ำเสมอ/, bad: /(?:สูด|หายใจเข้า)\S*\s*เร็วเกิน/ },
+  { step: /กลั้นหายใจ/, bad: /(?:ไม่|ไม่ได้|ลืม)\s*กลั้น|กลั้น(?:หายใจ)?\S*\s*(?:ไม่(?:นาน|ได้|ถึง|พอ)|สั้น|แค่)|no breath.?hold/i },
+  { step: /บ้วนปาก/, bad: /(?:ไม่|ไม่ได้|ลืม)\s*(?:บ้วนปาก|กลั้วคอ)|not rins/i },
+  { step: /รอ 30/, bad: /(?:ไม่|ไม่ได้)\s*รอ|พ่น\S*\s*ติดกัน/ },
+  { step: /คลิก|คันโยก|หมุนฐาน/, bad: /(?:ไม่|ไม่ได้|ลืม)\s*(?:หมุน|เลื่อน|โหลด|ง้าง)|หมุน\S*\s*ไม่สุด|ไม่(?:ได้ยิน|มี)เสียง\s*(?:“|")?คลิก/ },
+  { step: /เจาะแคปซูล/, bad: /(?:ไม่|ไม่ได้|ลืม)\s*(?:กด)?เจาะ/ },
+  { step: /ห้ามกลืนแคปซูล/, bad: /กลืนแคปซูล/ },
+  { step: /prime|ทดสอบเข็ม/i, bad: /(?:ไม่|ไม่ได้|ลืม)\s*(?:prime|ไล่ยา|ทดสอบเข็ม)/i },
+  { step: /ตั้งขนาดยา|ดูดยาให้ได้ขนาด/, bad: /(?:หมุน|ตั้ง|ดูด)\S*\s*(?:ขนาด|ยูนิต|unit)\S*\s*(?:ผิด|ไม่ถูก|ไม่ตรง)/i },
+  { step: /ค้างเข็ม/, bad: /(?:ไม่|ไม่ได้|ลืม)\s*ค้างเข็ม|ถอนเข็ม\S*\s*(?:เร็ว|ทันที)|ค้างเข็ม\S*\s*(?:ไม่(?:ถึง|นาน|พอ)|แค่)/ },
+  { step: /หมุนเวียน|สลับซ้าย/, bad: /ฉีด\S*\s*(?:ที่)?\s*(?:จุด|ตำแหน่ง)เดิม|(?:ไม่|ไม่ได้)\s*(?:หมุนเวียน|สลับ)(?:ตำแหน่ง|จุด)|lipohypertroph|ก้อนไขมัน/i },
+  { step: /ไม่ไล่ฟองอากาศ/, bad: /(?<!ไม่)(?<!ไม่ได้)ไล่ฟอง/ },
+  { step: /ไม่คลึง\/นวด/, bad: /(?<!ไม่)(?:คลึง|นวด)\S*\s*(?:ตำแหน่ง|จุด)\s*(?:ที่)?ฉีด/ },
+  { step: /ล้าง spacer/, bad: /(?:ไม่|ไม่ได้)\s*(?:เคย)?ล้าง\s*spacer/i },
+];
+const TECH_AFTER = /หลัง(?:จาก)?(?:การ)?(?:สอน|แนะนำ|ให้คำแนะนำ|ให้ความรู้|ฝึก|สาธิต)|สอน\S*\s*(?:ซ้ำ\s*)?(?:จน|แล้ว)|สาธิตกลับ|teach\s*-?\s*back|after (?:teach|educat|counsel|demonstrat)/i;
+const TECH_ALL_OK = /(?:ทำ|ใช้|พ่น|สูด|ฉีด|สาธิต(?:กลับ)?)\S*\s*(?:ยา\S*\s*)?(?:ได้\s*)?ถูก(?:ต้อง)?\s*(?:ครบ\s*)?ทุก\s*(?:ขั้น(?:ตอน)?|ข้อ)|ถูก(?:ต้อง)?(?:ครบ)?ทุก(?:ขั้น(?:ตอน)?|ข้อ)|ทำได้(?:ถูกต้อง)?ครบ(?:ทุก)?(?:ขั้น(?:ตอน)?|ข้อ)?|all steps? correct/i;
+const TECH_OK = /(?:ทำ|ใช้|พ่น|สูด|ฉีด|สาธิต(?:กลับ)?)\S*\s*(?:ยา\S*\s*)?(?:ได้\s*)?ถูกต้อง(?!\s*(?:บาง|เฉพาะ))|correctly/i;
+const TECH_REST_OK = /(?:ขั้น(?:ตอน)?|ข้อ)(?:อื่น|ที่เหลือ)\S*\s*(?:ทำ\S*\s*)?(?:ได้\s*)?ถูก/;
+
+/** ชื่อผลิตภัณฑ์รอบคำที่จับได้ เช่น "Seretide Evohaler", "Symbicort" (ไม่เอาคำกลาง ๆ อย่าง MDI / inhaler / spacer) */
+const GENERIC_DEVICE = /^(?:p?mdi|inhaler|spacer|pen|insulin|on|use|ใช้)$/i;
+function productAt(t, i, len) {
+  let s = i, e = i + len;
+  while (e < t.length && /[\w+-]/.test(t[e])) e++;
+  while (s > 0 && /[\w+-]/.test(t[s - 1])) s--;
+  const words = [t.slice(s, e)];
+  const prev = /([A-Za-z][\w+-]*)\s+$/.exec(t.slice(Math.max(0, s - 30), s));
+  if (prev && !GENERIC_DEVICE.test(prev[1])) words.unshift(prev[1]);
+  const w = words.filter((x) => !GENERIC_DEVICE.test(x));
+  return w.length ? w.join(" ") : "";
+}
+
+/** SOAP → [{ device, product, pre: [Y|N|""], post: [...] }] สูงสุด MAX_TECH_CHECKS อุปกรณ์ */
+export function techFromSoap(soap = {}, opt = {}) {
+  const parts = ["subjective", "objective", "assessment", "plan"].map((k) => String(soap[k] ?? ""));
+  const all = parts.filter(Boolean).join(" \n ");
+  if (!all.trim() || !TECH_CONTEXT.test(all)) return [];
+  const drugs = (opt.drugs ?? []).filter(Boolean);
+  // อุปกรณ์จากชื่อยาที่อ่านได้ / ชื่อยาในข้อความ / คำบอกอุปกรณ์ — ยาพ่นฝอย (nebule) ไม่ใช่อุปกรณ์ที่ต้องประเมิน
+  const found = new Map();
+  const add = (key, product = "") => { if (key && !found.has(key)) found.set(key, product); else if (key && product && !found.get(key)) found.set(key, product); };
+  const notNeb = (t, i, len) => !/^\s*(?:nebul|neb\b|nb\b|พ่นฝอย|syr|tab|เม็ด)/i.test(t.slice(i + len, i + len + 12));
+  for (const d of drugs) {
+    const k = TECH_GUESS.find(([re]) => re.test(d))?.[1];
+    if (k && !/^INSULIN/.test(k) && notNeb(all, Math.max(0, lower(all).indexOf(lower(d))), d.length)) add(k, d);
+  }
+  for (const [re, k] of TECH_GUESS) {
+    if (/^INSULIN/.test(k)) continue; // อินซูลิน: ต้องบอกชนิดอุปกรณ์ (ปากกา/ขวด) ใน TECH_TEXT
+    const m = new RegExp(re.source, "i").exec(all);
+    if (m && notNeb(all, m.index, m[0].length)) add(k, productAt(all, m.index, m[0].length));
+  }
+  for (const [re, k] of TECH_TEXT) if (re.test(all)) add(k);
+  // ระบุ spacer แล้ว → เป็น MDI + spacer (ไม่ใช่ MDI เปล่า)
+  if (found.has("PMDI_SPACER") && found.has("PMDI")) { if (!found.get("PMDI_SPACER")) found.set("PMDI_SPACER", found.get("PMDI")); found.delete("PMDI"); }
+  if (found.has("INSULIN_PEN") && found.has("INSULIN_VIAL")) found.delete("INSULIN_VIAL");
+  if (!found.size) return [];
+
+  // แบ่งข้อความ: ก่อนสอน | หลังสอน
+  const cut = TECH_AFTER.exec(all);
+  const before = cut ? all.slice(0, cut.index) : all;
+  const after = cut ? all.slice(cut.index) : "";
+  const mark = (dev, text) => {
+    const n = dev.steps.length;
+    const out = Array(n).fill("");
+    if (!text.trim()) return out;
+    // ประโยคที่ปฏิเสธ "ถูกทุกขั้น" (เช่น "ยังทำไม่ถูกทุกขั้น") ไม่นับ
+    const allOk = TECH_ALL_OK.test(text) && !/ไม่ถูก(?:ต้อง)?\s*(?:ครบ\s*)?ทุก/.test(text);
+    let bad = 0;
+    for (const c of TECH_CONCEPTS) {
+      if (!c.bad.test(text)) continue;
+      dev.steps.forEach((st, i) => { if (c.step.test(st)) { out[i] = "N"; bad++; } });
+    }
+    if (allOk && !bad) return out.fill("Y");
+    if (bad && TECH_REST_OK.test(text)) return out.map((v) => v || "Y");
+    return out;
+  };
+  const res = [];
+  for (const [key, product] of found) {
+    const dev = TECH_DEVICES.find((d) => d.key === key);
+    if (!dev) continue;
+    const pre = mark(dev, before);
+    let post = mark(dev, after);
+    // หลังสอน "ทำได้ถูกต้อง" (ไม่ระบุข้อผิด) → ถูกทุกข้อ
+    if (after && post.every((v) => !v) && TECH_OK.test(after) && !/ไม่ถูก/.test(after)) post = post.map(() => "Y");
+    res.push({ device: key, product: clip(product, 120), pre, post });
+    if (res.length >= MAX_TECH_CHECKS) break;
+  }
+  return res;
 }

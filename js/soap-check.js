@@ -412,6 +412,7 @@ export function soapConflicts(p = {}, f = {}, soap = {}) {
     out.push({ kind: "conflict", key: `form:${x.name}`, field: "", letter: "", msg: `ไม่ได้ระบุว่าเป็นยากินหรือยาฉีด — ฟอร์มเลือก ${x.name} ให้ก่อน ถ้าไม่ใช่ให้พิมพ์ IV หรือ PO ต่อท้ายชื่อยา (อีกรูปแบบคือ ${x.other})` });
   }
   if ((p.vague ?? []).includes("insulin") && !(f.drugs ?? []).some((d) => /insulin/i.test(d))) out.push({ kind: "conflict", key: "vague:insulin", field: "", letter: "", msg: "เขียน insulin โดยไม่ระบุชนิด (RI / NPH / Mixtard ฯลฯ) — ระบบจึงยังไม่เลือกชื่อยาให้" });
+  for (const x of p.unclear ?? []) if (!(f.drugs ?? []).some((d) => x.options.some((o) => String(d).toLowerCase().startsWith(o.toLowerCase())))) out.push({ kind: "conflict", key: `vague:${x.word}`, field: "", letter: "", msg: `เขียน “${x.word}” ซึ่งมีหลายรายการ (${x.options.join(" / ")}) — ระบบจึงยังไม่เลือกชื่อยาให้ กรุณาพิมพ์ชื่อเต็มหรือเลือกในฟอร์ม` });
   const lab = (list, k) => list.find((x) => x.key === k);
   // DRP: A ระบุปัญหาได้ แต่ฟอร์มเลือก DRP ที่ A ไม่ได้พูดถึง
   if (String(soap.assessment ?? "").trim() && (p.drpKeys ?? []).length) {

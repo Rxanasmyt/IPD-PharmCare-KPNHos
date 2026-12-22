@@ -231,13 +231,47 @@ export function sameDrug(a, b) {
 const SPLIT_FORM = /\(oral\)|\sinj\.?$/i; // บัญชีแยกชื่อยากิน/ยาฉีด
 const formBase = (n) => n.toLowerCase().replace(/\s*\(oral\)|\s*inj\.?$/g, "").trim();
 
+const NEB_WORD = /^\s*(?:\d[\d.]*\s*(?:mg|ml)\s*)?(?:nebul\w*|nb(?![a-z])|พ่นฝอย|แบบพ่นฝอย|ชนิดพ่นฝอย)/;
+const drugKey = (n) => formBase(n).replace(/\s+\d.*$/, "");
+/** ชื่อเรียกเดียวที่เป็นได้หลายยา ("antivenom" = งูเห่า/งูกะปะ · "penicillin" = G/V · "ventolin" = MDI/nebule)
+ *  → ชื่อยาที่ข้อความบอกได้ชัด หรือ null = ไม่ชัด (ไม่เดา) */
+function resolveShared(a, names, low) {
+  const base = names.find((n) => n.toLowerCase() === a) ?? names.find((n) => names.every((x) => x.toLowerCase().startsWith(n.toLowerCase())));
+  for (let i = low.indexOf(a); i >= 0; i = low.indexOf(a, i + a.length)) {
+    const post = low.slice(i + a.length);
+    const neb = NEB_WORD.test(post) && names.find((n) => /nebul/i.test(n));
+    if (neb) return neb;
+    const tok = /^\s+([a-z]+)/.exec(post)?.[1];
+    const by = tok && !base ? names.filter((n) => n.toLowerCase().startsWith(`${a} ${tok}`)) : [];
+    if (by.length === 1) return by[0];
+  }
+  return base ?? null;
+}
+function sharedAliases(cands, low) {
+  const by = new Map(), out = new Map(); // ชื่อเรียก → ชื่อยาที่เลือก หรือ { options } เมื่อไม่ชัด
+  for (const c of cands) by.set(c.a, [...(by.get(c.a) ?? []), c.name]);
+  for (const [a, names] of by) if (new Set(names.map(drugKey)).size > 1) out.set(a, resolveShared(a, names, low) ?? { options: names });
+  return out;
+}
+/** ชื่อยาที่พิมพ์ไม่พอจะรู้ว่าตัวไหน → [{ word, options }] (ไม่นับที่เขียนเป็นประวัติแพ้ยา/ชื่อกลุ่มยา) */
+export function vagueDrugs(text, drugs = []) {
+  const low = String(text ?? "").toLowerCase(), cands = [];
+  for (const d of drugs) for (const a of drugAliases(d.name)) if (low.includes(a)) cands.push({ a, name: d.name });
+  return [...sharedAliases(cands, low)].filter(([a, v]) => v.options && new RegExp(`(?<![a-z0-9])(?<!(?:แพ้|กลุ่ม|allerg\\w*(?: to)?)\\s*(?:ยา)?\\s*)${esc(a)}(?![a-z0-9])`).test(low))
+    .map(([word, v]) => ({ word, options: v.options }));
+}
+
 /** ตำแหน่งยาทุกตัวในข้อความ → [{ name, info, start, end }] (ชื่อเรียกที่ยาวที่สุดก่อน ยาละ 1 ตำแหน่ง)
  *  ยาที่บัญชีแยกชื่อกิน/ฉีด (KCl, morphine): เลือกตามวิถีที่พิมพ์ (ในข้อความนี้ แล้วใน routeText) · ไม่ระบุ → ambig = ชื่ออีกรูปแบบ */
 export function drugMentions(text, drugs = [], routeText = "") {
   const low = String(text ?? "").toLowerCase(), hits = [], cands = [];
   for (const d of drugs) for (const a of drugAliases(d.name)) if (low.includes(a)) cands.push({ a, name: d.name, info: d.info ?? "" });
-  cands.sort((x, y) => y.a.length - x.a.length);
+  // ชื่อเรียกยาวเท่ากัน → ยาที่ชื่อตรงทั้งคำมาก่อน ("salbutamol" = Salbutamol ไม่ใช่ Salbutamol nebule) ไม่ขึ้นกับลำดับในรายการยา
+  const exact = (c) => (c.name.toLowerCase() === c.a ? 1 : 0);
+  cands.sort((x, y) => y.a.length - x.a.length || exact(y) - exact(x));
+  const shared = sharedAliases(cands, low);
   for (const { a, name, info } of cands) {
+    if (shared.has(a) && shared.get(a) !== name) continue; // ชื่อเรียกนี้หมายถึงยาอื่น หรือยังไม่ชัดว่าตัวไหน
     if (hits.some((h) => h.name === name || formBase(h.name) === formBase(name))) continue;
     // ยอมให้ตัวเลขขนาดยาติดกับชื่อ ("ceftriaxone2g")
     const re = isLatin(a) ? new RegExp(`(?:^|[^a-z0-9])(${esc(a)})(?![a-z]|\\d(?!\\d*(?:\\.\\d+)?\\s*(?:mg|g|mcg)(?![a-z])))${a === "ri" ? "(?=\\s*(?:\\d|scale|iv|sc|drip|insulin))" : ""}`) : new RegExp(`(${esc(a)})`);

@@ -5,7 +5,7 @@
  *   A        : ยาของเคส · ปัญหา DRP (ไม่เดาจาก S/O)
  *   P        : การจัดการ · ผลตอบรับ
  */
-import { parseSmartEntry, noteFromEntry, drugMentions, sameDrug } from "./smart-entry.js";
+import { parseSmartEntry, noteFromEntry, drugMentions, vagueDrugs, sameDrug } from "./smart-entry.js";
 import { recommendedDose, switchTarget, startTarget } from "./soap-autofill.js";
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor } from "./renal-dose.js";
@@ -94,6 +94,8 @@ export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, f
   // ชื่อยาที่ยังไม่ชัด: บัญชีแยกกิน/ฉีดแต่ไม่ได้พิมพ์วิถี · "insulin" ไม่ระบุชนิด
   r.ambig = (r.ambig ?? []).filter((x) => r.drugs.some((d) => sameDrug(d, x.name)));
   r.vague = /(?<![a-z])insulin(?![a-z])|อินซูลิน/i.test(join(["assessment", "plan"])) && !ddiDrugs.concat(r.drugs, [...alt]).some((d) => /insulin/i.test(d)) ? ["insulin"] : [];
+  // "antivenom" · "penicillin" · "isosorbide" พิมพ์ไม่ครบชื่อ → ไม่เลือกให้ แต่บอกตัวเลือก
+  r.unclear = vagueDrugs(join(["assessment", "plan"]), drugs).filter((x) => !r.drugs.some((d) => x.options.some((o) => sameDrug(d, o))));
   r.outcomeStatus = rp?.outcomeStatus || (/แพทย์|หมอ|พยาบาล|\b(?:md|dr|physician|nurse)\b/i.test(str(s.assessment)) ? pa?.outcomeStatus : "") || (!pa && !rp && /แพทย์|หมอ/.test(join(["subjective", "objective"])) ? r.outcomeStatus : "") || "";
   // แจ้งว่ายาเดิมไม่ได้สั่ง แล้ว "แพทย์ให้งดไว้ก่อน" = ไม่ได้สั่งยาตามที่แจ้ง → ไม่เดาผล ให้เภสัชกรเลือกเอง
   if (r.outcomeStatus === "Accepted" && /^(?:แพทย์|หมอ)\s*ให้\s*(?:หยุด|งด|พัก)/.test(rp?.ev["out:Accepted"] ?? "") && r.drpKeys.some((k) => k === "OMISSION" || k === "INDICATION") && !r.drpKeys.some((k) => k === "ADR" || k === "DDI")) r.outcomeStatus = "";

@@ -688,7 +688,29 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   const { readFileSync } = await import("node:fs");
   const rd = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const drugs = [...rd("../js/formulary.js").matchAll(/\{"n": .*?\}/g)].map((m) => JSON.parse(m[0])).map((d) => ({ name: d.n, info: d.i ?? "" }));
+  // ในแอปจริง รายการยาในหน้าตั้งค่ามาก่อนบัญชียา รพ. (drugCatalog) → ผลอ่านต้องไม่ขึ้นกับลำดับ
+  const { DEFAULT_MASTER_DATA } = await import("../js/constants.js");
+  const byName = new Map(drugs.map((d) => [d.name.toLowerCase(), d])), first = new Set(DEFAULT_MASTER_DATA.drugs.map((d) => d.name.toLowerCase()));
+  const appDrugs = [...DEFAULT_MASTER_DATA.drugs.map((d) => ({ name: d.name, info: byName.get(d.name.toLowerCase())?.info ?? "" })), ...drugs.filter((d) => !first.has(d.name.toLowerCase()))];
   const wards = ["อายุรกรรมชาย", "อายุรกรรมหญิง", "ICU"];
+  for (const [form, n, want] of JSON.parse(rd("./soap-form-cases.json"))) {
+    const s = { subjective: n.S ?? "", objective: n.O ?? "", assessment: n.A ?? "", plan: n.P ?? "" }, r = readSoapNote(s, { drugs: appDrugs, wards });
+    const det = detailsFromSoap(s, r, { findDrugs: (t) => parseSmartEntry(t, { drugs: appDrugs, wards }).drugs, mentions: (t) => drugMentions(t, appDrugs), drug: r.drugs[0] })[form] ?? {};
+    const got = JSON.stringify({ drugs: r.drugs, drp: r.drpKeys.join(), out: r.outcomeStatus, ...det }), exp = JSON.stringify({ drugs: r.drugs, drp: r.drpKeys.join(), out: r.outcomeStatus, ...det, ...want });
+    check(`form (รายการยาแบบในแอป) ${form}: ${n.A}`, got === exp, `${got} ≠ ${exp}`);
+  }
+  for (const list of [drugs, appDrugs, [...drugs].reverse()]) {
+    const bad = ["Salbutamol", "Salbutamol nebule", "Omeprazole", "Metformin", "Amoxicillin", "Aspirin"].filter((x) => parseSmartEntry(`${x.toLowerCase()} ขนาดสูงเกินไป`, { drugs: list }).drugs.join() !== x);
+    check("ชื่อยาตรงทั้งคำ ไม่ขึ้นกับลำดับรายการยา", !bad.length, bad.join(", "));
+  }
+  // ชื่อที่เป็นได้หลายยา: ไม่เดา แต่บอกตัวเลือก · มีคำบอกชัดแล้วเลือกให้
+  for (const list of [drugs, appDrugs]) for (const [t, d, warn] of [
+    ["ถูกงูกัด ได้ antivenom ขนาดสูงเกินไป", "", "antivenom"], ["antivenom cobra ขนาดสูงเกินไป", "Antivenom Cobra (งูเห่า)", ""], ["ได้ penicillin ขนาดต่ำเกินไป", "", "penicillin"],
+    ["penicillin G ขนาดต่ำเกินไป", "Penicillin G sodium", ""], ["penicillin V ขนาดต่ำเกินไป", "Penicillin V", ""], ["แพ้ penicillin แต่ได้รับ amoxicillin", "Amoxicillin", ""], ["isosorbide ขนาดสูงเกินไป", "", "isosorbide"],
+    ["isosorbide mono ขนาดสูงเกินไป", "Isosorbide mononitrate", ""], ["ventolin พ่นไม่ถูกวิธี", "Salbutamol", ""], ["ventolin พ่นฝอย ขนาดสูงเกินไป", "Salbutamol nebule", ""], ["salbutamol NB ขนาดสูงเกินไป", "Salbutamol nebule", ""]]) {
+    const sp = { subjective: "", objective: "", assessment: t, plan: "" }, g = readSoapNote(sp, { drugs: list }), w = soapConflicts(g, { drugs: g.drugs }, sp).filter((x) => /^vague:/.test(x.key)).map((x) => x.key.slice(6)).join();
+    check(`ชื่อยาไม่ชัด: ${t}`, g.drugs.join() === d && w === warn, `${g.drugs.join()} [${w}] ≠ ${d} [${warn}]`);
+  }
   const read = (n) => { const s = { subjective: n.S ?? "", objective: n.O ?? "", assessment: n.A ?? "", plan: n.P ?? "" }; return { s, r: readSoapNote(s, { drugs, wards }) }; };
   const norm = (v) => JSON.stringify(v);
   for (const [form, n, want] of JSON.parse(rd("./soap-form-cases.json"))) {
@@ -708,7 +730,7 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   {
     const { drugs: all } = { drugs: [...rd("../js/formulary.js").matchAll(/\{"n": .*?\}/g)].map((m) => JSON.parse(m[0])).map((d) => ({ name: d.n, info: d.i ?? "" })) };
     const miss = [...new Set(all.map((d) => d.name))].map((n) => [n, n.replace(/\s*\(.*?\)/g, "").replace(/\s+(inj|tab|cap|syr|susp|cream|oint|drops?)\.?$/i, "").replace(/\s+\d.*$/, "").toLowerCase()])
-      .filter(([, t]) => !/^(dextrose|sodium chloride|urea|insulin aspart)$/.test(t) && !parseSmartEntry(`${t} ขนาดสูงเกินไป`, { drugs: all }).drugs.some((x) => x.toLowerCase().startsWith(t.slice(0, 5))));
+      .filter(([, t]) => !/^(dextrose|sodium chloride|urea|insulin aspart|betamethasone|covid-19 vaccine)$/.test(t) && !parseSmartEntry(`${t} ขนาดสูงเกินไป`, { drugs: all }).drugs.some((x) => x.toLowerCase().startsWith(t.slice(0, 5))));
     check("ชื่อยาทุกตัวในบัญชียาอ่านเจอ", !miss.length, miss.map(([n]) => n).join(", "));
   }
   // รูปแบบยาตรงกับวิถีที่พิมพ์

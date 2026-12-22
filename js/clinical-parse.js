@@ -49,7 +49,7 @@ export function infantYears(text) {
 
 /* ---------- ขนาดยา ---------- */
 const N = "\\d+(?:\\.\\d+)?";
-const uncomma = (t) => str(t).replace(/(?<![\d.])\d{1,3}(?:,\d{3})+(?!\d)/g, (x) => x.replace(/,/g, ""));
+const uncomma = (t) => str(t).replace(/μ/g, "µ").replace(/(?<![\d.])\d{1,3}(?:,\d{3})+(?!\d)/g, (x) => x.replace(/,/g, ""));
 const toMg = (n, u) => (/^g$/i.test(u) ? n * 1000 : /^mg$/i.test(u) ? n : n / 1000);
 const AMOUNT = new RegExp(`(?:(${N})\\s*(?:mcg|µg|mg|g)?\\s*[-–]\\s*)?(${N})\\s*(mcg|µg|mg|g)(?![a-z])(\\s*/\\s*kg)?`, "i");
 const PER_DAY = /\/\s*(?:วัน|day|d)(?![a-z])|ต่อวัน|(?:mg|g|mcg)\s*(?:per|a)\s*day/i;

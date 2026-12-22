@@ -577,6 +577,8 @@ export function formatSoapText(n) {
   return lines.join("\n");
 }
 
+/** เส้นคั่นหัวบันทึก (ตัวอักษร ASCII — HOSxP แสดงได้ทุกเครื่อง) */
+const HOSXP_RULE = "-".repeat(40);
 /**
  * เรียบเรียง SOAP Note ให้เป็นระเบียบ อ่านง่าย สำหรับวางใน Progress note ของ HOSxP (สื่อสารทีมสหวิชาชีพ)
  *  S/O/A/P ที่พิมพ์ + ข้อมูลจากแบบบันทึก: ข้อมูลผู้ป่วย/ค่าทางคลินิก (O) · ปัญหา DRP + รายละเอียด (A) · การจัดการ/ผลตอบรับ/นัดติดตาม (P)
@@ -593,15 +595,18 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const strip = (t) => {
     let u = str(t);
-    u = u.replace(/(?:^|(?<=\s))an\s*[:#]?\s*\d{2}[/.,-]?\d{1,8}(?=\s|$|[,;])/gi, " ");
-    if (head.an) u = u.replace(new RegExp(`(?:^|(?<=\\s))${esc(str(head.an))}(?=\\s|$|[,;])`, "g"), " ");
-    u = u.replace(/^\s*\d{2}[/.]\d{1,7}(?=\s)/, " ");
-    if (str(head.ward).trim()) u = u.replace(new RegExp(`(?:หอ(?:ผู้ป่วย)?\\s*)?${esc(str(head.ward).trim())}`, "g"), " ");
+    // เฉพาะเลขที่เป็น AN ของผู้ป่วยนี้จริง — ไม่ตัด "12.5 mg od" หรือ "90/60 mmHg"
+    const sameAn = (v) => !!head.an && normalizeAn(v) === normalizeAn(head.an);
+    u = u.replace(/(?:^|(?<=\s))an\s*[:#]?\s*(\d{2}[/.,-]?\d{1,8})(?=\s|$|[,;])/gi, (m, v) => (sameAn(v) ? " " : m));
+    u = u.replace(/(?:^|(?<=\s))(\d{2}[/.,-]?\d{1,8})(?=\s|$|[,;])/g, (m, v) => (sameAn(v) ? " " : m));
+    // ชื่อหอผู้ป่วย: ตัดเฉพาะที่ขึ้นต้นข้อความ — "ย้ายออกจาก ICU" ต้องอยู่ครบ
+    if (str(head.ward).trim()) u = u.replace(new RegExp(`^[\\s,;:-]*(?:หอ(?:ผู้ป่วย)?\\s*|ward\\s*)?${esc(str(head.ward).trim())}(?=\\s|$|[,;])`, "i"), " ");
     return u.replace(/[ \t]{2,}/g, " ").replace(/^[\s,;:-]+/, "").trim();
   };
   const one = (t) => strip(t).replace(/\s*\n\s*/g, "\n");
   const lines = [
     `SOAP Note (Pharmacist) ${hosxpDate(head.serviceDate)}`,
+    HOSXP_RULE,
     `AN ${dash(head.an)} Ward ${dash(head.ward)}${str(head.pharm).trim() ? ` | เภสัชกร ${str(head.pharm).trim()}` : ""}`,
   ];
   const pt = [l.patientAge != null && `อายุ ${ageYearsText(l.patientAge)} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
@@ -613,9 +618,12 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
     const ex = extra.filter(Boolean);
     if (!body && !ex.length) return;
     // ไม่ได้พิมพ์ช่องนี้แต่มีข้อมูลจากแบบบันทึก → หัวข้อเปล่า ตามด้วยรายการ (ไม่ขึ้น “A: -” ค้างไว้)
-    lines.push("", body ? `${label}: ${body}` : `${label}:`);
+    // พิมพ์หลายบรรทัด → ขึ้นบรรทัดใหม่ใต้หัวข้อ ให้ทุกบรรทัดชิดซ้ายเท่ากัน
+    lines.push("", body ? `${label}:${body.includes("\n") ? "\n" : " "}${body}` : `${label}:`);
     ex.forEach((t) => lines.push(`- ${t}`));
   };
+  lines.push(HOSXP_RULE);
+  const secAt = lines.length;
   sec("S", x.subjective);
   // O: ค่าทางคลินิกที่ยังไม่ได้เขียนไว้ใน O
   const oLow = str(x.objective).toLowerCase();
@@ -642,6 +650,7 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
     om && `ผลการตอบรับ: ${om.th ?? om.label}`,
     x.followUpDate && `นัดติดตาม: ${hosxpDate(x.followUpDate)}`,
   ]);
+  if (lines[secAt] === "") lines.splice(secAt, 1); // หัวข้อแรกชิดเส้นคั่น
   return toHosxpText(lines.join("\n"));
 }
 
@@ -683,7 +692,9 @@ export const isHighlightCase = (l) => highlightCase(l).ok;
 const HOSXP_MAP = [
   [/[→⇒➜]/g, "->"], [/[←⇐]/g, "<-"], [/[•·▪●◦]/g, "-"], [/[–—―]/g, "-"], [/≥/g, ">="], [/≤/g, "<="],
   [/[✓✔]/g, "/"], [/[✗✘✕]/g, "x"], [/×/g, "x"], [/±/g, "+/-"], [/µ/g, "u"], [/°/g, " องศา"],
-  [/[“”„]/g, '"'], [/[‘’‚]/g, "'"], [/…/g, "..."], [/ /g, " "],
+  [/[“”„]/g, '"'], [/[‘’‚]/g, "'"], [/…/g, "..."],
+  // ตัวอักษรที่ HOSxP เก็บไม่ได้แต่เปลี่ยนความหมายถ้าหายไป: μ (Greek) "50 μg" ห้ามเหลือ "50 g"
+  [/μ/g, "u"], [/(\d)\s*½/g, "$1 1/2"], [/½/g, "1/2"], [/¼/g, "1/4"], [/¾/g, "3/4"], [/²/g, "2"], [/³/g, "3"], [/℃/g, " องศา C"], [/[↑⬆]/g, "เพิ่ม"], [/[↓⬇]/g, "ลด"], [/≠/g, "ไม่เท่ากับ"], [/≈/g, "ประมาณ "], [/\u00a0/g, " "],
 ];
 export function toHosxpText(text) {
   let s = str(text);
@@ -830,6 +841,14 @@ const VALUE_RANGES = [
   { label: "Na", re: /(?<![a-z])na\+?\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 100, max: 185 },
   { label: "DTX/FBS", re: /(?<![a-z])(?:dtx|fbs|cbg)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 10, max: 1500 },
   { label: "น้ำหนัก", re: /(?:น้ำหนัก|นน\.?|(?<![a-z])bw)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 0.5, max: 300 },
+  { label: "Hb", re: /(?<![a-z])(?:hb|hemoglobin)\s*[:=]?\s*(\d+(?:\.\d+)?)(?!\s*\/)/gi, min: 2, max: 25, hint: "ถ้าเป็น g/L ให้หาร 10" },
+  { label: "Alb", re: /(?<![a-z])(?:alb|albumin)\s*[:=]?\s*(\d+(?:\.\d+)?)(?![\d.]*\d|\s*(?:%|g(?![a-z])(?!\s*\/)|ml|mg))/gi, min: 0.5, max: 6.5, hint: "ถ้าเป็น g/L ให้หาร 10" },
+  { label: "HbA1c", re: /(?<![a-z])hba1c\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 3, max: 20 },
+  { label: "BT", re: /(?<![a-z])(?:bt|temp)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 30, max: 43 },
+  { label: "SpO2", re: /(?<![a-z])(?:spo2|o2\s*sat)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 40, max: 100 },
+  { label: "ชีพจร", re: /(?<![a-z])(?:hr|pulse|ชีพจร)\s*[:=]?\s*(\d+(?:\.\d+)?)(?!\s*(?:h|ชม))/gi, min: 20, max: 300 },
+  { label: "BP ตัวบน", re: /(?<![a-z])(?:bp|ความดัน)\s*[:=]?\s*(\d+)\s*\/\s*\d+/gi, min: 40, max: 300 },
+  { label: "BP ตัวล่าง", re: /(?<![a-z])(?:bp|ความดัน)\s*[:=]?\s*\d+\s*\/\s*(\d+)/gi, min: 10, max: 200 },
   { label: "อายุ", re: /อายุ\s*[:=]?\s*(\d+(?:\.\d+)?)\s*ปี/g, min: 0, max: 120 },
 ];
 /** หาค่าที่อยู่นอกช่วงที่เป็นไปได้ในข้อความค่าทางคลินิก → [{ label, value, min, max, hint, index, length }] (index/length = ตำแหน่งในข้อความ) */

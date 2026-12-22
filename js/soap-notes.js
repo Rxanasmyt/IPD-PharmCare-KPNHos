@@ -21,7 +21,7 @@ import {
 } from "./data-service.js";
 import { openAuditHistory } from "./audit-view.js";
 import { loadSoapDraft, saveSoapDraft } from "./prefs.js";
-import { soapTypos, applyTypoFix } from "./soap-check.js";
+import { soapTypos, applyTypoFix, applyAllFixes, checkListHtml } from "./soap-check.js";
 import { drugCatalog } from "./formulary.js";
 import { canEditLog, canDeleteLog, canExport, getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
 
@@ -420,21 +420,24 @@ export function openSoapForm({ note = null, preset = null } = {}) {
   const ck = body.querySelector("#soCheck");
   const ckIgnore = new Set();
   let ckList = [], ckRaf = 0;
-  const ckCompute = () => soapTypos(Object.fromEntries(SOAP_FIELDS.map((x) => [x.id, f.text[x.id].value])), { drugs: drugCatalog(), ignore: ckIgnore });
+  const ckRaw = () => Object.fromEntries(SOAP_FIELDS.map((x) => [x.id, f.text[x.id].value]));
+  const ckCompute = () => soapTypos(ckRaw(), { drugs: drugCatalog(), ignore: ckIgnore });
   function renderCheck() {
     ckList = ckCompute();
-    const html = !ckList.length ? "" : `<p class="se-check-head"><span aria-hidden="true">🔎</span> ตรวจทาน SOAP — พบ <b class="tabular-nums">${ckList.length}</b> จุดที่ควรตรวจ <small>(ระบบไม่แก้เอง กด “แก้” เพื่อยืนยัน)</small></p>
-      <ul class="se-check-list">${ckList.map((x, i) => `<li class="se-ck se-ck-${x.kind}">
-        <span class="soap-letter soap-${x.letter.toLowerCase()}" title="ช่อง ${x.letter}">${x.letter}</span>
-        <span class="se-ck-msg">${escapeHtml(x.msg)}</span>
-        <span class="se-ck-act">${x.suggest ? `<button type="button" class="snippet-chip is-fix" data-ck-fix="${i}">✓ แก้เป็น “${escapeHtml(x.suggest)}”</button>` : ""}${x.start >= 0 ? `<button type="button" class="snippet-chip" data-ck-show="${i}" aria-label="ดูในข้อความ">🔍</button>` : ""}<button type="button" class="snippet-chip" data-ck-skip="${i}">ไม่ใช่</button></span>
-      </li>`).join("")}</ul>`;
+    const html = checkListHtml(ckList, ckRaw());
     if (ck.dataset.html !== html) { ck.innerHTML = html; ck.dataset.html = html; }
     ck.hidden = !ckList.length;
   }
   const ckSoon = () => { cancelAnimationFrame(ckRaf); ckRaf = requestAnimationFrame(renderCheck); };
   SOAP_FIELDS.forEach((x) => f.text[x.id].addEventListener("input", ckSoon));
   ck.addEventListener("click", (e) => {
+    if (e.target.closest("[data-ck-all]")) {
+      const { soap, n } = applyAllFixes(ckRaw(), ckList);
+      SOAP_FIELDS.forEach((x) => { f.text[x.id].value = soap[x.id]; });
+      persist(); renderCheck();
+      toast(`แก้คำทั่วไป ${n} จุดแล้ว — ชื่อยาและตัวเลขต้องตรวจทีละข้อ`, "success", { duration: 2200 });
+      return;
+    }
     const b = e.target.closest("[data-ck-fix],[data-ck-show],[data-ck-skip]");
     const x = b && ckList[Number(b.dataset.ckFix ?? b.dataset.ckShow ?? b.dataset.ckSkip)];
     if (!x) return;

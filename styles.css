@@ -1848,6 +1848,18 @@ html.lite.theme-anim, html.lite.theme-anim * { transition: none !important; }
 .se-ck-conflict { border-color: #fecaca; background: #fff7f7; }
 @keyframes ckIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 html.lite .se-check, html.lite .se-ck { animation: none; }
+/* ตำแหน่งที่พิมพ์ผิด: ประโยคจริงพร้อมไฮไลต์คำ */
+.se-ck-ctx { display: block; margin-top: .15rem; font-size: .78rem; color: #475569; overflow-wrap: anywhere; }
+.se-ck-ctx mark { padding: .05rem .2rem; border-radius: .3rem; background: #fee2e2; color: #b91c1c; font-weight: 700; text-decoration: underline wavy #ef4444 1px; text-underline-offset: 3px; }
+.se-ck-dose, .se-ck-value, .se-ck-num, .se-ck-cross { border-color: #fecaca; }
+.se-ck-act .snippet-chip, .se-ck-all { min-height: 2.25rem; }
+.se-ck-all { margin-top: .45rem; background: #ecfdf5; border-color: #6ee7b7; color: #047857; font-weight: 700; }
+.se-ck-all small { margin-left: .35rem; font-weight: 500; opacity: .85; }
+.soap-warn { margin-left: auto; padding: .05rem .45rem; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: .72rem; font-weight: 700; animation: ckIn .24s var(--ease-snappy) both; }
+.soap-cell.has-issue { border-color: #f59e0b; }
+.se-default { margin-top: .45rem; padding: .4rem .6rem; border-radius: .7rem; background: #f1f5f9; color: #475569; font-size: .78rem; line-height: 1.45; }
+html.lite .soap-warn { animation: none; }
+@media (prefers-reduced-motion: reduce) { .soap-warn { animation: none; } }
 
 /* =====================================================================
  * เอกลักษณ์ของแต่ละหัวข้อในแบบบันทึก — สีประจำหัวข้อ · แถบหัวการ์ด · ไทล์ไอคอนทึบ ·

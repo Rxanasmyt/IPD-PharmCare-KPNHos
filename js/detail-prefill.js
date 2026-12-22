@@ -68,7 +68,7 @@ export function prefillDetails(keys, ctx = {}) {
     set(key, "ordered", strengthOf(drug));
     set(key, "basis", basis);
     const causes = [];
-    if (renal.length && crcl !== null && crcl < 60) causes.push("ไม่ได้ปรับตามการทำงานของไต");
+    if (key === "OVERDOSE" && renal.length && crcl !== null && crcl < 60) causes.push("ไม่ได้ปรับตามการทำงานของไต");
     if (TDM_RE.test(drug) && labs.some((l) => /trough|peak|level/i.test(l))) causes.push("ระดับยาในเลือดไม่อยู่ในช่วงเป้าหมาย");
     set(key, "causes", causes);
   }

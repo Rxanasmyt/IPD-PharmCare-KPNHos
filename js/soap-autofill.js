@@ -118,7 +118,8 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
     return ds[0] ?? "";
   };
   const labBasis = (r.clinicalValues ?? []).filter((v) => /^(CrCl|eGFR|SCr|น้ำหนัก|Vanco trough|INR|Digoxin level|Phenytoin level|ALT|AST|TB|K|Na)\b/.test(v)).join(", ");
-  const renalCause = (r.riskKeys ?? []).includes("RENAL") || /ปรับตาม(ค่า)?ไต|ไต(วาย|เสื่อม|บกพร่อง)|renal/.test(low);
+  // สาเหตุจากไต: เขียนไว้ใน SOAP หรือขนาดสูงของยาที่อยู่ในตารางปรับตามไต — ไม่เดาให้ "ขนาดต่ำ"
+  const renalCause = (key) => !!r.renalDose || (key === "OVERDOSE" && (r.renalRef ? r.renalRef.length > 0 && (r.riskKeys ?? []).includes("RENAL") : (r.riskKeys ?? []).includes("RENAL"))) || /ปรับตาม(ค่า)?ไต|ไต(วาย|เสื่อม|บกพร่อง)|renal/.test(low);
   const hepCause = /ตับ(บกพร่อง|แข็ง|อักเสบ|วาย)|cirrho|hepatic|child.?pugh/.test(low);
 
   /* ขนาดยาสูง/ต่ำ */
@@ -130,7 +131,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
     set(key, "basis", clip(labBasis, 120));
     // สาเหตุอ่านจาก A (การประเมิน) — ไม่ใช้ P เพราะ "ติดตาม trough / ชั่งน้ำหนัก" เป็นแผน ไม่ใช่สาเหตุ
     set(key, "causes", pickOptions(A, [
-      ["ไม่ได้ปรับตามการทำงานของไต", renalCause ? /./ : /$^/],
+      ["ไม่ได้ปรับตามการทำงานของไต", renalCause(key) ? /./ : /$^/],
       ["ไม่ได้ปรับตามการทำงานของตับ", hepCause ? /./ : /$^/],
       ["ไม่เหมาะกับน้ำหนัก/อายุ", /น้ำหนัก|mg\/kg|อายุ|ผู้สูงอายุ|เด็ก/],
       ["ระดับยาในเลือดไม่อยู่ในช่วงเป้าหมาย", /trough|level|ระดับยา|\binr\b/],

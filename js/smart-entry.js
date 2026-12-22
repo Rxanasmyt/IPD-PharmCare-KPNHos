@@ -49,24 +49,24 @@ const DRP_WORDS = [
   ["OVERDOSE", /overdos|over ?dose|high dose|supra ?therapeutic|ขนาด(ยา)?(สูง|มาก)(เกิน|ไป)?|เกินขนาด|สูงเกินไป|dose (สูง|มาก)|ได้(รับ)?ยา(มาก|เกิน)|toxic|เป็นพิษ|ระดับยา(ใน)?(เลือด)?สูง|(trough|level) ?สูง|(สูง|มาก)(กว่า|เกิน)(ช่วง)?\s*(เป้า|target|therapeutic|ระดับเป้า)|above (target|goal|therapeutic)|ไม่(ได้)?(ถูก)?ปรับ(ขนาด)?(ยา)?\s*ตาม\s*(การทำงานของ|ค่า)?\s*(ไต|crcl|egfr)|not (renal(ly)?|dose)[- ]?adjust|ขนาด(ยา)?รักษา.{0,30}(crcl|egfr)\s*(<|น้อยกว่า|ต่ำกว่า)/],
   ["SUBDOSE", /sub ?therapeutic|under ?dos|low dose|ขนาด(ยา)?(ต่ำ|น้อย)(เกิน|ไป)?|ต่ำเกินไป|dose (ต่ำ|น้อย)|ไม่ถึงขนาด|ไม่ถึง(ระดับ)?เป้า|ระดับยา(ใน)?(เลือด)?ต่ำ|(trough|level) ?ต่ำ|(ขนาด|dose)\s*(ยา)?\s*ไม่\s*(เพียงพอ|พอ|ถึง)|ต่ำกว่า(ช่วง)?\s*(เป้า|target|therapeutic)|below (target|goal|therapeutic)/],
   ["DDI", /\bddi\b|interaction|ตีกัน|ปฏิกิริยาระหว่างยา|ยาคู่|เสริมฤทธิ์|ต้านฤทธิ์|ห้ามใช้ร่วม|ใช้ร่วมกัน(แล้ว|ทำให้)?(เพิ่ม|ลด)|ยา\s*(?:\S+\s*){0,3}?(?:ร่วม(?:กับ)?|\+|คู่กับ)\s*ยา(?!\s*(?:ที่|เดิม))/],
-  ["ADR", /\badr\b|allerg|แพ้ยา|แพ้|ผื่น|อาการไม่พึงประสงค์|side ?effect|ผลข้างเคียง|ลมพิษ|urticaria|\brash\b|angioedema|ปากบวม|ตาบวม|\bsjs\b|\bten\b|anaphyla|hypoglyc|น้ำตาลต่ำ|เลือดออก|bleed|qt prolong|ท้องเสียจากยา|ไตวายจากยา|ตับอักเสบจากยา|drug.induced/],
+  ["ADR", /\badr\b|ไอแห้ง|allerg|แพ้ยา|แพ้|ผื่น|อาการไม่พึงประสงค์|side ?effect|ผลข้างเคียง|ลมพิษ|urticaria|\brash\b|angioedema|ปากบวม|ตาบวม|\bsjs\b|\bten\b|anaphyla|hypoglyc|น้ำตาลต่ำ|เลือดออก|bleed|qt prolong|ท้องเสียจากยา|ไตวายจากยา|ตับอักเสบจากยา|drug.induced/],
   ["OMISSION", /omission|duplicat|ลืมสั่ง|ไม่ได้สั่ง|สั่งซ้ำ|ซ้ำซ้อน|ยาซ้ำ|ได้ยาซ้ำ|ขาดยาเดิม|ยาเดิม(ไม่ได้|ยังไม่ได้)(สั่ง|รับ|ให้)|ไม่ได้ (continue|cont)|ไม่ได้(ถูก)?สั่ง(ต่อ|ใช้)?|ยาเดิม.{0,40}(ไม่ได้|ยังไม่ได้|ไม่ถูก)(ถูก)?(สั่ง|ให้|ต่อ|continue)|ซ้ำ\s*\d+\s*(รายการ|ตัว|ชนิด)|ซ้ำ(กัน|ซ้อน)/],
   ["ROUTE", /วิถี(การ)?ให้ยา|route|รูปแบบยา|บดไม่ได้|ห้ามบด|ระยะเวลา(ให้ยา|การให้ยา)?(ไม่เหมาะ|นานเกิน)|duration|ให้นานเกิน|อัตราเร็ว|push เร็ว|เร็วเกิน(ไป)?|rate (เร็ว|สูง)|นานเกิน(กว่า)?|เกินระยะเวลา|ความถี่ไม่เหมาะ|เวลาให้ยาไม่เหมาะ|ผสม(ยา)?ไม่ถูก/],
   ["INDICATION", /ไม่มีข้อบ่งใช้|no indication|ไม่มี indication|untreated|ขาดยาที่จำเป็น|ไม่ได้รับยา(?!ที่บ้าน|เดิม|มา\s*\d)(ป้องกัน|ที่จำเป็น)?|ไม่ได้รับ\s*(?:ยา\s*)?(?:\S+\s*){0,2}?(เสริม|ทดแทน|ป้องกัน|ตามที่ควร|ตามข้อบ่งใช้|ที่ควรได้)|ยาไม่จำเป็น|unnecessary|ควรได้รับยา|ยังไม่ได้รับยา|need(s)? (additional|drug)/],
-  ["SELECTION", /contraindicat|ข้อห้ามใช้|ห้ามใช้(ใน|กับ)|เลือกยาไม่เหมาะ|drug selection|ไม่เหมาะ(สม)?กับ(ผู้ป่วย|โรค|ภาวะ)|ไม่ครอบคลุม(เชื้อ)?|ดื้อยา|de-?escalat|\besbl\b|\bmrsa\b|beers/],
-  ["MONITOR", /\btdm\b|monitor|ไม่ได้ติดตาม|ขาดการติดตาม|ยังไม่ได้เจาะ|ไม่ได้เจาะ|ไม่ได้ส่ง(ตรวจ|แล็บ)|(ยัง)?ไม่(ได้)?(ส่ง|เจาะ|วัด)\s*(?:ยา\s*)?(trough|peak|level|ระดับ|inr|cbc|lab|แล็บ|k|scr|cr|electrolyte)|ขาดผล(แล็บ|ตรวจ)|ไม่มีผล(แล็บ|inr|ระดับยา)/],
-  ["ADHERENCE", /adherence|compliance|ไม่กินยา|ไม่ได้กินยา|กินยาไม่ตรง|กินยาไม่สม่ำเสมอ|ลืมกินยา|หยุดยาเอง|(กิน|ใช้)ยา\S*\s*ไม่ต่อเนื่อง|ไม่ต่อเนื่อง|ขาดยา(มา|\s*\d|เป็นเวลา)|ไม่ได้(รับ|กิน|ใช้)ยา(ที่บ้าน|มา\s*\d)|ใช้ยาไม่ถูก|ไม่ใช้ยาตามสั่ง|กินยาผิด|(พ่น|ฉีด)ยาไม่ถูก|เทคนิค(การใช้ยา)?ไม่ถูก/],
+  ["SELECTION", /contraindicat|ข้อห้ามใช้|ห้ามใช้(?!\s*(?:ร่วม|คู่))|เลือกยาไม่เหมาะ|drug selection|ไม่เหมาะ(สม)?กับ(ผู้ป่วย|โรค|ภาวะ)|ไม่ครอบคลุม(เชื้อ)?|ดื้อยา|de-?escalat|\besbl\b|\bmrsa\b|beers/],
+  ["MONITOR", /\btdm\b|monitor|ไม่มีการ(ตรวจ|เจาะ|ติดตาม|วัด)|ไม่เคย(ตรวจ|เจาะ|ติดตาม)|ไม่ได้ติดตาม|ขาดการติดตาม|ยังไม่ได้เจาะ|ไม่ได้เจาะ|ไม่ได้ส่ง(ตรวจ|แล็บ)|(ยัง)?ไม่(ได้)?(ส่ง|เจาะ|วัด)\s*(?:ยา\s*)?(trough|peak|level|ระดับ|inr|cbc|lab|แล็บ|k|scr|cr|electrolyte)|ขาดผล(แล็บ|ตรวจ)|ไม่มีผล(แล็บ|inr|ระดับยา)/],
+  ["ADHERENCE", /adherence|compliance|ไม่(ให้ความ)?ร่วมมือ|กินยาผิด(เวลา|ขนาด|วิธี)|ไม่กินยา|ไม่ได้กินยา|กินยาไม่ตรง|กินยาไม่สม่ำเสมอ|ลืมกินยา|หยุดยาเอง|(กิน|ใช้)ยา\S*\s*ไม่ต่อเนื่อง|ไม่ต่อเนื่อง|ขาดยา(มา|\s*\d|เป็นเวลา)|ไม่ได้(รับ|กิน|ใช้)ยา(ที่บ้าน|มา\s*\d)|ใช้ยาไม่ถูก|ไม่ใช้ยาตามสั่ง|กินยาผิด|(พ่น|ฉีด)ยาไม่ถูก|เทคนิค(การใช้ยา)?ไม่ถูก/],
   ["MEDERROR", /med(ication)? ?error|คลาดเคลื่อน|จ่ายผิด|ให้ยาผิด|สั่งผิด|ผิดคน|ผิดผู้ป่วย|ผิดชนิด|ฉลากผิด|คัดลอกผิด/],
 ];
 const INT_WORDS = [
-  ["DOSE_ADJ", /ลด(ขนาด|dose|ยา|เหลือ|ลงเป็น)|เพิ่ม(ขนาด|dose|เป็น)|ปรับ(ขนาด|dose|ความถี่|เป็น|ยา)|(ลด|เพิ่ม|ปรับ)\s*(ขนาด|dose|ความถี่)|(ลด|เพิ่ม|ปรับ)\s*(?:ขนาด\s*)?ยา\s*(?:ลง|ขึ้น)?\s*(เป็น|เหลือ|→|->)|dose adj|reduce dose|increase dose|เว้นระยะ|ลดความถี่|titrat/],
+  ["DOSE_ADJ", /ลด(ขนาด|dose|ยา|เหลือ|ลงเป็น|เป็น|\s*(?=\d))|เพิ่ม(ขนาด|dose|เป็น)|ปรับ\s*(rate|อัตรา)|ปรับ(ขนาด|dose|ความถี่|เป็น|ยา)|(ลด|เพิ่ม|ปรับ)\s*(ขนาด|dose|ความถี่)|(ลด|เพิ่ม|ปรับ)\s*(?:ขนาด\s*)?ยา\s*(?:ลง|ขึ้น)?\s*(เป็น|เหลือ|→|->)|dose adj|reduce dose|increase dose|เว้นระยะ|ลดความถี่|titrat/],
   ["DOSE_CALC", /ปรับตาม(ค่า)?(ไต|ตับ)|renal dos|คำนวณ(ขนาด|crcl)|ตาม crcl|ตาม egfr/],
-  ["STOP", /หยุดยา|หยุด|งดยา|งด(?!เว้น)|\bhold\b|\bstop\b|ยกเลิกยา|discontinu|\boff\b|\bd\/c\b(?! ?home)/],
-  ["START", /เริ่มยา|เพิ่มยา|เสนอเริ่ม|ควรเริ่ม|\bstart\b|\badd\b|ขอให้(แพทย์|หมอ)?\s*(สั่ง|เริ่ม|เพิ่ม|ให้ยา)|(แนะนำ|เสนอ)(ให้)?\s*(สั่ง|ให้ยา|เริ่ม)|\bcontinue\b|\bcont\.?(?=\s)|สั่ง(ยา)?ต่อ|ให้ยาต่อ|สั่ง\s*ยา\s*ต่อ/],
+  ["STOP", /หยุดยา|หยุด|งดยา|งด(?!เว้น)|\bhold(?:ing)?\b|\bstop(?:ping)?\b|ยกเลิกยา|discontinu|\boff\b|\bd\/c\b(?! ?home)/],
+  ["START", /เริ่ม\s*(ยา|[a-z]{4,})|สั่งยาเพิ่ม|เพิ่มยา|เสนอเริ่ม|ควรเริ่ม|\bstart\b|\badd\b|ขอให้(แพทย์|หมอ)?\s*(สั่ง|เริ่ม|เพิ่ม|ให้ยา)|(แนะนำ|เสนอ)(ให้)?\s*(สั่ง|ให้ยา|เริ่ม)|\bcontinue\b|\bcont\.?(?=\s)|สั่ง(ยา)?ต่อ|(?:ขอ|เสนอ|แนะนำ)\S*\s*ให้ยาต่อ|สั่ง\s*ยา\s*ต่อ/],
   ["SWITCH", /เปลี่ยน(เป็น)?ยา|เปลี่ยนเป็น|เปลี่ยน\s*(?:จาก\s*)?ยา\s*(?:\S+\s*){0,2}?เป็น\s*ยา|\bswitch\b|change to|ใช้แทน|แทนด้วย/],
   ["IVPO", /iv ?(→|->|to|เป็น) ?po|ฉีดเป็น(ยา)?กิน|switch po|\biv\b.{0,60}(?:เปลี่ยน|switch|step.?down).{0,60}\bpo\b/],
   ["LAB", /ส่ง(ตรวจ)?แล็บ|ตรวจแล็บ|เจาะ|ส่งตรวจ|\blab\b|วัดระดับยา|recheck|repeat (lab|inr|k|scr)|ส่ง\s*(?:ยา\s*)?(?:ระดับ\s*)?(trough|peak|level|ระดับยา|inr|cbc|bun|scr|cr|electrolyte|e'?lyte|lft|k|mg|ca|hba1c|tdm)(?![a-z])/],
-  ["COUNSEL", /สอน(?!พ่น|ใช้ยา(พ่น|ฉีด)|ฉีด)|counsel|ให้คำปรึกษา(ผู้ป่วย)?|อธิบายผู้ป่วย|แนะนำผู้ป่วย|education/],
+  ["COUNSEL", /ให้(คำแนะนำ|ความรู้)\S*\s*\S*(ผู้ป่วย|ญาติ|ผู้ดูแล)|แนะนำ(ญาติ|ผู้ดูแล)|สอน(?!พ่น|ใช้ยา(พ่น|ฉีด)|ฉีด)|counsel|ให้คำปรึกษา(ผู้ป่วย)?|อธิบายผู้ป่วย|แนะนำผู้ป่วย|education/],
   ["TECH_TEACH", /สาธิตกลับ|teach ?back|สอน(พ่น|ฉีด|ใช้ยา(พ่น|ฉีด)|เทคนิค)|technique/],
   ["NARANJO", /naranjo|probable|possible|definite|doubtful/],
   ["MEDREC", /med ?rec|ทบทวนยาเดิม|ทบทวนยา/],
@@ -74,7 +74,7 @@ const INT_WORDS = [
   ["NURSE", /ประสานพยาบาล|แจ้งพยาบาล|บอกพยาบาล|แจ้ง ?(ward|ns|หอผู้ป่วย)|ประสาน ?(ward|หอผู้ป่วย)/],
   ["DRUG_INFO", /ให้ข้อมูลยา|drug info|ให้ข้อมูล(ยา)?\s*(แก่|กับ)?\s*(แพทย์|หมอ|พยาบาล|ทีม)|แจ้งข้อมูลยา/],
   ["ME_REPORT", /รายงาน(ความ)?คลาดเคลื่อน|รายงานความเสี่ยง|\bme report\b|\bhrms\b|risk report/],
-  ["FOLLOW", /ติดตามผล|ติดตามซ้ำ|ประเมินซ้ำ|follow|f\/u|ติดตาม(อาการ|ค่า|inr|ระดับ)/],
+  ["FOLLOW", /ติดตามผล|ติดตามซ้ำ|ประเมินซ้ำ|follow|f\/u|ติดตาม\s*(อาการ|ค่า|inr|ระดับ|ผล|scr|cr|k|na|dtx|bun|cbc|lab|แล็บ|bp|ความดัน)(?![a-z])/],
 ];
 const RISK_WORDS = [
   ["RENAL", /ปรับตาม(ค่า)?ไต|ไตวาย|ไตเสื่อม|ไตบกพร่อง|\bckd\b|\baki\b|\besrd\b|ฟอกไต|dialysis|\bhd\b|renal|\bcrcl\b|\begfr\b/],
@@ -95,10 +95,10 @@ const RISK_WORDS = [
 
 /* ผลการตอบรับ — ตรวจรูปปฏิเสธ/บางส่วนก่อน "ยอมรับ" */
 const OUTCOME_WORDS = [
-  ["Rejected", /ไม่ยอมรับ|ไม่รับ|ไม่เห็นด้วย|ปฏิเสธ|reject|not accept|แพทย์ไม่ปรับ|คงเดิม|ไม่เปลี่ยน|แพทย์ขอคง|ให้คง(ขนาด|ยา)?เดิม/],
+  ["Rejected", /ไม่ยอมรับ|ไม่รับ(?!ประทาน|ยา|รู้|ทราบ)|ไม่เห็น(ด้วย|ชอบ)|ไม่ตกลง|ปฏิเสธ|reject|not accept|disagree|declin|(แพทย์|หมอ)\s*ไม่(ปรับ|เปลี่ยน|หยุด|สั่ง|แก้)|คงเดิม|ไม่เปลี่ยน|แพทย์ขอคง|ให้คง(ขนาด|ยา)?เดิม/],
   ["Modified", /ยอมรับบางส่วน|รับบางส่วน|บางส่วน|modif|partial|ปรับเป็นอย่างอื่น/],
   ["Pending", /รอ(ติดตาม|แพทย์|หมอ|ผล|ตอบ|คำสั่ง|dr|พิจารณา)|pending|ยังไม่ตอบ|จะพิจารณา|พิจารณา(ต่อ|อีกครั้ง|ภายหลัง)/],
-  ["Accepted", /ยอมรับ|เห็นด้วย|accept|แพทย์(ปรับ|สั่ง|order|หยุด|เปลี่ยน|off)(ตาม|ให้|แล้ว)|\bok\b|โอเค|ปรับตามที่เสนอ|แก้ไขแล้ว|ได้รับการแก้ไข/],
+  ["Accepted", /ยอมรับ|เห็น(ด้วย|ชอบ)|ตกลง|accept|\bagree|(ปรับ|สั่ง|เปลี่ยน|หยุด|แก้ไข|ทำ|ดำเนินการ|off)\s*(ยา|ขนาด|คำสั่ง)?\s*(ให้)?ตาม(?!\s*(ค่า|ไต|การทำงาน|crcl|egfr|น้ำหนัก|ระดับ))|(แพทย์|หมอ|พยาบาล)\s*(ปรับ|สั่ง|order|หยุด|เปลี่ยน|off|แก้ไข|งด|ลด|เพิ่ม)(ยา|ขนาด|คำสั่ง)*\s*(ให้|แล้ว)|แพทย์(ปรับ|สั่ง|order|หยุด|เปลี่ยน|off)(ตาม|ให้|แล้ว)|\bok\b|โอเค|ปรับตามที่เสนอ|แก้ไขแล้ว|ได้รับการแก้ไข/],
 ];
 const SOURCE_WORDS = [
   ["Consult", /\bconsult(ed)?\b|ถูกปรึกษา|แพทย์ปรึกษา|ปรึกษามา|พยาบาลถาม/],
@@ -144,8 +144,34 @@ const ABBREVIATIONS = [
   [/^simvastatin/, ["simva"]],
   [/^atorvastatin/, ["atorva"]],
 ];
+/** ชื่อยาที่เขียนเป็นภาษาไทย → ยาเดี่ยวในบัญชี (ไม่จับกับยาสูตรผสม) */
+const THAI_NAMES = Object.entries({
+  warfarin: "วาร์ฟาริน วาร์ฟารีน วอร์ฟาริน", paracetamol: "พาราเซตามอล", aspirin: "แอสไพริน", vancomycin: "แวนโคมัยซิน แวนโคไมซิน",
+  ceftriaxone: "เซฟไตรอะโซน เซฟไตรอาโซน เซฟทริอาโซน เซฟไตรอกโซน", amoxicillin: "อะม็อกซีซิลลิน อะมอกซีซิลลิน อะม็อกซิซิลลิน อะมอกซิซิลลิน", metformin: "เมทฟอร์มิน เมตฟอร์มิน",
+  amlodipine: "แอมโลดิพีน แอมโลดิปีน", simvastatin: "ซิมวาสแตติน ซิมวาสตาติน", omeprazole: "โอเมพราโซล โอมีพราโซล", ibuprofen: "ไอบูโพรเฟน ไอบูโปรเฟน", tramadol: "ทรามาดอล",
+  morphine: "มอร์ฟีน", digoxin: "ไดจอกซิน ดิจอกซิน ดิจ็อกซิน", furosemide: "ฟูโรซีไมด์ ฟูโรซีมายด์", enalapril: "อีนาลาพริล อีนาลาปริล", losartan: "ลอซาร์แทน โลซาร์แทน ลอซาร์ตาน",
+  gentamicin: "เจนตามัยซิน เจนตามิซิน", prednisolone: "เพรดนิโซโลน", dexamethasone: "เดกซาเมทาโซน เด็กซาเมทาโซน", diazepam: "ไดอะซีแพม", lorazepam: "ลอราซีแพม", phenytoin: "เฟนิโทอิน ฟีนิโทอิน ฟีไนโตอิน",
+  heparin: "เฮพาริน เฮปาริน", enoxaparin: "อีน็อกซาพาริน อีนอกซาพาริน", clopidogrel: "โคลพิโดเกรล", colchicine: "โคลชิซีน โคลชิซิน", allopurinol: "อัลโลพูรินอล", diclofenac: "ไดโคลฟีแนค ไดโคลฟิแนค",
+  naproxen: "นาพรอกเซน", ciprofloxacin: "ซิโปรฟลอกซาซิน", norfloxacin: "นอร์ฟลอกซาซิน", doxycycline: "ด็อกซีไซคลิน ดอกซีไซคลิน", meropenem: "เมโรพีเนม เมอโรพีเนม", metronidazole: "เมโทรนิดาโซล",
+  fluconazole: "ฟลูโคนาโซล", glipizide: "กลิพิไซด์ ไกลพิไซด์", propranolol: "โพรพราโนลอล", atenolol: "อะทีโนลอล", salbutamol: "ซาลบูทามอล", chlorpheniramine: "คลอเฟนิรามีน คลอร์เฟนิรามีน", cetirizine: "เซทิริซีน",
+  hydralazine: "ไฮดราลาซีน", spironolactone: "สไปโรโนแลคโตน", rifampicin: "ไรแฟมพิซิน ไรแฟมปิซิน", isoniazid: "ไอโซไนอะซิด", pyrazinamide: "ไพราซินาไมด์", ethambutol: "อีแทมบูทอล", amiodarone: "อะมิโอดาโรน แอมิโอดาโรน",
+}).map(([en, th]) => [new RegExp(`^${en}(?![a-z/])(?!.*\\/\\s*[a-z]{4})`), th.split(" ")]);
+/** ชื่อไทยของยาในรายการ → Map(ชื่อไทย → ชื่อยา) ใช้ตรวจคำสะกดผิด */
+export function thaiDrugNames(drugs) {
+  const out = new Map();
+  for (const d of drugs ?? []) {
+    const name = typeof d === "string" ? d : d?.name;
+    if (name) for (const t of drugAliases(name)) if (/^[ก-๛]/.test(t) && !out.has(t)) out.set(t, name);
+  }
+  return out;
+}
 /** ชื่อเรียกที่ใช้จับคู่ชื่อยาในประโยค: ชื่อเต็ม, ชื่อก่อนวงเล็บ, ชื่อในวงเล็บ, คำแรก (≥4 ตัว), ชื่อย่อที่ใช้บ่อย */
+const aliasCache = new Map(); // ชื่อยา → ชื่อเรียก (คำนวณครั้งเดียว: อ่าน SOAP ซ้ำทุกครั้งที่พิมพ์)
 function drugAliases(name) {
+  if (!aliasCache.has(name)) aliasCache.set(name, makeAliases(name));
+  return aliasCache.get(name);
+}
+function makeAliases(name) {
   const out = new Set();
   const n = name.toLowerCase().trim();
   out.add(n);
@@ -158,6 +184,7 @@ function drugAliases(name) {
   const first = base.split(/[\s/]/)[0];
   if (first.length >= 4 && !WEAK_ALIASES.has(first)) out.add(first);
   for (const [re, abbr] of ABBREVIATIONS) if (re.test(n)) abbr.forEach((a) => out.add(a));
+  for (const [re, th] of THAI_NAMES) if (re.test(n)) th.forEach((a) => out.add(a));
   return [...out].filter((a) => a.length >= 3);
 }
 
@@ -171,12 +198,51 @@ function withStrength(name, info, after) {
   return hit ? `${name} ${hit}` : name;
 }
 
+/** ตำแหน่งยาทุกตัวในข้อความ → [{ name, info, start, end }] (ชื่อเรียกที่ยาวที่สุดก่อน ยาละ 1 ตำแหน่ง) */
+export function drugMentions(text, drugs = []) {
+  const low = String(text ?? "").toLowerCase(), hits = [], cands = [];
+  for (const d of drugs) for (const a of drugAliases(d.name)) if (low.includes(a)) cands.push({ a, name: d.name, info: d.info ?? "" });
+  cands.sort((x, y) => y.a.length - x.a.length);
+  for (const { a, name, info } of cands) {
+    if (hits.some((h) => h.name === name)) continue;
+    // ยอมให้ตัวเลขขนาดยาติดกับชื่อ ("ceftriaxone2g")
+    const re = isLatin(a) ? new RegExp(`(?:^|[^a-z0-9])(${esc(a)})(?![a-z]|\\d(?!\\d*(?:\\.\\d+)?\\s*(?:mg|g|mcg)(?![a-z])))`) : new RegExp(`(${esc(a)})`);
+    const m = re.exec(low);
+    if (!m) continue;
+    const start = m.index + m[0].indexOf(m[1]), end = start + m[1].length;
+    if (hits.some((h) => start < h.end && end > h.start)) continue;
+    hits.push({ name, info, start, end });
+  }
+  return hits.sort((x, y) => x.start - y.start);
+}
+
+/** ค่าแรกที่เป็น "ผลจริง" ของแล็บนี้: ข้ามค่าเป้าหมาย ("target INR 2-3") · แนวโน้ม "INR 1.8 → 5.6" ใช้ค่าล่าสุด */
+function readValue(t, rule) {
+  for (const m of t.matchAll(new RegExp(rule.re.source, "gi"))) {
+    let n = m.slice(1).find((x) => x !== undefined);
+    if (!n || /(?:target|goal|เป้าหมาย|เป้า|keep|ควร)\s*(?:ของ|คือ)?\s*$/i.test(t.slice(Math.max(0, m.index - 16), m.index))) continue;
+    const post = t.slice(m.index + m[0].length);
+    if (/^\s*[-–]\s*\d/.test(post)) continue; // ช่วง ไม่ใช่ผล
+    if (/^,\d{1,2}(?!\d)|^\.\.?\d/.test(post)) continue; // "5,8" · "1..5" พิมพ์ผิด — รอแก้ก่อน ไม่เติมเลขครึ่งเดียว
+    const tr = /^(?:\s*(?:[a-z%][\w/%µ².]*)?\s*(?:→|->|=>)\s*(?:[a-z]+\s*)?\d+(?:\.\d+)?)+/i.exec(post);
+    if (tr) n = /(\d+(?:\.\d+)?)$/.exec(tr[0])[1];
+    return { m, n, text: (m[0] + (tr?.[0] ?? "")).trim() };
+  }
+  return null;
+}
+/* ความรุนแรง 1–3: ต้องเป็นระดับความรุนแรงจริง — ไม่ใช่ "digoxin level 2.4" · "ปวดระดับ 3" · "ระดับน้ำตาล 2" (\u0001 = ชื่อยา) */
+const SEVERITY = [
+  /(?:ความรุนแรง|severity|(?<![a-z])sev|harm)\s*(?:ระดับ|level|lv\.?)?\s*[:=]?\s*([123])(?![\d.]*\d|\s*[/%])/i,
+  /(?<!(?:\u0001|น้ำตาล|ปวด|ความดัน|เสื่อม|รพ\.?|โรงพยาบาล|บวม|รู้สึกตัว|pain|ckd|ระยะ|ในเลือด)\s*)ระดับ\s*(?:ที่\s*)?([123])(?![\d.]*\d|\s*(?:mg|mcg|ng|meq|mmol|g|%|\/|[-–]\s*\d))/i,
+  /(?:^|[ก-๛,;:)]\s*)(?:level|lv\.?)\s*([123])(?=\s|$|[),;])(?!\s*(?:mg|mcg|ng|meq|mmol|g|%))/i,
+];
+
 /**
  * parseSmartEntry(text, { drugs: [{name}], wards: [string], today: Date })
  * คืนค่าที่จับได้ + รายการ hit (ส่วนของประโยคที่ถูกใช้) สำหรับแสดงผล
  */
 export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date() } = {}) {
-  const raw = String(text ?? "").replace(/\s+/g, " ").trim();
+  const raw = String(text ?? "").replace(/\s+/g, " ").replace(/μ/g, "µ").trim();
   const low = raw.toLowerCase();
   const r = { an: "", ward: "", drugs: [], clinicalValues: [], drpKeys: [], intKeys: [], riskKeys: [], outcomeStatus: "", severityLevel: 0, detectionSource: "", serviceDate: "", isHighlight: false, age: null, sex: "", nums: {}, ev: {} };
   if (!raw) return r;
@@ -203,23 +269,10 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   if (sx) { const v = sx.slice(1).find(Boolean); r.sex = /^(หญิง|female|f)$/.test(v) ? "F" : "M"; }
 
   // ยา: จับคู่ชื่อเรียกที่ยาวที่สุดก่อน เรียงตามตำแหน่งในประโยค
-  const taken = [];
-  const hits = [];
-  const cands = [];
-  for (const d of drugs) for (const a of drugAliases(d.name)) cands.push({ a, name: d.name, info: d.info ?? "" });
-  cands.sort((x, y) => y.a.length - x.a.length);
-  for (const { a, name, info } of cands) {
-    const re = isLatin(a) ? new RegExp(`(?:^|[^a-z0-9])(${esc(a)})(?![a-z0-9])`, "i") : new RegExp(`(${esc(a)})`, "i");
-    const m = re.exec(low);
-    if (!m) continue;
-    const start = m.index + m[0].indexOf(m[1]), end = start + m[1].length;
-    if (taken.some(([s, e]) => start < e && end > s)) continue;
-    if (hits.some((h) => h.name === name)) continue;
-    taken.push([start, end]);
-    hits.push({ name: withStrength(name, info, low.slice(end)), start });
-    r.ev[`drug:${hits[hits.length - 1].name}`] = raw.slice(start, end);
-  }
-  r.drugs = hits.sort((x, y) => x.start - y.start).map((h) => h.name);
+  const hits = drugMentions(low, drugs).map((h) => ({ ...h, name: withStrength(h.name, h.info, low.slice(h.end)) }));
+  const taken = hits.map((h) => [h.start, h.end]);
+  hits.forEach((h) => { r.ev[`drug:${h.name}`] = raw.slice(h.start, h.end); });
+  r.drugs = hits.map((h) => h.name);
   // ข้อความที่แทนชื่อยาด้วยคำว่า "ยา" — ให้รูปประโยค "ลด meropenem เป็น…", "เปลี่ยน ceftriaxone เป็น…", "warfarin ร่วม amiodarone" จับคำสำคัญได้
   let lowD = low;
   for (const [st, en] of [...taken].sort((x, y) => y[0] - x[0])) lowD = `${lowD.slice(0, st)} ยา ${lowD.slice(en)}`;
@@ -227,15 +280,14 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   // ค่าทางคลินิก
   const labRaw = labText(raw); // ขนาดยา (vitamin K 10 mg) ไม่ใช่ค่าแล็บ
   for (const rule of VALUE_RULES) {
-    const m = rule.re.exec(labRaw);
-    if (!m) continue;
-    const n = m.slice(1).find((x) => x !== undefined);
-    if (!n) continue;
+    const hit = readValue(labRaw, rule);
+    if (!hit) continue;
+    const { m, n, text: evText } = hit;
     // ไม่ให้เลข AN กลายเป็นค่าแล็บ
     if (r.an && r.an.includes(n) && n.length >= 4) continue;
     const txt = rule.out(n, m);
     r.clinicalValues.push(txt);
-    r.ev[`val:${txt}`] = m[0].trim();
+    r.ev[`val:${txt}`] = evText;
     if (rule.key === "infant") { r.age = infantYears(m[0]); continue; }
     if (rule.key === "age") r.age = Number(n);
     if (rule.key) r.nums[rule.key] = Number(n);
@@ -246,7 +298,9 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   const kw = stripNeg(low), kwD = stripNeg(lowD);
   const pick = (list, t = kw) => list.filter(([, re]) => re.test(t)).map(([k]) => k);
   // "เสี่ยงเลือดออก / ป้องกันผื่น / ไม่พบ ADR" = ยังไม่เกิด → ไม่นับเป็น ADR
-  const notYet = (t) => t.replace(/(?:เสี่ยง|ป้องกัน|ระวัง|เฝ้าระวัง)(?:ต่อ)?(?:การ)?(?:เกิด)?\s*\S+|ไม่(?:มี|พบ)(?:อาการ)?\s*(?:adr|ผื่น|เลือดออก|ผลข้างเคียง)\S*/g, " ");
+  const notYet = (t) => t.replace(/(?:เสี่ยง|ป้องกัน|ระวัง|เฝ้าระวัง)(?:ต่อ)?(?:การ)?(?:เกิด)?\s*\S+|ไม่(?:มี|พบ)(?:อาการ)?\s*(?:adr|ผื่น|เลือดออก|ผลข้างเคียง)\S*/g, " ")
+    // ประเมินแล้ว "ไม่มีปัญหา": ไม่สูงเกินไป · ไม่เกินขนาด · ไม่พบ interaction → ไม่นับเป็น DRP
+    .replace(/ไม่(?:สูง|มาก|ต่ำ|น้อย)(?:เกิน)?(?:ไป)?|ไม่(?:ได้)?เกินขนาด|ไม่(?:มี|พบ)\s*(?:ddi|(?:drug )?interaction|ปฏิกิริยา(?:ระหว่างยา)?|ปัญหา\S*|ความคลาดเคลื่อน\S*|ยาซ้ำ\S*|ข้อห้ามใช้)|\bno (?:significant |clinically significant )?(?:drug )?interactions?\b|\bno (?:adr|drug.related problems?)\b/g, " ");
   const kwDrp = notYet(kw), kwDrpD = notYet(kwD);
   // เก็บวลีที่ทำให้เลือกแต่ละข้อ (r.ev["drp:OVERDOSE"] = "สูงเกินไป") — ใช้แสดง "อ่านมาจากคำไหน"
   const pick2 = (list, a, b, kind = "") => list.filter(([k, re]) => {
@@ -257,9 +311,16 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   r.drpKeys = pick2(DRP_WORDS, kwDrp, kwDrpD, "drp");
   // "ไม่ได้รับยาที่บ้าน / ขาดยามา 3 วัน" = การใช้ยาของผู้ป่วย ไม่ใช่ยาที่ควรได้แต่ไม่ได้สั่ง
   if (r.drpKeys.includes("ADHERENCE") && r.drpKeys.includes("INDICATION") && !/ข้อบ่งใช้|indication|ป้องกัน|เสริม|ทดแทน|ตามที่ควร|ที่จำเป็น|ควรได้รับ/.test(kwDrp)) r.drpKeys = r.drpKeys.filter((k) => k !== "INDICATION");
+  // "ไม่ได้รับยาเดิม / แพทย์ลืมสั่ง" = OMISSION ไม่ใช่ขาดยาที่มีข้อบ่งใช้ใหม่
+  if (r.drpKeys.includes("OMISSION") && r.drpKeys.includes("INDICATION") && /ลืมสั่ง|ยาเดิม|ใช้ประจำ|ใช้อยู่เดิม|ยาที่บ้าน/.test(kwDrp) && !/ข้อบ่งใช้|indication/.test(kwDrp)) r.drpKeys = r.drpKeys.filter((k) => k !== "INDICATION");
+  // "ไม่เหมาะสม" ลอย ๆ (ไม่ใช่ขนาด/วิถี/ความถี่) และไม่พบปัญหาอื่น → เลือกยาไม่เหมาะสม
+  if (!r.drpKeys.length) { const m = /(?<!(?:ขนาด|ขนาดยา|วิถี|ความถี่|เทคนิค|อัตรา|ระยะเวลา|เวลา)\s*)ไม่เหมาะสม/.exec(kwDrp); if (m) { r.drpKeys = ["SELECTION"]; r.ev["drp:SELECTION"] = m[0]; } }
   // ขนาดยาสูง/ต่ำที่มาจากการไม่ปรับตามไต → แท็ก Renal Dose
   r.renalDose = (r.drpKeys.includes("OVERDOSE") || r.drpKeys.includes("SUBDOSE")) && /ไต|renal|crcl|egfr|\bckd\b|\baki\b/.test(kwDrp);
-  r.intKeys = pick2(INT_WORDS, kw, kwD, "int");
+  // "แพทย์ปรับยาตามคำแนะนำ" = คำตอบของแพทย์ ไม่ใช่ข้อเสนอปรับขนาด (ใช้เมื่อ P มีข้อเสนออื่นอยู่แล้ว)
+  const noReply = (t) => t.replace(/(?:แพทย์|หมอ)\s*(?:ปรับ|สั่ง|เปลี่ยน|หยุด|แก้ไข)\S*ตาม\S*/g, " ");
+  r.intKeys = pick2(INT_WORDS, noReply(kw), noReply(kwD), "int");
+  if (!r.intKeys.length) r.intKeys = pick2(INT_WORDS, kw, kwD, "int");
   // IV→PO ครอบคลุม "เปลี่ยนยา" อยู่แล้ว
   if (r.intKeys.includes("IVPO")) r.intKeys = r.intKeys.filter((k) => k !== "SWITCH");
   // "ลดขนาด" ไม่ใช่การหยุดยา
@@ -271,10 +332,15 @@ export function parseSmartEntry(text, { drugs = [], wards = [], today = new Date
   if (r.age != null && r.age < 15) r.riskKeys.push("PEDS");
   r.riskKeys = [...new Set(r.riskKeys)];
 
-  r.outcomeStatus = pick2(OUTCOME_WORDS, kw, kwD, "out")[0] || "";
+  const outs = pick2(OUTCOME_WORDS, kw, kwD, "out");
+  // "แพทย์ยอมรับ รอผล culture" = ยอมรับแล้ว (รอผลแล็บ ไม่ได้รอคำตอบ)
+  r.outcomeStatus = (outs[0] === "Pending" && outs.includes("Accepted") && !/รอ(แพทย์|หมอ|ตอบ|คำสั่ง|dr|พิจารณา)|ยังไม่ตอบ|จะพิจารณา/.test(kw) ? "Accepted" : outs[0]) || "";
+  // "แพทย์ขอให้ยาต่อ" ขณะไม่ยอมรับ = คำตอบของแพทย์ ไม่ใช่ข้อเสนอเริ่มยา
+  if (r.outcomeStatus === "Rejected" && /^(?:(?:ขอ)?ให้ยาต่อ|สั่ง(?:ยา)?ต่อ|continue|cont\.?)$/.test(r.ev["int:START"] ?? "")) r.intKeys = r.intKeys.filter((k) => k !== "START");
   r.detectionSource = pick(SOURCE_WORDS)[0] || "";
-  const sev = /(?:ระดับ|severity|sev|level|lv\.?)\s*([123])\b/i.exec(raw);
-  if (sev) r.severityLevel = Number(sev[1]);
+  let sevText = low;
+  for (const [st, en] of [...taken].sort((x, y) => y[0] - x[0])) sevText = `${sevText.slice(0, st)}\u0001${sevText.slice(en)}`;
+  for (const re of SEVERITY) { const m = re.exec(sevText); if (m) { r.severityLevel = Number(m[1]); r.ev.sev = m[0].replace("\u0001", "").trim(); break; } }
   r.isHighlight = /เคสเด่น|ผลงานเด่น|highlight|⭐/.test(low);
   return r;
 }

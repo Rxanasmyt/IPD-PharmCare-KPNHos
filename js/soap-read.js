@@ -1,0 +1,126 @@
+/**
+ * อ่าน SOAP Note ทั้ง 4 ช่อง → ข้อมูลสำหรับฟอร์มบันทึกการบริบาล (ฟังก์ชันล้วน ไม่แตะหน้าจอ ไม่ส่งข้อมูลออก)
+ *   S/O/A/P : AN · หอผู้ป่วย · อายุ/น้ำหนัก · แท็กความเสี่ยง
+ *   O ก่อน   : ค่าแล็บ (ค่าเดียวกันอยู่หลายช่อง ใช้ค่าใน O)
+ *   A        : ยาของเคส · ปัญหา DRP (ไม่เดาจาก S/O)
+ *   P        : การจัดการ · ผลตอบรับ
+ */
+import { parseSmartEntry, noteFromEntry } from "./smart-entry.js";
+import { recommendedDose } from "./soap-autofill.js";
+import { findDdiPairs } from "./ddi.js";
+import { renalDoseFor } from "./renal-dose.js";
+import { doseFits } from "./clinical-parse.js";
+import { crclCG } from "./lab-pad.js";
+
+/* กลุ่มยา → แท็กความเสี่ยงที่แนะนำ */
+export const RISK_DRUG_HINTS = [
+  ["WARFARIN", /warfarin|orfarin|enoxaparin|clexane|heparin|fondaparinux|rivaroxaban|apixaban|dabigatran|edoxaban/i],
+  ["INSULIN", /insulin|actrapid|mixtard|humulin|novorapid|novomix|lantus|levemir|glargine|detemir|aspart|lispro|\bnph\b|\bri\b/i],
+  ["AMS", /cillin|\bcef|ceph|penem|mycin|micin|floxacin|cycline|metronidazole|co-?trimoxazole|bactrim|colistin|fosfomycin|linezolid|tazobactam|sulbactam|tazocin|vancomycin|teicoplanin|tigecycline|aztreonam/i],
+  ["NTI", /digoxin|phenytoin|theophylline|aminophylline|lithium|vancomycin|gentamicin|amikacin|carbamazepine|valpro|cyclosporin|ciclosporin|tacrolimus|warfarin|phenobarb/i],
+];
+
+const FIELDS = [["subjective", "S"], ["objective", "O"], ["assessment", "A"], ["plan", "P"]];
+const str = (v) => String(v ?? "");
+
+/**
+ * @param s   { subjective, objective, assessment, plan }
+ * @param o   { drugs, wards, isHad(name), formDrugs, age, weight } — ข้อมูลจากฟอร์มที่ใช้ประกอบ
+ */
+export function readSoapNote(s, { drugs = [], wards = [], isHad = () => false, formDrugs = [], age = null, weight = null } = {}) {
+  const P = (t) => parseSmartEntry(t, { drugs, wards });
+  const join = (keys) => keys.map((k) => s[k]).filter(Boolean).join(" \n ");
+  const r = P(join(["subjective", "objective", "assessment", "plan"]));
+  // ค่าแล็บ: O เป็นหลัก แล้ว S → A → P (P มักเป็นค่าเป้าหมาย/แผน)
+  if (s.objective) {
+    const v = P(join(["objective", "subjective", "assessment", "plan"]));
+    Object.keys(r.ev).filter((k) => k.startsWith("val:")).forEach((k) => delete r.ev[k]);
+    Object.entries(v.ev).forEach(([k, t]) => { if (k.startsWith("val:")) r.ev[k] = t; });
+    r.clinicalValues = v.clinicalValues; r.nums = v.nums; r.age = v.age;
+  }
+  const pa = s.assessment ? P(s.assessment) : null, rp = s.plan ? P(s.plan) : null;
+  const ap = P(join(["assessment", "plan"]));
+  let ddiDrugs = r.drugs.slice();
+  if (ap.drugs.length) r.drugs = ap.drugs;
+  // ยาที่เสนอให้ใช้แทน/เริ่มเพิ่ม ("เปลี่ยนเป็น X", "switch to X", "เริ่ม X") ไม่ใช่ยาของเคส — ไปอยู่ในรายละเอียด (ยาที่แนะนำ) แทน
+  const sw = /(?:เปลี่ยน(?:เป็น)?(?:ยา)?|switch(?: to)?|change to|แทนด้วย)\s*(.+)/i.exec(str(s.plan));
+  const add = [...str(s.plan).matchAll(/(?:เริ่ม(?:ยา)?|เพิ่มยา|start|add)\s*([^\n,;]+)/gi)].map((m) => m[1]).join(" , ");
+  const alt = new Set(P([sw?.[1], add].filter(Boolean).join(" , ")).drugs);
+  if (alt.size && r.drugs.length > 1) {
+    const before = new Set(P(join(["subjective", "objective", "assessment"])).drugs);
+    const keep = r.drugs.filter((d) => !alt.has(d) || (pa?.drugs.includes(d) && !sw));
+    if (keep.length) r.drugs = keep;
+    ddiDrugs = ddiDrugs.filter((d) => !alt.has(d) || before.has(d));
+  }
+  // ปัญหา DRP = การประเมิน (A) เท่านั้น — ไม่เดาจาก S/O (เช่น "เลือดออกตามไรฟัน" ใน S ยังไม่ใช่ ADR จนกว่าจะประเมิน)
+  r.drpKeys = pa ? pa.drpKeys : [];
+  // คู่ยาที่มี DDI ที่รู้จัก (จากยาใน SOAP + ยาที่ผู้ใช้กรอกในฟอร์ม) → ถ้า A ยังไม่ระบุปัญหาอื่น ให้เลือก DRP ปฏิกิริยาระหว่างยา
+  const noDdi = /ไม่(?:มี|พบ)\s*(?:ddi|(?:drug )?interaction|ปฏิกิริยา|ปัญหา)|\bno (?:\w+ ){0,2}interaction/i.test(str(s.assessment));
+  r.ddi = noDdi ? [] : findDdiPairs([...ddiDrugs, ...formDrugs]);
+  if (r.ddi.length && s.assessment && !r.drpKeys.length) r.drpKeys = ["DDI"];
+  // การจัดการ/ผลตอบรับ = P · ยังไม่มี P ใช้ A เฉพาะเมื่อพูดถึงแพทย์/พยาบาล ("ผู้ป่วยปฏิเสธการแพ้ยา" ใน S ไม่ใช่ Rejected)
+  if (rp) r.intKeys = rp.intKeys;
+  r.outcomeStatus = rp?.outcomeStatus || (/แพทย์|หมอ|พยาบาล|\b(?:md|dr|physician|nurse)\b/i.test(str(s.assessment)) ? pa?.outcomeStatus : "") || (!pa && !rp && /แพทย์|หมอ/.test(join(["subjective", "objective"])) ? r.outcomeStatus : "") || "";
+  if (r.drugs.some(isHad)) r.riskKeys = [...new Set(["HAD", ...r.riskKeys])]; // ยา HAD → แท็ก HAD เหมือนเลือกยาเอง
+  const names = r.drugs.join(" ");
+  if (names) for (const [k, re] of RISK_DRUG_HINTS) if (re.test(names) && !r.riskKeys.includes(k)) r.riskKeys.push(k);
+  // คำนวณ CrCl (Cockcroft–Gault) ให้เอง เมื่อมีอายุ (≥ 18) น้ำหนัก SCr และเพศ แต่ยังไม่ได้ระบุ CrCl
+  const n = r.nums ?? {};
+  if (n.crcl == null && r.age >= 18 && r.age <= 120 && n.weight >= 20 && n.weight <= 300 && n.scr >= 0.1 && n.scr <= 20 && r.sex) {
+    const v = Math.round(crclCG({ age: r.age, weight: n.weight, scr: n.scr, female: r.sex === "F" }));
+    r.clinicalValues.push(`CrCl ${v} ml/min`);
+    r.crclCalc = v;
+    if (v < 60 && !r.riskKeys.includes("RENAL")) r.riskKeys.push("RENAL");
+  }
+  // ขนาดยาไม่ได้ปรับตามไต (A) + เสนอปรับขนาด/ปรึกษาแพทย์ (P) → การจัดการ "คำนวณปรับขนาดตามไต/ตับ" + แท็ก Renal Dose
+  const kidney = n.crcl ?? n.egfr ?? r.crclCalc;
+  // ข้อมูลอ้างอิงขนาดยาตามไต (แสดงเป็นชิปให้เทียบกับขนาดที่เสนอใน P — ไม่เติมให้)
+  r.renalRef = kidney != null ? renalDoseFor(r.drugs, kidney).map((x) => ({ ...x, crcl: kidney })) : [];
+  // อนุมานจากค่าไตเฉพาะ "ขนาดสูง" ของยาที่อยู่ในตารางปรับตามไต (warfarin ขนาดสูง ไม่เกี่ยวกับไต)
+  r.renalDose = !!pa?.renalDose;
+  const renalDrp = r.renalDose || (kidney != null && kidney < 60 && r.renalRef.length > 0 && r.drpKeys.includes("OVERDOSE"));
+  if (renalDrp) {
+    if (!r.riskKeys.includes("RENAL")) r.riskKeys.push("RENAL");
+    if (r.intKeys.some((k) => k === "DOSE_ADJ" || k === "CONSULT_MD") && !r.intKeys.includes("DOSE_CALC")) r.intKeys.push("DOSE_CALC");
+  }
+  // ขนาดที่เสนอใน P ("ลดเป็น 1 g q12h") ไม่ตรงกับขนาดในตารางอ้างอิง → เตือนให้ตรวจ (เฉพาะเมื่อตารางระบุตัวเลขขนาด)
+  const rec = recommendedDose(str(s.plan));
+  r.renalMismatch = (r.age ?? age ?? 99) < 18 ? [] : r.renalRef.filter((x) => doseFits(rec, x.text, n.weight ?? weight) === false).map((x) => ({ ...x, rec }));
+  r.note = noteFromEntry([s.assessment, s.plan].filter(Boolean).join(" "), r);
+  r.src = sourcesOf(r, s, pa, rp, isHad);
+  return r;
+}
+
+/** ที่มาของแต่ละค่าที่เติม: ช่อง S/O/A/P + วลีที่อ่านเจอ (หรือเหตุผลที่ระบบอนุมาน) */
+function locate(text, prefer, s) {
+  const q = str(text).toLowerCase().trim();
+  if (q) {
+    const order = prefer ? [...FIELDS.filter(([, l]) => l === prefer), ...FIELDS.filter(([, l]) => l !== prefer)] : FIELDS;
+    for (const [k, l] of order) {
+      const i = str(s[k]).toLowerCase().indexOf(q);
+      if (i >= 0) return { f: l, k, start: i, end: i + q.length, t: str(s[k]).slice(i, i + q.length) };
+    }
+  }
+  return text ? { f: prefer, k: FIELDS.find(([, l]) => l === prefer)?.[0], t: text } : null;
+}
+function sourcesOf(r, s, pa, rp, isHad) {
+  const out = {};
+  const ev = (p, key) => p?.ev?.[key];
+  const put = (key, text, prefer, why) => { const x = text ? locate(text, prefer, s) : null; if (x || why) out[key] = { ...(x ?? {}), why }; };
+  if (r.an) put("an", ev(r, "an") || r.an, "");
+  if (r.ward) put("ward", r.ward, "");
+  r.drugs.forEach((d) => put(`drug:${d}`, ev(r, `drug:${d}`), "A"));
+  r.clinicalValues.forEach((v) => put(`val:${v}`, ev(r, `val:${v}`), "O", v.startsWith("CrCl") && r.crclCalc != null && !ev(r, `val:${v}`) ? "คำนวณด้วย Cockcroft–Gault จากอายุ น้ำหนัก SCr และเพศ" : ""));
+  r.drpKeys.forEach((k) => put(`drp:${k}`, ev(pa, `drp:${k}`), "A", k === "DDI" && !ev(pa, "drp:DDI") && r.ddi?.[0] ? `พบคู่ยา ${r.ddi[0].a} + ${r.ddi[0].b} (${r.ddi[0].level}) ในตารางคู่ยา` : ""));
+  r.intKeys.forEach((k) => put(`int:${k}`, ev(rp, `int:${k}`), "P", k === "DOSE_CALC" && !ev(rp, "int:DOSE_CALC") ? "A ระบุว่าขนาดยาไม่ได้ปรับตามไต + P เสนอปรับขนาด/ปรึกษาแพทย์" : ""));
+  const kid = r.nums?.crcl ?? r.nums?.egfr ?? r.crclCalc;
+  const hint = Object.fromEntries(RISK_DRUG_HINTS.map(([k, re]) => [k, r.drugs.filter((d) => re.test(d)).join(", ")]));
+  r.riskKeys.forEach((k) => put(`risk:${k}`, ev(r, `risk:${k}`), "", ev(r, `risk:${k}`) ? "" :
+    k === "HAD" ? `${r.drugs.filter(isHad).join(", ")} เป็นยา HAD ในบัญชียา รพ.` :
+    k === "GERI" || k === "PEDS" ? `อายุ ${r.age} ปี` :
+    k === "RENAL" ? (kid != null && kid < 60 ? `CrCl/eGFR ${kid} (< 60)` : "A ระบุว่าขนาดยาไม่ได้ปรับตามไต") :
+    hint[k] ? `กลุ่มยา: ${hint[k]}` : "อนุมานจากข้อมูลอื่นใน SOAP"));
+  if (r.outcomeStatus) put("out", ev(rp, `out:${r.outcomeStatus}`) || ev(pa, `out:${r.outcomeStatus}`), ev(rp, `out:${r.outcomeStatus}`) ? "P" : "A");
+  if (r.severityLevel) put("sev", ev(r, "sev"), "A");
+  return out;
+}

@@ -1,7 +1,8 @@
 // ทดสอบการวิเคราะห์ SOAP Note → DRP / การจัดการ / ผลการตอบรับ / แบบฟอร์มรายละเอียด
 // รัน: npm run test:soap   (ไม่ต้องใช้เบราว์เซอร์หรือ Firebase)
 // เพิ่มประโยคใหม่ที่เภสัชกรเขียนจริงได้ในตารางด้านล่าง — ถ้ามีการแก้คำสำคัญแล้วประโยคเดิมอ่านไม่ได้ ทดสอบนี้จะล้ม
-import { composeSoapNote } from "../js/utils.js";
+import { composeSoapNote, toHosxpText } from "../js/utils.js";
+import { readSoapNote } from "../js/soap-read.js";
 import { parseSmartEntry } from "../js/smart-entry.js";
 import { detailsFromSoap, naranjoFromSoap, recommendedDose, nccFromText, monitorResult, techFromSoap } from "../js/soap-autofill.js";
 import { prefillDetails, strengthOf, labsOf } from "../js/detail-prefill.js";
@@ -16,7 +17,7 @@ import { similarCases, drugProblemStats } from "../js/similar-cases.js";
 import { amountMg, perDay, dailyMg, doseFits, perKgHint, isTopical, withStrength, infantYears } from "../js/clinical-parse.js";
 import { formatHandoverLogText, implausibleValues, patientInfoFromText } from "../js/utils.js";
 import { labsForDrugs, setLab, labNow, labFlag, labIssue, crclPair, crclMismatch, albuminAdjusted, LABS, cgWeight, schwartz } from "../js/lab-pad.js";
-import { soapTypos, soapConflicts, applyTypoFix } from "../js/soap-check.js";
+import { soapTypos, soapConflicts, applyTypoFix, applyAllFixes, typoContext } from "../js/soap-check.js";
 
 const DRUGS = ["Vancomycin", "Warfarin", "Enoxaparin", "Ceftriaxone", "Meropenem", "Omeprazole", "Metformin", "Simvastatin", "Ciprofloxacin",
   "Amoxicillin", "Paracetamol", "Tramadol", "Furosemide", "Spironolactone", "Enalapril", "Potassium chloride inj.", "Insulin RI",
@@ -549,6 +550,54 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   check("tech: enoxaparin bubble/massage errors", e[0]?.device === "ENOXAPARIN" && e[0].pre[3] === "N" && e[0].pre[7] === "N" && e[0].pre.filter((v) => v === "N").length === 2, JSON.stringify(e));
   const f = one({ assessment: "ประเมินเทคนิค Ellipta ไม่หายใจออกก่อนสูด" }, ["Trelegy Ellipta"]);
   check("tech: Ellipta 'no shake' step not marked", f[0]?.device === "ELLIPTA" && f[0].pre[1] === "" && f[0].pre[2] === "N", JSON.stringify(f));
+}
+
+// ── SOAP ทั้งฉบับ → ฟอร์ม (js/soap-read.js) : ยา · DRP · การจัดการ · ผล · ความรุนแรง ──
+{
+  const inf = { Warfarin: "5 mg tab, 3 mg tab", Digoxin: "0.25 mg tab", Vancomycin: "500 mg inj", Enoxaparin: "60 mg inj", Metformin: "500 mg tab", Amlodipine: "5 mg tab", Paracetamol: "500 mg tab" };
+  const drugs = ["Warfarin", "Co-trimoxazole", "Digoxin", "Vancomycin", "Ceftriaxone", "Meropenem", "Amlodipine", "Simvastatin", "Omeprazole", "Enoxaparin", "Amikacin", "Metformin", "Insulin", "Paracetamol", "Tramadol", "Enalapril", "Losartan", "Ibuprofen", "Ciprofloxacin", "Phenytoin"].map((name) => ({ name, info: inf[name] ?? "" }));
+  const R = (S, O, A, P2) => readSoapNote({ subjective: S, objective: O, assessment: A, plan: P2 }, { drugs, wards: ["ICU"] });
+  const ex = (name, s4, want) => { const r = R(...s4); const got = [r.drugs.join(","), r.drpKeys.join(","), want[2].split(",").filter(Boolean).every((k) => r.intKeys.includes(k)) ? want[2] : r.intKeys.join(","), r.outcomeStatus, r.severityLevel || 0].join("|"); check(`soap: ${name}`, got === want.join("|"), got); return r; };
+  ex("ระดับยาไม่ใช่ความรุนแรง", ["", "digoxin level 2.4 K 3.1", "digoxin toxicity ระดับยาสูง", "หยุด digoxin แจ้งแพทย์ รอผล"], ["Digoxin", "OVERDOSE", "STOP,CONSULT_MD", "Pending", 0]);
+  ex("สั่งตาม + ความรุนแรง 3", ["", "INR 5.2", "warfarin 5 mg ร่วมกับ co-trimoxazole เพิ่ม INR ความรุนแรงระดับ 3", "งด warfarin 1 วัน แพทย์รับทราบและสั่งตาม"], ["Warfarin 5 mg tab,Co-trimoxazole", "DDI", "STOP", "Accepted", 3]);
+  ex("ลดเป็น", ["", "CrCl 25", "meropenem 1 g q8h ขนาดสูงเกินไปไม่ได้ปรับตามไต", "เสนอแพทย์ลดเป็น 500 mg q12h แพทย์ยอมรับ"], ["Meropenem", "OVERDOSE", "DOSE_ADJ,DOSE_CALC", "Accepted", 0]);
+  ex("ความร่วมมือ + ให้คำแนะนำ", ["ผู้ป่วยลืมกินยา amlodipine บ่อย", "", "ไม่ให้ความร่วมมือในการใช้ยา", "ให้คำแนะนำการใช้ยาแก่ผู้ป่วย"], ["Amlodipine", "ADHERENCE", "COUNSEL", "", 0]);
+  ex("ลืมสั่งยาเดิม", ["", "", "ผู้ป่วยไม่ได้รับยา simvastatin ที่เคยใช้ประจำ แพทย์ลืมสั่ง", "แจ้งแพทย์สั่งยาเพิ่ม แพทย์สั่งแล้ว"], ["Simvastatin", "OMISSION", "START,CONSULT_MD", "Accepted", 0]);
+  ex("ยาที่เริ่มแทนไม่ใช่ยาของเคส", ["", "", "metformin 1000 mg bid ใน eGFR 22 ห้ามใช้", "หยุด metformin เริ่ม insulin แพทย์ตกลง"], ["Metformin", "SELECTION", "STOP,START", "Accepted", 0]);
+  ex("ไอแห้ง ไม่ใช่ DDI กับยาที่เปลี่ยนให้", ["", "", "enalapril ทำให้ไอแห้ง", "เปลี่ยนเป็น losartan 50 mg od แพทย์ยอมรับ"], ["Enalapril", "ADR", "SWITCH", "Accepted", 0]);
+  ex("ประเมินแล้วเหมาะสม = ไม่มี DRP", ["", "", "ขนาดยา enoxaparin เหมาะสมแล้ว ไม่สูงเกินไป", "ติดตาม SCr"], ["Enoxaparin", "", "FOLLOW", "", 0]);
+  ex("แพทย์ไม่เห็นด้วย", ["", "", "paracetamol ขนาดสูงเกินไป", "เสนอลดขนาด แพทย์ไม่เห็นด้วย"], ["Paracetamol", "OVERDOSE", "DOSE_ADJ", "Rejected", 0]);
+  ex("ปฏิเสธใน S ไม่ใช่ผลตอบรับ", ["ผู้ป่วยปฏิเสธการแพ้ยา", "", "vancomycin ขนาดต่ำเกินไป", "เพิ่มขนาดเป็น 1 g q8h"], ["Vancomycin", "SUBDOSE", "DOSE_ADJ", "", 0]);
+  ex("ชื่อยาภาษาไทย", ["", "", "ผู้ป่วยได้รับวาร์ฟาริน INR 6 สูงเกินเป้าหมาย", "งดยา แพทย์ยอมรับ"], ["Warfarin", "OVERDOSE", "STOP", "Accepted", 0]);
+  const v = R("INR เดิม 2.1", "INR 5.8 SCr 2.1", "INR สูง", "target INR 2-3").clinicalValues;
+  check("soap: แล็บจาก O ก่อน ไม่ใช้ค่าเป้าหมาย", v.includes("INR 5.8") && v.filter((x) => /^INR/.test(x)).length === 1, v.join());
+  check("soap: แนวโน้มใช้ค่าล่าสุด", R("", "INR 1.8 → 5.6", "", "").clinicalValues.join() === "INR 5.6");
+  check("soap: 5,8 ไม่เติมเลขครึ่งเดียว", !R("", "INR 5,8", "", "").clinicalValues.length);
+  const w = R("หญิง 72 ปี BW 50 kg", "INR 5 SCr 1.8", "warfarin ขนาดสูงเกินไป", "ลดขนาดยา");
+  check("soap: warfarin ไม่ถูกเดาว่าต้องปรับตามไต", !w.intKeys.includes("DOSE_CALC") && w.crclCalc === 22, w.intKeys.join());
+
+  // ── คำพิมพ์ผิด: ต้องจับได้ + แก้เป็นคำที่ถูก ──
+  const T = (t, f = "assessment") => soapTypos({ [f]: t }, { drugs });
+  for (const [t, word, fix] of [["เสนอลดขนดยา", "ลดขนด", "ลดขนาด"], ["แพทย์ยอมรบ", "ยอมรบ", "ยอมรับ"], ["ติดตมอาการ", "ติดตม", "ติดตาม"], ["เปลียนยา", "เปลียนยา", "เปลี่ยนยา"], ["ผืนคันทั้งตัว", "ผืนคัน", "ผื่นคัน"], ["ได้วาฟาริน", "วาฟาริน", "วาร์ฟาริน"],
+    ["SCr 1..5", "1..5", "1.5"], ["INR 2,5", "2,5", "2.5"], ["enoxaparin 60 mgg", "mgg", "mg"], ["dilantn", "dilantn", "Dilantin"], ["amlodipin 5 mg", "amlodipin", "Amlodipine"]]) {
+    const x = T(t).find((y) => y.word === word); check(`typo: ${t}`, x?.suggest === fix, JSON.stringify(T(t).map((y) => [y.word, y.suggest])));
+  }
+  for (const t of ["เเพทย์", "BP 80/120", "Hb 98", "BT 73", "digoxin 0.25 g od", "warfarin 5 g od", "ลดขนาดจาก 500 mg เป็น 1 g", "meropenem 1 g q88h"]) check(`typo: ${t}`, T(t).length === 1, JSON.stringify(T(t).map((y) => y.msg)));
+  for (const t of ["Plt 45,000", "BP 180/100", "cefepime 1 g q12h", "loop diuretic", "เพิ่มยาอื่น อาหาร ผู้ช่วยพยาบาล", "ความทันสมัย", "ห้ามให้ยาร่วมกัน", "ปฏิบัติตามคำแนะนำ", "digoxin 0.25 mg od", "digoxin 250 mcg", "ลดจาก 1 g q8h เป็น 1 g q12h", "vancomycin 1,000 mg q12h", "target INR 2-3", "paracetamol 15 mg/kg/dose", "ระดับยาในเลือด ระดับน้ำตาล ระดับชาติ"]) check(`no typo: ${t}`, !T(t).length, JSON.stringify(T(t).map((y) => y.msg)));
+  const c1 = soapTypos({ objective: "INR 4.8", assessment: "INR 3.8 สูง" }, { drugs }), c2 = soapTypos({ objective: "INR 4.8", assessment: "INR เดิม 2.1 สูงขึ้น" }, { drugs });
+  check("typo: O กับ A ไม่ตรงกัน", c1.some((x) => x.kind === "cross" && x.letter === "A"), JSON.stringify(c1)); check("no typo: A อ้างค่าเดิม", !c2.length, JSON.stringify(c2));
+  const src = { assessment: "warfrin เเพทย์", plan: "ลดขนดยา 5 mgg แพทย์ยอมรบ" }, fx = applyAllFixes(src, soapTypos(src, { drugs }));
+  check("typo: แก้พร้อมกันเฉพาะคำทั่วไป", fx.soap.plan === "ลดขนาดยา 5 mg แพทย์ยอมรับ" && fx.soap.assessment === "warfrin แพทย์", JSON.stringify(fx));
+  const tc = typoContext(src.plan, soapTypos(src, { drugs }).find((x) => x.word === "mgg")); check("typo: บอกตำแหน่งในประโยค", tc.hit === "mgg" && tc.pre.endsWith("5 ") && tc.post.startsWith(" แพทย์"), JSON.stringify(tc));
+
+  // ── ฟอร์มไม่ตรง SOAP ──
+  const cf = soapConflicts(R("ชาย 72 ปี BW 60 kg", "INR 5.8", "warfarin ขนาดสูงเกินไป", ""), { drugs: ["Warfarin"], values: "INR 4.8", age: 72, weight: 65, drpCategories: [], interventions: [] }, { assessment: "warfarin" });
+  check("conflict: ค่าแล็บ + น้ำหนัก (อายุตรงกันไม่เตือน)", cf.map((x) => x.key.split(":")[0]).join() === "val,wt", JSON.stringify(cf));
+
+  // ── HOSxP: ตัวเลข/หน่วยต้องไม่หาย ──
+  check("hosxp: อักขระพิเศษ", toHosxpText("50 μg 50 µg ½ tab 1½ tab 1.73m² ↑K 38℃ ≥5") === "50 ug 50 ug 1/2 tab 1 1/2 tab 1.73m2 เพิ่มK 38 องศา C >=5", toHosxpText("50 μg 50 µg ½ tab 1½ tab 1.73m² ↑K 38℃ ≥5"));
+  const hx = composeSoapNote({ an: "6990555", ward: "ICU", serviceDate: "2026-12-22", subjective: "AN 6990555 ICU ปวดท้อง", objective: "90/60 mmHg", plan: "12.5 mg od\nย้ายออกจาก ICU" });
+  check("hosxp: 12.5 mg · 90/60 · ICU ครบ", /S: ปวดท้อง/.test(hx) && /O: 90\/60 mmHg/.test(hx) && /P:\n12\.5 mg od\nย้ายออกจาก ICU/.test(hx), hx);
 }
 
 console.log(`\n${fail ? "❌" : "✅"} SOAP parse: ผ่าน ${pass}/${pass + fail}`);

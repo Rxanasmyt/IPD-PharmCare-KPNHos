@@ -2177,6 +2177,9 @@ html.dark .calc-sex[aria-pressed="true"] {
     border-color: #85cef6;
     color: #ffffff
 }
+html.dark .calc-row .calc-sex small {
+    color: inherit
+}
 html.dark .calc-ht {
     color: #afd5eb
 }
@@ -2717,6 +2720,39 @@ html.dark .se-ck-conflict {
     border-color: #5b2424;
     background-image: none;
     background-color: #290c0c
+}
+html.dark .se-ck-ctx {
+    color: #acb5c1
+}
+html.dark .se-ck-ctx mark {
+    background-image: none;
+    background-color: #331010;
+    color: #d87777
+}
+html.dark .se-ck-dose,
+html.dark .se-ck-value,
+html.dark .se-ck-num,
+html.dark .se-ck-cross {
+    border-color: #5b2424
+}
+html.dark .se-ck-all {
+    background-image: none;
+    background-color: #112c20;
+    border-color: #3c765f;
+    color: #a8f0dc
+}
+html.dark .soap-warn {
+    background-image: none;
+    background-color: #403714;
+    color: #e6b495
+}
+html.dark .soap-cell.has-issue {
+    border-color: #eeae44
+}
+html.dark .se-default {
+    background-image: none;
+    background-color: #181e25;
+    color: #acb5c1
 }
 html.dark .log-form > div > .card[data-sec],
 html.dark .log-form > div > .val-sec {

@@ -30,6 +30,7 @@ const APP_SHELL = [
   "./js/prefs.js",
   "./js/formulary.js",
   "./js/smart-entry.js",
+  "./js/soap-read.js",
   "./js/soap-autofill.js",
   "./js/ddi.js",
   "./js/renal-dose.js",

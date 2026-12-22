@@ -589,8 +589,11 @@ const HOSXP_RULE = "-".repeat(40);
  */
 /** คะแนน Naranjo ที่พิมพ์ไว้ใน SOAP ("Naranjo 6", "Naranjo score = 6 คะแนน") · ไม่ได้พิมพ์ → null */
 export function naranjoInText(soap) {
-  const m = /naranjo\S*\s*(?:algorithm|score|scale|คะแนน|ได้|รวม|[:=(]|\s)*(-?\d{1,2})(?!\s*(?:ข้อ|\/))/i.exec(["assessment", "plan", "objective", "subjective"].map((k) => str(soap?.[k])).join(" \n "));
-  return m && Number(m[1]) <= 13 ? Number(m[1]) : null;
+  // ต้องเป็นคะแนน (−4 ถึง 13) บนบรรทัดเดียวกัน — ไม่ใช่จำนวนข้อ ช่วงคะแนน วันที่ หรือระยะเวลา
+  const t = ["assessment", "plan", "objective", "subjective"].map((k) => str(soap?.[k])).join("\n");
+  const m = /naranjo(?:['’]s)?[ \t]*(?:(?:algorithm|score|scale|probability|คะแนน|ได้|รวม|เท่ากับ|probable|possible|definite|doubtful|[:=(])[ \t]*)*(-?\d{1,2})(?![\d.]|[ \t]*(?:[-–/]|ข้อ|วัน|ชม|ชั่วโมง|นาที|สัปดาห์|เดือน))/i.exec(t);
+  const n = m ? Number(m[1]) : null;
+  return n !== null && n >= -4 && n <= 13 ? n : null;
 }
 export function composeSoapNote(soap, logs = [], opts = {}) {
   const x = soap ?? {};

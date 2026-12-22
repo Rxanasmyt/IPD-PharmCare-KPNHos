@@ -15,7 +15,7 @@ import { clinicalRuleIssues, labValue } from "../js/clinical-rules.js";
 import { drugKnowledgeFor, maxDailyFor } from "../js/drug-knowledge.js";
 import { similarCases, drugProblemStats } from "../js/similar-cases.js";
 import { amountMg, perDay, dailyMg, doseFits, perKgHint, isTopical, withStrength, infantYears } from "../js/clinical-parse.js";
-import { formatHandoverLogText, implausibleValues, patientInfoFromText } from "../js/utils.js";
+import { formatHandoverLogText, implausibleValues, naranjoInText, patientInfoFromText } from "../js/utils.js";
 import { labsForDrugs, setLab, labNow, labFlag, labIssue, crclPair, crclMismatch, albuminAdjusted, LABS, cgWeight, schwartz } from "../js/lab-pad.js";
 import { soapTypos, soapConflicts, applyTypoFix, applyAllFixes, typoContext } from "../js/soap-check.js";
 
@@ -723,6 +723,17 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   check("เตือน Naranjo ไม่ตรง", soapConflicts({}, { naranjo: { score: 2, answered: 1 } }, njSoap).some((x) => /= 6 คะแนน/.test(x.msg)) && !soapConflicts({}, { naranjo: { score: 6, answered: 5 } }, njSoap).length);
   check("KCl ไม่ระบุวิถี → บอกว่าไม่ชัด", read({ A: "KCl ขนาดสูงเกินไป" }).r.ambig.length === 1 && !read({ O: "KCl IV drip", A: "KCl ขนาดสูงเกินไป" }).r.ambig.length && read({ O: "KCl 20 mEq IV drip", A: "KCl ขนาดสูงเกินไป" }).r.drugs[0] === "Potassium chloride inj.");
   check("insulin ไม่ระบุชนิด → บอกว่าไม่ชัด", read({ A: "insulin ขนาดสูงเกินไป" }).r.vague.length === 1 && !read({ A: "insulin NPH ขนาดสูงเกินไป" }).r.vague.length);
+}
+
+/* ข้อเสนอ/เงื่อนไข/คำถาม ไม่ใช่คำตอบของแพทย์ · คะแนน Naranjo ต้องเป็นคะแนนจริง */
+for (const [t, want] of [["เสนอต่อแพทย์ให้หยุดยา", ""], ["ประสานแพทย์ให้ลดขนาด", ""], ["ปรึกษาหมอให้เพิ่มขนาด", ""], ["แนะนำให้แพทย์สั่งตรวจ K", ""], ["ถ้าแพทย์ให้หยุดจะติดตามต่อ", ""],
+  ["หากแพทย์สั่งเจาะให้ติดตามผล", ""], ["สอบถามแพทย์ให้หยุดหรือไม่", ""], ["ตกลงกับผู้ป่วยเรื่องเวลากินยา", ""], ["แพทย์ยังไม่ให้หยุดยา", "Rejected"], ["แพทย์ไม่ให้หยุดยา", "Rejected"],
+  ["แพทย์ให้หยุดยา", "Accepted"], ["แพทย์ปรับขนาดให้แล้ว", "Accepted"], ["แจ้งแพทย์แล้ว แพทย์ให้ลดขนาด", "Accepted"], ["แจ้งแพทย์ แพทย์สั่งยาต่อให้แล้ว", "Accepted"]]) {
+  const g = P(t).outcomeStatus || ""; check(`ผลตอบรับ: ${t}`, g === want, g || "(ว่าง)");
+}
+for (const [t, want] of [["Naranjo 10 ข้อ", null], ["Naranjo 5-8", null], ["Naranjo วันที่ 22/12", null], ["ประเมิน Naranjo 3 วันหลังหยุดยา", null], ["naranjo algorithm\n2. หยุดยา", null],
+  ["Naranjo score 7 คะแนน", 7], ["Naranjo = 11", 11], ["Naranjo score: probable (6)", 6], ["Naranjo probable 6", 6]]) {
+  const g = naranjoInText({ assessment: t }); check(`Naranjo: ${t}`, g === want, String(g));
 }
 
 console.log(`\n${fail ? "❌" : "✅"} SOAP parse: ผ่าน ${pass}/${pass + fail}`);

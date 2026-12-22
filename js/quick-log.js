@@ -206,6 +206,7 @@ export function createLogForm(root, opts = {}) {
   let soapFeedback = () => [];
   let soapIssues = () => []; // คำพิมพ์ผิด/ข้อมูลไม่ตรงกันใน SOAP ที่ยังไม่ได้แก้ (ใช้เตือนตอนบันทึก)
   let soapCheckHook = null;
+  let flushSoap = () => {};
   let unstated = () => ({}); // ผลตอบรับ/ความรุนแรงที่ยังเป็นแค่ค่าเริ่มต้นของฟอร์ม (SOAP ไม่ได้เขียน และผู้ใช้ยังไม่เลือก)
   const p = `lf${++formSeq}`;
   const { presets = true, anLookup = true, editingId = "", multiDrug = false } = opts;
@@ -2205,7 +2206,7 @@ export function createLogForm(root, opts = {}) {
           let changed = false;
           [...(mine ?? [])].forEach(([i, a]) => { if (a && arr(v)[i] !== a && cur[i] === a) { cur[i] = ""; mine.delete(i); changed = true; } });
           if (changed) { rec.naranjo = cur; n++; }
-          if (!cur.some(Boolean)) { done.delete(ak); if (auto.naranjoInt && !r.intKeys.includes("NARANJO")) { model.interventions.delete(INT.NARANJO); auto.naranjoInt = false; } }
+          if (!cur.some(Boolean)) done.delete(ak);
         } else if ((v === undefined || v === "") && autoDet[ak] !== undefined) {
           if (rec[id] === autoDet[ak]) { rec[id] = ""; n++; }
           delete autoDet[ak]; done.delete(ak);
@@ -2248,6 +2249,19 @@ export function createLogForm(root, opts = {}) {
         }
       }
       if (n) detailsKey = "\u0000";
+      return n;
+    }
+    /** ข้อที่ระบบเลือกให้ตามแบบประเมิน (Naranjo / เทคนิคการใช้ยา) ที่อ่านจาก SOAP → เอาออกเมื่อแบบประเมินว่างแล้วและ SOAP ไม่ได้เขียนถึง */
+    function dropAutoInts(r) {
+      let n = 0;
+      const drop = (v) => { if (model.interventions.delete(v)) n++; };
+      if (auto.naranjoInt && !arr(model.drpDetails.ADR?.naranjo).some(Boolean) && !r.intKeys.includes("NARANJO")) { drop(INT.NARANJO); auto.naranjoInt = false; }
+      if (model.techChecks.length) return n;
+      if (auto.techInt && !r.intKeys.includes("TECH_TEACH")) { drop(INT.TECH_TEACH); auto.techInt = false; }
+      if (auto.techDrp && !r.drpKeys.includes("ADHERENCE")) {
+        if (JSON.stringify(model.drpDetails.ADHERENCE ?? {}) === auto.techDrp && model.drpCategories.delete(DRP.ADHERENCE)) { forgetDetail("ADHERENCE"); n++; }
+        auto.techDrp = ""; techAutoDrp = false;
+      }
       return n;
     }
     /** เช็กลิสต์เทคนิคการใช้ยาเทคนิคพิเศษจาก SOAP: เปิดอุปกรณ์ที่พูดถึง + ตอบเฉพาะข้อที่ยังว่าง
@@ -2294,7 +2308,11 @@ export function createLogForm(root, opts = {}) {
       if (n) {
         if (!model.techChecks.length) { if (auto.techTag && !r.riskKeys.includes("TECH")) model.riskTags.delete(RISK.TECH); auto.techTag = false; }
         else if (!model.riskTags.has(RISK.TECH)) { model.riskTags.add(RISK.TECH); auto.techTag = true; }
+        // ข้อที่เลือกให้เพราะผลประเมินเทคนิคที่อ่านจาก SOAP → จำไว้ จะได้เอาออกเมื่อ SOAP ไม่ได้เขียนแล้ว
+        const hadInt = model.interventions.has(INT.TECH_TEACH), hadDrp = model.drpCategories.has(DRP.ADHERENCE);
         renderTech(); techAuto();
+        if (!hadInt && model.interventions.has(INT.TECH_TEACH)) auto.techInt = true;
+        if (!hadDrp && model.drpCategories.has(DRP.ADHERENCE)) auto.techDrp = JSON.stringify(model.drpDetails.ADHERENCE ?? {});
       }
       return n;
     }
@@ -2411,6 +2429,7 @@ export function createLogForm(root, opts = {}) {
       const detN = applyDetails(r);
       if (detN) filled.push(el.drpDet);
       if (applyTech(r)) filled.push(el.tech);
+      if (dropAutoInts(r)) pruned = true;
       if (pruned) { renderTech(); }
       r.detailFilled = auto.detDone?.size ?? 0;
       if (filled.includes(el.drp) || filled.includes(el.int)) armFold();
@@ -2513,9 +2532,11 @@ export function createLogForm(root, opts = {}) {
     SOAP_KEYS.forEach((k) => {
       const t = soapEl[k.id];
       t.addEventListener("focus", () => { lastSoap = t; });
-      t.addEventListener("input", () => { clearTimeout(seTimer); seTimer = setTimeout(applySoap, 700); });
-      t.addEventListener("blur", () => { clearTimeout(seTimer); applySoap(); });
+      t.addEventListener("input", () => { clearTimeout(seTimer); seTimer = setTimeout(() => { seTimer = 0; applySoap(); }, 700); });
+      t.addEventListener("blur", () => { clearTimeout(seTimer); seTimer = 0; applySoap(); });
     });
+    // บันทึก/คัดลอกทันทีหลังพิมพ์ → อ่านข้อความล่าสุดก่อน (บางเครื่องกดปุ่มแล้วช่องพิมพ์ยังไม่เสียโฟกัส)
+    flushSoap = () => { if (seTimer) { clearTimeout(seTimer); seTimer = 0; applySoap(); } };
     // 🎤 พูดแทนพิมพ์ลงช่องที่เลือกอยู่ (Web Speech API — Chrome/Android/Safari ที่รองรับ)
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SR) {
@@ -2552,7 +2573,7 @@ export function createLogForm(root, opts = {}) {
   renderAll();
   if (opts.initial) setValues(opts.initial);
 
-  return { unstated: () => unstated(), el, model, read, validate, reset, setValues, patch, fillPatient, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, ruleIssues, isRuleAcked: (m) => rulesAck.has(m), isDateManual: () => dateManual, refreshDetails: () => { renderDetails(); syncVal(); },
+  return { flushSoap: () => flushSoap(), unstated: () => unstated(), el, model, read, validate, reset, setValues, patch, fillPatient, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, ruleIssues, isRuleAcked: (m) => rulesAck.has(m), isDateManual: () => dateManual, refreshDetails: () => { renderDetails(); syncVal(); },
     readSoap: () => readSoap(), setSoap: (v) => setSoap(v), soapFeedback: () => soapFeedback(), soapIssues: () => soapIssues(), hasSoap: () => ["subjective", "objective", "assessment", "plan"].some((k) => readSoap()[k]) };
 }
 
@@ -2695,6 +2716,7 @@ export function init(appCtx) {
   fields.addEventListener("smart-applied", () => scheduleProgress());
   form.el.soapCopy?.addEventListener("click", (e) => {
     if (!form.hasSoap()) { toast("ยังไม่มีข้อความใน S/O/A/P", "warn"); form.el.soap?.subjective?.focus(); return; }
+    form.flushSoap();
     copyTextWithFeedback(currentSoapText(), e.currentTarget, toast, "คัดลอก SOAP แล้ว — นำไปวางใน HOSxP ได้เลย");
   });
   document.getElementById("qlProgress").addEventListener("click", (e) => {
@@ -3504,6 +3526,7 @@ async function submit() {
   const primary = document.getElementById("qlSubmitPrimary");
   const btn = primary;
   try {
+    form.flushSoap();
     const v = form.validate();
     if (!v.ok) {
       toast(`กรุณาระบุ: ${v.errors.join(", ")}`, "warn");

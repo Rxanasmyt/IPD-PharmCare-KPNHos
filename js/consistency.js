@@ -6,40 +6,22 @@
 import { DRP, INT, RISK } from "./constants.js";
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor } from "./renal-dose.js";
+import { amountMg, perDay, doseFits } from "./clinical-parse.js";
+import { crclPair, crclMismatch, labNow } from "./lab-pad.js";
 
 const str = (x) => String(x ?? "").trim();
 const low = (x) => str(x).toLowerCase();
 const LEVEL_RANK = { Contraindicated: 4, Major: 3, Moderate: 2, Minor: 1 };
 
-/** ครั้งต่อวัน จากความถี่ (q8h = 3, bid = 2 …) — ไม่ทราบ = null */
-export function perDay(t) {
-  const s = low(t);
-  const q = /\bq\s*(\d+(?:\.\d+)?)\s*(?:h|hr|ชม)/.exec(s);
-  if (q) return 24 / Number(q[1]);
-  if (/\b(?:od|qd|once daily|วันละ\s*1\s*ครั้ง|q24)\b/.test(s)) return 1;
-  if (/\b(?:bid|b\.i\.d)\b|วันละ\s*2\s*ครั้ง/.test(s)) return 2;
-  if (/\b(?:tid|t\.i\.d)\b|วันละ\s*3\s*ครั้ง/.test(s)) return 3;
-  if (/\b(?:qid|q\.i\.d)\b|วันละ\s*4\s*ครั้ง/.test(s)) return 4;
-  if (/\bhs\b|ก่อนนอน/.test(s)) return 1;
-  return null;
-}
-/** ปริมาณยาต่อครั้ง (mg) — ไม่ทราบ = null */
-export function amountMg(t) {
-  const m = /(\d+(?:\.\d+)?)\s*(mcg|µg|mg|g)(?![a-z])/i.exec(str(t));
-  if (!m) return null;
-  const n = Number(m[1]), u = m[2].toLowerCase();
-  return u === "g" ? n * 1000 : u === "mg" ? n : n / 1000;
-}
 /** ขนาดต่อวัน (mg) ถ้าทราบความถี่ · ไม่ทราบความถี่ทั้งคู่ → เทียบต่อครั้ง */
-function compareDose(a, b) {
-  const x = amountMg(a), y = amountMg(b);
+function compareDose(a, b, w) {
+  const x = amountMg(a, w), y = amountMg(b, w);
   if (x == null || y == null) return null;
   const fa = perDay(a), fb = perDay(b);
   if (fa != null && fb != null) return x * fa - y * fb;
   if (fa == null && fb == null) return x - y;
   return null;
 }
-const amounts = (t) => (low(t).match(/\d+(?:\.\d+)?\s*(?:mg|g|mcg|units?)(?![a-z])/g) ?? []).map((x) => x.replace(/\s+/g, " "));
 
 /**
  * @param {object} v ข้อมูลจากฟอร์ม (form.read())
@@ -52,7 +34,11 @@ export function consistencyIssues(v = {}) {
   const drug = str(v.drugName);
   const has = (list, x) => list.includes(x);
   const crcl = Number.isFinite(Number(v.crcl)) && v.crcl !== null && v.crcl !== "" ? Number(v.crcl) : null;
+  const weight = Number(v.patientWeight) > 0 ? Number(v.patientWeight) : null;
   const age = Number.isFinite(Number(v.patientAge)) && v.patientAge !== null && v.patientAge !== "" ? Number(v.patientAge) : null;
+
+  const cg = crclPair({ age, weight, scr: labNow(v.clinicalValues, "scr") });
+  if (crclMismatch(crcl, cg, weight)) out.push({ msg: `CrCl ${crcl} mL/min ไม่ตรงกับ SCr ${labNow(v.clinicalValues, "scr")} ที่กรอก (คำนวณได้ หญิง ${cg.f} / ชาย ${cg.m}) — อาจเป็นค่าเก่าหรือพิมพ์ผิด`, at: "crcl" });
 
   if (has(drps, DRP.OVERDOSE) && has(drps, DRP.SUBDOSE)) out.push({ msg: "เลือกทั้ง “ขนาดยาสูงเกินไป” และ “ขนาดยาต่ำเกินไป” — ตรวจว่าเป็นยาคนละตัวหรือเลือกผิด", at: "drp" });
 
@@ -63,17 +49,15 @@ export function consistencyIssues(v = {}) {
     const ord = str(det[k]?.ordered), rec = str(det[k]?.recommended);
     if (ord && rec && low(ord).replace(/\s+/g, "") === low(rec).replace(/\s+/g, "")) out.push({ msg: `${label}: ขนาดที่แนะนำเหมือนกับขนาดที่สั่ง (${ord})`, at: "detail", detail: [k, "recommended"] });
     else if (ord && rec) {
-      const d = compareDose(rec, ord);
+      const d = compareDose(rec, ord, weight);
       if (d != null && d * dir > 0) out.push({ msg: `${label}: ขนาดที่แนะนำ (${rec}) ${dir > 0 ? "มากกว่า" : "น้อยกว่า"}ขนาดที่สั่ง (${ord}) — ขัดกับประเภท DRP`, at: "detail", detail: [k, "recommended"] });
     }
     const renalCause = (det[k]?.causes ?? []).includes("ไม่ได้ปรับตามการทำงานของไต");
     if (renalCause && crcl != null && crcl >= 60) out.push({ msg: `${label}: สาเหตุ “ไม่ได้ปรับตามไต” แต่ CrCl ${crcl} mL/min (≥ 60)`, at: "detail", detail: [k, "causes"] });
     // ขนาดที่แนะนำ เทียบตารางขนาดยาตามไต (เฉพาะเมื่อตารางระบุตัวเลข)
-    if (rec && crcl != null) {
-      const ra = amounts(rec);
+    if (rec && crcl != null && !(age != null && age < 18)) { // ตารางเป็นขนาดผู้ใหญ่
       for (const x of renalDoseFor([drug], crcl)) {
-        const ta = amounts(x.text);
-        if (ra.length && ta.length && !ra.some((a) => ta.includes(a))) out.push({ msg: `${x.name} ที่ CrCl ${crcl}: ตารางอ้างอิงแนะนำ ${x.text} แต่ขนาดที่แนะนำคือ ${rec} — ทบทวนก่อนบันทึก`, at: "detail", detail: [k, "recommended"] });
+        if (doseFits(rec, x.text, weight) === false) out.push({ msg: `${x.name} ที่ ${x.basis} ${crcl}: ตารางอ้างอิงแนะนำ ${x.text} แต่ขนาดที่แนะนำคือ ${rec} — ทบทวนก่อนบันทึก`, at: "detail", detail: [k, "recommended"] });
       }
     }
   }

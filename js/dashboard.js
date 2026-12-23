@@ -740,7 +740,7 @@ function animateCounts(root) {
   const fmt = (v, dec) => v.toLocaleString("th-TH", { minimumFractionDigits: dec, maximumFractionDigits: dec });
   const t0 = performance.now(), dur = 750;
   const step = (t) => {
-    const k = Math.min(1, (t - t0) / dur);
+    const k = Math.max(0, Math.min(1, (t - t0) / dur)); // เวลาเฟรมแรกอาจมาก่อน t0 → ไม่ให้ตัวเลขติดลบ
     const e = 1 - Math.pow(1 - k, 3);
     for (const it of items) if (it.n.isConnected) it.n.textContent = fmt(it.to * e, it.dec);
     if (k < 1) requestAnimationFrame(step);

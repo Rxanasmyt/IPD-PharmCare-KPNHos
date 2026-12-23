@@ -18,9 +18,20 @@ function labsFromLog(l) {
   return out;
 }
 
+const daysBetween = (a, b) => { const d = (Date.parse(b) - Date.parse(a)) / 864e5; return Number.isFinite(d) ? d : Infinity; };
+/** เกณฑ์ AKI ของ KDIGO มีกรอบเวลา: เพิ่ม ≥ 0.3 mg/dL ใน 48 ชม. หรือ ≥ 1.5 เท่าใน 7 วัน — นอกกรอบเวลาให้ตรวจซ้ำก่อนสรุป */
+function scrFlag(all) {
+  if (all.length < 2) return "";
+  const last = all[all.length - 1], prev = all.slice(0, -1), eps = 1e-9;
+  const up = (p) => last.v - p.v >= 0.3 - eps, ratio = (p) => last.v >= 1.5 * p.v - eps;
+  if (prev.some((p) => { const d = daysBetween(p.date, last.date); return (d <= 2 && up(p)) || (d <= 7 && ratio(p)); })) return "SCr เพิ่มเข้าเกณฑ์ AKI (≥0.3 mg/dL ใน 48 ชม. หรือ ≥1.5 เท่าใน 7 วัน) — ทบทวนขนาดยาที่ขับทางไตและยาที่เป็นพิษต่อไต";
+  if (prev.some((p) => up(p) || ratio(p))) return "SCr เพิ่มขึ้นจากค่าเดิม (นอกกรอบเวลา 48 ชม./7 วัน) — ตรวจซ้ำเพื่อประเมิน AKI และทบทวนขนาดยาที่ขับทางไต";
+  return "";
+}
+
 /**
  * @param {object[]} history บันทึกเดิมของ AN นี้ (serviceDate, clinicalValues, crcl, _createdMs)
- * @param {{values?: string, crcl?: number|null}} now ค่าที่กำลังกรอก
+ * @param {{values?: string, crcl?: number|null, date?: string}} now ค่าที่กำลังกรอก (date = วันที่ให้บริการ)
  * @returns {{name: string, points: {v: number, date: string}[], now: number|null, unit: string, dir: "up"|"down"|"same"|"", flag: string}[]}
  */
 export function labTrend(history, now = {}, limit = 6) {
@@ -48,9 +59,8 @@ export function labTrend(history, now = {}, limit = 6) {
     const dir = cmp === null || ref === null ? "" : cmp > ref ? "up" : cmp < ref ? "down" : "same";
     let flag = "";
     if (s.name === "SCr") {
-      const all = [...s.points.map((p) => p.v), ...(nowV !== null ? [nowV] : [])];
-      const latest = all[all.length - 1], min = Math.min(...all.slice(0, -1));
-      if (all.length > 1 && (latest - min >= 0.3 || latest >= 1.5 * min)) flag = "SCr เพิ่มขึ้น อาจเข้าเกณฑ์ AKI (≥0.3 mg/dL หรือ ≥1.5 เท่า) — ทบทวนขนาดยาที่ขับทางไต";
+      const all = [...s.points, ...(nowV !== null ? [{ v: nowV, date: String(now.date ?? "") }] : [])];
+      flag = scrFlag(all);
     }
     if (s.name === "CrCl" && dir === "down" && ref && cmp <= ref * 0.75) flag = "CrCl ลดลง ≥25% — ทบทวนขนาดยาที่ขับทางไต";
     if (s.name === "INR" && (nowV ?? base) > 3) flag = "INR > 3 — เสี่ยงเลือดออก";

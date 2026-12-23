@@ -2,7 +2,7 @@
  * audit-view.js — หน้าต่าง "ประวัติการแก้ไข" ของบันทึก DRP / SOAP Note
  * ===================================================================== */
 import { openModal, toast } from "./ui.js";
-import { escapeHtml, mapFirebaseError, formatTechCheckLines } from "./utils.js";
+import { escapeHtml, mapFirebaseError, formatTechCheckLines, formatDrpDetailLines } from "./utils.js";
 import { fetchAudit } from "./data-service.js";
 
 const ACTION_LABEL = {
@@ -22,6 +22,7 @@ const FIELD_LABEL = {
 function fmtVal(v, key = "") {
   if (v === null || v === undefined || v === "") return "—";
   if (key === "techChecks") return formatTechCheckLines({ techChecks: v }).join(" | ") || "—";
+  if (key === "drpDetails") return formatDrpDetailLines({ drpDetails: v }).join(" | ") || "—";
   if (Array.isArray(v)) return v.length ? v.map((x) => (x && typeof x === "object" ? JSON.stringify(x) : x)).join(", ") : "—";
   if (typeof v === "boolean") return v ? "ใช่" : "ไม่ใช่";
   if (typeof v === "object") {

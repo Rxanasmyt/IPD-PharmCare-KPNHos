@@ -8,6 +8,8 @@ import {
   DRP_CATEGORIES, DRP_DETAIL_FORMS, ACTIVITY_FORMS, NARANJO_QUESTIONS, naranjoScore, naranjoLevel,
   TECH_DEVICES, MAX_TECH_CHECKS, techScore, CLINICAL_OUTCOMES, COST_TYPES, PATIENT_LIMITS,
 } from "./constants.js";
+import { maskDoses, inrRelevant, infantYears } from "./clinical-parse.js";
+import { cleanAssess, assessParts } from "./adr-assess.js";
 
 /* ---------- ความปลอดภัย (XSS) ---------- */
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
@@ -299,16 +301,18 @@ export function cleanRangeNum(v, [min, max], dec = 1) {
 export const clinicalOutcomeMeta = (v) => CLINICAL_OUTCOMES.find((o) => o.value === v) ?? null;
 export const costTypeMeta = (v) => COST_TYPES.find((o) => o.value === v) ?? null;
 export const fmtBaht = (n) => `${num(n).toLocaleString("th-TH", { maximumFractionDigits: 0 })} บาท`;
+const ageYearsText = (a) => (Number(a) === 0 ? "< 1" : a);
 /** ข้อความสั้นของข้อมูลผู้ป่วย เช่น "อายุ 72 ปี • 55 kg • CrCl 28" */
 export function patientInfoText(l) {
-  return [l?.patientAge != null ? `อายุ ${l.patientAge} ปี` : "", l?.patientWeight != null ? `${l.patientWeight} kg` : "", l?.crcl != null ? `CrCl ${l.crcl} mL/min` : ""].filter(Boolean).join(" • ");
+  return [l?.patientAge != null ? `อายุ ${ageYearsText(l.patientAge)} ปี` : "", l?.patientWeight != null ? `${l.patientWeight} kg` : "", l?.crcl != null ? `CrCl ${l.crcl} mL/min` : ""].filter(Boolean).join(" • ");
 }
 /** ดึง อายุ / น้ำหนัก / CrCl จากข้อความค่าทางคลินิก (ใช้เติมช่องอัตโนมัติ + ข้อมูลเก่า) */
 export function patientInfoFromText(text) {
   const t = str(text);
   const pick = (re) => { const m = t.match(re); return m ? m[1] : ""; };
+  const infant = infantYears(t); // "อายุ 8 เดือน" ไม่ใช่ 8 ปี
   return {
-    patientAge: cleanRangeNum(pick(/(?:อายุ|age)\s*[:=]?\s*(\d{1,3})(?:\s*(?:ปี|y|yr|yrs|years?)\b)?/i) || pick(/(?:^|[\s,])(\d{1,3})\s*(?:ปี|yr?s?|years?)(?=[\s,]|$)/i), PATIENT_LIMITS.patientAge, 0),
+    patientAge: infant !== null ? infant : cleanRangeNum(pick(/(?:อายุ|age)\s*[:=]?\s*(\d{1,3})(?:\s*(?:ปี|y|yr|yrs|years?)\b)?/i) || pick(/(?:^|[\s,])(\d{1,3})\s*(?:ปี|yr?s?|years?)(?=[\s,]|$)/i), PATIENT_LIMITS.patientAge, 0),
     patientWeight: cleanRangeNum(pick(/(?:น้ำหนัก|นน\.?|BW|wt|weight)\s*[:=]?\s*(\d{1,3}(?:\.\d)?)/i) || pick(/(\d{1,3}(?:\.\d)?)\s*kg\b/i), PATIENT_LIMITS.patientWeight, 1),
     crcl: cleanRangeNum(pick(/CrCl\s*[:=]?\s*(\d{1,3}(?:\.\d)?)/i), PATIENT_LIMITS.crcl, 1),
   };
@@ -354,12 +358,18 @@ export function cleanDrpDetails(raw, selected = null, activities = null) {
         const ans = NARANJO_QUESTIONS.map((_, i) => (["Y", "N", "U"].includes(arr(v.naranjo)[i]) ? arr(v.naranjo)[i] : ""));
         const { score, answered } = naranjoScore(ans);
         if (answered) { rec.naranjo = ans; rec.naranjoScore = score; }
+      } else if (f.type === "adr") {
+        const a = cleanAssess(v[f.id]);
+        if (a) rec[f.id] = a;
       }
     }
     if (Object.keys(rec).length) out[d.key] = rec;
   }
   return out;
 }
+/** ตอบ Naranjo ยังไม่ครบ 10 ข้อ → บอกจำนวนที่ตอบ (คะแนนยังไม่ใช่ผลสรุป) */
+const njPart = (ans) => { const n = naranjoScore(ans).answered; return n && n < NARANJO_QUESTIONS.length ? ` - ตอบ ${n}/${NARANJO_QUESTIONS.length} ข้อ` : ""; };
+
 /** ข้อความสรุปรายละเอียด DRP (1 บรรทัดต่อประเภท) */
 export function formatDrpDetailLines(log) {
   const details = cleanDrpDetails(log?.drpDetails);
@@ -371,8 +381,10 @@ export function formatDrpDetailLines(log) {
       if (f.type === "naranjo") {
         if (rec.naranjo) {
           const lv = naranjoLevel(rec.naranjoScore);
-          parts.push(`Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})`);
+          parts.push(`Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})${njPart(rec.naranjo)}`);
         }
+      } else if (f.type === "adr") {
+        parts.push(...assessParts(rec[f.id], rec.naranjo));
       } else if (rec[f.id] !== undefined) {
         parts.push(`${f.label}: ${Array.isArray(rec[f.id]) ? rec[f.id].join(", ") : rec[f.id]}${f.unit ? ` ${f.unit}` : ""}`);
       }
@@ -441,7 +453,7 @@ export function adrAlerts(logs) {
       drug,
       kind: det?.kind ?? "",
       reaction: det?.reaction ?? "",
-      score: det?.naranjo ? det.naranjoScore : null,
+      score: det?.naranjo ? det.naranjoScore : null, partial: det?.naranjo ? njPart(det.naranjo) : "",
       level: det?.naranjo ? naranjoLevel(det.naranjoScore) : null,
       date: str(l.serviceDate),
       isAllergy: /Allergy/.test(det?.kind ?? ""),
@@ -473,7 +485,7 @@ export function drugMatches(a, b) {
 }
 /** ข้อความสั้นของ 1 รายการแพ้ยา */
 export function adrAlertText(a) {
-  return [a.drug, a.kind ? a.kind.replace(/ \(.*\)$/, "") : "", a.reaction, a.level ? `Naranjo ${a.score} ${a.level.th}` : ""].filter(Boolean).join(" • ");
+  return [a.drug, a.kind ? a.kind.replace(/ \(.*\)$/, "") : "", a.reaction, a.level ? `Naranjo ${a.score} ${a.level.th}${a.partial ?? ""}` : ""].filter(Boolean).join(" • ");
 }
 
 /** รูปแบบบันทึกทั่วไป (บรรทัดเดียว) */
@@ -509,7 +521,7 @@ function followUpPoints(l) {
   const risks = arr(l.riskTags);
   if (l.outcomeStatus === "Pending") points.push("รอติดตามการตอบรับคำแนะนำจากแพทย์/ทีม");
   if (l.outcomeStatus === "Rejected") points.push("แพทย์ไม่ยอมรับ — เฝ้าระวังผลลัพธ์ทางคลินิกต่อเนื่อง");
-  if (risks.includes(RISK.WARFARIN)) points.push("ติดตาม INR / อาการเลือดออก");
+  if (risks.includes(RISK.WARFARIN)) points.push(inrRelevant(`${str(l.drugName)} ${str(l.clinicalValues)}`) ? "ติดตาม INR / อาการเลือดออก" : "ติดตามอาการเลือดออก / CBC / การทำงานของไต");
   if (risks.includes(RISK.RENAL)) points.push("ติดตาม SCr / CrCl และปรับขนาดยาตามค่าไตล่าสุด");
   if (risks.includes(RISK.AMS)) points.push("ทบทวนผลเพาะเชื้อ / ระยะเวลาให้ยาปฏิชีวนะ");
   if (risks.includes(RISK.ADR)) points.push("เฝ้าระวังอาการไม่พึงประสงค์ซ้ำ / บันทึกประวัติแพ้ยา");
@@ -574,13 +586,24 @@ export function formatSoapText(n) {
   return lines.join("\n");
 }
 
+/** เส้นคั่นหัวบันทึก (ตัวอักษร ASCII — HOSxP แสดงได้ทุกเครื่อง) */
+const HOSXP_RULE = "-".repeat(40);
 /**
  * เรียบเรียง SOAP Note ให้เป็นระเบียบ อ่านง่าย สำหรับวางใน Progress note ของ HOSxP (สื่อสารทีมสหวิชาชีพ)
  *  S/O/A/P ที่พิมพ์ + ข้อมูลจากแบบบันทึก: ข้อมูลผู้ป่วย/ค่าทางคลินิก (O) · ปัญหา DRP + รายละเอียด (A) · การจัดการ/ผลตอบรับ/นัดติดตาม (P)
  * @param {object} soap { subjective, objective, assessment, plan, followUpDate, serviceDate, an, ward, pharmacistName }
+ * @param {{alerts?: object[], omit?: {outcome?: boolean, severity?: boolean}}} [opts] omit = ค่าเริ่มต้นของฟอร์มที่ยังไม่มีใครระบุ ไม่ใส่ในข้อความ
  * @param {object[]} [logs] บันทึก DRP ของเคสนี้ (1 รายการต่อยา) — ไม่มี = SOAP อย่างเดียว
  * @param {{ alerts?: object[] }} [opts]
  */
+/** คะแนน Naranjo ที่พิมพ์ไว้ใน SOAP ("Naranjo 6", "Naranjo score = 6 คะแนน") · ไม่ได้พิมพ์ → null */
+export function naranjoInText(soap) {
+  // ต้องเป็นคะแนน (−4 ถึง 13) บนบรรทัดเดียวกัน — ไม่ใช่จำนวนข้อ ช่วงคะแนน วันที่ หรือระยะเวลา
+  const t = ["assessment", "plan", "objective", "subjective"].map((k) => str(soap?.[k])).join("\n");
+  const m = /naranjo(?:['’]s)?[ \t]*(?:(?:algorithm|score|scale|probability|คะแนน|ได้|รวม|เท่ากับ|probable|possible|definite|doubtful|[:=(])[ \t]*)*(-?\d{1,2})(?![\d.]|[ \t]*(?:[-–/]|ข้อ|วัน|ชม|ชั่วโมง|นาที|สัปดาห์|เดือน))/i.exec(t);
+  const n = m ? Number(m[1]) : null;
+  return n !== null && n >= -4 && n <= 13 ? n : null;
+}
 export function composeSoapNote(soap, logs = [], opts = {}) {
   const x = soap ?? {};
   const list = arr(logs).filter(Boolean);
@@ -590,33 +613,43 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const strip = (t) => {
     let u = str(t);
-    u = u.replace(/(?:^|(?<=\s))an\s*[:#]?\s*\d{2}[/.,-]?\d{1,8}(?=\s|$|[,;])/gi, " ");
-    if (head.an) u = u.replace(new RegExp(`(?:^|(?<=\\s))${esc(str(head.an))}(?=\\s|$|[,;])`, "g"), " ");
-    u = u.replace(/^\s*\d{2}[/.]\d{1,7}(?=\s)/, " ");
-    if (str(head.ward).trim()) u = u.replace(new RegExp(`(?:หอ(?:ผู้ป่วย)?\\s*)?${esc(str(head.ward).trim())}`, "g"), " ");
+    // เฉพาะเลขที่เป็น AN ของผู้ป่วยนี้จริง — ไม่ตัด "12.5 mg od" หรือ "90/60 mmHg"
+    const sameAn = (v) => !!head.an && normalizeAn(v) === normalizeAn(head.an);
+    u = u.replace(/(?:^|(?<=\s))an\s*[:#]?\s*(\d{2}[/.,-]?\d{1,8})(?=\s|$|[,;])/gi, (m, v) => (sameAn(v) ? " " : m));
+    u = u.replace(/(?:^|(?<=\s))(\d{2}[/.,-]?\d{1,8})(?=\s|$|[,;])/g, (m, v) => (sameAn(v) ? " " : m));
+    // ชื่อหอผู้ป่วย: ตัดเฉพาะที่ขึ้นต้นข้อความ — "ย้ายออกจาก ICU" ต้องอยู่ครบ
+    if (str(head.ward).trim()) u = u.replace(new RegExp(`^[\\s,;:-]*(?:หอ(?:ผู้ป่วย)?\\s*|ward\\s*)?${esc(str(head.ward).trim())}(?=\\s|$|[,;])`, "i"), " ");
     return u.replace(/[ \t]{2,}/g, " ").replace(/^[\s,;:-]+/, "").trim();
   };
   const one = (t) => strip(t).replace(/\s*\n\s*/g, "\n");
   const lines = [
     `SOAP Note (Pharmacist) ${hosxpDate(head.serviceDate)}`,
+    HOSXP_RULE,
     `AN ${dash(head.an)} Ward ${dash(head.ward)}${str(head.pharm).trim() ? ` | เภสัชกร ${str(head.pharm).trim()}` : ""}`,
   ];
-  const pt = [l.patientAge != null && `อายุ ${l.patientAge} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
+  const pt = [l.patientAge != null && `อายุ ${ageYearsText(l.patientAge)} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
   if (pt.length) lines.push(`ข้อมูลผู้ป่วย: ${pt.join(", ")}`);
-  const alerts = opts.alerts ?? (list.length ? adrAlerts(list) : []);
+  // คะแนน Naranjo ที่พิมพ์ใน SOAP เป็นหลัก — ไม่ให้คะแนนจากแบบประเมินที่ยังตอบไม่ครบมาขัดกัน
+  const typedNj = naranjoInText(x), formNj = cleanDrpDetails(l.drpDetails).ADR?.naranjoScore;
+  const njDiffers = typedNj !== null && formNj !== undefined && typedNj !== formNj;
+  const alerts = (opts.alerts ?? (list.length ? adrAlerts(list) : []))
+    .map((a) => (njDiffers && a.level && a.score === formNj && drugMatches(a.drug, l.drugName) ? { ...a, score: typedNj, level: naranjoLevel(typedNj) } : a));
   if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertText).join("; ")}`);
   const sec = (label, text, extra = []) => {
     const body = one(text);
     const ex = extra.filter(Boolean);
     if (!body && !ex.length) return;
     // ไม่ได้พิมพ์ช่องนี้แต่มีข้อมูลจากแบบบันทึก → หัวข้อเปล่า ตามด้วยรายการ (ไม่ขึ้น “A: -” ค้างไว้)
-    lines.push("", body ? `${label}: ${body}` : `${label}:`);
+    // พิมพ์หลายบรรทัด → ขึ้นบรรทัดใหม่ใต้หัวข้อ ให้ทุกบรรทัดชิดซ้ายเท่ากัน
+    lines.push("", body ? `${label}:${body.includes("\n") ? "\n" : " "}${body}` : `${label}:`);
     ex.forEach((t) => lines.push(`- ${t}`));
   };
+  lines.push(HOSXP_RULE);
+  const secAt = lines.length;
   sec("S", x.subjective);
   // O: ค่าทางคลินิกที่ยังไม่ได้เขียนไว้ใน O
   const oLow = str(x.objective).toLowerCase();
-  const inPt = (v) => (l.patientAge != null && /^อายุ\s/.test(v)) || (l.patientWeight != null && /^น้ำหนัก\s/.test(v)) || (l.crcl != null && /^crcl\s/i.test(v));
+  const inPt = (v) => (l.patientAge != null && /^อายุ\s/.test(v) && infantYears(v) === null) || (l.patientWeight != null && /^น้ำหนัก\s/.test(v)) || (l.crcl != null && /^crcl\s/i.test(v));
   const vals = str(l.clinicalValues).split(/\s*[,;]\s*/).map((v) => v.trim()).filter((v) => v && !inPt(v) && !oLow.includes(v.split(/\s+/)[0].toLowerCase()));
   sec("O", x.objective, [vals.length && `ค่าทางคลินิก: ${vals.join(", ")}`]);
   const drugs = [...new Set(list.flatMap((g) => [g.drugName, ...arr(g.extraDrugs)]).map((d) => str(d).trim()).filter(Boolean))];
@@ -627,18 +660,19 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
     // รายละเอียดแต่ละแบบฟอร์ม: 1 หัวข้อต่อบรรทัด (อ่านง่ายกว่าต่อกันยาว)
     ...formatDrpDetailLines(l).flatMap((t, _i, all) => {
       const [name, rest = ""] = t.split(" — ");
-      return rest.split(" • ").map((part) => (all.length > 1 ? `${name}: ${part}` : part));
+      return rest.split(" • ").filter((part) => !(njDiffers && /^Naranjo \d|^Naranjo -\d/.test(part))).map((part) => (all.length > 1 ? `${name}: ${part}` : part));
     }),
     ...tech,
     // ความรุนแรงของอันตรายที่ป้องกันได้ (ระดับที่เลือกในแบบบันทึก)
-    l.severityLevel && `ความรุนแรง: ${SEVERITY_LEVELS.find((v) => v.value === Number(l.severityLevel))?.label ?? `ระดับ ${l.severityLevel}`}`,
+    l.severityLevel && !opts.omit?.severity && `ความรุนแรง: ${SEVERITY_LEVELS.find((v) => v.value === Number(l.severityLevel))?.label ?? `ระดับ ${l.severityLevel}`}`,
   ] : []);
   const om = list.length ? outcomeMeta(l.outcomeStatus) : null;
   sec("P", x.plan, [
     list.length && arr(l.interventions).length && `การจัดการ: ${arr(l.interventions).join(", ")}`,
-    om && `ผลการตอบรับ: ${om.th ?? om.label}`,
+    om && !opts.omit?.outcome && `ผลการตอบรับ: ${om.th ?? om.label}`,
     x.followUpDate && `นัดติดตาม: ${hosxpDate(x.followUpDate)}`,
   ]);
+  if (lines[secAt] === "") lines.splice(secAt, 1); // หัวข้อแรกชิดเส้นคั่น
   return toHosxpText(lines.join("\n"));
 }
 
@@ -680,7 +714,9 @@ export const isHighlightCase = (l) => highlightCase(l).ok;
 const HOSXP_MAP = [
   [/[→⇒➜]/g, "->"], [/[←⇐]/g, "<-"], [/[•·▪●◦]/g, "-"], [/[–—―]/g, "-"], [/≥/g, ">="], [/≤/g, "<="],
   [/[✓✔]/g, "/"], [/[✗✘✕]/g, "x"], [/×/g, "x"], [/±/g, "+/-"], [/µ/g, "u"], [/°/g, " องศา"],
-  [/[“”„]/g, '"'], [/[‘’‚]/g, "'"], [/…/g, "..."], [/ /g, " "],
+  [/[“”„]/g, '"'], [/[‘’‚]/g, "'"], [/…/g, "..."],
+  // ตัวอักษรที่ HOSxP เก็บไม่ได้แต่เปลี่ยนความหมายถ้าหายไป: μ (Greek) "50 μg" ห้ามเหลือ "50 g"
+  [/μ/g, "u"], [/(\d)\s*½/g, "$1 1/2"], [/½/g, "1/2"], [/¼/g, "1/4"], [/¾/g, "3/4"], [/²/g, "2"], [/³/g, "3"], [/℃/g, " องศา C"], [/[↑⬆]/g, "เพิ่ม"], [/[↓⬇]/g, "ลด"], [/≠/g, "ไม่เท่ากับ"], [/≈/g, "ประมาณ "], [/\u00a0/g, " "],
 ];
 export function toHosxpText(text) {
   let s = str(text);
@@ -827,11 +863,19 @@ const VALUE_RANGES = [
   { label: "Na", re: /(?<![a-z])na\+?\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 100, max: 185 },
   { label: "DTX/FBS", re: /(?<![a-z])(?:dtx|fbs|cbg)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 10, max: 1500 },
   { label: "น้ำหนัก", re: /(?:น้ำหนัก|นน\.?|(?<![a-z])bw)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 0.5, max: 300 },
+  { label: "Hb", re: /(?<![a-z])(?:hb|hemoglobin)\s*[:=]?\s*(\d+(?:\.\d+)?)(?!\s*\/)/gi, min: 2, max: 25, hint: "ถ้าเป็น g/L ให้หาร 10" },
+  { label: "Alb", re: /(?<![a-z])(?:alb|albumin)\s*[:=]?\s*(\d+(?:\.\d+)?)(?![\d.]*\d|\s*(?:%|g(?![a-z])(?!\s*\/)|ml|mg))/gi, min: 0.5, max: 6.5, hint: "ถ้าเป็น g/L ให้หาร 10" },
+  { label: "HbA1c", re: /(?<![a-z])hba1c\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 3, max: 20 },
+  { label: "BT", re: /(?<![a-z])(?:bt|temp)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 30, max: 43 },
+  { label: "SpO2", re: /(?<![a-z])(?:spo2|o2\s*sat)\s*[:=]?\s*(\d+(?:\.\d+)?)/gi, min: 40, max: 100 },
+  { label: "ชีพจร", re: /(?<![a-z])(?:hr|pulse|ชีพจร)\s*[:=]?\s*(\d+(?:\.\d+)?)(?!\s*(?:h|ชม))/gi, min: 20, max: 300 },
+  { label: "BP ตัวบน", re: /(?<![a-z])(?:bp|ความดัน)\s*[:=]?\s*(\d+)\s*\/\s*\d+/gi, min: 40, max: 300 },
+  { label: "BP ตัวล่าง", re: /(?<![a-z])(?:bp|ความดัน)\s*[:=]?\s*\d+\s*\/\s*(\d+)/gi, min: 10, max: 200 },
   { label: "อายุ", re: /อายุ\s*[:=]?\s*(\d+(?:\.\d+)?)\s*ปี/g, min: 0, max: 120 },
 ];
 /** หาค่าที่อยู่นอกช่วงที่เป็นไปได้ในข้อความค่าทางคลินิก → [{ label, value, min, max, hint, index, length }] (index/length = ตำแหน่งในข้อความ) */
 export function implausibleValues(text) {
-  const t = str(text);
+  const t = maskDoses(text); // ขนาดยา (vitamin K 10 mg) ไม่ใช่ค่าแล็บ
   const out = [];
   for (const r of VALUE_RANGES) {
     for (const m of t.matchAll(r.re)) {

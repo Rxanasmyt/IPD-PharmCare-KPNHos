@@ -6,6 +6,8 @@
  * ===================================================================== */
 import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor } from "./renal-dose.js";
+import { labText, inrRelevant } from "./clinical-parse.js";
+export { inrRelevant };
 
 const lower = (t) => String(t ?? "").toLowerCase();
 const clip = (t, n = 200) => String(t ?? "").replace(/\s+/g, " ").trim().slice(0, n);
@@ -20,7 +22,7 @@ const LAB_RE = /\b(CrCl|eGFR|SCr|Cr|BUN|INR|K|Na|Mg|ALT|AST|TB|Alb|Plt|WBC|ANC|H
 /** ค่าแล็บในข้อความค่าทางคลินิก เช่น "SCr 2.1 mg/dL, K 5.8" */
 export function labsOf(text) {
   const out = [];
-  for (const m of String(text ?? "").matchAll(LAB_RE)) {
+  for (const m of labText(text).matchAll(LAB_RE)) {
     const s = [m[1], m[2], m[3]].filter(Boolean).join(" ");
     if (!out.some((x) => lower(x.split(" ")[0]) === lower(m[1]))) out.push(s);
   }
@@ -66,7 +68,7 @@ export function prefillDetails(keys, ctx = {}) {
     set(key, "ordered", strengthOf(drug));
     set(key, "basis", basis);
     const causes = [];
-    if (renal.length && crcl !== null && crcl < 60) causes.push("ไม่ได้ปรับตามการทำงานของไต");
+    if (key === "OVERDOSE" && renal.length && crcl !== null && crcl < 60) causes.push("ไม่ได้ปรับตามการทำงานของไต");
     if (TDM_RE.test(drug) && labs.some((l) => /trough|peak|level/i.test(l))) causes.push("ระดับยาในเลือดไม่อยู่ในช่วงเป้าหมาย");
     set(key, "causes", causes);
   }
@@ -92,7 +94,7 @@ export function prefillDetails(keys, ctx = {}) {
 
   /* สิ่งที่ต้องติดตาม: จากแท็กความเสี่ยง + ชนิดยา */
   const items = new Set();
-  for (const r of risks) if (RISK_MONITOR[r]) items.add(RISK_MONITOR[r]);
+  for (const r of risks) if (RISK_MONITOR[r] && (r !== "WARFARIN" || inrRelevant(drugs.join(" ")))) items.add(RISK_MONITOR[r]);
   if (TDM_RE.test(drug)) items.add("ระดับยาในเลือด (TDM)");
   for (const [re, it] of NEEDS_MONITOR) if (re.test(drug)) items.add(it);
   set("MONITOR", "items", [...items]);

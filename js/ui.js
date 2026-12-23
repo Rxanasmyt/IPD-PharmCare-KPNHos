@@ -241,7 +241,7 @@ export function closeAllModals() {
 }
 
 /** confirmDialog → Promise<boolean> */
-export function confirmDialog({ title = "ยืนยันการทำรายการ", message = "", confirmText = "ยืนยัน", cancelText = "ยกเลิก", danger = false } = {}) {
+export function confirmDialog({ title = "ยืนยันการทำรายการ", message = "", confirmText = "ยืนยัน", cancelText = "ยกเลิก", danger = false, items = null, onPick } = {}) {
   return new Promise((resolve) => {
     let result = false;
     const footer = document.createElement("div");
@@ -250,8 +250,15 @@ export function confirmDialog({ title = "ยืนยันการทำรา
       <button type="button" class="btn ${danger ? "btn-danger" : "btn-primary"}" data-act="ok">${escapeHtml(confirmText)}</button>`;
     const m = openModal({
       title, size: "narrow",
-      body: `<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(message)}</p>`,
+      body: `${items?.length ? `<ul class="fix-list">${items.map((t, i) => `<li style="--i:${Math.min(i, 8)}"><button type="button" class="fix-item${/^(⛔|🚫|⚠️)/u.test(t) ? " is-high" : ""}" data-pick="${i}"><span class="fix-msg">${escapeHtml(t)}</span><span class="fix-go">ไปแก้ <span aria-hidden="true">→</span></span></button></li>`).join("")}</ul>` : ""}<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(message)}</p>`,
       footer, onClose: () => resolve(result),
+    });
+    // รายการที่แตะได้: ปิดหน้าต่าง (= ยังไม่ยืนยัน) แล้วพาไปยังข้อที่เลือก
+    m.body.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pick]");
+      if (!b) return;
+      onPick?.(Number(b.dataset.pick));
+      m.close("pick");
     });
     footer.addEventListener("click", (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;
@@ -357,14 +364,19 @@ export function renderChipGroup(container, options, selected, cfg = {}) {
   if (sortSuggestedFirst && suggested.size) {
     list.sort((a, b) => Number(suggested.has(b.value)) - Number(suggested.has(a.value)));
   }
-  container.innerHTML = list
-    .map((o) => {
-      const on = selected.has(o.value);
-      const sug = suggested.has(o.value);
-      return `<button type="button" class="chip ${variant ? "chip-" + variant : ""} ${sug ? "chip-suggested" : ""}" data-value="${escapeHtml(o.value)}" aria-pressed="${on}">
-        ${o.icon ? `<span aria-hidden="true">${escapeHtml(o.icon)}</span>` : ""}<span>${escapeHtml(o.label ?? o.value)}</span></button>`;
-    })
-    .join("");
+  const clsOf = (o) => `chip ${variant ? "chip-" + variant : ""} ${suggested.has(o.value) ? "chip-suggested" : ""}`;
+  const keyOf = JSON.stringify(list.map((o) => [String(o.value), o.icon ?? "", String(o.label ?? o.value)]));
+  const old = [...container.children];
+  // ตัวเลือกชุดเดิม ลำดับเดิม → ปรับปุ่มเดิม ไม่สร้างใหม่ (สร้างใหม่ระหว่างนิ้วแตะอยู่ = การแตะหาย)
+  if (container._chipKey === keyOf && old.length === list.length && old.every((b, i) => b.dataset.value === String(list[i].value))) {
+    old.forEach((b, i) => { b.className = clsOf(list[i]); b.setAttribute("aria-pressed", String(selected.has(list[i].value))); });
+  } else {
+    container._chipKey = keyOf;
+    container.innerHTML = list
+      .map((o) => `<button type="button" class="${clsOf(o)}" data-value="${escapeHtml(o.value)}" aria-pressed="${selected.has(o.value)}">
+        ${o.icon ? `<span aria-hidden="true">${escapeHtml(o.icon)}</span>` : ""}<span>${escapeHtml(o.label ?? o.value)}</span></button>`)
+      .join("");
+  }
   if (!container._chipBound) {
     container._chipBound = true;
     container.addEventListener("click", (e) => {

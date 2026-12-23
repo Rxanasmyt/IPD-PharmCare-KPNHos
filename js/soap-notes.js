@@ -77,7 +77,7 @@ function isDue(n, pool) {
 function followBadge(n, pool) {
   if (!n.followUpDate) return "";
   const due = isDue(n, pool);
-  return `<span class="badge ${due ? "badge-pending" : "badge-sev1"}" title="วันนัดติดตาม">📅 ${due ? "ถึงกำหนดติดตาม " : "ติดตาม "}${escapeHtml(formatServiceDate(n.followUpDate))}</span>`;
+  return `<span class="badge ${due ? "badge-pending" : "badge-sev1"}" title="วันนัดติดตาม">${ico("cal")} ${due ? "ถึงกำหนดติดตาม " : "ติดตาม "}${escapeHtml(formatServiceDate(n.followUpDate))}</span>`;
 }
 
 function soapBlocks(n, { clamp = true } = {}) {
@@ -90,37 +90,36 @@ function soapBlocks(n, { clamp = true } = {}) {
 
 function noteActions(n, { inThread = false } = {}) {
   return `
-    <button type="button" class="btn btn-ghost btn-sm" data-sact="copy" data-id="${escapeHtml(n.id)}">📋 คัดลอก</button>
-    ${inThread ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-sact="thread" data-an="${escapeHtml(n.an)}" title="ดู SOAP ทั้งหมดของ AN นี้">🧵 ทั้งหมดของ AN</button>`}
-    ${isActive() ? `<button type="button" class="btn btn-soft btn-sm no-present" data-sact="follow" data-id="${escapeHtml(n.id)}" title="เขียน SOAP ครั้งถัดไปของ AN นี้">➕ ติดตามต่อ</button>` : ""}
-    ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-sact="drp" data-id="${escapeHtml(n.id)}" title="บันทึกปัญหา DRP ของ AN นี้">💊 บันทึก DRP</button>` : ""}
-    ${canEditLog(n) ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-sact="edit" data-id="${escapeHtml(n.id)}">✏️ แก้ไข</button>` : ""}
-    <button type="button" class="btn btn-ghost btn-sm no-present" data-sact="audit" data-id="${escapeHtml(n.id)}" title="ประวัติการแก้ไข">🕘 ประวัติ</button>
-    ${canDeleteLog(n) ? `<button type="button" class="btn btn-danger btn-sm no-present" data-sact="delete" data-id="${escapeHtml(n.id)}" aria-label="ลบ SOAP Note">🗑️</button>` : ""}`;
+    <button type="button" class="btn btn-ghost btn-sm" data-sact="copy" data-id="${escapeHtml(n.id)}">${ico("copy")} คัดลอก</button>
+    ${inThread ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-sact="thread" data-an="${escapeHtml(n.an)}" title="ดู SOAP ทั้งหมดของ AN นี้">${ico("timeline")} ทั้งหมดของ AN</button>`}
+    ${isActive() ? `<button type="button" class="btn btn-soft btn-sm no-present" data-sact="follow" data-id="${escapeHtml(n.id)}" title="เขียน SOAP ครั้งถัดไปของ AN นี้">${ico("plus")} ติดตามต่อ</button>` : ""}
+    ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-sact="drp" data-id="${escapeHtml(n.id)}" title="บันทึกปัญหา DRP ของ AN นี้">${ico("pill")} บันทึก DRP</button>` : ""}
+    ${canEditLog(n) ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-sact="edit" data-id="${escapeHtml(n.id)}">${ico("edit")} แก้ไข</button>` : ""}
+    <button type="button" class="btn btn-ghost btn-sm no-present" data-sact="audit" data-id="${escapeHtml(n.id)}" title="ประวัติการแก้ไข">${ico("history")} ประวัติ</button>
+    ${canDeleteLog(n) ? `<button type="button" class="btn btn-danger btn-sm no-present" data-sact="delete" data-id="${escapeHtml(n.id)}" aria-label="ลบ SOAP Note">${ico("trash")}</button>` : ""}`;
 }
 
 function cardHtml(n, pool, { inThread = false } = {}) {
   return `
-  <article class="card soap-card p-3 sm:p-4 space-y-2.5 ${n._pending ? "is-pending-sync" : ""}" data-id="${escapeHtml(n.id)}">
-    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+  <article class="card soap-card rec-card ${n._pending ? "is-pending-sync" : ""}" data-id="${escapeHtml(n.id)}">
+    <div class="rec-head">
       ${inThread
         ? `<span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(n.serviceDate))}</span>`
         : `<button type="button" class="an-link text-base tabular-nums" data-sact="thread" data-an="${escapeHtml(n.an)}" title="ดู SOAP ทั้งหมดของ AN นี้">AN ${escapeHtml(n.an)}</button>
-           <span class="text-slate-300">•</span>
-           <span class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(n.serviceDate))}</span>`}
-      <span class="text-sm font-semibold text-slate-700">${escapeHtml(n.ward || "-")}</span>
-      <span class="text-xs text-slate-500">• 👤 ${escapeHtml(n.pharmacistName || "-")}</span>
-      <span class="ml-auto">${followBadge(n, pool)}</span>
+           `}
+      <span class="rec-where"><b>${escapeHtml(n.ward || "-")}</b> ${inThread ? "" : `<span class="tabular-nums">${escapeHtml(formatServiceDate(n.serviceDate))}</span>`}</span>
+      <span class="rec-badges">${followBadge(n, pool)}</span>
     </div>
-    ${n.problem ? `<p class="font-bold text-slate-900">🩺 ${escapeHtml(n.problem)}</p>` : ""}
+    ${n.problem ? `<p class="rec-title">${ico("soap")} <span>${escapeHtml(n.problem)}</span></p>` : ""}
     <div class="soap-body space-y-1.5">${soapBlocks(n, { clamp: !inThread })}</div>
     ${!inThread ? `<button type="button" class="text-xs font-semibold text-brand-700 hover:underline" data-sact="expand">แสดงทั้งหมด ▾</button>` : ""}
-    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-      <div class="text-xs text-slate-500 mr-auto min-w-0 tabular-nums">
-        แก้ไขล่าสุด: ${escapeHtml(n.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(n.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}
-        ${n._pending ? `<span class="badge badge-sync ml-1">⏳ รอซิงค์ขึ้นระบบ</span>` : ""}
+    <div class="rec-foot">
+      <div class="rec-by">
+        <span class="rec-who">${ico("user")} ${escapeHtml(n.pharmacistName || "-")}</span>
+        <span class="rec-when tabular-nums">แก้ไขล่าสุด: ${escapeHtml(n.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(n.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}</span>
+        ${n._pending ? `<span class="badge badge-sync ml-1">${ico("hourglass")} รอซิงค์ขึ้นระบบ</span>` : ""}
       </div>
-      <div class="${inThread ? "" : "card-actions "}flex flex-wrap gap-1.5">${noteActions(n, { inThread })}</div>
+      <div class="card-actions" role="group" aria-label="คำสั่งของ SOAP Note นี้">${noteActions(n, { inThread })}</div>
     </div>
   </article>`;
 }
@@ -133,29 +132,29 @@ export function init(appCtx) {
   ctx.openSoapForm = openSoapForm;
   const panel = document.getElementById("tab-soap");
   panel.innerHTML = `
-    <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
-      <div>
+    <div class="page-head flex flex-wrap items-end justify-between gap-2 mb-3">
+      <div class="page-head-txt">
         <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">SOAP Note เภสัชกร</h2>
         <p class="text-sm text-slate-500">บันทึกการติดตามผู้ป่วยรายวัน (S/O/A/P) — ดูย้อนหลังตาม AN ได้ทุกครั้ง</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button type="button" id="sExportCsv" class="btn btn-ghost btn-sm" hidden>⬇️ Export CSV</button>
+        <button type="button" id="sExportCsv" class="btn btn-ghost btn-sm" hidden>${ico("download")} Export CSV</button>
         <button type="button" id="sNew" class="btn btn-primary btn-sm no-present">${ico("plus")} เขียน SOAP Note</button>
       </div>
     </div>
     <div class="card card-pad space-y-3 mb-3">
       <div class="flex flex-wrap items-center gap-2 justify-between">
         <div id="sScope" class="seg"></div>
-        <button type="button" id="sDue" class="chip chip-filter" aria-pressed="false">📅 ถึงกำหนดติดตาม <span id="sDueCount" class="count tabular-nums">0</span></button>
+        <button type="button" id="sDue" class="chip chip-filter" aria-pressed="false">${ico("cal")} ถึงกำหนดติดตาม <span id="sDueCount" class="count tabular-nums">0</span></button>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div class="input-clear-wrap sm:col-span-2">
           <label for="sSearch" class="sr-only">ค้นหา</label>
-          <input id="sSearch" type="search" class="field" placeholder="🔎 ค้นหา AN / ปัญหา / เภสัชกร / ข้อความ" autocomplete="off" enterkeyhint="search" />
-          <button type="button" id="sSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>✕</button>
+          <input id="sSearch" type="search" class="field" placeholder="ค้นหา AN / ปัญหา / เภสัชกร / ข้อความ" autocomplete="off" enterkeyhint="search" />
+          <button type="button" id="sSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>${ico("x")}</button>
         </div>
         <label class="sr-only" for="sMonth">เดือน/ปี</label>
-        <div class="month-wrap"><input id="sMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">📅 ทุกเดือน (ล่าสุด)</span></div>
+        <div class="month-wrap"><input id="sMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">${ico("cal")} ทุกเดือน (ล่าสุด)</span></div>
       </div>
     </div>
     <div class="flex items-center justify-between gap-2 mb-2 text-xs text-slate-500">
@@ -164,7 +163,7 @@ export function init(appCtx) {
     </div>
     <div id="sList" class="grid gap-3"></div>
     <div class="mt-4 flex justify-center">
-      <button type="button" id="sLoadMore" class="btn btn-ghost" hidden>⬇️ โหลดข้อมูลย้อนหลังเพิ่มเติม</button>
+      <button type="button" id="sLoadMore" class="btn btn-ghost" hidden>${ico("download")} โหลดข้อมูลย้อนหลังเพิ่มเติม</button>
     </div>`;
   el = {
     scope: $("#sScope"), due: $("#sDue"), dueCount: $("#sDueCount"), search: $("#sSearch"), searchClear: $("#sSearchClear"),
@@ -261,7 +260,7 @@ function render() {
   el.list.innerHTML = list.length
     ? list.map((n) => cardHtml(n, duePool)).join("")
     : all.length
-      ? emptyState("🔍", "ไม่พบ SOAP Note ตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วย AN", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>↺ ล้างตัวกรองทั้งหมด</button>`)
+      ? emptyState("🔍", "ไม่พบ SOAP Note ตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วย AN", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>${ico("undo")} ล้างตัวกรองทั้งหมด</button>`)
       : emptyState("📝", "ยังไม่มี SOAP Note", "กด “เขียน SOAP Note” เพื่อเริ่มบันทึกการติดตามผู้ป่วย");
   el.loadMore.hidden = !(state.soapHasMore && !filters.month);
 }
@@ -347,7 +346,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       <label class="field-label" for="soProblem">ปัญหา / การวินิจฉัย <span class="font-normal text-slate-400">(ไม่บังคับ)</span></label>
       <input id="soProblem" type="text" class="field" maxlength="200" placeholder="เช่น CAP on Ceftriaxone, AF on Warfarin" />
     </div>
-    <div class="flex items-center gap-2"><button type="button" id="soMic" class="se-mic" aria-pressed="false" aria-label="พูดแทนการพิมพ์ (ลงช่องที่เลือกอยู่)" title="พูดแทนการพิมพ์ — ลงช่อง S/O/A/P ที่เลือกอยู่" hidden>🎤</button></div>
+    <div class="flex items-center gap-2"><button type="button" id="soMic" class="se-mic" aria-pressed="false" aria-label="พูดแทนการพิมพ์ (ลงช่องที่เลือกอยู่)" title="พูดแทนการพิมพ์ — ลงช่อง S/O/A/P ที่เลือกอยู่" hidden>${ico("mic")}</button></div>
     <div id="soVoice" class="se-voice" aria-live="polite" hidden></div>
     ${SOAP_FIELDS.map((f) => `
     <div class="soap-field">
@@ -378,7 +377,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
     size: "wide",
     onClose: () => voice?.destroy(),
     body,
-    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="soSave">💾 บันทึก SOAP Note</button>`,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="soSave">${ico("save")} บันทึก SOAP Note</button>`,
   });
   const f = {
     date: body.querySelector("#soDate"), an: body.querySelector("#soAn"), ward: body.querySelector("#soWard"),
@@ -390,7 +389,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
   const fillWards = (cur) => {
     const list = [...wards];
     if (cur && !list.includes(cur)) list.push(cur);
-    f.ward.innerHTML = `<option value="">— เลือกหอผู้ป่วย —</option>` + list.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}${wards.includes(w) ? "" : " (ไม่มีสิทธิ์)"}</option>`).join("");
+    f.ward.innerHTML = `<option value="">เลือกหอผู้ป่วย —</option>` + list.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}${wards.includes(w) ? "" : " (ไม่มีสิทธิ์)"}</option>`).join("");
     f.ward.value = cur && list.includes(cur) ? cur : "";
   };
   f.pharmList.innerHTML = (ctx.pharmacistOptions?.() ?? state.masterData.pharmacists).map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
@@ -420,7 +419,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
     const d = loadDraft();
     if (d && hasSoapText(d) && (!preset?.an || d.an === normalizeAn(preset.an))) {
       setForm({ ...base, ...d, serviceDate: d.serviceDate && d.serviceDate <= today() ? d.serviceDate : today() });
-      f.draft.innerHTML = `<div class="rounded-xl bg-sky-50 border border-sky-100 px-3 py-2 text-sm text-sky-900 flex flex-wrap items-center gap-2">📝 กู้คืนฉบับร่างที่ยังไม่ได้บันทึกแล้ว <button type="button" class="snippet-chip ml-auto" id="soDraftDiscard">🗑 ทิ้งร่าง เริ่มใหม่</button></div>`;
+      f.draft.innerHTML = `<div class="rounded-xl bg-sky-50 border border-sky-100 px-3 py-2 text-sm text-sky-900 flex flex-wrap items-center gap-2">${ico("note")} กู้คืนฉบับร่างที่ยังไม่ได้บันทึกแล้ว <button type="button" class="snippet-chip ml-auto" id="soDraftDiscard">${ico("trash")} ทิ้งร่าง เริ่มใหม่</button></div>`;
       f.draft.querySelector("#soDraftDiscard").addEventListener("click", () => { saveDraft(null); setForm(base); f.draft.innerHTML = ""; lookupPrev(); });
     } else setForm(base);
   }
@@ -515,17 +514,17 @@ export function openSoapForm({ note = null, preset = null } = {}) {
     const recent = logs.slice(-3).reverse();
     const drpHtml = logs.length ? `
       <details class="soap-prev">
-        <summary>💊 บันทึก DRP ของ AN นี้ (${logs.length} รายการ${logs.some((l) => l.outcomeStatus === "Pending") ? ` • รอติดตาม ${logs.filter((l) => l.outcomeStatus === "Pending").length}` : ""})</summary>
+        <summary>${ico("pill")} บันทึก DRP ของ AN นี้ (${logs.length} รายการ${logs.some((l) => l.outcomeStatus === "Pending") ? ` • รอติดตาม ${logs.filter((l) => l.outcomeStatus === "Pending").length}` : ""})</summary>
         <ul class="pt-2 space-y-1 text-sm">${recent.map((l) => `<li>• ${escapeHtml(formatServiceDate(l.serviceDate))} <b>${escapeHtml(l.drugName)}</b> — ${escapeHtml(l.drpCategories.join(", ") || "-")} <span class="text-slate-500">(${escapeHtml(l.outcomeStatus)})</span></li>`).join("")}</ul>
         ${editing ? "" : `<div class="pt-2"><button type="button" class="snippet-chip" data-insert-drp>↪ ใส่สรุป DRP ลงช่อง A</button></div>`}
       </details>` : "";
     const soapHtml = list.length ? `
       <details class="soap-prev">
-        <summary>🕘 SOAP ครั้งก่อนของ AN นี้ (${list.length} ครั้ง) — ล่าสุด ${escapeHtml(formatServiceDate(list[0].serviceDate))} โดย ${escapeHtml(list[0].pharmacistName)}${list[0].problem ? ` • ${escapeHtml(list[0].problem)}` : ""}</summary>
+        <summary>${ico("history")} SOAP ครั้งก่อนของ AN นี้ (${list.length} ครั้ง) — ล่าสุด ${escapeHtml(formatServiceDate(list[0].serviceDate))} โดย ${escapeHtml(list[0].pharmacistName)}${list[0].problem ? ` • ${escapeHtml(list[0].problem)}` : ""}</summary>
         <div class="space-y-1.5 pt-2">${soapBlocks(list[0], { clamp: false })}</div>
         ${editing ? "" : `<div class="flex flex-wrap gap-1.5 pt-2">
           <button type="button" class="snippet-chip" id="soUsePrev">↪ ใช้ปัญหา/หอผู้ป่วยเดิม</button>
-          <button type="button" class="snippet-chip" id="soViewAll">🧵 ดูทั้งหมดของ AN นี้</button>
+          <button type="button" class="snippet-chip" id="soViewAll">${ico("timeline")} ดูทั้งหมดของ AN นี้</button>
         </div>`}
       </details>` : (editing ? "" : `<p class="text-xs text-slate-500">ยังไม่มี SOAP Note ของ AN ${escapeHtml(an)} — นี่จะเป็นครั้งแรก</p>`);
     f.prev.innerHTML = `<div class="space-y-2">${alerts}${drpHtml}${soapHtml}</div>`;
@@ -618,9 +617,9 @@ export function mountSoapThread(container, an, { onCount, closeParent } = {}) {
   let notes = [];
   container.innerHTML = `
     <div class="flex flex-wrap items-center gap-2 mb-3">
-      ${isActive() ? `<button type="button" class="btn btn-primary btn-sm no-present" data-sact="new">➕ เขียน SOAP ของ AN นี้</button>` : ""}
-      <button type="button" class="btn btn-ghost btn-sm" data-sact="copy-all">📋 คัดลอก SOAP ทั้งหมด</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-sact="print">🖨️ พิมพ์ SOAP</button>
+      ${isActive() ? `<button type="button" class="btn btn-primary btn-sm no-present" data-sact="new">${ico("plus")} เขียน SOAP ของ AN นี้</button>` : ""}
+      <button type="button" class="btn btn-ghost btn-sm" data-sact="copy-all">${ico("copy")} คัดลอก SOAP ทั้งหมด</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-sact="print">${ico("printer")} พิมพ์ SOAP</button>
     </div>
     <div class="soap-thread timeline space-y-3">${skeletonCards(1)}</div>`;
   const listEl = container.querySelector(".soap-thread");

@@ -20,6 +20,7 @@ import { isAdmin, canManageMaster, sendReset } from "./auth-rbac.js";
 import { notifyPermission, isNotifyOn, setNotify, checkNow, pendingSummary } from "./notify.js";
 import { motionPref, setMotionPref, isLite, isLowEndDevice } from "./ui-motion.js";
 import { themePref, setThemePref, isDark } from "./theme.js";
+import { ico, icoText } from "./icons.js";
 
 let ctx = {};
 let el = {};
@@ -44,20 +45,20 @@ export function init(appCtx) {
       <div class="space-y-3 lg:col-span-2">
         <section class="card card-pad space-y-3" aria-labelledby="sMasterTitle">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 id="sMasterTitle" class="section-title">🗂️ ข้อมูลมาตรฐาน (Master Data)</h3>
-            <button type="button" id="sSeed" class="btn btn-soft btn-sm" hidden>🌱 Seed Default Master Data</button>
+            <h3 id="sMasterTitle" class="section-title">${ico("folder")} ข้อมูลมาตรฐาน (Master Data)</h3>
+            <button type="button" id="sSeed" class="btn btn-soft btn-sm" hidden>${ico("sprout")} Seed Default Master Data</button>
           </div>
-          <p id="sMasterReadonly" class="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-2" hidden>🔒 ดูได้อย่างเดียว — เฉพาะผู้ดูแลระบบ (Admin) ที่แก้ไขข้อมูลมาตรฐานได้</p>
+          <p id="sMasterReadonly" class="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-2" hidden>${ico("lock")} ดูได้อย่างเดียว — เฉพาะผู้ดูแลระบบ (Admin) ที่แก้ไขข้อมูลมาตรฐานได้</p>
           <div id="sMasterSeg" class="seg"></div>
           <div id="sMasterBody"></div>
         </section>
 
         <section id="sUsersSection" class="card card-pad space-y-3" aria-labelledby="sUsersTitle" hidden>
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 id="sUsersTitle" class="section-title">👥 จัดการบัญชีผู้ใช้ & สิทธิ์ <span class="badge badge-accepted">Admin</span></h3>
+            <h3 id="sUsersTitle" class="section-title">${ico("users")} จัดการบัญชีผู้ใช้ & สิทธิ์ <span class="badge badge-accepted">Admin</span></h3>
             <div class="flex gap-2">
-              <button type="button" id="sGuide" class="btn btn-ghost btn-sm">📘 วิธีสร้างบัญชีใน Firebase</button>
-              <button type="button" id="sAddUser" class="btn btn-primary btn-sm">➕ เพิ่มผู้ใช้</button>
+              <button type="button" id="sGuide" class="btn btn-ghost btn-sm">${ico("book")} วิธีสร้างบัญชีใน Firebase</button>
+              <button type="button" id="sAddUser" class="btn btn-primary btn-sm">${ico("plus")} เพิ่มผู้ใช้</button>
             </div>
           </div>
           <div id="sUsersList" class="grid gap-2"></div>
@@ -66,23 +67,23 @@ export function init(appCtx) {
 
       <div class="space-y-3">
         <section class="card card-pad space-y-3" aria-labelledby="sMeTitle">
-          <h3 id="sMeTitle" class="section-title">🙋 โปรไฟล์ของฉัน</h3>
+          <h3 id="sMeTitle" class="section-title">${ico("user")} โปรไฟล์ของฉัน</h3>
           <div id="sMe"></div>
         </section>
         <section id="sRestoreSection" class="card card-pad space-y-2" aria-labelledby="sRestoreTitle" hidden>
-          <h3 id="sRestoreTitle" class="section-title">♻️ กู้คืนจากไฟล์สำรอง <span class="badge badge-accepted">Admin</span></h3>
-          <p class="text-xs text-slate-500">เลือกไฟล์ JSON ที่ได้จาก “💾 สำรองข้อมูล JSON” ในหน้า Dashboard — ระบบจะ<strong>เพิ่มเฉพาะรายการที่ยังไม่มี</strong> (ไม่เขียนทับข้อมูลปัจจุบัน) โดยคงผู้บันทึกและเวลาเดิมไว้</p>
+          <h3 id="sRestoreTitle" class="section-title">${ico("restore")} กู้คืนจากไฟล์สำรอง <span class="badge badge-accepted">Admin</span></h3>
+          <p class="text-xs text-slate-500">เลือกไฟล์ JSON ที่ได้จาก “สำรองข้อมูล JSON” ในหน้า Dashboard — ระบบจะ<strong>เพิ่มเฉพาะรายการที่ยังไม่มี</strong> (ไม่เขียนทับข้อมูลปัจจุบัน) โดยคงผู้บันทึกและเวลาเดิมไว้</p>
           <input type="file" id="sRestoreFile" accept="application/json,.json" class="sr-only" aria-label="เลือกไฟล์สำรองข้อมูล JSON" tabindex="-1" />
-          <button type="button" id="sRestoreBtn" class="btn btn-ghost btn-sm">📂 เลือกไฟล์สำรอง…</button>
+          <button type="button" id="sRestoreBtn" class="btn btn-ghost btn-sm">${ico("folder")} เลือกไฟล์สำรอง…</button>
         </section>
         <section class="card card-pad space-y-2" aria-labelledby="sSysTitle">
-          <h3 id="sSysTitle" class="section-title">🛠️ ระบบ & ข้อมูลวินิจฉัย</h3>
+          <h3 id="sSysTitle" class="section-title">${ico("wrench")} ระบบ & ข้อมูลวินิจฉัย</h3>
           <div id="sSys" class="text-sm space-y-2"></div>
           <div class="flex flex-wrap gap-2">
-            <a href="./manual.html" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">📘 คู่มือการใช้งาน</a>
-            <button type="button" id="sInstall" class="btn btn-ghost btn-sm">📲 วิธีติดตั้งแอป</button>
-            <button type="button" id="sDiagCopy" class="btn btn-ghost btn-sm">📋 คัดลอกข้อมูลวินิจฉัย</button>
-            <button type="button" id="sDiagClear" class="btn btn-ghost btn-sm">🧹 ล้าง</button>
+            <a href="./manual.html" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">${ico("book")} คู่มือการใช้งาน</a>
+            <button type="button" id="sInstall" class="btn btn-ghost btn-sm">${ico("phone")} วิธีติดตั้งแอป</button>
+            <button type="button" id="sDiagCopy" class="btn btn-ghost btn-sm">${ico("copy")} คัดลอกข้อมูลวินิจฉัย</button>
+            <button type="button" id="sDiagClear" class="btn btn-ghost btn-sm">${ico("brush")} ล้าง</button>
           </div>
           <div id="sDiag" class="max-h-64 overflow-auto space-y-1.5"></div>
         </section>
@@ -202,19 +203,19 @@ function renderMaster() {
       ${addRow("เพิ่มชื่อยา เช่น Meropenem 1 g inj.", `<label class="flex items-center gap-1.5 text-sm font-semibold text-rose-700 whitespace-nowrap px-1 min-h-[44px]"><input type="checkbox" id="sAddHad" class="w-5 h-5 accent-rose-600" /> HAD</label>`)}
       <div class="input-clear-wrap mt-2">
         <label class="sr-only" for="sDrugSearch">ค้นหายา</label>
-        <input id="sDrugSearch" type="search" class="field" placeholder="🔎 ค้นหายาในรายการ (${m.drugs.length})" value="${escapeHtml(drugQuery)}" autocomplete="off" />
-        <button type="button" id="sDrugSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>✕</button>
+        <input id="sDrugSearch" type="search" class="field" placeholder="ค้นหายาในรายการ (${m.drugs.length})" value="${escapeHtml(drugQuery)}" autocomplete="off" />
+        <button type="button" id="sDrugSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>${ico("x")}</button>
       </div>
       <p class="text-xs text-slate-500 mt-2 tabular-nums">ทั้งหมด ${m.drugs.length} รายการ • HAD ${m.drugs.filter((d) => d.isHad).length} รายการ</p>
-      <p class="text-xs text-slate-500 mt-1">📝 = หมายเหตุข้อมูลยาของ รพ. (เช่น แนวทางเฉพาะ ขนาดที่ทีมใช้ ยาทดแทนเมื่อขาด) — แสดงในกล่อง “ข้อมูลยาที่เกี่ยวข้อง” ใต้ชื่อยาในหน้าบันทึก</p>
-      <p class="text-xs text-slate-500 mt-1">💡 ช่องชื่อยาในแบบบันทึกแนะนำจาก<b>บัญชียา รพ.กรงปินัง</b> (${FORMULARY.length} ชื่อยา ฝังในระบบ) ร่วมกับรายการนี้ — เพิ่มยาที่นี่เมื่อต้องการยาที่ไม่มีในบัญชี หรือกำหนด HAD เอง (ค่าในรายการนี้ใช้ก่อน)</p>
+      <p class="text-xs text-slate-500 mt-1">${ico("note")} = หมายเหตุข้อมูลยาของ รพ. (เช่น แนวทางเฉพาะ ขนาดที่ทีมใช้ ยาทดแทนเมื่อขาด) — แสดงในกล่อง “ข้อมูลยาที่เกี่ยวข้อง” ใต้ชื่อยาในหน้าบันทึก</p>
+      <p class="text-xs text-slate-500 mt-1">${ico("bulb")} ช่องชื่อยาในแบบบันทึกแนะนำจาก<b>บัญชียา รพ.กรงปินัง</b> (${FORMULARY.length} ชื่อยา ฝังในระบบ) ร่วมกับรายการนี้ — เพิ่มยาที่นี่เมื่อต้องการยาที่ไม่มีในบัญชี หรือกำหนด HAD เอง (ค่าในรายการนี้ใช้ก่อน)</p>
       <ul class="divide-y divide-slate-100 mt-1 max-h-[28rem] overflow-auto" id="sDrugList">
         ${list.map((d) => `
           <li class="flex items-center gap-2 py-1.5" data-drug="${escapeHtml(d.name.toLowerCase())}">
-            <span class="flex-1 min-w-0"><span class="block truncate">${escapeHtml(d.name)}</span>${d.note ? `<span class="block text-xs text-slate-500 truncate" title="${escapeHtml(d.note)}">📝 ${escapeHtml(d.note)}</span>` : ""}</span>
-            ${editable ? `<button type="button" class="btn btn-ghost btn-icon !w-10 !h-10 !min-h-[40px]" data-note="${escapeHtml(d.name)}" aria-label="หมายเหตุข้อมูลยาของ ${escapeHtml(d.name)}" title="หมายเหตุข้อมูลยาของ รพ. (แสดงในหน้าบันทึกการบริบาล)">📝</button>
+            <span class="flex-1 min-w-0"><span class="block truncate">${escapeHtml(d.name)}</span>${d.note ? `<span class="block text-xs text-slate-500 truncate" title="${escapeHtml(d.note)}">${ico("note")} ${escapeHtml(d.note)}</span>` : ""}</span>
+            ${editable ? `<button type="button" class="btn btn-ghost btn-icon !w-10 !h-10 !min-h-[40px]" data-note="${escapeHtml(d.name)}" aria-label="หมายเหตุข้อมูลยาของ ${escapeHtml(d.name)}" title="หมายเหตุข้อมูลยาของ รพ. (แสดงในหน้าบันทึกการบริบาล)">${ico("note")}</button>
               <label class="flex items-center gap-2 text-xs font-semibold ${d.isHad ? "text-rose-700" : "text-slate-400"}"><span>HAD</span><button type="button" role="switch" class="switch" aria-checked="${d.isHad}" data-had="${escapeHtml(d.name)}" aria-label="สลับ HAD ของ ${escapeHtml(d.name)}"></button></label>
-              <button type="button" class="btn btn-ghost btn-icon !w-10 !h-10 !min-h-[40px] text-rose-600" data-remove="${escapeHtml(d.name)}" aria-label="ลบ ${escapeHtml(d.name)}">✕</button>`
+              <button type="button" class="btn btn-ghost btn-icon !w-10 !h-10 !min-h-[40px] text-rose-600" data-remove="${escapeHtml(d.name)}" aria-label="ลบ ${escapeHtml(d.name)}">${ico("x")}</button>`
             : d.isHad ? `<span class="badge badge-had">HAD</span>` : ""}
           </li>`).join("") || `<li class="py-4 text-sm text-slate-500 text-center">${m.drugs.length ? "ไม่พบยาที่ค้นหา" : "ยังไม่มีรายการยา — กด Seed Default Master Data"}</li>`}
       </ul>`;
@@ -235,7 +236,7 @@ function renderMaster() {
     el.masterBody.innerHTML = `
       ${addRow(key === "wards" ? "เพิ่มชื่อหอผู้ป่วย" : "เพิ่มชื่อเภสัชกร เช่น ภญ.สมหญิง ใจดี")}
       <div class="flex flex-wrap gap-2 mt-3">
-        ${items.map((w) => `<span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white pl-3 ${editable ? "pr-1" : "pr-3"} py-1 text-sm min-h-[40px]">${escapeHtml(w)}${editable ? `<button type="button" class="w-8 h-8 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50" data-remove="${escapeHtml(w)}" aria-label="ลบ ${escapeHtml(w)}">✕</button>` : ""}</span>`).join("") || `<p class="text-sm text-slate-500">ยังไม่มีข้อมูล${editable ? " — เพิ่มด้านบน หรือกด Seed Default Master Data" : ""}</p>`}
+        ${items.map((w) => `<span class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white pl-3 ${editable ? "pr-1" : "pr-3"} py-1 text-sm min-h-[40px]">${escapeHtml(w)}${editable ? `<button type="button" class="w-8 h-8 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50" data-remove="${escapeHtml(w)}" aria-label="ลบ ${escapeHtml(w)}">${ico("x")}</button>` : ""}</span>`).join("") || `<p class="text-sm text-slate-500">ยังไม่มีข้อมูล${editable ? " — เพิ่มด้านบน หรือกด Seed Default Master Data" : ""}</p>`}
       </div>`;
   }
   if (!editable) return;
@@ -273,7 +274,7 @@ function renderAdmissions(editable) {
       <div class="adm-grid">${months.map((m) => `
         <label class="${m.key > now ? "is-future" : ""}">${escapeHtml(m.label)}
           <input type="text" inputmode="numeric" class="field tabular-nums" data-adm="${m.key}" maxlength="6" autocomplete="off" placeholder="${m.key > now ? "ยังไม่ถึง" : "ราย"}" value="${adm[m.key] ?? ""}" ${editable ? "" : "disabled"} aria-label="ยอดรับใหม่ ${escapeHtml(m.label)}" /></label>`).join("")}</div>
-      ${editable ? `<div class="flex flex-wrap items-center gap-2 mt-3"><button type="submit" id="sAdmSave" class="btn btn-primary">💾 บันทึกยอดรับใหม่</button><span class="text-xs text-slate-500">เว้นว่าง = ยังไม่มีข้อมูล (ไม่นำเดือนนั้นมาคำนวณ)</span></div>` : ""}
+      ${editable ? `<div class="flex flex-wrap items-center gap-2 mt-3"><button type="submit" id="sAdmSave" class="btn btn-primary">${ico("save")} บันทึกยอดรับใหม่</button><span class="text-xs text-slate-500">เว้นว่าง = ยังไม่มีข้อมูล (ไม่นำเดือนนั้นมาคำนวณ)</span></div>` : ""}
     </form>`;
   $("#sAdmFy").addEventListener("change", (e) => { admFy = Number(e.target.value); renderAdmissions(editable); });
   if (!editable) return;
@@ -408,18 +409,18 @@ function renderUsers() {
           ${u.id === me ? `<span class="badge badge-modified">คุณ</span>` : ""}
           <span class="badge ${u.role === "admin" ? "badge-accepted" : "badge-sev1"}">${u.role === "admin" ? "Admin" : "Pharmacist"}</span>
           <span class="badge ${statusBadge}">${escapeHtml(u.status)}</span>
-          ${u._invite ? `<span class="badge badge-sync" title="ผู้ใช้ยังไม่เคยเข้าสู่ระบบ — uid จะถูกผูกอัตโนมัติเมื่อเข้าสู่ระบบครั้งแรก">✉️ รอผูก uid</span>` : ""}
+          ${u._invite ? `<span class="badge badge-sync" title="ผู้ใช้ยังไม่เคยเข้าสู่ระบบ — uid จะถูกผูกอัตโนมัติเมื่อเข้าสู่ระบบครั้งแรก">${ico("mail")} รอผูก uid</span>` : ""}
         </div>
-        <p class="text-xs text-slate-500 break-all">👤 ${escapeHtml(emailToUsername(u.email) || "-")}${u.uid ? ` • uid: <code>${escapeHtml(u.uid.slice(0, 10))}…</code>` : ""}</p>
+        <p class="text-xs text-slate-500 break-all">${ico("user")} ${escapeHtml(emailToUsername(u.email) || "-")}${u.uid ? ` • uid: <code>${escapeHtml(u.uid.slice(0, 10))}…</code>` : ""}</p>
         <p class="text-xs text-slate-500">สิทธิ์ย่อย: ${perms.length ? escapeHtml(perms.join(", ")) : "-"} • วอร์ด: ${u.allowedWards.length ? escapeHtml(u.allowedWards.join(", ")) : "ทุกวอร์ด"}</p>
       </div>
       <div class="flex flex-wrap gap-1.5">
-        <button type="button" class="btn btn-ghost btn-sm" data-user-act="edit" data-id="${escapeHtml(u.id)}">✏️ แก้ไข</button>
-        ${u.email ? `<button type="button" class="btn btn-ghost btn-sm" data-user-act="reset" data-id="${escapeHtml(u.id)}" title="ตั้งรหัสผ่านใหม่">🔑 รีเซ็ตรหัส</button>` : ""}
+        <button type="button" class="btn btn-ghost btn-sm" data-user-act="edit" data-id="${escapeHtml(u.id)}">${ico("edit")} แก้ไข</button>
+        ${u.email ? `<button type="button" class="btn btn-ghost btn-sm" data-user-act="reset" data-id="${escapeHtml(u.id)}" title="ตั้งรหัสผ่านใหม่">${ico("key")} รีเซ็ตรหัส</button>` : ""}
         ${u.id !== me ? (u.status === "active"
-          ? `<button type="button" class="btn btn-danger btn-sm" data-user-act="suspend" data-id="${escapeHtml(u.id)}">⛔ ระงับ</button>`
-          : `<button type="button" class="btn btn-soft btn-sm" data-user-act="activate" data-id="${escapeHtml(u.id)}">✓ เปิดใช้งาน</button>`) : ""}
-        ${u._invite ? `<button type="button" class="btn btn-danger btn-sm" data-user-act="delete" data-id="${escapeHtml(u.id)}" aria-label="ลบคำเชิญ">🗑️</button>` : ""}
+          ? `<button type="button" class="btn btn-danger btn-sm" data-user-act="suspend" data-id="${escapeHtml(u.id)}">${ico("stop")} ระงับ</button>`
+          : `<button type="button" class="btn btn-soft btn-sm" data-user-act="activate" data-id="${escapeHtml(u.id)}">${ico("tick")} เปิดใช้งาน</button>`) : ""}
+        ${u._invite ? `<button type="button" class="btn btn-danger btn-sm" data-user-act="delete" data-id="${escapeHtml(u.id)}" aria-label="ลบคำเชิญ">${ico("trash")}</button>` : ""}
       </div>
     </div>`;
   }).join("");
@@ -518,7 +519,7 @@ function openUserModal(user) {
     title: isNew ? "เพิ่มผู้ใช้ใหม่" : `แก้ไขผู้ใช้: ${u.fullName || u.email}`,
     size: "wide", body,
     guardDirty: true,
-    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="uSave">💾 บันทึก</button>`,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="uSave">${ico("save")} บันทึก</button>`,
   });
   if (isNew) {
     const inp = body.querySelector("#uEmail");
@@ -571,15 +572,15 @@ function showUsernameResetGuide(u) {
     title: `🔑 ตั้งรหัสผ่านใหม่ให้ ${u.fullName || username}`,
     size: "narrow",
     body: `
-      ${self ? `<p class="text-sm text-slate-700">เปลี่ยนรหัสผ่านของตัวเองได้ที่เมนู <b>บัญชีผู้ใช้ (มุมขวาบน) → 🔒 เปลี่ยนรหัสผ่าน</b></p>` : `
+      ${self ? `<p class="text-sm text-slate-700">เปลี่ยนรหัสผ่านของตัวเองได้ที่เมนู <b>บัญชีผู้ใช้ (มุมขวาบน) → เปลี่ยนรหัสผ่าน</b></p>` : `
       <p class="text-sm text-slate-600 mb-2">บัญชีแบบ username ไม่มีอีเมลจริง และ Firebase Console ตั้งรหัสให้ผู้อื่นโดยตรงไม่ได้ จึงใช้วิธีสร้างบัญชีใหม่ (สิทธิ์และประวัติการบันทึกยังอยู่ครบ)</p>
       <ol class="list-decimal pl-5 space-y-1.5 text-sm text-slate-700 leading-relaxed">
         <li><b>Firebase Console → Authentication → Users</b> → ค้นหา <code class="break-all">${escapeHtml(u.email)}</code> → <b>⋮ → Delete account</b></li>
         <li><b>Add user</b> → Email: <code class="break-all">${escapeHtml(u.email)}</code> → ใส่รหัสผ่านใหม่ → Add user</li>
-        <li>กลับมาที่นี่ กด <b>🔁 ผูกบัญชีใหม่</b> ด้านล่าง</li>
+        <li>กลับมาที่นี่ กด <b>${ico("swap")} ผูกบัญชีใหม่</b> ด้านล่าง</li>
         <li>แจ้งผู้ใช้ล็อกอินด้วย username <b>${escapeHtml(username)}</b> + รหัสใหม่ แล้วให้เปลี่ยนรหัสเองที่เมนูบัญชีผู้ใช้</li>
       </ol>`}`,
-    footer: self ? "" : `<button type="button" class="btn btn-ghost" data-close>ปิด</button><button type="button" class="btn btn-primary" id="rebindBtn">🔁 ผูกบัญชีใหม่</button>`,
+    footer: self ? "" : `<button type="button" class="btn btn-ghost" data-close>ปิด</button><button type="button" class="btn btn-primary" id="rebindBtn">${ico("swap")} ผูกบัญชีใหม่</button>`,
   });
   m.footer.querySelector("#rebindBtn")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
@@ -611,15 +612,15 @@ function showFirebaseGuide() {
         <li>แท็บ <b>Sign-in method</b> → เปิด <b>Email/Password</b> (ครั้งแรกครั้งเดียว)</li>
         <li>แท็บ <b>Users</b> → <b>Add user</b> → ช่อง Email ใส่ <b>username@${escapeHtml(USERNAME_EMAIL_DOMAIN)}</b> (เช่น <code>somchai@${escapeHtml(USERNAME_EMAIL_DOMAIN)}</code>) และรหัสผ่าน → <b>Add user</b></li>
         <li>คัดลอก <b>User UID</b> ของบัญชีที่สร้าง (ไม่บังคับ)</li>
-        <li>กลับมาที่หน้านี้ → <b>➕ เพิ่มผู้ใช้</b> → ใส่ username (เช่น <code>somchai</code>) ชื่อ และ UID (ถ้ามี) → กำหนดบทบาท/สิทธิ์/วอร์ด → บันทึก
+        <li>กลับมาที่หน้านี้ → <b>${ico("plus")} เพิ่มผู้ใช้</b> → ใส่ username (เช่น <code>somchai</code>) ชื่อ และ UID (ถ้ามี) → กำหนดบทบาท/สิทธิ์/วอร์ด → บันทึก
           <ul class="list-disc pl-5 mt-1 text-xs text-slate-500">
             <li>ใส่ UID → สร้างโปรไฟล์ <code>ipd_pharm_users/{uid}</code> ทันที</li>
             <li>ไม่ใส่ UID → สร้างคำเชิญ <code>ipd_pharm_users/{อีเมล}</code> ระบบจะผูก uid ให้อัตโนมัติตอนเข้าสู่ระบบครั้งแรก</li>
           </ul>
         </li>
         <li>แจ้ง username และรหัสผ่านให้ผู้ใช้ → ผู้ใช้ล็อกอินด้วย <b>username</b> ได้ทันที (ไม่ต้องพิมพ์ @${escapeHtml(USERNAME_EMAIL_DOMAIN)})</li>
-        <li>ผู้ใช้เปลี่ยนรหัสผ่านเองได้ที่ <b>เมนูบัญชีผู้ใช้ → 🔒 เปลี่ยนรหัสผ่าน</b></li>
-        <li>ลืมรหัสผ่าน: กด <b>🔑 รีเซ็ตรหัส</b> ที่ผู้ใช้คนนั้น แล้วทำตามขั้นตอน (ลบและสร้างบัญชีใหม่ใน Console → กด “ผูกบัญชีใหม่”)</li>
+        <li>ผู้ใช้เปลี่ยนรหัสผ่านเองได้ที่ <b>เมนูบัญชีผู้ใช้ → เปลี่ยนรหัสผ่าน</b></li>
+        <li>ลืมรหัสผ่าน: กด <b>${ico("key")} รีเซ็ตรหัส</b> ที่ผู้ใช้คนนั้น แล้วทำตามขั้นตอน (ลบและสร้างบัญชีใหม่ใน Console → กด “ผูกบัญชีใหม่”)</li>
         <li>ผู้ใช้ที่ล็อกอินโดยยังไม่มีโปรไฟล์/คำเชิญ จะได้สถานะ <b>pending</b> (ไม่มีสิทธิ์ใด ๆ) — Admin กด <b>✓ เปิดใช้งาน</b> เพื่ออนุมัติ</li>
         <li>ต้องการปิดบัญชีถาวร: ระงับ (suspended) ที่นี่ และ Disable ใน Firebase Console</li>
       </ol>
@@ -676,8 +677,8 @@ function renderMotion(root = el.me, pre = "s") {
   const cur = motionPref();
   const opts = [["auto", "อัตโนมัติ"], ["lite", "⚡ ลื่น (ลดเอฟเฟกต์)"], ["full", "✨ เต็ม"]];
   box.innerHTML = `
-    <p id="${id("MotionLabel")}" class="text-sm font-semibold">🎞️ เอฟเฟกต์และแอนิเมชัน</p>
-    <div class="seg seg-wrap" role="group" aria-labelledby="${id("MotionLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-motion="${v}" aria-pressed="${v === cur}">${l}</button>`).join("")}</div>
+    <p id="${id("MotionLabel")}" class="text-sm font-semibold">${ico("film")} เอฟเฟกต์และแอนิเมชัน</p>
+    <div class="seg seg-wrap" role="group" aria-labelledby="${id("MotionLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-motion="${v}" aria-pressed="${v === cur}">${icoText(l)}</button>`).join("")}</div>
     <p class="text-xs text-slate-500">โหมด <b>ลื่น</b> ปิดพื้นหลังเบลอ เงา และแอนิเมชัน ช่วยให้เครื่องรุ่นเก่า/RAM น้อยตอบสนองเร็วขึ้น · <b>อัตโนมัติ</b> = ใช้โหมดลื่นเมื่อเครื่องมี RAM ≤ 2 GB, CPU ≤ 2 คอร์ หรือเปิดประหยัดอินเทอร์เน็ต${cur === "auto" ? ` (เครื่องนี้: ${isLowEndDevice() ? "ใช้โหมดลื่น" : "ใช้เอฟเฟกต์เต็ม"})` : ""} · ตั้งค่าเฉพาะเครื่องนี้</p>`;
   root.appendChild(box);
   box.addEventListener("click", (e) => {
@@ -698,8 +699,8 @@ function renderTheme(root = el.me, pre = "s") {
   const cur = themePref();
   const opts = [["auto", "ตามเครื่อง"], ["light", "☀️ สว่าง"], ["dark", "🌙 มืด"]];
   box.innerHTML = `
-    <p id="${id("ThemeLabel")}" class="text-sm font-semibold">🌗 ธีมหน้าจอ</p>
-    <div class="seg seg-wrap" role="group" aria-labelledby="${id("ThemeLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-theme="${v}" aria-pressed="${v === cur}">${l}</button>`).join("")}</div>
+    <p id="${id("ThemeLabel")}" class="text-sm font-semibold">${ico("contrast")} ธีมหน้าจอ</p>
+    <div class="seg seg-wrap" role="group" aria-labelledby="${id("ThemeLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-theme="${v}" aria-pressed="${v === cur}">${icoText(l)}</button>`).join("")}</div>
     <p class="text-xs text-slate-500"><b>มืด</b> ถนอมสายตาตอนเวรดึกในหอผู้ป่วยที่ปิดไฟ และไม่ส่องแสงรบกวนผู้ป่วย · <b>ตามเครื่อง</b> = เปลี่ยนเองตามโหมดมืดของโทรศัพท์/คอมพิวเตอร์${cur === "auto" ? ` (ตอนนี้: ${isDark() ? "มืด" : "สว่าง"})` : ""} · หน้าพิมพ์รายงานเป็นพื้นขาวเสมอ · ตั้งค่าเฉพาะเครื่องนี้</p>`;
   root.appendChild(box);
   box.addEventListener("click", (e) => {
@@ -724,13 +725,13 @@ function renderNotify(root = el.me, pre = "s") {
   const ps = pendingSummary();
   box.innerHTML = `
     <div class="switch-row">
-      <label id="${id("NotifyLabel")}" for="${id("Notify")}" class="text-sm font-semibold cursor-pointer">🔔 แจ้งเตือนเคสค้างติดตาม</label>
+      <label id="${id("NotifyLabel")}" for="${id("Notify")}" class="text-sm font-semibold cursor-pointer">${ico("bell")} แจ้งเตือนเคสค้างติดตาม</label>
       <button id="${id("Notify")}" type="button" role="switch" class="switch" aria-checked="${on}" aria-labelledby="${id("NotifyLabel")}" ${perm === "unsupported" ? "disabled" : ""}></button>
     </div>
     <p class="text-xs text-slate-500">${perm === "unsupported" ? "อุปกรณ์/เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน (iPhone/iPad: ติดตั้งแอปลงหน้าจอโฮมก่อน — iOS 16.4 ขึ้นไป)"
-      : perm === "denied" ? "⚠️ เบราว์เซอร์บล็อกการแจ้งเตือนของเว็บนี้ — เปิดอนุญาตในการตั้งค่าเว็บไซต์ของเบราว์เซอร์ แล้วกดสวิตช์อีกครั้ง"
+      : perm === "denied" ? ico("alert") + " เบราว์เซอร์บล็อกการแจ้งเตือนของเว็บนี้ — เปิดอนุญาตในการตั้งค่าเว็บไซต์ของเบราว์เซอร์ แล้วกดสวิตช์อีกครั้ง"
       : `แจ้งเมื่อมีเคส Pending ค้างเกิน 24 ชม. (ตรวจเมื่อเปิดแอปและทุก 30 นาทีระหว่างที่แอปเปิดอยู่) • แสดงจำนวนเคสรอติดตามบนไอคอนแอป — ตอนนี้ Pending ${ps.total} • ค้าง > 24 ชม. ${ps.overdue}`}</p>
-    ${on ? `<button type="button" id="${id("NotifyTest")}" class="btn btn-ghost btn-sm">🔔 ทดสอบการแจ้งเตือน</button>` : ""}`;
+    ${on ? `<button type="button" id="${id("NotifyTest")}" class="btn btn-ghost btn-sm">${ico("bell")} ทดสอบการแจ้งเตือน</button>` : ""}`;
   root.appendChild(box);
   box.querySelector(`#${id("Notify")}`).addEventListener("click", async (e) => {
     if (!lock("notify")) return; // กดซ้ำระหว่างรอเบราว์เซอร์ถามสิทธิ์
@@ -753,13 +754,13 @@ function renderSys() {
   el.sys.innerHTML = `
     <dl class="grid grid-cols-2 gap-y-1 text-xs">
       <dt class="text-slate-500">เวอร์ชันแอป</dt><dd class="tabular-nums">${APP_VERSION}</dd>
-      <dt class="text-slate-500">โหมด</dt><dd>${isDemo() ? "🧪 Demo" : state.mode === "firebase" ? "Firebase" : "-"}</dd>
-      <dt class="text-slate-500">firebaseConfig</dt><dd>${isFirebaseConfigured() ? "✅ ตั้งค่าแล้ว" : "⚠️ ยังเป็นค่าตัวอย่าง"}</dd>
-      <dt class="text-slate-500">Firebase SDK</dt><dd class="tabular-nums">v${FIREBASE_SDK_VERSION} ${fb.ready ? "✅" : "–"}</dd>
+      <dt class="text-slate-500">โหมด</dt><dd>${isDemo() ? "Demo" : state.mode === "firebase" ? "Firebase" : "-"}</dd>
+      <dt class="text-slate-500">firebaseConfig</dt><dd>${isFirebaseConfigured() ? `${ico("check")} ตั้งค่าแล้ว` : `${ico("alert")} ยังเป็นค่าตัวอย่าง`}</dd>
+      <dt class="text-slate-500">Firebase SDK</dt><dd class="tabular-nums">v${FIREBASE_SDK_VERSION} ${fb.ready ? ico("check") : "–"}</dd>
       <dt class="text-slate-500">Offline cache</dt><dd>${fb.cacheMode}</dd>
       <dt class="text-slate-500">เครือข่าย</dt><dd>${state.network.online ? "ออนไลน์" : "ออฟไลน์"}</dd>
       <dt class="text-slate-500">Listener ที่ทำงาน</dt><dd class="break-all">${escapeHtml(activeListenerKeys().join(", ") || "-")}</dd>
-      <dt class="text-slate-500">Service Worker</dt><dd>${"serviceWorker" in navigator && navigator.serviceWorker.controller ? "✅ ทำงาน" : "–"}</dd>
+      <dt class="text-slate-500">Service Worker</dt><dd>${"serviceWorker" in navigator && navigator.serviceWorker.controller ? `${ico("check")} ทำงาน` : "–"}</dd>
     </dl>`;
 }
 function renderDiag() {

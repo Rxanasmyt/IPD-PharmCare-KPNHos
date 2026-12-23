@@ -12,6 +12,7 @@ import {
   ADR_SEV, CRIT_NAME, parseDT, fmtDT, latency, cleanAssess, refAdvice, autoNaranjo, naranjoAnswers, whoUmc, critAuto, critFlags, preventability,
   assessIssues, timelineHtml, asciiTimeline, ADR_RX, SERIOUS, HPVC, seriousAuto, hpvcOf, rxLabel,
 } from "./adr-assess.js";
+import { ico } from "./icons.js";
 
 const ADR_FIELD = (id) => DRP_DETAIL_FORMS.ADR.fields.find((f) => f.id === id).options;
 const HPVC_ACT = "รายงาน ADR (HPVC)";
@@ -127,25 +128,25 @@ export function openAdrForm({ saved, auto, naranjo = [], date, an = "", reviewer
   const drugHtml = (d, i) => `<li class="adrf-item ${d.suspect ? "is-suspect" : "is-other"}" data-drug="${i}">
       <div class="adrf-item-head"><span class="seg" role="group" aria-label="บทบาทของยา">
         <button type="button" class="seg-btn" data-role="1" data-i="${i}" aria-pressed="${d.suspect}">ยาที่สงสัย</button><button type="button" class="seg-btn" data-role="0" data-i="${i}" aria-pressed="${!d.suspect}">ใช้ร่วม</button></span>
-        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-del="drugs" data-i="${i}" aria-label="ลบยา ${h(d.name)}">✕</button></div>
+        <button type="button" class="btn btn-ghost btn-icon btn-sm" data-del="drugs" data-i="${i}" aria-label="ลบยา ${h(d.name)}">${ico("x")}</button></div>
       <div class="adrf-2">${txt(`drugs.${i}.name`, "ชื่อยา", d.name, "เช่น Ceftriaxone", `maxlength="120"${listId ? ` list="${h(listId)}"` : ""}`)}${txt(`drugs.${i}.dose`, "ขนาด/วิธีใช้", d.dose, "เช่น 2 g IV OD", 'maxlength="80"')}</div>
       <div class="adrf-2">${dt(`drugs.${i}.start`, "เริ่มยา", d.start)}${dt(`drugs.${i}.stop`, "หยุดยา (เว้นว่าง = ยังใช้อยู่)", d.stop)}</div></li>`;
   const eventHtml = (e, i) => `<li class="adrf-item is-event">
-      <div class="adrf-item-head"><b>อาการ${a.events.length > 1 ? ` ${i + 1}` : ""}</b>${a.events.length > 1 ? `<button type="button" class="btn btn-ghost btn-icon btn-sm" data-del="events" data-i="${i}" aria-label="ลบอาการ">✕</button>` : ""}</div>
+      <div class="adrf-item-head"><b>อาการ${a.events.length > 1 ? ` ${i + 1}` : ""}</b>${a.events.length > 1 ? `<button type="button" class="btn btn-ghost btn-icon btn-sm" data-del="events" data-i="${i}" aria-label="ลบอาการ">${ico("x")}</button>` : ""}</div>
       ${txt(`events.${i}.desc`, "อาการที่พบ", e.desc, "เช่น ผื่นลมพิษทั่วตัว", 'maxlength="160"')}
       <details class="adrf-more"><summary>เลือกอาการที่พบบ่อย</summary><div class="adrf-chips">${SXPRESET.map((s) => `<button type="button" class="snippet-chip" data-sx="${h(s)}" data-i="${i}">${h(s)}</button>`).join("")}</div></details>
       <div class="adrf-2">${dt(`events.${i}.onset`, "เริ่มมีอาการ", e.onset)}${dt(`events.${i}.better`, "เริ่มดีขึ้น", e.better)}</div>
       <div><span class="field-label">ความรุนแรง</span><div class="adrf-chips">${ADR_SEV.map((s) => chip(`data-sev="${h(s)}" data-i="${i}"`, s, e.sev === s)).join("")}</div></div></li>`;
-  const labHtml = (l, i) => `<li class="adrf-lab">${txt(`labs.${i}.name`, "ชื่อแล็บ", l.name, "ALT", `maxlength="40" list="adrfLabs"`)}${txt(`labs.${i}.value`, "ผล", l.value, "120 U/L", 'maxlength="40"')}<label class="field-label">วันที่<input type="date" class="field${cls(`labs.${i}.date`)}" data-p="labs.${i}.date" data-part="d" value="${h(l.date.slice(0, 10))}" /></label><button type="button" class="btn btn-ghost btn-icon btn-sm" data-del="labs" data-i="${i}" aria-label="ลบผลแล็บ">✕</button></li>`;
+  const labHtml = (l, i) => `<li class="adrf-lab">${txt(`labs.${i}.name`, "ชื่อแล็บ", l.name, "ALT", `maxlength="40" list="adrfLabs"`)}${txt(`labs.${i}.value`, "ผล", l.value, "120 U/L", 'maxlength="40"')}<label class="field-label">วันที่<input type="date" class="field${cls(`labs.${i}.date`)}" data-p="labs.${i}.date" data-part="d" value="${h(l.date.slice(0, 10))}" /></label><button type="button" class="btn btn-ghost btn-icon btn-sm" data-del="labs" data-i="${i}" aria-label="ลบผลแล็บ">${ico("x")}</button></li>`;
   const sec = (n, title, hint, body) => `<section class="adrf-sec"><h3><span class="adrf-n">${n}</span>${title}${hint ? `<small>${hint}</small>` : ""}</h3>${body}</section>`;
 
   function draw() {
     form.innerHTML = `
       <div data-live="miss"></div>
-      ${filled.size ? `<p class="adrf-auto">✨ ระบบเติมให้ ${filled.size} ช่องจาก SOAP และข้อมูลในฟอร์ม (ช่องสีฟ้า) — โปรดตรวจกับเวชระเบียนก่อนใช้</p>` : ""}
+      ${filled.size ? `<p class="adrf-auto">${ico("sparkles")} ระบบเติมให้ ${filled.size} ช่องจาก SOAP และข้อมูลในฟอร์ม (ช่องสีฟ้า) — โปรดตรวจกับเวชระเบียนก่อนใช้</p>` : ""}
       ${sec(1, "ยาที่ได้รับก่อนเกิดอาการ", "", `<ul class="adrf-list">${a.drugs.map(drugHtml).join("")}</ul><div class="adrf-chips"><button type="button" class="btn btn-ghost btn-sm" data-add="suspect">＋ ยาที่สงสัย</button><button type="button" class="btn btn-ghost btn-sm" data-add="other">＋ ยาที่ใช้ร่วม</button></div>`)}
       ${sec(2, "อาการที่เกิด", "", `<ul class="adrf-list">${a.events.map(eventHtml).join("")}</ul><button type="button" class="btn btn-ghost btn-sm" data-add="event">＋ เพิ่มอาการ</button>`)}
-      <section class="adrf-sec is-timeline"><h3><span class="adrf-n">⏱</span>ไทม์ไลน์การได้รับยา<small>วาดใหม่ทันทีเมื่อแก้วันที่</small></h3><div data-live="tl"></div></section>
+      <section class="adrf-sec is-timeline"><h3><span class="adrf-n">${ico("clock")}</span>ไทม์ไลน์การได้รับยา<small>วาดใหม่ทันทีเมื่อแก้วันที่</small></h3><div data-live="tl"></div></section>
       ${sec(3, "ผลแล็บที่เกี่ยวข้อง", "ไม่บังคับ", `<ul class="adrf-list">${a.labs.map(labHtml).join("")}</ul><button type="button" class="btn btn-ghost btn-sm" data-add="lab">＋ เพิ่มผลแล็บ</button><datalist id="adrfLabs">${LAB_NAMES.map((x) => `<option value="${x}"></option>`).join("")}</datalist>`)}
       ${sec(4, "สาเหตุอื่น และประวัติแพ้ยา", "มีผลต่อคะแนน", `<div class="adrf-chips" role="group" aria-label="สาเหตุอื่น">${ALTCAUSE.map((c) => chip(`data-alt="${c.id}"`, c.label, a.alt.includes(c.id))).join("")}</div>
         <div class="adrf-2">${txt("altNote", "รายละเอียดสาเหตุอื่น", a.altNote, "เช่น ไข้ออกผื่น", 'maxlength="200"')}${txt("hx", "ประวัติแพ้ยา", a.hx, "เช่น ปฏิเสธ / Amoxicillin (ผื่น)", 'maxlength="200"')}</div>`)}
@@ -191,7 +192,7 @@ export function openAdrForm({ saved, auto, naranjo = [], date, an = "", reviewer
     ca = critAuto(a);
     const au = auNow(), r = result(), ans = r._ans, { score, answered } = naranjoScore(ans), lv = naranjoLevel(score), who = whoUmc(a, ans);
     const bad = assessIssues(a, date), tl = timelineHtml(a, date);
-    set("tl", `${bad.length ? `<ul class="adrf-bad">${bad.map((x) => `<li>⚠️ ${h(x)}</li>`).join("")}</ul>` : ""}${tl || '<p class="adrf-empty">ใส่วันเริ่มยาหรือวันที่เกิดอาการ แล้วไทม์ไลน์จะขึ้นที่นี่</p>'}`);
+    set("tl", `${bad.length ? `<ul class="adrf-bad">${bad.map((x) => `<li>${ico("alert")} ${h(x)}</li>`).join("")}</ul>` : ""}${tl || '<p class="adrf-empty">ใส่วันเริ่มยาหรือวันที่เกิดอาการ แล้วไทม์ไลน์จะขึ้นที่นี่</p>'}`);
     set("nj", NARANJO_QUESTIONS.map((q, i) => {
       const u = au[i + 1], mine = !!manual[i];
       return `<li class="${mine ? "is-mine" : ans[i] ? "is-auto" : "is-blank"}"><div><p><b>${i + 1}.</b> ${h(q.q)}</p><p class="adrf-why">${mine ? `<i>เลือกเอง</i>${u?.v && u.v !== manual[i] ? ` ระบบเสนอ “${NARANJO_ANSWERS.find((x) => x.value === u.v).label}”: ${h(u.why)}` : ""}` : u ? `<i>${u.v ? "อัตโนมัติ" : "รอคำตอบ"}</i> ${h(u.why)}` : "<i>รอคำตอบ</i>"}</p></div>
@@ -199,7 +200,7 @@ export function openAdrForm({ saved, auto, naranjo = [], date, an = "", reviewer
     }).join(""));
     const fl = critFlags(r.crit);
     const open = new Set([...wrap.querySelectorAll('[data-live="crit"] details[open]')].map((d) => d.dataset.k));
-    set("crit", fl.map((f) => `<details class="adrf-crit${f.met ? " is-met" : ""}" data-k="${f.k}"${open.has(f.k) || f.met ? " open" : ""}><summary><b>${f.met ? "🚨 " : ""}${f.name}</b><span>${f.hits}/${f.total} ข้อ${f.met ? " — เข้าเกณฑ์คัดกรอง" : ""}</span></summary>
+    set("crit", fl.map((f) => `<details class="adrf-crit${f.met ? " is-met" : ""}" data-k="${f.k}"${open.has(f.k) || f.met ? " open" : ""}><summary><b>${f.met ? `${ico("siren")} ` : ""}${f.name}</b><span>${f.hits}/${f.total} ข้อ${f.met ? " — เข้าเกณฑ์คัดกรอง" : ""}</span></summary>
       <div class="adrf-checks">${CRIT[f.k].items.map((t, i) => { const on = r.crit[f.k].includes(i); return `<button type="button" class="adrf-check" data-crit="${f.k}" data-ci="${i}" role="checkbox" aria-checked="${on}"><span>${on ? "☑" : "☐"}</span>${h(t)}${on && ca[f.k].includes(i) && !arr(a.crit[f.k]).includes(i) ? "<i>จากข้อมูล</i>" : ""}</button>`; }).join("")}</div>
       ${f.met ? `<p class="adrf-hint">${h(CRIT[f.k].hint)}</p>` : ""}</details>`).join(""));
     const pv = preventability(a.prev, prevAuto(ans));
@@ -220,7 +221,7 @@ export function openAdrForm({ saved, auto, naranjo = [], date, an = "", reviewer
     if (sum._h !== html) { sum.innerHTML = html; sum._h = html; }
   }
 
-  foot.innerHTML = `<div class="adrf-sum" aria-live="polite"></div><div class="adrf-act"><button type="button" class="btn btn-ghost btn-sm" data-x="copy" aria-label="คัดลอกลง HOSxP">📋 <span class="adrf-wide">คัดลอกลง </span>HOSxP</button><button type="button" class="btn btn-ghost btn-sm" data-x="print">🖨️ พิมพ์</button><button type="button" class="btn btn-primary" data-x="apply">✓ ใช้ผลประเมิน</button></div>`;
+  foot.innerHTML = `<div class="adrf-sum" aria-live="polite"></div><div class="adrf-act"><button type="button" class="btn btn-ghost btn-sm" data-x="copy" aria-label="คัดลอกลง HOSxP">${ico("copy")} <span class="adrf-wide">คัดลอกลง </span>HOSxP</button><button type="button" class="btn btn-ghost btn-sm" data-x="print">${ico("printer")} พิมพ์</button><button type="button" class="btn btn-primary" data-x="apply">✓ ใช้ผลประเมิน</button></div>`;
   const ro = new ResizeObserver(() => drawPaper());
   let dirty = !!filled.size, applied = false;
   const m = openModal({

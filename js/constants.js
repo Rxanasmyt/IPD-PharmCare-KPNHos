@@ -47,7 +47,7 @@ export const RISK_TAGS = Object.freeze([
   { value: "ตั้งครรภ์/ให้นมบุตร", key: "PREG", icon: "🤰" },
   { value: "Warfarin / ยาต้านการแข็งตัวของเลือด", key: "WARFARIN", icon: "🩸" },
   { value: "ส่งต่อ รพ.แม่ข่าย (Refer)", key: "REFER", icon: "🚑" },
-  { value: "ADR / อาการไม่พึงประสงค์", key: "ADR", icon: "🩺" },
+  { value: "ADR / อาการไม่พึงประสงค์", key: "ADR", icon: "allergy" },
   { value: "Insulin / ยาฉีด", key: "INSULIN", icon: "💉" },
   { value: "เตรียมจำหน่าย / ส่งต่อ (Discharge)", key: "DISCHARGE", icon: "📦" },
   { value: "ยาเทคนิคพิเศษ (ยาสูดพ่น / ปากกาฉีด)", key: "TECH", icon: "🫁" },
@@ -307,7 +307,7 @@ export const PENDING_OVERDUE_HOURS = Object.freeze([24, 48]);
 export const MAX_TECH_CHECKS = 4;
 export const TECH_DEVICES = Object.freeze([
   {
-    key: "PMDI", group: "inhaler", icon: "🫁", label: "MDI (ไม่ใช้ spacer)", hint: "เช่น Berodual, Salbutamol MDI, Seretide Evohaler",
+    key: "PMDI", group: "inhaler", icon: "inhaler", label: "MDI (ไม่ใช้ spacer)", hint: "เช่น Berodual, Salbutamol MDI, Seretide Evohaler",
     steps: [
       "เปิดฝาครอบ ตรวจว่าปากกระบอกสะอาด ไม่มีสิ่งอุดตัน",
       "เขย่าหลอดยาแรง ๆ 4–5 ครั้ง ก่อนพ่นทุกครั้ง",
@@ -481,7 +481,7 @@ export const TECH_DEVICES = Object.freeze([
     ],
   },
   {
-    key: "EYE_DROP", group: "eyeear", icon: "👁️", label: "ยาหยอดตา", hint: "เช่น Poly-Oph, Hista-Oph, Bimatoprost, Brimonidine",
+    key: "EYE_DROP", group: "eyeear", icon: "eyedrop", label: "ยาหยอดตา", hint: "เช่น Poly-Oph, Hista-Oph, Bimatoprost, Brimonidine",
     steps: [
       "ล้างมือ ตรวจชื่อยา ข้างที่ต้องหยอด วันหมดอายุ และวันที่เปิดขวด",
       "ถอดคอนแทคเลนส์ก่อนหยอด (ถ้าใส่)",
@@ -549,7 +549,7 @@ export const TECH_DEVICES = Object.freeze([
     ],
   },
   {
-    key: "ENEMA", group: "other", icon: "🧪", label: "ยาสวนทวาร", hint: "เช่น Unison enema",
+    key: "ENEMA", group: "other", icon: "enema", label: "ยาสวนทวาร", hint: "เช่น Unison enema",
     steps: [
       "ล้างมือ ตรวจขนาดที่สั่ง (เด็ก/ผู้ใหญ่) และวันหมดอายุ",
       "นอนตะแคงซ้าย งอเข่า",
@@ -945,7 +945,7 @@ export const CLINICAL_PRESETS = Object.freeze([
     outcome: "Accepted", severity: 2, values: "", note: "ทบทวนข้อบ่งใช้/ระยะเวลา ATB (IV→PO / De-escalation)",
   },
   {
-    id: "adr", icon: "🩺", label: "ADR / แพ้ยา",
+    id: "adr", icon: "allergy", label: "ADR / แพ้ยา",
     risks: [RISK.ADR], drps: [DRP.ADR], interventions: [INT.NARANJO, INT.CONSULT_MD],
     outcome: "Accepted", severity: 2, values: "", note: "ประเมิน Naranjo ... คะแนน",
   },
@@ -1315,11 +1315,11 @@ export const HISTORY_QUICK_FILTERS = Object.freeze([
   { id: "all", label: "ทั้งหมด" },
   { id: "pending", label: "⏳ รอติดตามผล (Pending)", withCount: true },
   { id: "TECH", label: "🫁 ยาเทคนิคพิเศษ", risk: RISK.TECH },
-  { id: "ADR", label: "🩺 ADR", risk: RISK.ADR },
+  { id: "ADR", icon: "allergy", label: "ADR", risk: RISK.ADR },
   { id: "highlight", label: "⭐ เคสเด่น" },
   { id: "incomplete", label: "🧹 ข้อมูลไม่ครบ", withCount: true },
   { id: "follow", label: "📌 ต้องตามต่อ", withCount: true },
-  { id: "r-drp", label: "🔎 ตรวจ DRP (เชิงรุก)", role: "drp" },
+  { id: "r-drp", icon: "review", label: "ตรวจ DRP (เชิงรุก)", role: "drp" },
   { id: "r-consult", label: "🤝 รับ Consult", role: "consult" },
   { id: "HAD", label: "⚠️ HAD", risk: RISK.HAD },
   { id: "AMS", label: "🦠 AMS", risk: RISK.AMS },

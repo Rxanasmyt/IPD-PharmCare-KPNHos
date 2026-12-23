@@ -3474,4 +3474,321 @@ html.dark .pt-summary b span {
 html.dark.dark .pt-summary b span {
     color: #f5c27a
 }
+html.dark .net-dot {
+    background-image: none;
+    background-color: #e11d48
+}
+html.dark .net-dot.is-on {
+    background-image: none;
+    background-color: #16a34a
+}
+html.dark .modal-title .ico {
+    color: #a5e8e6
+}
+html.dark .had-ico {
+    color: #e6aa7d
+}
+html.dark .lx-card-lock {
+    color: #0A6F6C
+}
+html.dark .wk-head.has-warn .wk-head-ico {
+    color: #e6aa7d
+}
+html.dark .empty-ico {
+    color: #a5e8e6
+}
+html.dark select.field:not([multiple],
+html.dark [size]) {
+    background-image: var(--i-chev) !important
+}
+html.dark input[type="search"].field {
+    background-image: var(--i-find) !important
+}
+html.dark input[list].field::-webkit-calendar-picker-indicator {
+    background: var(--i-chev) center / 1.05rem no-repeat
+}
+html.dark input:is([type="date"],
+html.dark [type="month"]).field::-webkit-calendar-picker-indicator {
+    background: var(--i-cal) center / 1.1rem no-repeat
+}
+@media (hover: hover) {
+    html.dark .field:not(:disabled,
+html.dark :focus,
+html.dark [aria-invalid="true"],
+html.dark .is-prefill):hover {
+        border-color: #3f595e
+    }
+}
+@media (hover: hover) {
+    html.dark.dark .field:not(:disabled,
+html.dark :focus,
+html.dark [aria-invalid="true"],
+html.dark .is-prefill):hover {
+        border-color: #3c5a66
+    }
+}
+html.dark .rec-card::before {
+    background-image: none;
+    background-color: var(--st)
+}
+html.dark .timeline-item.is-soap .rec-card {
+    border-left-color: rgb(49 69 73 /0.8)
+}
+html.dark .rec-where {
+    color: #a4adb8
+}
+html.dark .rec-where b {
+    color: #bdc5d2
+}
+html.dark .badge-dot::before {
+    background-image: none;
+    background-color: currentColor
+}
+html.dark .rec-title {
+    color: #dfe4f0
+}
+html.dark .rec-title > .ico {
+    color: #a5e8e6
+}
+html.dark .soap-card .rec-title > .ico {
+    color: #8d63cf
+}
+html.dark .rec-title > small {
+    color: #a4adb8
+}
+html.dark .rec-line {
+    color: #bdc5d2
+}
+html.dark .rec-line > .ico {
+    color: #8f99a4
+}
+html.dark .rec-line.is-sub {
+    color: #a4adb8
+}
+html.dark .rec-body .drp-detail-view {
+    background-image: none;
+    background-color: #172629;
+    color: #cfe0e3
+}
+html.dark .rec-body .drp-detail-view > .rec-line > .ico {
+    color: #a5e8e6
+}
+html.dark .rec-resolve {
+    background-image: none;
+    background-color: #2f280e
+}
+html.dark .rec-resolve-lb {
+    color: #e8bfa7
+}
+html.dark .rec-foot {
+    border-top-color: #2e4145
+}
+html.dark .rec-by {
+    color: #a4adb8
+}
+html.dark .rec-who {
+    color: #bdc5d2
+}
+html.dark .card-actions > .btn {
+    border-color: transparent;
+    background-image: none;
+    background-color: transparent;
+    color: #acb5c1
+}
+html.dark .card-actions > .btn .ico {
+    color: #919ba9
+}
+html.dark .card-actions > .btn-danger,
+html.dark .card-actions > .btn-danger .ico {
+    color: #df758f
+}
+html.dark .card-actions > .btn-soft {
+    background-image: none;
+    background-color: #1a2c2a;
+    color: #aeeceb
+}
+html.dark .card-actions > .btn-soft .ico {
+    color: inherit
+}
+@media (hover: hover) {
+    html.dark .card-actions > .btn:hover:not(:disabled) {
+        background-image: none;
+        background-color: #1a2a2d;
+        color: #aeeceb
+    }
+}
+@media (hover: hover) {
+    html.dark .card-actions > .btn:hover .ico {
+        color: #a5e8e6
+    }
+}
+@media (hover: hover) {
+    html.dark .card-actions > .btn-danger:hover:not(:disabled) {
+        background-image: none;
+        background-color: #2c0d0f;
+        color: #e28ba3
+    }
+}
+@media (hover: hover) {
+    html.dark .card-actions > .btn-danger:hover .ico {
+        color: #e28ba3
+    }
+}
+html.dark .today-card.has-adr {
+    border-left-color: #5b2424
+}
+html.dark .today-item {
+    background-image: none;
+    background-color: #172528
+}
+html.dark .today-item p > b > .ico {
+    color: #e6aa7d
+}
+html.dark .role-card {
+    border-color: #304448;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--role) 5%, #132022), #132022 5rem)
+}
+@media (hover: hover) {
+    html.dark .role-card:hover {
+        border-color: color-mix(in srgb, var(--role) 35%, #314549)
+    }
+}
+html.dark .role-ico {
+    background: color-mix(in srgb, var(--role) 12%, #132022)
+}
+html.dark.dark .role-card {
+    border-color: #24363d;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--role) 14%, #131f22), #131f22 5rem)
+}
+html.dark.dark .role-ico {
+    background: color-mix(in srgb, var(--role) 32%, #131f22)
+}
+html.dark .role-cell::before {
+    background-image: linear-gradient(90deg, #233a3e, #2f4d53);
+    background-color: transparent
+}
+html.dark.dark .role-cell::before {
+    background-image: linear-gradient(90deg, #14423f, #1b625c);
+    background-color: transparent
+}
+html.dark .hl-card.is-top .hl-rank {
+    color: #e7c8ac;
+    background-image: linear-gradient(145deg, #5e511d, #f6b93b);
+    background-color: transparent
+}
+html.dark .hl-card.is-top:nth-child(2) .hl-rank {
+    color: #bdc5d2;
+    background-image: linear-gradient(145deg, #18272a, #2d4a50);
+    background-color: transparent
+}
+html.dark .hl-card.is-top:nth-child(3) .hl-rank {
+    color: #e9cbbc;
+    background-image: linear-gradient(145deg, #472e1b, #6c4c35);
+    background-color: transparent
+}
+@supports (anchor-scope: --seg) and (width: anchor-size(width)) {
+    html.dark .seg:not(.grid,
+html.dark .naranjo-seg) > .seg-btn:is([aria-pressed="true"],
+html.dark [aria-selected="true"]) {
+        background-image: none !important;
+        background-color: transparent !important
+    }
+}
+@supports (anchor-scope: --seg) and (width: anchor-size(width)) {
+    html.dark .seg:not(.grid,
+html.dark .naranjo-seg):has(> .seg-btn:is([aria-pressed="true"],
+html.dark [aria-selected="true"]))::before {
+        background-image: none;
+        background-color: #132022
+    }
+}
+@supports (anchor-scope: --seg) and (width: anchor-size(width)) {
+    html.dark.dark .seg:not(.grid,
+html.dark .naranjo-seg)::before {
+        background-image: none !important;
+        background-color: #26404a !important
+    }
+}
+html.dark.dark .hl-card.is-top .hl-rank.hl-rank {
+    color: #3b1d05;
+    background-image: linear-gradient(145deg, #fde68a, #f6b93b);
+    background-color: transparent
+}
+html.dark.dark .hl-card.is-top:nth-child(2) .hl-rank.hl-rank {
+    color: #1e293b;
+    background-image: linear-gradient(145deg, #e2e8f0, #a9b7c5);
+    background-color: transparent
+}
+html.dark.dark .hl-card.is-top:nth-child(3) .hl-rank.hl-rank {
+    color: #3f1c0a;
+    background-image: linear-gradient(145deg, #f3c9a8, #d08c5c);
+    background-color: transparent
+}
+html.dark.dark .rec-title {
+    color: #e8f1f2
+}
+html.dark.dark .rec-title > .ico {
+    color: #6fd0c6
+}
+html.dark.dark .soap-card .rec-title > .ico {
+    color: #b9a2f5
+}
+html.dark.dark :is(.rec-where,
+html.dark .rec-by,
+html.dark .rec-line.is-sub,
+html.dark .rec-title > small) {
+    color: #a3b5bd
+}
+html.dark.dark :is(.rec-where b,
+html.dark .rec-who,
+html.dark .rec-line) {
+    color: #cfdde1
+}
+html.dark.dark .rec-body .drp-detail-view {
+    background-image: none;
+    background-color: #172629;
+    color: #cfe3e4
+}
+html.dark.dark .rec-resolve {
+    background-image: none;
+    background-color: #2b2414
+}
+html.dark.dark .rec-resolve-lb {
+    color: #f5c27a
+}
+html.dark.dark .rec-foot {
+    border-top-color: #22333a
+}
+html.dark.dark .card-actions > .btn {
+    background-image: none;
+    background-color: transparent;
+    color: #b4c4cb
+}
+html.dark.dark .card-actions > .btn .ico {
+    color: #93a7b0
+}
+html.dark.dark .card-actions > .btn-danger,
+html.dark.dark .card-actions > .btn-danger .ico {
+    color: #fda4b4
+}
+html.dark.dark .card-actions > .btn-soft {
+    background-image: none;
+    background-color: #17393a;
+    color: #9be3da
+}
+html.dark.dark .today-item {
+    background-image: none;
+    background-color: #17262a
+}
+html.dark.dark .today-item p > b > .ico,
+html.dark.dark .had-ico {
+    color: #f5c27a
+}
+html.dark.dark .today-card.has-adr {
+    border-color: #20333a
+}
+html.dark.dark .empty-ico,
+html.dark.dark .modal-title .ico {
+    color: #6fd0c6
+}
 }

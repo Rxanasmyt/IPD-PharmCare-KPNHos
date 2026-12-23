@@ -4,12 +4,13 @@
 import { openModal, toast, confirmDialog } from "./ui.js";
 import { escapeHtml, mapFirebaseError, formatTechCheckLines, formatDrpDetailLines, formatServiceDate } from "./utils.js";
 import { fetchAudit, fetchDeletedByAn } from "./data-service.js";
+import { ico, emo } from "./icons.js";
 
 const ACTION_LABEL = {
-  create: { text: "สร้างรายการ", icon: "🆕", cls: "bg-emerald-50 text-emerald-700" },
-  update: { text: "แก้ไข", icon: "✏️", cls: "bg-sky-50 text-sky-700" },
-  resolve: { text: "อัปเดตผล Pending", icon: "✅", cls: "bg-violet-50 text-violet-700" },
-  delete: { text: "ลบรายการ", icon: "🗑️", cls: "bg-rose-50 text-rose-700" },
+  create: { text: "สร้างรายการ", icon: "badge", cls: "bg-emerald-50 text-emerald-700" },
+  update: { text: "แก้ไข", icon: "edit", cls: "bg-sky-50 text-sky-700" },
+  resolve: { text: "อัปเดตผล Pending", icon: "check", cls: "bg-violet-50 text-violet-700" },
+  delete: { text: "ลบรายการ", icon: "trash", cls: "bg-rose-50 text-rose-700" },
 };
 const FIELD_LABEL = {
   serviceDate: "วันที่ให้บริการ", an: "AN", ward: "หอผู้ป่วย", pharmacistName: "เภสัชกร",
@@ -63,7 +64,7 @@ function entryHtml(a) {
     : "";
   return `<li class="audit-item">
     <div class="flex flex-wrap items-center gap-2">
-      <span class="badge ${meta.cls}">${meta.icon} ${escapeHtml(meta.text)}</span>
+      <span class="badge ${meta.cls}">${emo(meta.icon)} ${escapeHtml(meta.text)}</span>
       <span class="text-xs text-slate-500">${escapeHtml(fmtTime(a._ms))}</span>
       <span class="text-xs font-semibold text-slate-700">โดย ${escapeHtml(a.byName || "—")}</span>
     </div>
@@ -100,9 +101,9 @@ export async function mountDeleted(box, an) {
   let list = [];
   try { list = await fetchDeletedByAn(an); } catch { return; }
   if (!list.length || !box.isConnected) return;
-  box.innerHTML = `<details class="th-deleted"><summary>🗑️ รายการที่ถูกลบของ AN นี้ (${list.length})</summary><ol class="audit-list mt-2">${list.map((a) => {
+  box.innerHTML = `<details class="th-deleted"><summary>${ico("trash")} รายการที่ถูกลบของ AN นี้ (${list.length})</summary><ol class="audit-list mt-2">${list.map((a) => {
     const s = a.snapshot ?? {};
-    return entryHtml(a).replace('<details class="mt-1">', `<p class="text-sm font-semibold mt-1">${a.col === "soap" ? "📝 SOAP Note" : `💊 ${escapeHtml(s.drugName || "บันทึก DRP")}`}${s.serviceDate ? ` <span class="font-normal text-slate-500">• ${escapeHtml(formatServiceDate(s.serviceDate))} • ${escapeHtml(s.pharmacistName || "-")}</span>` : ""}</p><details class="mt-1">`);
+    return entryHtml(a).replace('<details class="mt-1">', `<p class="text-sm font-semibold mt-1">${a.col === "soap" ? `${ico("soap")} SOAP Note` : `${ico("pill")} ${escapeHtml(s.drugName || "บันทึก DRP")}`}${s.serviceDate ? ` <span class="font-normal text-slate-500">• ${escapeHtml(formatServiceDate(s.serviceDate))} • ${escapeHtml(s.pharmacistName || "-")}</span>` : ""}</p><details class="mt-1">`);
   }).join("")}</ol></details>`;
   box.hidden = false;
 }

@@ -12,7 +12,8 @@ import { $, toast, emptyState, resolveReasonDialog } from "./ui.js";
 import { subscribeSoapRecent, subscribeAdrLogs, resolvePending, updateLog } from "./data-service.js";
 import { canQuickResolve, canEditLog, isActive } from "./auth-rbac.js";
 import { isDue } from "./soap-notes.js";
-import { openTasks, TASK_ICON } from "./roles.js";
+import { openTasks, TASK_ICON, TASK_EMOJI } from "./roles.js";
+import { ico, emo } from "./icons.js";
 
 let ctx = {};
 let el = {};
@@ -23,14 +24,14 @@ export function init(appCtx) {
   const panel = document.getElementById("tab-today");
   panel.innerHTML = `
     <div class="print-only mb-2"><p class="text-lg font-bold">WardRx — รายการงานวันนี้ / ส่งเวร</p></div>
-    <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
-      <div>
+    <div class="page-head flex flex-wrap items-end justify-between gap-2 mb-3">
+      <div class="page-head-txt">
         <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">งานวันนี้ — เดินวอร์ด & ส่งเวร</h2>
         <p id="tdDate" class="text-sm text-slate-500 tabular-nums"></p>
       </div>
       <div class="flex flex-wrap gap-2 no-print">
-        <button type="button" id="tdCopy" class="btn btn-primary btn-sm">📋 คัดลอกรายการส่งเวร</button>
-        <button type="button" id="tdPrint" class="btn btn-ghost btn-sm">🖨️ พิมพ์</button>
+        <button type="button" id="tdCopy" class="btn btn-primary btn-sm">${ico("copy")} คัดลอกรายการส่งเวร</button>
+        <button type="button" id="tdPrint" class="btn btn-ghost btn-sm">${ico("printer")} พิมพ์</button>
       </div>
     </div>
     <div class="card card-pad mb-3 flex flex-wrap items-center gap-2 no-print">
@@ -134,7 +135,7 @@ function render() {
   updateBadge();
   el.date.textContent = `${formatServiceDate(getTodayLocalDateString())} • ข้อมูลอัปเดตอัตโนมัติ`;
   const wards = [...new Set([...state.masterData.wards, ...state.pendingLogs.map((l) => l.ward), ...state.soapRecent.map((n) => n.ward)].filter(Boolean))];
-  el.ward.innerHTML = `<option value="">🏥 ทุกหอผู้ป่วย</option>` + wards.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
+  el.ward.innerHTML = `<option value="">ทุกหอผู้ป่วย</option>` + wards.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
   el.ward.value = wards.includes(filters.ward) ? filters.ward : "";
   const g = groups();
   const items = g.flatMap((x) => x.items);
@@ -142,16 +143,16 @@ function render() {
   const dueN = items.filter((x) => x.soap).length;
   const adrN = items.filter((x) => x.alerts.length).length;
   const taskN = (k) => items.reduce((s, x) => s + x.tasks.filter((t) => t.type === k).length, 0);
-  const stat = (icon, label, n, cls = "") => `<span class="stat-chip td-stat ${n ? cls : "is-zero"}"><span class="td-stat-label"><span aria-hidden="true">${icon}</span> ${label}</span> <b class="tabular-nums">${n}</b></span>`;
+  const stat = (icon, label, n, cls = "") => `<span class="stat-chip td-stat ${n ? cls : "is-zero"}"><span class="td-stat-label"><span class="td-ico" aria-hidden="true">${emo(icon)}</span> ${label}</span> <b class="tabular-nums">${n}</b></span>`;
   el.stats.innerHTML = stat("👥", "ผู้ป่วย", items.length) + stat("⏳", "DRP รอติดตาม", pendingN) + stat("📅", "SOAP ถึงกำหนด", dueN)
-    + stat("🫁", "ประเมินเทคนิคซ้ำ", taskN("tech")) + stat("🩺", "รอรายงาน HPVC", taskN("hpvc")) + stat("🚫", "มีประวัติแพ้ยา", adrN, "is-alert");
+    + stat("🫁", "ประเมินเทคนิคซ้ำ", taskN("tech")) + stat("allergy", "รอรายงาน HPVC", taskN("hpvc")) + stat("🚫", "มีประวัติแพ้ยา", adrN, "is-alert");
   if (!items.length) {
     el.body.innerHTML = emptyState("🎉", "ไม่มีงานค้างวันนี้", "ไม่มีเคส DRP รอติดตามผล SOAP ที่ถึงกำหนด หรืองานที่ต้องตามต่อ" + (filters.ward ? ` ใน${filters.ward}` : ""));
     return;
   }
   el.body.innerHTML = g.map((w) => `
     <section class="space-y-2">
-      <h3 class="section-title flex items-center gap-2">🏥 ${escapeHtml(w.ward)} <span class="badge badge-sev1 tabular-nums">${w.items.length} ราย</span></h3>
+      <h3 class="section-title flex items-center gap-2">${ico("ward")} ${escapeHtml(w.ward)} <span class="badge badge-sev1 tabular-nums">${w.items.length} ราย</span></h3>
       <div class="grid gap-2 lg:grid-cols-2 items-start">${w.items.map(anCard).join("")}</div>
     </section>`).join("");
 }
@@ -161,40 +162,40 @@ function anCard(g) {
     const age = daysAgo(l.serviceDate);
     return `<li class="today-item">
       <div class="min-w-0">
-        <p class="text-sm"><b>⏳ ${escapeHtml(l.drugName)}</b> — ${escapeHtml(l.drpCategories.join(", ") || "-")}</p>
-        <p class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}${age > 0 ? ` • ค้าง ${age} วัน` : " • วันนี้"} • 👤 ${escapeHtml(l.pharmacistName)}${l.clinicalNote ? ` • ${escapeHtml(l.clinicalNote.slice(0, 80))}` : ""}</p>
+        <p class="text-sm"><b>${ico("hourglass")} ${escapeHtml(l.drugName)}</b> — ${escapeHtml(l.drpCategories.join(", ") || "-")}</p>
+        <p class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}${age > 0 ? ` • ค้าง ${age} วัน` : " • วันนี้"} • ${ico("user")} ${escapeHtml(l.pharmacistName)}${l.clinicalNote ? ` • ${escapeHtml(l.clinicalNote.slice(0, 80))}` : ""}</p>
       </div>
-      ${canQuickResolve(l) ? `<div class="flex flex-wrap gap-1 no-print">
-        <button type="button" class="btn btn-sm btn-soft" data-tact="resolve" data-status="Accepted" data-id="${escapeHtml(l.id)}">✓ Accepted</button>
-        <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-tact="resolve" data-status="Modified" data-id="${escapeHtml(l.id)}">≈ Modified</button>
-        <button type="button" class="btn btn-sm btn-danger" data-tact="resolve" data-status="Rejected" data-id="${escapeHtml(l.id)}">✕ Rejected</button>
+      ${canQuickResolve(l) ? `<div class="td-acts no-print">
+        <button type="button" class="btn btn-sm btn-soft" data-tact="resolve" data-status="Accepted" data-id="${escapeHtml(l.id)}">${ico("tick")} Accepted</button>
+        <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-tact="resolve" data-status="Modified" data-id="${escapeHtml(l.id)}">${ico("approx")} Modified</button>
+        <button type="button" class="btn btn-sm btn-danger" data-tact="resolve" data-status="Rejected" data-id="${escapeHtml(l.id)}">${ico("x")} Rejected</button>
       </div>` : ""}
     </li>`;
   }).join("");
   const tasks = g.tasks.map((t) => `<li class="today-item">
       <div class="min-w-0">
-        <p class="text-sm"><b>${TASK_ICON[t.type]} ${escapeHtml(t.text)}</b></p>
-        <p class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(t.log.serviceDate))} • 👤 ${escapeHtml(t.log.pharmacistName)}</p>
+        <p class="text-sm"><b>${emo(TASK_ICON[t.type])} ${escapeHtml(t.text)}</b></p>
+        <p class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(t.log.serviceDate))} • ${ico("user")} ${escapeHtml(t.log.pharmacistName)}</p>
       </div>
-      ${t.type === "tech" ? (isActive() ? `<div class="no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="retech" data-id="${escapeHtml(t.log.id)}">🫁 ประเมินซ้ำ</button></div>` : "")
-        : canEditLog(t.log) ? `<div class="no-print"><button type="button" class="btn btn-sm btn-soft" data-tact="hpvc" data-id="${escapeHtml(t.log.id)}">✓ รายงานแล้ว</button></div>` : ""}
+      ${t.type === "tech" ? (isActive() ? `<div class="no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="retech" data-id="${escapeHtml(t.log.id)}">${ico("lungs")} ประเมินซ้ำ</button></div>` : "")
+        : canEditLog(t.log) ? `<div class="no-print"><button type="button" class="btn btn-sm btn-soft" data-tact="hpvc" data-id="${escapeHtml(t.log.id)}">${ico("tick")} รายงานแล้ว</button></div>` : ""}
     </li>`).join("");
   const n = g.soap;
   const soap = n ? `<li class="today-item">
       <div class="min-w-0">
-        <p class="text-sm"><b>📅 นัดติดตาม ${escapeHtml(formatServiceDate(n.followUpDate))}</b>${daysAgo(n.followUpDate) > 0 ? ` <span class="badge badge-pending">เลยนัด ${daysAgo(n.followUpDate)} วัน</span>` : ""}${n.problem ? ` — ${escapeHtml(n.problem)}` : ""}</p>
+        <p class="text-sm"><b>${ico("cal")} นัดติดตาม ${escapeHtml(formatServiceDate(n.followUpDate))}</b>${daysAgo(n.followUpDate) > 0 ? ` <span class="badge badge-pending">เลยนัด ${daysAgo(n.followUpDate)} วัน</span>` : ""}${n.problem ? ` — ${escapeHtml(n.problem)}` : ""}</p>
         <p class="text-xs text-slate-500">จาก SOAP ${escapeHtml(formatServiceDate(n.serviceDate))} โดย ${escapeHtml(n.pharmacistName)}${n.plan ? ` • P: ${escapeHtml(n.plan.slice(0, 100))}` : ""}</p>
       </div>
-      ${isActive() ? `<div class="no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="soap" data-an="${escapeHtml(g.an)}">📝 เขียน SOAP ติดตาม</button></div>` : ""}
+      ${isActive() ? `<div class="no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="soap" data-an="${escapeHtml(g.an)}">${ico("soap")} เขียน SOAP ติดตาม</button></div>` : ""}
     </li>` : "";
   return `
   <article class="card p-3 space-y-2 today-card ${g.alerts.length ? "has-adr" : ""}">
     <div class="flex flex-wrap items-center gap-2">
       <button type="button" class="an-link text-base tabular-nums" data-tact="thread" data-an="${escapeHtml(g.an)}">AN ${escapeHtml(g.an)}</button>
-      ${g.alerts.length ? `<span class="badge badge-sev3" title="${escapeHtml(g.alerts.map(adrAlertText).join("\n"))}">🚫 แพ้/ADR: ${escapeHtml(g.alerts.map((a) => a.drug).join(", "))}</span>` : ""}
+      ${g.alerts.length ? `<span class="badge badge-sev3" title="${escapeHtml(g.alerts.map(adrAlertText).join("\n"))}">${ico("ban")} แพ้/ADR: ${escapeHtml(g.alerts.map((a) => a.drug).join(", "))}</span>` : ""}
       <span class="ml-auto flex gap-1 no-print">
-        ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="drp" data-an="${escapeHtml(g.an)}" data-ward="${escapeHtml(g.ward)}" title="บันทึก DRP ของ AN นี้">💊 DRP</button>` : ""}
-        ${isActive() && !n ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="soap" data-an="${escapeHtml(g.an)}" title="เขียน SOAP ของ AN นี้">📝 SOAP</button>` : ""}
+        ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="drp" data-an="${escapeHtml(g.an)}" data-ward="${escapeHtml(g.ward)}" title="บันทึก DRP ของ AN นี้">${ico("pill")} DRP</button>` : ""}
+        ${isActive() && !n ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="soap" data-an="${escapeHtml(g.an)}" title="เขียน SOAP ของ AN นี้">${ico("soap")} SOAP</button>` : ""}
       </span>
     </div>
     <ul class="space-y-1.5">${soap}${pend}${tasks}</ul>
@@ -270,7 +271,7 @@ function handoverText(g) {
     for (const x of w.items) {
       lines.push(`• AN ${x.an}${x.alerts.length ? ` 🚫 แพ้/ADR: ${x.alerts.map(adrAlertText).join("; ")}` : ""}`);
       if (x.soap) lines.push(`   📅 นัดติดตาม ${formatServiceDate(x.soap.followUpDate)}${x.soap.problem ? ` — ${x.soap.problem}` : ""}${x.soap.plan ? ` | P: ${str(x.soap.plan).replace(/\s*\n\s*/g, " ")}` : ""}`);
-      x.tasks.forEach((t) => lines.push(`   ${TASK_ICON[t.type]} ${t.text}`));
+      x.tasks.forEach((t) => lines.push(`   ${TASK_EMOJI[t.type]} ${t.text}`));
       x.pending.forEach((l) => lines.push(`   ⏳ ${l.drugName}: ${l.drpCategories.join(", ") || "-"} (${formatServiceDate(l.serviceDate)}, ${l.pharmacistName})${l.clinicalNote ? ` — ${l.clinicalNote.replace(/\s*\n\s*/g, " ")}` : ""}`));
     }
   }

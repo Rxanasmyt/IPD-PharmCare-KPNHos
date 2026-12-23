@@ -14,8 +14,8 @@ const ADR = drpValue("ADR"), ADHERENCE = drpValue("ADHERENCE");
 
 export const ROLES = Object.freeze([
   { k: "tech", icon: "🫁", kind: "เชิงรุก", label: "ประเมินเทคนิคยาพิเศษ", short: "เทคนิคยาพิเศษ", color: "#7C3AED" },
-  { k: "adr", icon: "🩺", kind: "เชิงรุก", label: "ประเมินแพ้ยา / ADR", short: "แพ้ยา / ADR", color: "#BE123C" },
-  { k: "drp", icon: "🔎", kind: "เชิงรุก", label: "ตรวจ DRP ของยาที่ได้รับ", short: "ตรวจ DRP", color: "#0E7C78" },
+  { k: "adr", icon: "allergy", kind: "เชิงรุก", label: "ประเมินแพ้ยา / ADR", short: "แพ้ยา / ADR", color: "#BE123C" },
+  { k: "drp", icon: "review", kind: "เชิงรุก", label: "ตรวจ DRP ของยาที่ได้รับ", short: "ตรวจ DRP", color: "#0E7C78" },
   { k: "consult", icon: "🤝", kind: "รับปรึกษา", label: "รับ Consult จากทีม", short: "รับ Consult", color: "#0369A1" },
 ]);
 
@@ -51,7 +51,8 @@ export function openTasks(logs) {
   }
   return out.sort((a, b) => when(a.log).localeCompare(when(b.log)));
 }
-export const TASK_ICON = Object.freeze({ tech: "🫁", hpvc: "🩺" });
+export const TASK_ICON = Object.freeze({ tech: "🫁", hpvc: "allergy" }); // บนจอ (emo())
+export const TASK_EMOJI = Object.freeze({ tech: "🫁", hpvc: "🩺" }); // ในข้อความที่คัดลอกไปไลน์/ส่งเวร
 
 const respond = (list) => {
   const drp = list.filter((l) => arr(l.drpCategories).length), done = drp.filter((l) => l.outcomeStatus !== "Pending");

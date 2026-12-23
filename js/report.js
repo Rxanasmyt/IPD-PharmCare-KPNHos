@@ -10,6 +10,7 @@ import { escapeHtml, formatServiceDate, formatPercent, fmtInt, fmtBaht, outcomeM
 import { toast, pushBackLayer } from "./ui.js";
 import { indicatorSummaryLines, fmtHours, roleRows } from "./dashboard.js";
 import { ROLES, roleLines } from "./roles.js";
+import { ico } from "./icons.js";
 
 let view = null;
 let prevFocus = null;
@@ -159,7 +160,7 @@ function reportHtml({ stats: s, range: r, filters: f, demo, by }) {
   <section class="rp-sec">
     <h2>12. เคสผลงานเด่น</h2>
     ${hl.map((l, i) => `<div class="rp-case"><p><b>${i + 1}. AN ${e(l.an)}</b> • ${e(l.ward)} • ${e(formatServiceDate(l.serviceDate))} • ${e(l.pharmacistName)}</p>
-      <p>💊 ${e(l.drugName)} — ${e(l.drpCategories.join(", ") || "-")} → ${e(l.interventions.join(", ") || "-")} • ผล: ${e(outcomeMeta(l.outcomeStatus).label)} • ระดับ ${l.severityLevel}</p>
+      <p>${ico("pill")} ${e(l.drugName)} — ${e(l.drpCategories.join(", ") || "-")} → ${e(l.interventions.join(", ") || "-")} • ผล: ${e(outcomeMeta(l.outcomeStatus).label)} • ระดับ ${l.severityLevel}</p>
       ${l.clinicalNote ? `<p class="rp-note">${e(l.clinicalNote)}</p>` : ""}</div>`).join("")}
   </section>` : ""}
 
@@ -180,10 +181,10 @@ export function openReport(opts) {
   view.setAttribute("aria-label", "รายงานพร้อมพิมพ์");
   view.innerHTML = `
     <div class="rp-bar no-print">
-      <b class="mr-auto">📄 รายงานพร้อมพิมพ์ <span class="font-normal text-slate-500 hidden sm:inline">— ขนาด A4 • เลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์เพื่อได้ไฟล์ PDF</span></b>
-      <button type="button" class="btn btn-ghost btn-sm" data-rp="copy">📋 คัดลอกข้อความ</button>
-      <button type="button" class="btn btn-primary btn-sm" data-rp="print">🖨️ พิมพ์ / บันทึก PDF</button>
-      <button type="button" class="btn btn-ghost btn-sm" data-rp="close" title="ปิดรายงาน"><span aria-hidden="true">✕</span> ปิด</button>
+      <b class="mr-auto">${ico("file")} รายงานพร้อมพิมพ์ <span class="font-normal text-slate-500 hidden sm:inline">— ขนาด A4 • เลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์เพื่อได้ไฟล์ PDF</span></b>
+      <button type="button" class="btn btn-ghost btn-sm" data-rp="copy">${ico("copy")} คัดลอกข้อความ</button>
+      <button type="button" class="btn btn-primary btn-sm" data-rp="print">${ico("printer")} พิมพ์ / บันทึก PDF</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-rp="close" title="ปิดรายงาน"><span aria-hidden="true">${ico("x")}</span> ปิด</button>
     </div>
     <article class="rp-sheet">${reportHtml(opts)}</article>`;
   document.body.appendChild(view);

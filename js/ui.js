@@ -5,12 +5,13 @@
 
 import { escapeHtml, drugMatches } from "./utils.js";
 import { CLINICAL_OUTCOMES } from "./constants.js";
+import { ico, emo, icoText } from "./icons.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 /* ---------- Toast ---------- */
-const TOAST_ICONS = { success: "✓", error: "⚠", warn: "!", info: "ℹ" };
+const TOAST_ICONS = { success: "tick", error: "alert", warn: "alert", info: "bulb" };
 let lastToast = { msg: "", at: 0 };
 export function toast(message, type = "info", { duration } = {}) {
   const container = document.getElementById("toastContainer");
@@ -23,7 +24,7 @@ export function toast(message, type = "info", { duration } = {}) {
   el.setAttribute("role", type === "error" ? "alert" : "status");
   const ms = duration ?? (type === "error" ? 6000 : 3200);
   el.style.setProperty("--toast-dur", `${ms}ms`);
-  el.innerHTML = `<span aria-hidden="true" class="toast-ico">${TOAST_ICONS[type] ?? "ℹ"}</span><span class="flex-1">${escapeHtml(message)}</span><button type="button" aria-label="ปิดการแจ้งเตือน">✕</button>`;
+  el.innerHTML = `<span aria-hidden="true" class="toast-ico">${ico(TOAST_ICONS[type] ?? "bulb")}</span><span class="flex-1">${escapeHtml(message)}</span><button type="button" aria-label="ปิดการแจ้งเตือน">${ico("x")}</button>`;
   const remove = () => {
     if (!el.isConnected) return;
     el.classList.add("leaving");
@@ -137,10 +138,10 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
     <div class="modal-panel ${size}" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
       <div class="modal-head">
         <div class="min-w-0">
-          <h2 id="${titleId}" class="text-base sm:text-lg font-bold text-slate-900 truncate">${escapeHtml(title)}</h2>
+          <h2 id="${titleId}" class="modal-title text-base sm:text-lg font-bold text-slate-900 truncate">${icoText(title)}</h2>
           ${subtitle ? `<p class="text-xs text-slate-500 mt-0.5">${escapeHtml(subtitle)}</p>` : ""}
         </div>
-        ${dismissible ? `<button type="button" class="btn btn-ghost btn-icon shrink-0" data-close aria-label="ปิด">✕</button>` : ""}
+        ${dismissible ? `<button type="button" class="btn btn-ghost btn-icon shrink-0" data-close aria-label="ปิด">${ico("x")}</button>` : ""}
       </div>
       <div class="modal-body"></div>
       <div class="modal-foot" hidden></div>
@@ -250,7 +251,7 @@ export function confirmDialog({ title = "ยืนยันการทำรา
       <button type="button" class="btn ${danger ? "btn-danger" : "btn-primary"}" data-act="ok">${escapeHtml(confirmText)}</button>`;
     const m = openModal({
       title, size: "narrow",
-      body: `${items?.length ? `<ul class="fix-list">${items.map((t, i) => `<li style="--i:${Math.min(i, 8)}"><button type="button" class="fix-item${/^(⛔|🚫|⚠️)/u.test(t) ? " is-high" : ""}" data-pick="${i}"><span class="fix-msg">${escapeHtml(t)}</span><span class="fix-go">ไปแก้ <span aria-hidden="true">→</span></span></button></li>`).join("")}</ul>` : ""}<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(message)}</p>`,
+      body: `${items?.length ? `<ul class="fix-list">${items.map((t, i) => `<li style="--i:${Math.min(i, 8)}"><button type="button" class="fix-item${/^(⛔|🚫|⚠️)/u.test(t) ? " is-high" : ""}" data-pick="${i}"><span class="fix-msg">${icoText(t)}</span><span class="fix-go">ไปแก้ <span aria-hidden="true">→</span></span></button></li>`).join("")}</ul>` : ""}<p class="text-sm text-slate-700 leading-relaxed whitespace-pre-line">${escapeHtml(message)}</p>`,
       footer, onClose: () => resolve(result),
     });
     // รายการที่แตะได้: ปิดหน้าต่าง (= ยังไม่ยืนยัน) แล้วพาไปยังข้อที่เลือก
@@ -281,7 +282,7 @@ export function resolveReasonDialog({ status, drugName = "", an = "" } = {}) {
     let result = null;
     const body = document.createElement("div");
     body.className = "resolve-reason";
-    body.innerHTML = `<p class="text-sm text-slate-700">💊 <b>${escapeHtml(drugName || "-")}</b>${an ? ` <span class="text-slate-500">• AN ${escapeHtml(an)}</span>` : ""}</p>
+    body.innerHTML = `<p class="text-sm text-slate-700">${ico("pill")} <b>${escapeHtml(drugName || "-")}</b>${an ? ` <span class="text-slate-500">• AN ${escapeHtml(an)}</span>` : ""}</p>
       <label class="block text-sm font-semibold text-slate-800 mt-3" for="rr-text">${rej ? "เหตุผลที่แพทย์ไม่ยอมรับ" : "แพทย์ปรับอย่างไร"} <span class="font-normal text-slate-500">(แนะนำให้ระบุ)</span></label>
       <div class="rr-chips flex flex-wrap gap-1.5 mt-2" role="group" aria-label="เหตุผลที่พบบ่อย">${RESOLVE_REASONS[rej ? "Rejected" : "Modified"].map((r) => `<button type="button" class="chip" data-rr="${escapeHtml(r)}">${escapeHtml(r)}</button>`).join("")}</div>
       <textarea id="rr-text" class="field mt-2" rows="3" maxlength="300" placeholder="${rej ? "เช่น แพทย์ต้องการคงขนาดเดิมเพราะ…" : "เช่น ลดขนาดเป็น 2.5 mg แทน 5 mg"}" autofocus></textarea>
@@ -290,7 +291,7 @@ export function resolveReasonDialog({ status, drugName = "", an = "" } = {}) {
     footer.className = "flex flex-wrap gap-2 justify-end w-full";
     footer.innerHTML = `<button type="button" class="btn btn-ghost" data-act="cancel">ยกเลิก</button>
       <button type="button" class="btn btn-ghost" data-act="skip">ข้าม ไม่ระบุ</button>
-      <button type="button" class="btn ${rej ? "btn-danger" : "btn-primary"}" data-act="ok">${rej ? "✕ บันทึก ไม่ยอมรับ" : "≈ บันทึก บางส่วน"}</button>`;
+      <button type="button" class="btn ${rej ? "btn-danger" : "btn-primary"}" data-act="ok">${rej ? `${ico("x")} บันทึก ไม่ยอมรับ` : "≈ บันทึก บางส่วน"}</button>`;
     const m = openModal({ title: rej ? "อัปเดตผล: ไม่ยอมรับ" : "อัปเดตผล: ยอมรับบางส่วน", size: "narrow", body, footer, onClose: () => resolve(result) });
     const ta = body.querySelector("textarea");
     body.addEventListener("click", (e) => {
@@ -319,9 +320,9 @@ export function clinicalOutcomeDialog({ drugName = "", an = "", current = "", no
     let result = null;
     let pick = current;
     const body = document.createElement("div");
-    body.innerHTML = `<p class="text-sm text-slate-700">💊 <b>${escapeHtml(drugName || "-")}</b>${an ? ` <span class="text-slate-500">• AN ${escapeHtml(an)}</span>` : ""}</p>
+    body.innerHTML = `<p class="text-sm text-slate-700">${ico("pill")} <b>${escapeHtml(drugName || "-")}</b>${an ? ` <span class="text-slate-500">• AN ${escapeHtml(an)}</span>` : ""}</p>
       <p class="text-sm font-semibold text-slate-800 mt-3">หลังให้คำแนะนำ ผู้ป่วยดีขึ้นจริงไหม</p>
-      <div class="grid grid-cols-2 gap-2 mt-2" role="group" aria-label="ผลลัพธ์ทางคลินิก">${CLINICAL_OUTCOMES.map((o) => `<button type="button" class="chip co-chip justify-center" data-co="${o.value}" aria-pressed="${o.value === current}">${o.icon} ${escapeHtml(o.label)}</button>`).join("")}</div>
+      <div class="grid grid-cols-2 gap-2 mt-2" role="group" aria-label="ผลลัพธ์ทางคลินิก">${CLINICAL_OUTCOMES.map((o) => `<button type="button" class="chip co-chip justify-center" data-co="${o.value}" aria-pressed="${o.value === current}">${emo(o.icon)} ${escapeHtml(o.label)}</button>`).join("")}</div>
       <label class="block text-sm font-semibold text-slate-800 mt-3" for="co-note">หลักฐาน / ค่าที่ติดตาม <span class="font-normal text-slate-500">(ไม่บังคับ)</span></label>
       <input id="co-note" class="field mt-1" maxlength="200" autocomplete="off" placeholder="เช่น INR 2.6 เข้าเป้า, DTX 140–180, ผื่นยุบใน 3 วัน" value="${escapeHtml(note)}" />
       <p class="text-xs text-slate-500 mt-1.5">ผู้ใช้ทุกคนบันทึกผลลัพธ์ทางคลินิกได้ (ไม่แก้ส่วนอื่นของเคส) — ใช้คำนวณตัวชี้วัด “ผู้ป่วยดีขึ้นหลังการบริบาล” ใน Dashboard</p>`;
@@ -374,7 +375,7 @@ export function renderChipGroup(container, options, selected, cfg = {}) {
     container._chipKey = keyOf;
     container.innerHTML = list
       .map((o) => `<button type="button" class="${clsOf(o)}" data-value="${escapeHtml(o.value)}" aria-pressed="${selected.has(o.value)}">
-        ${o.icon ? `<span aria-hidden="true">${escapeHtml(o.icon)}</span>` : ""}<span>${escapeHtml(o.label ?? o.value)}</span></button>`)
+        ${o.icon ? `<span class="chip-ico" aria-hidden="true">${emo(o.icon)}</span>` : ""}<span>${escapeHtml(o.label ?? o.value)}</span></button>`)
       .join("");
   }
   if (!container._chipBound) {
@@ -405,7 +406,7 @@ export function renderSegmented(container, options, value, onChange) {
   container._segOnChange = onChange;
   container.setAttribute("role", "group");
   container.innerHTML = options
-    .map((o) => `<button type="button" class="seg-btn" data-value="${escapeHtml(String(o.value))}" aria-pressed="${String(o.value) === String(value)}">${escapeHtml(o.label)}</button>`)
+    .map((o) => `<button type="button" class="seg-btn" data-value="${escapeHtml(String(o.value))}" aria-pressed="${String(o.value) === String(value)}">${icoText(o.label)}</button>`)
     .join("");
   if (!container._segBound) {
     container._segBound = true;
@@ -468,7 +469,7 @@ export function setButtonLoading(btn, loading, text = "กำลังบัน�
 /** action: HTML ปุ่มทางลัด (เช่น ล้างตัวกรอง) — สร้างโดยโค้ดของแอปเท่านั้น */
 export function emptyState(icon, title, hint = "", action = "") {
   return `<div class="card card-pad text-center py-10 anim-in empty-state">
-    <div class="empty-ico" aria-hidden="true">${icon}</div>
+    <div class="empty-ico" aria-hidden="true">${emo(icon)}</div>
     <p class="font-semibold text-slate-700">${escapeHtml(title)}</p>
     ${hint ? `<p class="text-sm text-slate-500 mt-1">${escapeHtml(hint)}</p>` : ""}
     ${action ? `<div class="mt-3">${action}</div>` : ""}
@@ -484,10 +485,10 @@ export function adrAlertHtml(alerts, { highlightDrug = "", compact = false } = {
   const items = alerts.map((a) => {
     const same = hl && drugMatches(a.drug, hl);
     const meta = [a.kind ? a.kind.replace(/ \(.*\)$/, "") : "ADR", a.reaction, a.level ? `Naranjo ${a.score} = ${a.level.th}` : "", a.date ? `ล่าสุด ${a.date.split("-").reverse().join("/")}` : ""].filter(Boolean);
-    return `<li class="${same ? "is-hit" : ""}"><b>💊 ${escapeHtml(a.drug)}</b> <span>${escapeHtml(meta.join(" • "))}</span></li>`;
+    return `<li class="${same ? "is-hit" : ""}"><b>${ico("pill")} ${escapeHtml(a.drug)}</b> <span>${escapeHtml(meta.join(" • "))}</span></li>`;
   }).join("");
   return `<div class="adr-alert ${hit ? "is-hit" : ""} ${compact ? "is-compact" : ""}" role="alert">
-    <p class="adr-alert-title">🚫 ประวัติแพ้ยา / ADR ของผู้ป่วยรายนี้ (${alerts.length})${hit ? " — <u>ยาที่กำลังบันทึกตรงกับยาที่เคยแพ้/เกิด ADR</u>" : ""}</p>
+    <p class="adr-alert-title">${ico("ban")} ประวัติแพ้ยา / ADR ของผู้ป่วยรายนี้ (${alerts.length})${hit ? " — <u>ยาที่กำลังบันทึกตรงกับยาที่เคยแพ้/เกิด ADR</u>" : ""}</p>
     <ul>${items}</ul>
   </div>`;
 }

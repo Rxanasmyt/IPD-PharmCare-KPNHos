@@ -17,6 +17,7 @@ import { implausibleValues, escapeHtml, patientInfoFromText, naranjoInText } fro
 import { drugMentions, thaiDrugNames, drugWordsOf } from "./smart-entry.js";
 import { amountMg, perDay, dailyMg, labText } from "./clinical-parse.js";
 import { LABS } from "./lab-pad.js";
+import { ico } from "./icons.js";
 
 export const SOAP_FIELDS = [
   ["subjective", "S"], ["objective", "O"], ["assessment", "A"], ["plan", "P"],
@@ -360,13 +361,13 @@ export function applyAllFixes(soap, list) {
 export function checkListHtml(list, soap) {
   if (!list.length) return "";
   const many = list.filter(canFixTogether).length;
-  return `<p class="se-check-head"><span aria-hidden="true">🔎</span> ตรวจทาน SOAP — พบ <b class="tabular-nums">${list.length}</b> จุดที่ควรตรวจ <small>(ระบบไม่แก้เอง กด “แก้” เพื่อยืนยัน)</small></p>
+  return `<p class="se-check-head"><span aria-hidden="true">${ico("search")}</span> ตรวจทาน SOAP — พบ <b class="tabular-nums">${list.length}</b> จุดที่ควรตรวจ <small>(ระบบไม่แก้เอง กด “แก้” เพื่อยืนยัน)</small></p>
     <ul class="se-check-list">${list.map((x, i) => {
       const c = x.field && x.kind !== "conflict" ? typoContext(soap?.[x.field], x) : null;
       return `<li class="se-ck se-ck-${x.kind}">
       ${x.letter ? `<span class="soap-letter soap-${x.letter.toLowerCase()}" title="ช่อง ${x.letter}">${x.letter}</span>` : `<span class="se-ck-ico" aria-hidden="true">≠</span>`}
       <span class="se-ck-msg">${escapeHtml(x.msg)}${c && (c.pre || c.post) ? `<span class="se-ck-ctx">${escapeHtml(c.pre)}<mark>${escapeHtml(c.hit)}</mark>${escapeHtml(c.post)}</span>` : ""}</span>
-      <span class="se-ck-act">${x.suggest && x.kind !== "conflict" ? `<button type="button" class="snippet-chip is-fix" data-ck-fix="${i}">✓ แก้เป็น “${escapeHtml(x.suggest)}”</button>` : ""}${x.fix ? `<button type="button" class="snippet-chip is-fix" data-ck-use="${i}">ใช้ตาม SOAP</button>` : ""}${x.start >= 0 && x.field ? `<button type="button" class="snippet-chip" data-ck-show="${i}" aria-label="ดูในข้อความ">🔍</button>` : ""}<button type="button" class="snippet-chip" data-ck-skip="${i}">ไม่ใช่</button></span>
+      <span class="se-ck-act">${x.suggest && x.kind !== "conflict" ? `<button type="button" class="snippet-chip is-fix" data-ck-fix="${i}">✓ แก้เป็น “${escapeHtml(x.suggest)}”</button>` : ""}${x.fix ? `<button type="button" class="snippet-chip is-fix" data-ck-use="${i}">ใช้ตาม SOAP</button>` : ""}${x.start >= 0 && x.field ? `<button type="button" class="snippet-chip" data-ck-show="${i}" aria-label="ดูในข้อความ">${ico("search")}</button>` : ""}<button type="button" class="snippet-chip" data-ck-skip="${i}">ไม่ใช่</button></span>
     </li>`; }).join("")}</ul>${many > 1 ? `<button type="button" class="snippet-chip se-ck-all" data-ck-all>✓ แก้คำทั่วไปทั้งหมด (${many}) <small>ไม่รวมชื่อยาและตัวเลข</small></button>` : ""}`;
 }
 /** คงรูปตัวพิมพ์ของคำที่ผู้ใช้พิมพ์ (ขึ้นต้นตัวใหญ่ → ขึ้นต้นตัวใหญ่) */

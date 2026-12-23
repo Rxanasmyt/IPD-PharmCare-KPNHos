@@ -27,6 +27,7 @@ import { startIdleWatch, stopIdleWatch } from "./idle-logout.js";
 import * as Dashboard from "./dashboard.js";
 import * as Settings from "./settings-admin.js";
 import * as Notify from "./notify.js";
+import { ico } from "./icons.js";
 
 const TABS = ["log", "today", "history", "soap", "dashboard", "settings"];
 /** แท็บที่ผู้ใช้ปัจจุบันเข้าได้ — "ตั้งค่า & บัญชี" เฉพาะ Admin */
@@ -95,7 +96,7 @@ function toastAction(message, actionLabel, onAction) {
   if (!c) return;
   const el = document.createElement("div");
   el.className = "toast";
-  el.innerHTML = `<span class="flex-1">${escapeHtml(message)}</span><button type="button" class="!opacity-100 font-bold underline px-2" data-act>${escapeHtml(actionLabel)}</button><button type="button" aria-label="ปิด" data-x>✕</button>`;
+  el.innerHTML = `<span class="flex-1">${escapeHtml(message)}</span><button type="button" class="!opacity-100 font-bold underline px-2" data-act>${escapeHtml(actionLabel)}</button><button type="button" aria-label="ปิด" data-x>${ico("x")}</button>`;
   el.querySelector("[data-act]").addEventListener("click", () => { onAction(); el.remove(); });
   el.querySelector("[data-x]").addEventListener("click", () => el.remove());
   c.appendChild(el);
@@ -153,7 +154,7 @@ export function showInstallGuide() {
           <p class="font-bold mb-1">คอมพิวเตอร์ Windows / macOS (Chrome หรือ Edge)</p>
           <p>คลิกไอคอน <b>ติดตั้ง (⊕)</b> ที่ด้านขวาของแถบที่อยู่ หรือเมนู ⋮ → <b>ติดตั้ง WardRx</b></p>
         </div>
-        <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">🖥️ เครื่องส่วนกลาง: ติดตั้งได้ แต่ <b>อย่า</b> ติ๊ก “จดจำการเข้าสู่ระบบ” และออกจากระบบทุกครั้งหลังเลิกเวร</p>
+        <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">${ico("monitor")} เครื่องส่วนกลาง: ติดตั้งได้ แต่ <b>อย่า</b> ติ๊ก “จดจำการเข้าสู่ระบบ” และออกจากระบบทุกครั้งหลังเลิกเวร</p>
         <p class="text-xs text-slate-500">หมายเหตุ: การติดตั้งต้องเปิดผ่าน HTTPS (หรือ http://localhost)</p>
       </div>`,
   });
@@ -265,7 +266,7 @@ function showLogin(notice = "") {
   $("#configNotice").hidden = configured;
   if (configured && !fb.ready && fb.error) {
     $("#configNotice").hidden = false;
-    $("#configNotice").innerHTML = `<p class="font-bold mb-1">⚠️ เชื่อมต่อ Firebase ไม่ได้</p><p>${escapeHtml(mapFirebaseError(fb.error))}</p><p class="mt-1">ลองรีเฟรชเมื่อออนไลน์${demoAllowed() ? " หรือใช้ Demo Mode" : ""}</p>`;
+    $("#configNotice").innerHTML = `<p class="font-bold mb-1">${ico("alert")} เชื่อมต่อ Firebase ไม่ได้</p><p>${escapeHtml(mapFirebaseError(fb.error))}</p><p class="mt-1">ลองรีเฟรชเมื่อออนไลน์${demoAllowed() ? " หรือใช้ Demo Mode" : ""}</p>`;
   }
   $("#loginRemember").checked = lsGet(LS_KEYS.rememberSession, "0") === "1";
   renderInstallButtons();
@@ -478,7 +479,7 @@ function openAccountModal() {
           <div class="w-12 h-12 rounded-full bg-brand-100 text-brand-800 font-bold flex items-center justify-center">${escapeHtml(initials(p.fullName || p.email))}</div>
           <div class="min-w-0">
             <p class="font-bold truncate">${escapeHtml(p.fullName || "-")}</p>
-            <p class="text-xs text-slate-500 break-all">👤 ${escapeHtml(emailToUsername(p.email || state.user?.email || ""))}</p>
+            <p class="text-xs text-slate-500 break-all">${ico("user")} ${escapeHtml(emailToUsername(p.email || state.user?.email || ""))}</p>
             <p class="mt-1 flex gap-1 flex-wrap"><span class="badge ${p.role === "admin" ? "badge-accepted" : "badge-sev1"}">${p.role === "admin" ? "Admin" : "Pharmacist"}</span>${isDemo() ? `<span class="badge badge-demo">DEMO</span>` : ""}</p>
           </div>
         </div>
@@ -488,15 +489,15 @@ function openAccountModal() {
           <p class="section-hint mt-1">ใช้เติมชื่อในแบบบันทึกอัตโนมัติ (จดจำใน localStorage ของเครื่องนี้)</p>
         </div>
         <section class="acct-me rounded-xl border border-slate-200 p-3" aria-labelledby="acctMeTitle">
-          <h3 id="acctMeTitle" class="text-sm font-bold mb-2">🙋 โปรไฟล์ & การแจ้งเตือน</h3>
+          <h3 id="acctMeTitle" class="text-sm font-bold mb-2">${ico("user")} โปรไฟล์ & การแจ้งเตือน</h3>
           <div id="acctMe"></div>
         </section>
         <div class="rounded-xl ${remember ? "bg-brand-50 border-brand-200" : "bg-amber-50 border-amber-200"} border p-3 text-xs leading-relaxed">
-          ${remember ? "🔒 อุปกรณ์นี้ <b>จดจำการเข้าสู่ระบบ</b> — หากเป็นเครื่องส่วนกลาง กรุณาออกจากระบบหลังเลิกเวร" : "🖥️ เซสชันนี้จำเฉพาะแท็บนี้ — ปิดเบราว์เซอร์แล้วต้องเข้าสู่ระบบใหม่ และควรกดออกจากระบบหลังเลิกเวร"}
+          ${ico(remember ? "lock" : "monitor")} ${remember ? "อุปกรณ์นี้ <b>จดจำการเข้าสู่ระบบ</b> — หากเป็นเครื่องส่วนกลาง กรุณาออกจากระบบหลังเลิกเวร" : "เซสชันนี้จำเฉพาะแท็บนี้ — ปิดเบราว์เซอร์แล้วต้องเข้าสู่ระบบใหม่ และควรกดออกจากระบบหลังเลิกเวร"}
         </div>
-        <button type="button" class="btn btn-ghost w-full" data-act="password">🔒 เปลี่ยนรหัสผ่าน</button>
-        <button type="button" class="btn btn-ghost w-full" data-act="install">📲 วิธีติดตั้งแอปบนอุปกรณ์</button>
-        <a href="./manual.html" target="_blank" rel="noopener" class="btn btn-ghost w-full">📘 คู่มือการใช้งาน</a>
+        <button type="button" class="btn btn-ghost w-full" data-act="password">${ico("lock")} เปลี่ยนรหัสผ่าน</button>
+        <button type="button" class="btn btn-ghost w-full" data-act="install">${ico("phone")} วิธีติดตั้งแอปบนอุปกรณ์</button>
+        <a href="./manual.html" target="_blank" rel="noopener" class="btn btn-ghost w-full">${ico("book")} คู่มือการใช้งาน</a>
       </div>`,
     footer: `<button type="button" class="btn btn-danger w-full sm:w-auto" data-act="signout">${isDemo() ? "ออกจาก Demo Mode" : "ออกจากระบบ"}</button>`,
   });
@@ -762,7 +763,7 @@ function showSyncDetails() {
     size: "narrow",
     body: `<dl class="grid grid-cols-2 gap-y-2 text-sm">
       <dt class="text-slate-500">โหมด</dt><dd class="font-semibold">${isDemo() ? "Demo Mode" : state.mode === "firebase" ? "Firebase (ข้อมูลจริง)" : "-"}</dd>
-      <dt class="text-slate-500">เครือข่าย</dt><dd class="font-semibold">${state.network.online ? "🟢 ออนไลน์" : "🔴 ออฟไลน์"}</dd>
+      <dt class="text-slate-500">เครือข่าย</dt><dd class="font-semibold">${state.network.online ? `<i class="net-dot is-on"></i>ออนไลน์` : `<i class="net-dot"></i>ออฟไลน์`}</dd>
       <dt class="text-slate-500">แหล่งข้อมูลล่าสุด</dt><dd class="font-semibold">${s.fromCache ? "cache ในเครื่อง" : "เซิร์ฟเวอร์"}</dd>
       <dt class="text-slate-500">รอซิงค์</dt><dd class="font-semibold tabular-nums">${s.pendingCount} รายการ</dd>
       <dt class="text-slate-500">ซิงค์ล่าสุด</dt><dd class="font-semibold tabular-nums">${s.lastSyncedAt ? escapeHtml(s.lastSyncedAt.toLocaleString("th-TH")) : "-"}</dd>

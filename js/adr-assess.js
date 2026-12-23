@@ -5,6 +5,7 @@
  *   ทุกคำตอบที่ระบบเสนอเป็นค่าแนะนำ — เภสัชกรแก้ทับได้เสมอ และข้อมูลไม่พอ = ไม่สรุปให้
  *   วันที่เก็บเป็น "YYYY-MM-DD" หรือ "YYYY-MM-DDTHH:MM" (ทราบเวลา)
  * ===================================================================== */
+import { ico } from "./icons.js";
 
 const str = (v) => (v === null || v === undefined ? "" : String(v));
 const arr = (v) => (Array.isArray(v) ? v : []);
@@ -315,9 +316,9 @@ export function timelineHtml(a, today = "") {
   const range = (r) => `${fmtDT(r.from)}${r.open ? "" : ` – ${fmtDT(r.to)}`}`;
   const drug = (r, i) => `<li class="atl-row is-${r.type}" style="--i:${i}"><p class="atl-lab"><b>${esc(r.name)}</b>${r.dose ? ` <span>${esc(r.dose)}</span>` : ""} <span>${range(r)}${r.open ? " · ยังใช้อยู่" : ""}</span>${r.lat ? ` <em class="${r.lat.neg ? "is-neg" : ""}">${esc(r.lat.neg ? r.lat.txt : `เกิดอาการ ${r.lat.txt}`)}</em>` : ""}</p>
     <div class="atl-track"><i class="atl-bar${r.open ? " is-open" : ""}" style="left:${pc(r.left)};width:${pc(r.width)}"></i></div></li>`;
-  const ev = (r, i) => `<li class="atl-row is-event" style="--i:${i}"><p class="atl-lab"><b>⚠ ${esc(r.name)}</b> <span>เริ่ม ${fmtDT(r.from)}${r.open ? " · ยังไม่ระบุวันที่ดีขึ้น" : ` · ดีขึ้น ${fmtDT(r.to)}`}</span></p>
+  const ev = (r, i) => `<li class="atl-row is-event" style="--i:${i}"><p class="atl-lab"><b>${ico("alert")} ${esc(r.name)}</b> <span>เริ่ม ${fmtDT(r.from)}${r.open ? " · ยังไม่ระบุวันที่ดีขึ้น" : ` · ดีขึ้น ${fmtDT(r.to)}`}</span></p>
     <div class="atl-track"><i class="atl-bar${r.open ? " is-open" : ""}" style="left:${pc(r.left)};width:${pc(r.width)}"></i><i class="atl-dot is-onset" style="left:${pc(r.left)}"></i>${r.open ? "" : `<i class="atl-dot is-better" style="left:${pc(r.left + r.width)}"></i>`}</div></li>`;
-  const lab = (l, i) => `<li class="atl-row is-lab" style="--i:${i}"><p class="atl-lab"><b>🧪 ${esc(l.name)}</b> <span>${l.pts.map((p) => `${esc(p.value)} (${fmtDT(p.date, true)})`).join(" · ")}</span></p>
+  const lab = (l, i) => `<li class="atl-row is-lab" style="--i:${i}"><p class="atl-lab"><b>${ico("flask")} ${esc(l.name)}</b> <span>${l.pts.map((p) => `${esc(p.value)} (${fmtDT(p.date, true)})`).join(" · ")}</span></p>
     <div class="atl-track">${l.pts.map((p) => `<i class="atl-dot is-lab" style="left:${pc(p.x)}"></i>`).join("")}</div></li>`;
   // เส้นบอกวัน/วันเกิดอาการอยู่ในช่องกราฟเท่านั้น (ไม่ทับตัวหนังสือ)
   const guide = `${m.ticks.map((t) => `<s style="left:${pc(t.x)}"></s>`).join("")}${m.onset !== null ? `<s class="is-onset" style="left:${pc(m.onset)}"></s>` : ""}${m.better !== null ? `<s class="is-better" style="left:${pc(m.better)}"></s>` : ""}`;

@@ -3334,13 +3334,28 @@ function watchKeyboard(fields) {
   fields.addEventListener("focusin", () => setTimeout(update, 250));
   // ช่องที่กำลังกรอกต้องไม่ถูกแถบบันทึก/เมนูล่าง/หัวแอปบัง (รอแป้นพิมพ์เปิดเสร็จก่อน)
   fields.addEventListener("focusin", (e) => keepInViewSoon(e.target, 320));
+  for (const k of ["pointerdown", "wheel", "touchmove"]) document.addEventListener(k, releaseView, { capture: true, passive: true });
   fields.addEventListener("focusout", () => setTimeout(update, 120));
 }
 /** เหมือน keepInView แต่รอให้จอหยุดเลื่อนก่อน (ไม่ขัดการเลื่อนนุ่ม ๆ ที่กำลังทำอยู่ เช่น พาไปช่องที่ขาด) */
+let keepSeq = 0, keepUntil = 0; // ลำดับงานที่รอเลื่อน · เวลาที่การเลื่อนของ keepInView น่าจะจบ
+/** ผู้ใช้แตะ/เลื่อนไปที่อื่นเองแล้ว → เลิกพาจอกลับไปช่องเดิม (ไม่งั้นปุ่มเลื่อนหนีจากใต้นิ้ว แตะแล้วไม่ติด) */
+function releaseView(e) {
+  if (e.type === "pointerdown" && document.activeElement !== document.body && document.activeElement?.contains(e.target)) return; // แตะซ้ำในช่องเดิม
+  keepSeq++;
+  if (performance.now() < keepUntil) { keepUntil = 0; window.scrollTo({ top: window.scrollY, behavior: "instant" }); }
+}
 function keepInViewSoon(node, delay = 0) {
   let last = NaN, tries = 0;
+  const seq = ++keepSeq, h = window.innerHeight; // ความสูงก่อนแป้นพิมพ์ขึ้น (บางเครื่องจอหดเมื่อแป้นพิมพ์เปิด)
+  const onScreen = () => { const r = node.getBoundingClientRect(); return r.bottom > 0 && r.top < h; };
+  let seen = onScreen();
   const tick = () => {
-    if (document.activeElement !== node) return;
+    if (seq !== keepSeq || document.activeElement !== node) return;
+    // เคยเห็นช่องแล้ว แต่จอถูกเลื่อนไปจนไม่เห็น = ตั้งใจไปดูที่อื่น
+    const now = onScreen();
+    if (seen && !now) return;
+    seen ||= now;
     if (window.scrollY !== last && tries++ < 12) { last = window.scrollY; setTimeout(tick, 110); return; }
     keepInView(node);
   };
@@ -3370,6 +3385,7 @@ function keepInView(node) {
   let dy = 0;
   if (r.bottom > bottom - pad) dy = r.bottom - bottom + pad;
   if (r.top - dy < top + pad) dy = r.top - top - pad;
+  if (Math.abs(dy) > 2 && smooth) keepUntil = performance.now() + 700;
   if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: smooth ? "smooth" : "auto" });
 }
 /** AN ของ รพ. เป็นตัวเลขล้วน (≥ 95% จากบันทึกที่มี อย่างน้อย 10 ราย) → แป้นตัวเลข (พิมพ์ย่อด้วยจุดได้ เช่น 69.4948) */

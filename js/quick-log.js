@@ -1058,7 +1058,7 @@ export function createLogForm(root, opts = {}) {
     const { score, answered } = naranjoScore(rec.naranjo);
     if (!answered) return `<span class="text-slate-500">ยังไม่ได้ประเมิน — ตอบคำถามด้านล่าง (ข้อที่ไม่ทราบ = 0 คะแนน)</span>`;
     const lv = naranjoLevel(score);
-    return `<span class="naranjo-score tone-${lv.tone}"><b class="tabular-nums">${score}</b> คะแนน</span><b>${escapeHtml(lv.th)}</b> <span class="text-slate-500">(${lv.en}) • ตอบแล้ว ${answered}/10</span>`;
+    return `<span class="naranjo-score tone-${lv.tone}"><b class="tabular-nums">${score}</b> คะแนน</span><b>${escapeHtml(lv.th)}</b> <span class="text-slate-500">(${lv.en}) • ตอบแล้ว ${answered}/10${answered < NARANJO_QUESTIONS.length ? " — ครบ 10 ข้อจึงใส่คะแนนใน SOAP/HOSxP" : ""}</span>`;
   }
   function fieldHtml(key, f) {
     const rec = model.drpDetails[key] ?? {};

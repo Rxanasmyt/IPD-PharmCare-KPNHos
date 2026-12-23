@@ -162,12 +162,12 @@ export function draftItems(l, drugs = [], { outcome = false, keep = () => true, 
     const kind = KINDS.includes(x.key) ? det[x.key]?.kind : "", name = kind || x.value, id = `drp:${x.value}`, on = use(id, name, [name]);
     tell(x.key, A, on ? `${told ? "นอกจากนี้ " : ""}${(HEAD[x.key] ?? ((a, b) => `${a} ${b}`))(d, name)}` : "", on ? [id] : []);
     if (on) told++;
-    // Naranjo และแบบประเมินแพ้ยา: คงข้อความมาตรฐาน 1 ข้อต่อบรรทัด
+    // Naranjo (เมื่อตอบครบ 10 ข้อ) และแบบประเมินแพ้ยา: คงข้อความมาตรฐาน 1 ข้อต่อบรรทัด
     if (x.key === "ADR") adrParts();
   }
   function adrParts() {
     const seen = {};
-    for (const g of drpDetailParts({ drpDetails: { ADR: det.ADR } })) for (const y of g.parts) {
+    for (const g of drpDetailParts({ drpDetails: { ADR: det.ADR } }, { hosxp: true })) for (const y of g.parts) {
       if (y.id !== "naranjo" && y.id !== "assess") continue;
       const n = seen[y.id] = (seen[y.id] ?? -1) + 1, el = `d:ADR.${y.id}${n ? `#${n}` : ""}`;
       if (use(el, y.text)) put(A, y.text, [el]);

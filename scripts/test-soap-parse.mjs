@@ -15,7 +15,8 @@ import { clinicalRuleIssues, labValue } from "../js/clinical-rules.js";
 import { drugKnowledgeFor, maxDailyFor } from "../js/drug-knowledge.js";
 import { similarCases, drugProblemStats } from "../js/similar-cases.js";
 import { amountMg, perDay, dailyMg, doseFits, perKgHint, isTopical, withStrength, infantYears } from "../js/clinical-parse.js";
-import { formatHandoverLogText, implausibleValues, naranjoInText, patientInfoFromText } from "../js/utils.js";
+import { adrAlerts, formatHandoverLogText, formatHosxpNote, implausibleValues, naranjoInText, patientInfoFromText } from "../js/utils.js";
+import { draftSoap } from "../js/soap-draft.js";
 import { labsForDrugs, setLab, labNow, labFlag, labIssue, crclPair, crclMismatch, albuminAdjusted, LABS, cgWeight, schwartz } from "../js/lab-pad.js";
 import { soapTypos, soapConflicts, applyTypoFix, applyAllFixes, typoContext } from "../js/soap-check.js";
 
@@ -769,7 +770,21 @@ for (const [plan, want] of [["นัดเจาะ INR 1 สัปดาห์"
   const njSoap = { assessment: "แพ้ยา ceftriaxone Naranjo 6", plan: "หยุดยา" };
   const njLog = { drugName: "Ceftriaxone", drpCategories: [DRP.ADR], drpDetails: { ADR: { kind: "แพ้ยา (Allergy)", naranjo: ["", "Y"] } } };
   const njTxt = composeSoapNote(njSoap, [njLog]);
-  check("hosxp: Naranjo ที่พิมพ์เป็นหลัก", /Naranjo 6 น่าจะใช่/.test(njTxt) && !/Naranjo 2/.test(njTxt) && /Naranjo 2 คะแนน/.test(composeSoapNote({ assessment: "แพ้ยา" }, [njLog])), njTxt);
+  check("hosxp: Naranjo ที่พิมพ์เป็นหลัก", /Naranjo 6 น่าจะใช่/.test(njTxt) && !/Naranjo 2/.test(njTxt) && !/Naranjo 2/.test(composeSoapNote({ assessment: "แพ้ยา" }, [njLog])), njTxt);
+  // คะแนน Naranjo ใน HOSxP: เฉพาะเมื่อตอบครบ 10 ข้อ หรือพิมพ์คะแนนเอง
+  const full = ["Y", "Y", "Y", "U", "N", "U", "U", "U", "N", "Y"], njOf = (naranjo, x = {}) => ({ ...njLog, drpDetails: { ADR: { kind: "แพ้ยา (Allergy)", naranjo } }, ...x });
+  const five = ["Y", "Y", "Y", "", "N", "", "", "", "", ""], nine = [...full.slice(0, 9), ""], njRe = /Naranjo (?:score: )?-?\d/;
+  for (const [n, a, want] of [["ตอบ 5 ข้อ", five, false], ["ตอบ 9 ข้อ", nine, false], ["ตอบครบ 10 ข้อ", full, true], ["ยังไม่ตอบ", [], false]]) {
+    const s1 = composeSoapNote({ assessment: "แพ้ยา" }, [njOf(a)]), s2 = formatHosxpNote([njOf(a)]), s3 = Object.values(draftSoap(njOf(a), ["Ceftriaxone"])).flat().join("\n");
+    check(`Naranjo ใน HOSxP: ${n}`, [s1, s2, s3].every((t) => njRe.test(t) === want && !/ตอบ \d+\/10/.test(t)) && (!want || /ประวัติแพ้ยา.*Naranjo 7 น่าจะใช่/.test(s2)), [s1, s2, s3].join("\n=\n"));
+  }
+  const same = composeSoapNote({ assessment: "แพ้ยา Naranjo 6" }, [njOf(five)]);
+  check("Naranjo พิมพ์เองตรงกับที่ตอบไว้บางข้อ → ใส่คะแนนที่พิมพ์", /ประวัติแพ้ยา.*Naranjo 6 น่าจะใช่/.test(same) && !/ตอบ \d+\/10/.test(same), same);
+  const oldNote = composeSoapNote({ assessment: "แพ้ยา ceftriaxone\nNaranjo 6 คะแนน = น่าจะใช่ (Probable) - ตอบ 4/10 ข้อ\nผื่นทั้งตัว", plan: "หยุดยา" }, [njOf(five)]);
+  check("SOAP เก่าที่มีคะแนนไม่ครบ → ไม่ใส่คะแนน ข้อความอื่นอยู่ครบ", !/Naranjo/.test(oldNote) && /ceftriaxone\nผื่นทั้งตัว/i.test(oldNote) && naranjoInText({ assessment: "Naranjo 6 คะแนน = น่าจะใช่ (Probable) - ตอบ 4/10 ข้อ" }) === null, oldNote);
+  const hist = [njOf(five, { serviceDate: "2026-12-01" }), njOf(full, { serviceDate: "2026-12-05" })];
+  check("เคยตอบไม่ครบแล้วตอบครบทีหลัง → ใส่คะแนนล่าสุด", [hist, [...hist].reverse()].every((h) => adrAlerts(h)[0].partial === "" && /ประวัติแพ้ยา.*Naranjo 7 น่าจะใช่/.test(formatHosxpNote([njOf(full)], { alerts: adrAlerts(h) }))), JSON.stringify(adrAlerts(hist)));
+  check("ข้อความส่งเวรยังบอกจำนวนข้อที่ตอบ", /Naranjo 6 คะแนน.*ตอบ 4\/10 ข้อ/.test(formatHandoverLogText(njOf(five))), formatHandoverLogText(njOf(five)));
   check("เตือน Naranjo ไม่ตรง", soapConflicts({}, { naranjo: { score: 2, answered: 1 } }, njSoap).some((x) => /= 6 คะแนน/.test(x.msg)) && !soapConflicts({}, { naranjo: { score: 6, answered: 5 } }, njSoap).length);
   check("KCl ไม่ระบุวิถี → บอกว่าไม่ชัด", read({ A: "KCl ขนาดสูงเกินไป" }).r.ambig.length === 1 && !read({ O: "KCl IV drip", A: "KCl ขนาดสูงเกินไป" }).r.ambig.length && read({ O: "KCl 20 mEq IV drip", A: "KCl ขนาดสูงเกินไป" }).r.drugs[0] === "Potassium chloride inj.");
   check("insulin ไม่ระบุชนิด → บอกว่าไม่ชัด", read({ A: "insulin ขนาดสูงเกินไป" }).r.vague.length === 1 && !read({ A: "insulin NPH ขนาดสูงเกินไป" }).r.vague.length);

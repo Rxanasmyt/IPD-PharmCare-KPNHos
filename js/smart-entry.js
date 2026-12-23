@@ -182,7 +182,7 @@ const ABBREVIATIONS = [
   [/^oseltamivir/, ["tamiflu"]],
 ];
 /** ชื่อยาที่เขียนเป็นภาษาไทย → ยาเดี่ยวในบัญชี (ไม่จับกับยาสูตรผสม) */
-const THAI_NAMES = Object.entries({
+const THAI_WORDS = {
   warfarin: "วาร์ฟาริน วาร์ฟารีน วอร์ฟาริน", paracetamol: "พาราเซตามอล", aspirin: "แอสไพริน", vancomycin: "แวนโคมัยซิน แวนโคไมซิน",
   ceftriaxone: "เซฟไตรอะโซน เซฟไตรอาโซน เซฟทริอาโซน เซฟไตรอกโซน", amoxicillin: "อะม็อกซีซิลลิน อะมอกซีซิลลิน อะม็อกซิซิลลิน อะมอกซิซิลลิน", metformin: "เมทฟอร์มิน เมตฟอร์มิน",
   amlodipine: "แอมโลดิพีน แอมโลดิปีน", simvastatin: "ซิมวาสแตติน ซิมวาสตาติน", omeprazole: "โอเมพราโซล โอมีพราโซล", ibuprofen: "ไอบูโพรเฟน ไอบูโปรเฟน", tramadol: "ทรามาดอล",
@@ -192,7 +192,10 @@ const THAI_NAMES = Object.entries({
   naproxen: "นาพรอกเซน", ciprofloxacin: "ซิโปรฟลอกซาซิน", norfloxacin: "นอร์ฟลอกซาซิน", doxycycline: "ด็อกซีไซคลิน ดอกซีไซคลิน", meropenem: "เมโรพีเนม เมอโรพีเนม", metronidazole: "เมโทรนิดาโซล",
   fluconazole: "ฟลูโคนาโซล", glipizide: "กลิพิไซด์ ไกลพิไซด์", propranolol: "โพรพราโนลอล", atenolol: "อะทีโนลอล", salbutamol: "ซาลบูทามอล", chlorpheniramine: "คลอเฟนิรามีน คลอร์เฟนิรามีน", cetirizine: "เซทิริซีน",
   hydralazine: "ไฮดราลาซีน", spironolactone: "สไปโรโนแลคโตน", rifampicin: "ไรแฟมพิซิน ไรแฟมปิซิน", isoniazid: "ไอโซไนอะซิด", pyrazinamide: "ไพราซินาไมด์", ethambutol: "อีแทมบูทอล", amiodarone: "อะมิโอดาโรน แอมิโอดาโรน",
-}).map(([en, th]) => [new RegExp(`^${en}(?![a-z/])(?!.*\\/\\s*[a-z]{4})`), th.split(" ")]);
+};
+/** คำอ่านไทย → ชื่อสามัญภาษาอังกฤษ (ใช้กับการพูดแทนพิมพ์) */
+export const THAI_TO_GENERIC = new Map(Object.entries(THAI_WORDS).flatMap(([en, th]) => th.split(" ").map((t) => [t, en[0].toUpperCase() + en.slice(1)])));
+const THAI_NAMES = Object.entries(THAI_WORDS).map(([en, th]) => [new RegExp(`^${en}(?![a-z/])(?!.*\\/\\s*[a-z]{4})`), th.split(" ")]);
 /** ชื่อไทยของยาในรายการ → Map(ชื่อไทย → ชื่อยา) ใช้ตรวจคำสะกดผิด */
 export function thaiDrugNames(drugs) {
   const out = new Map();

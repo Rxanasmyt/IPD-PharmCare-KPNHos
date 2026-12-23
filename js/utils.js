@@ -122,6 +122,8 @@ export function normalizeAn(v) {
 }
 /** กำลังพิมพ์ AN แบบย่อ (เช่น "69/49") ยังไม่จบ — ห้ามค้นประวัติจาก AN ที่เติม 0 ระหว่างพิมพ์ (จะได้ AN ของผู้ป่วยคนอื่น) */
 export function isAnShorthand(v) { return /^\d{2}[/.,\-]/.test(str(v).replace(/\s+/g, "")); }
+/** AN ที่ใช้ค้นย้อนหลังได้ต้องมีตัวเลขอย่างน้อย 1 ตัว → ข้อความแจ้ง หรือ "" */
+export const anError = (an) => (!str(an) ? "AN" : /\d/.test(str(an)) ? "" : "AN (ต้องเป็นตัวเลข เช่น 690004948)");
 /** AN ช่องที่ยังโฟกัสและพิมพ์แบบย่ออยู่ → "" (รอออกจากช่อง/กด Enter ก่อน) */
 export function committedAn(input) { return input && document.activeElement === input && isAnShorthand(input.value) ? "" : normalizeAn(input?.value); }
 
@@ -814,6 +816,8 @@ const AUTH_ERRORS = {
   "auth/invalid-api-key": "API Key ใน firebaseConfig ไม่ถูกต้อง",
   "auth/internal-error": "เกิดข้อผิดพลาดภายในระบบยืนยันตัวตน กรุณาลองใหม่",
   "auth/web-storage-unsupported": "เบราว์เซอร์ปิดการใช้งาน storage (เช่น โหมดส่วนตัว) — ไม่สามารถจดจำการเข้าสู่ระบบได้",
+  "auth/user-token-expired": "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่",
+  "auth/quota-exceeded": "มีการเข้าสู่ระบบมากเกินไปในขณะนี้ กรุณารอสักครู่แล้วลองใหม่",
   "auth/requires-recent-login": "กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่",
   "auth/weak-password": "รหัสผ่านสั้นเกินไป (อย่างน้อย 6 ตัวอักษร)",
   "auth/email-already-in-use": "ชื่อผู้ใช้นี้ถูกใช้แล้ว — เลือกชื่ออื่น หรือกด “เข้าสู่ระบบ” ถ้าเป็นบัญชีของคุณ",
@@ -831,7 +835,10 @@ const FIRESTORE_ERRORS = {
   "invalid-argument": "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง",
   "aborted": "การบันทึกถูกยกเลิกเนื่องจากข้อมูลชนกัน กรุณาลองใหม่",
   "cancelled": "การดำเนินการถูกยกเลิก",
-  "internal": "เกิดข้อผิดพลาดภายในฐานข้อมูล",
+  "internal": "เกิดข้อผิดพลาดภายในฐานข้อมูล กรุณาลองใหม่",
+  "unknown": "เกิดข้อผิดพลาดที่ฐานข้อมูล กรุณาลองใหม่ ถ้ายังไม่ได้ให้แจ้งผู้ดูแลระบบ",
+  "data-loss": "ฐานข้อมูลอ่านข้อมูลไม่ครบ กรุณาลองใหม่ ถ้ายังไม่ได้ให้แจ้งผู้ดูแลระบบ",
+  "out-of-range": "ค่าที่ส่งอยู่นอกช่วงที่กำหนด กรุณาตรวจสอบอีกครั้ง",
 };
 export function mapFirebaseError(err, fallback = "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง") {
   const code = str(err?.code).toLowerCase();

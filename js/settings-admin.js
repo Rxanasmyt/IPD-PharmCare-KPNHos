@@ -10,7 +10,7 @@
 
 import { FORMULARY } from "./formulary.js";
 import { DEFAULT_PERMISSIONS } from "./constants.js";
-import { state, on, lock, unlock, isDemo, activeListenerKeys } from "./state.js";
+import { state, on, lock, unlock, isDemo, activeListenerKeys, clearDiagnostics } from "./state.js";
 import { escapeHtml, normalizeEmail, normalizeText, mapFirebaseError, copyTextWithFeedback, uniq, str, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE, currentFiscalYear, getCurrentLocalMonthString, fmtInt } from "./utils.js";
 import { USERNAME_EMAIL_DOMAIN } from "./constants.js";
 import { fb, isFirebaseConfigured, formatFirestoreDate, FIREBASE_SDK_VERSION } from "./firebase.js";
@@ -99,7 +99,7 @@ export function init(appCtx) {
   el.guide.addEventListener("click", showFirebaseGuide);
   $("#sInstall").addEventListener("click", () => ctx.showInstallGuide?.());
   $("#sDiagCopy").addEventListener("click", (e) => copyTextWithFeedback(diagnosticText(), e.currentTarget, toast, "คัดลอกข้อมูลวินิจฉัยแล้ว"));
-  $("#sDiagClear").addEventListener("click", () => { state.diagnostics.length = 0; renderDiag(); });
+  $("#sDiagClear").addEventListener("click", () => { clearDiagnostics(); renderDiag(); });
   el.usersList.addEventListener("click", onUsersClick);
   $("#sRestoreBtn").addEventListener("click", () => { if (isAdmin()) $("#sRestoreFile").click(); });
   $("#sRestoreFile").addEventListener("change", onRestoreFile);
@@ -763,7 +763,7 @@ function renderSys() {
 function renderDiag() {
   if (!el.diag) return;
   el.diag.innerHTML = state.diagnostics.length
-    ? state.diagnostics.map((d) => `<div class="rounded-lg bg-slate-50 border border-slate-200 p-2 text-xs"><p class="font-semibold text-slate-700 tabular-nums">${escapeHtml(new Date(d.at).toLocaleTimeString("th-TH"))} • ${escapeHtml(d.source)} ${d.code ? `<code class="text-rose-700">${escapeHtml(d.code)}</code>` : ""}</p><p class="text-slate-600 break-words">${escapeHtml(d.message)}</p></div>`).join("")
+    ? state.diagnostics.map((d) => `<div class="rounded-lg bg-slate-50 border border-slate-200 p-2 text-xs"><p class="font-semibold text-slate-700 tabular-nums">${escapeHtml(new Date(d.at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "medium" }))} • ${escapeHtml(d.source)} ${d.code ? `<code class="text-rose-700">${escapeHtml(d.code)}</code>` : ""}</p><p class="text-slate-600 break-words">${escapeHtml(d.message)}</p></div>`).join("")
     : `<p class="text-xs text-slate-500">ไม่มีข้อผิดพลาดที่บันทึกไว้ ✓</p>`;
 }
 function diagnosticText() {

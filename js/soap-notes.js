@@ -7,6 +7,7 @@
  *  - mountSoapThread() ใช้แสดงไทม์ไลน์ SOAP ใน AN Thread
  * ===================================================================== */
 
+import { ico } from "./icons.js";
 import { SOAP_SNIPPETS } from "./constants.js";
 import { state, on, lock, unlock, getActivePharmacist, getLastWard, isDemo } from "./state.js";
 import {
@@ -139,7 +140,7 @@ export function init(appCtx) {
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="button" id="sExportCsv" class="btn btn-ghost btn-sm" hidden>⬇️ Export CSV</button>
-        <button type="button" id="sNew" class="btn btn-primary btn-sm no-present">➕ เขียน SOAP Note</button>
+        <button type="button" id="sNew" class="btn btn-primary btn-sm no-present">${ico("plus")} เขียน SOAP Note</button>
       </div>
     </div>
     <div class="card card-pad space-y-3 mb-3">
@@ -261,7 +262,7 @@ function render() {
     ? list.map((n) => cardHtml(n, duePool)).join("")
     : all.length
       ? emptyState("🔍", "ไม่พบ SOAP Note ตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วย AN", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>↺ ล้างตัวกรองทั้งหมด</button>`)
-      : emptyState("📝", "ยังไม่มี SOAP Note", "กด “➕ เขียน SOAP Note” เพื่อเริ่มบันทึกการติดตามผู้ป่วย");
+      : emptyState("📝", "ยังไม่มี SOAP Note", "กด “เขียน SOAP Note” เพื่อเริ่มบันทึกการติดตามผู้ป่วย");
   el.loadMore.hidden = !(state.soapHasMore && !filters.month);
 }
 

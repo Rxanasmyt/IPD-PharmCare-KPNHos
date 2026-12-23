@@ -1,6 +1,6 @@
 /* โหมดมืด — สร้างอัตโนมัติด้วย scripts/build-dark-css.mjs จาก css/tailwind.css + styles.css ห้ามแก้ไฟล์นี้ด้วยมือ (แก้ที่ต้นฉบับแล้วรัน npm run build:dark)
  * ปรับเฉพาะจุดที่การแปลงอัตโนมัติไม่พอ: ส่วน "ปรับมือ" ใน styles.css (ค้นคำว่า html.dark) */
-@media screen { html.dark { color-scheme: dark; background: #0b1220; } }
+@media screen { html.dark { color-scheme: dark; background: #0a1214; } }
 @media screen {
 html.dark *,
 html.dark :after,
@@ -13,7 +13,7 @@ html.dark ::backdrop {
 html.dark *,
 html.dark :after,
 html.dark :before {
-    border-color: #3a3c41
+    border-color: #31464a
 }
 html.dark hr {
     color: inherit
@@ -48,7 +48,7 @@ html.dark textarea::placeholder {
 }
 html.dark .divide-slate-100>:not([hidden])~:not([hidden]) {
     --tw-divide-opacity: 1;
-    border-color: rgb(46 56 65 /var(--tw-divide-opacity,1))
+    border-color: rgb(44 63 67 /var(--tw-divide-opacity,1))
 }
 html.dark .border-amber-100 {
     border-color: rgb(92 80 36 /var(--tw-border-opacity,1))
@@ -57,7 +57,7 @@ html.dark .border-amber-200 {
     border-color: rgb(112 98 44 /var(--tw-border-opacity,1))
 }
 html.dark .border-brand-200 {
-    border-color: rgb(63 94 90 /var(--tw-border-opacity,1))
+    border-color: rgb(63 89 94 /var(--tw-border-opacity,1))
 }
 html.dark .border-rose-200 {
     border-color: rgb(89 35 42 /var(--tw-border-opacity,1))
@@ -69,13 +69,13 @@ html.dark .border-sky-200 {
     border-color: rgb(39 76 95 /var(--tw-border-opacity,1))
 }
 html.dark .border-slate-100 {
-    border-color: rgb(46 56 65 /var(--tw-border-opacity,1))
+    border-color: rgb(44 63 67 /var(--tw-border-opacity,1))
 }
 html.dark .border-slate-200 {
-    border-color: rgb(52 60 70 /var(--tw-border-opacity,1))
+    border-color: rgb(49 69 73 /var(--tw-border-opacity,1))
 }
 html.dark .border-slate-200\/80 {
-    border-color: rgb(52 60 70 /.8)
+    border-color: rgb(49 69 73 /.8)
 }
 html.dark .border-teal-100 {
     border-color: rgb(39 88 77 /var(--tw-border-opacity,1))
@@ -102,10 +102,10 @@ html.dark .bg-sky-50 {
     background-color: rgb(13 32 45 /var(--tw-bg-opacity,1))
 }
 html.dark .bg-slate-100 {
-    background-color: rgb(24 30 37 /var(--tw-bg-opacity,1))
+    background-color: rgb(24 39 42 /var(--tw-bg-opacity,1))
 }
 html.dark .bg-slate-50 {
-    background-color: rgb(21 27 33 /var(--tw-bg-opacity,1))
+    background-color: rgb(22 35 38 /var(--tw-bg-opacity,1))
 }
 html.dark .bg-teal-50 {
     background-color: rgb(17 42 36 /var(--tw-bg-opacity,1))
@@ -117,7 +117,7 @@ html.dark .bg-violet-50 {
     background-color: rgb(18 13 43 /var(--tw-bg-opacity,1))
 }
 html.dark .bg-white {
-    background-color: rgb(24 24 24 /var(--tw-bg-opacity,1))
+    background-color: rgb(19 32 34 /var(--tw-bg-opacity,1))
 }
 html.dark .\!text-rose-700 {
     color: rgb(223 117 143 /var(--tw-text-opacity,1)) !important
@@ -262,7 +262,7 @@ html.dark .btn-soft {
     background-image: none;
     background-color: #1a2c2a;
     color: #aeeceb;
-    border-color: #3f5e5a
+    border-color: #3f595e
 }
 @media (hover: hover) {
     html.dark .btn-soft:hover:not(:disabled) {
@@ -272,15 +272,15 @@ html.dark .btn-soft {
 }
 html.dark .btn-ghost {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #bdc5d2;
-    border-color: #343c46
+    border-color: #314549
 }
 @media (hover: hover) {
     html.dark .btn-ghost:hover:not(:disabled) {
         background-image: none;
-        background-color: #151b21;
-        border-color: #3d454e
+        background-color: #162326;
+        border-color: #384f53
     }
 }
 html.dark .btn-danger {
@@ -319,8 +319,8 @@ html.dark .spinner {
 }
 html.dark .field {
     background-image: none;
-    background-color: #181818;
-    border-color: #343c46;
+    background-color: #132022;
+    border-color: #314549;
     color: #dfe4f0
 }
 html.dark .field:focus {
@@ -344,12 +344,12 @@ html.dark .input-clear {
     html.dark .input-clear:hover {
         color: #acb5c1;
         background-image: none;
-        background-color: #181e25
+        background-color: #18272a
     }
 }
 html.dark .card {
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .section-title {
     color: #dfe4f0
@@ -358,14 +358,14 @@ html.dark .section-hint {
     color: #919ba9
 }
 html.dark .chip {
-    border-color: #343c46;
+    border-color: #314549;
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #bdc5d2
 }
 @media (hover: hover) {
     html.dark .chip:hover {
-        border-color: #3f5e5a;
+        border-color: #3f595e;
         background-image: none;
         background-color: #1a2c2a
     }
@@ -405,13 +405,13 @@ html.dark .chip .count {
 }
 html.dark .chip[aria-pressed="true"] .count {
     background-image: none;
-    background-color: rgb(24 24 24 /.25);
+    background-color: rgb(19 32 34 /.25);
     color: #fff
 }
 html.dark .snippet-chip {
-    border-color: #3d454e;
+    border-color: #384f53;
     background-image: none;
-    background-color: #151b21;
+    background-color: #162326;
     color: #acb5c1
 }
 @media (hover: hover) {
@@ -424,8 +424,8 @@ html.dark .snippet-chip {
 }
 html.dark .seg {
     background-image: none;
-    background-color: #181e25;
-    border-color: #343c46
+    background-color: #18272a;
+    border-color: #314549
 }
 html.dark .seg-btn {
     background-image: none;
@@ -435,7 +435,7 @@ html.dark .seg-btn {
 html.dark .seg-btn[aria-pressed="true"],
 html.dark .seg-btn[aria-selected="true"] {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #aeeceb
 }
 html.dark .seg-outcome .seg-btn[aria-pressed="true"][data-value="Accepted"] {
@@ -481,7 +481,7 @@ html.dark .tab-btn {
 @media (hover: hover) {
     html.dark .tab-btn:hover {
         background-image: none;
-        background-color: #181e25
+        background-color: #18272a
     }
 }
 html.dark .tab-btn[aria-selected="true"] {
@@ -533,7 +533,7 @@ html.dark .badge-sev2 {
 }
 html.dark .badge-sev1 {
     background-image: none;
-    background-color: #181e25;
+    background-color: #18272a;
     color: #acb5c1
 }
 html.dark .badge-demo {
@@ -543,7 +543,7 @@ html.dark .badge-demo {
 }
 html.dark .tag-mini {
     background-image: none;
-    background-color: #181e25;
+    background-color: #18272a;
     color: #bdc5d2
 }
 html.dark .tag-mini.risk {
@@ -575,14 +575,14 @@ html.dark .dot-off {
 }
 html.dark .dot-idle {
     background-image: none;
-    background-color: #474e58
+    background-color: #3b6169
 }
 html.dark .dot-demo {
     background-image: none;
     background-color: #f59e0b
 }
 html.dark .skeleton {
-    background-image: linear-gradient(90deg, #181e25 0px, #1f252c 120px, #181e25 240px);
+    background-image: linear-gradient(90deg, #18272a 0px, #1d3034 120px, #18272a 240px);
     background-color: transparent
 }
 html.dark .modal-backdrop {
@@ -591,18 +591,18 @@ html.dark .modal-backdrop {
 }
 html.dark .modal-panel {
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .modal-head {
-    border-bottom-color: #2e3841
+    border-bottom-color: #2c3f43
 }
 html.dark .modal-foot {
-    border-top-color: #2e3841
+    border-top-color: #2c3f43
 }
 html.dark .copy-preview {
     background-image: none;
-    background-color: #151b21;
-    border-color: #343c46
+    background-color: #162326;
+    border-color: #314549
 }
 html.dark .toast {
     background-image: none;
@@ -628,22 +628,22 @@ html.dark .toast button {
 }
 html.dark .action-bar {
     background-image: none;
-    background-color: rgb(24 24 24 /.94);
-    border-top-color: #343c46
+    background-color: rgb(19 32 34 /.94);
+    border-top-color: #314549
 }
 @media (min-width: 1024px) {
     html.dark .action-bar {
-        border-color: #343c46
+        border-color: #314549
     }
 }
 @media (hover: hover) {
     html.dark .log-card:hover {
-        border-color: #3d454e
+        border-color: #384f53
     }
 }
 html.dark .log-card.is-pending-sync {
     border-color: #847134;
-    background-image: linear-gradient(0deg, #181818, #2a240c);
+    background-image: linear-gradient(0deg, #132022, #2a240c);
     background-color: transparent
 }
 html.dark .an-link {
@@ -659,11 +659,11 @@ html.dark .an-link {
 }
 html.dark .timeline::before {
     background-image: none;
-    background-color: #1f252c
+    background-color: #1d3034
 }
 html.dark .timeline-item::before {
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .timeline-item.pending::before {
     border-color: #eeae44
@@ -684,7 +684,7 @@ html.dark:has(#loginScreen:not([hidden])) {
     background-color: #14506E
 }
 html.dark .lx-dots {
-    background-image: radial-gradient(rgb(24 24 24 /.07) 1px, transparent 1px)
+    background-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px)
 }
 html.dark .lx-blob-1 {
     background-image: radial-gradient(circle, rgba(22,140,132,.38), transparent 70%);
@@ -710,85 +710,85 @@ html.dark .lx-ver {
 }
 html.dark .lx-glass {
     background-image: none;
-    background-color: rgb(24 24 24 /.055);
-    border-color: rgb(51 51 51 /.14)
+    background-color: rgba(255,255,255,.055);
+    border-color: rgba(255,255,255,.14)
 }
 html.dark .lx-panel-icon {
     background-image: none;
-    background-color: rgb(24 24 24 /.12)
+    background-color: rgba(255,255,255,.12)
 }
 html.dark .lx-panel-sub {
     color: rgba(255,255,255,.6)
 }
 html.dark .lx-rail-steps {
-    background-image: linear-gradient(180deg, rgba(53,214,148,.6), rgb(63 32 18 /.5), rgba(26,111,163,.45));
+    background-image: linear-gradient(180deg, rgba(53,214,148,.6), rgba(255,217,201,.5), rgba(26,111,163,.45));
     background-color: transparent
 }
 html.dark .lx-rail-steps span {
     background-image: none;
-    background-color: #181818
+    background-color: #fff
 }
 html.dark .lx-step-num {
     background-image: none;
-    background-color: #181818;
-    color: #aed3e5
+    background-color: #fff;
+    color: #14506E
 }
 html.dark .lx-step-desc {
     color: rgba(255,255,255,.62)
 }
 html.dark .lx-step-tag {
     background-image: none;
-    background-color: rgb(49 106 89 /.16);
+    background-color: rgba(111,227,192,.16);
     color: #6FE3C0
 }
 html.dark .lx-steps-foot {
     color: rgba(255,255,255,.55)
 }
 html.dark .lx-rail-features {
-    background-image: linear-gradient(180deg, rgb(24 24 24 /.22), rgb(24 24 24 /.06));
+    background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.06));
     background-color: transparent
 }
 html.dark .lx-rail-features span {
     background-image: none;
-    background-color: #316a59
+    background-color: #6FE3C0
 }
 html.dark .lx-feature-row {
-    border-bottom-color: rgb(51 51 51 /.08)
+    border-bottom-color: rgba(255,255,255,.08)
 }
 @media (hover: hover) {
     html.dark .lx-feature-row:hover {
         background-image: none;
-        background-color: rgb(24 24 24 /.07)
+        background-color: rgba(255,255,255,.07)
     }
 }
 html.dark .lx-feature-icon {
     background-image: none;
-    background-color: rgb(24 24 24 /.12)
+    background-color: rgba(255,255,255,.12)
 }
 html.dark .lx-feature-desc {
     color: rgba(255,255,255,.58)
 }
 html.dark .lx-icon-halo {
-    background-image: conic-gradient(from 0deg, #35D694, #5d3021, #181818, #35D694);
+    background-image: conic-gradient(from 0deg, #35D694, #f7a68b, #fff, #35D694);
     background-color: transparent
 }
 html.dark .lx-orbit-dot {
     background-image: none;
-    background-color: #316a59
+    background-color: #6FE3C0
 }
 html.dark .lx-shine {
     color: #fff
 }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
     html.dark .lx-shine {
-        background-image: linear-gradient(100deg, #181818 0 46%, #321b0e 50%, #181818 54% 100%);
+        background-image: linear-gradient(100deg, #fff 0 46%, #FFEFE6 50%, #fff 54% 100%);
         background-color: transparent;
         color: transparent
     }
 }
 html.dark .lx-brand-sub {
     color: #FFC4AB;
-    background-image: linear-gradient(90deg, #452414, #562a19 50%, #452414);
+    background-image: linear-gradient(90deg, #FFD3BE, #FFB69A 50%, #FFD3BE);
     background-color: transparent;
     -webkit-text-fill-color: transparent
 }
@@ -802,19 +802,19 @@ html.dark .lx-subline {
     color: rgba(255,255,255,.82)
 }
 html.dark .lx-pill {
-    border-color: rgb(51 51 51 /.4);
+    border-color: rgba(255,255,255,.4);
     background-image: none;
-    background-color: rgb(24 24 24 /.14);
+    background-color: rgba(255,255,255,.14);
     color: #fff
 }
 @media (hover: hover) {
     html.dark .lx-pill:hover {
         background-image: none;
-        background-color: rgb(24 24 24 /.24)
+        background-color: rgba(255,255,255,.24)
     }
 }
 html.dark .lx-pill::after {
-    background-image: linear-gradient(100deg, transparent 35%, rgb(24 24 24 /.35) 50%, transparent 65%);
+    background-image: linear-gradient(100deg, transparent 35%, rgba(255,255,255,.35) 50%, transparent 65%);
     background-color: transparent
 }
 html.dark .lx-card {
@@ -822,11 +822,11 @@ html.dark .lx-card {
     background-color: rgba(9,38,52,.88)
 }
 html.dark .lx-card::before {
-    background-image: linear-gradient(90deg, #35D694, #5d3021 50%, #35D694);
+    background-image: linear-gradient(90deg, #35D694, #f7a68b 50%, #35D694);
     background-color: transparent
 }
 html.dark .lx-card-lock {
-    background-image: linear-gradient(140deg, #181818, #27312a);
+    background-image: linear-gradient(140deg, #fff, #d8e6dc);
     background-color: transparent
 }
 html.dark .lx-card-title {
@@ -842,29 +842,29 @@ html.dark .lx-label {
     color: rgba(255,255,255,.75)
 }
 html.dark .lx-input {
-    border-color: #374148;
-    color: #dce5eb;
+    border-color: #DBE4EB;
+    color: #15242E;
     background-image: none;
-    background-color: #181818
+    background-color: #fff
 }
 html.dark .lx-input::placeholder {
     color: #9AAAB8
 }
 html.dark .lx-input:focus {
-    border-color: #55d4a0
+    border-color: #35D694
 }
 html.dark .lx-eye {
     background-image: none;
     background-color: transparent
 }
 html.dark .lx-eye:focus-visible {
-    outline-color: #55d4a0
+    outline-color: #35D694
 }
 html.dark .lx-remember {
     color: rgba(255,255,255,.75)
 }
 html.dark .lx-remember input {
-    accent-color: #98e1dc
+    accent-color: #168C84
 }
 html.dark .lx-remember-hint {
     color: rgba(255,255,255,.45)
@@ -876,8 +876,8 @@ html.dark .lx-link {
 }
 html.dark .lx-shared-hint {
     background-image: none;
-    background-color: rgb(24 24 24 /.06);
-    border-color: rgb(51 51 51 /.1);
+    background-color: rgba(255,255,255,.06);
+    border-color: rgba(255,255,255,.1);
     color: rgba(255,255,255,.62)
 }
 html.dark .lx-shared-hint b {
@@ -892,18 +892,18 @@ html.dark .lx-submit:focus-visible,
 html.dark .lx-secondary:focus-visible,
 html.dark .lx-pill:focus-visible,
 html.dark .lx-link:focus-visible {
-    outline-color: #3e7564
+    outline-color: #6FE3C0
 }
 html.dark .lx-secondary {
-    border-color: rgb(51 51 51 /.22);
+    border-color: rgba(255,255,255,.22);
     background-image: none;
-    background-color: rgb(24 24 24 /.06);
+    background-color: rgba(255,255,255,.06);
     color: #fff
 }
 @media (hover: hover) {
     html.dark .lx-secondary:hover {
         background-image: none;
-        background-color: rgb(24 24 24 /.12)
+        background-color: rgba(255,255,255,.12)
     }
 }
 html.dark .lx-signup-hint {
@@ -934,7 +934,7 @@ html.dark .lx-blob-1 {
     background-color: transparent
 }
 html.dark .lx-blob-2 {
-    background-image: radial-gradient(circle, rgb(92 50 34 /.26), transparent 70%);
+    background-image: radial-gradient(circle, rgba(245,169,140,.26), transparent 70%);
     background-color: transparent
 }
 html.dark .lx-art rect[fill="#c98f5a"] {
@@ -951,24 +951,24 @@ html.dark .lx-net-dot {
     background-color: #14B8A6
 }
 html.dark .lx-rail-steps {
-    background-image: linear-gradient(180deg, rgba(20,184,166,.6), rgb(63 32 18 /.5), rgba(20,184,166,.45));
+    background-image: linear-gradient(180deg, rgba(20,184,166,.6), rgba(255,217,201,.5), rgba(20,184,166,.45));
     background-color: transparent
 }
 html.dark .lx-step-num {
-    color: #d4dbe3
+    color: #1F2937
 }
 html.dark .lx-step-tag {
     background-image: none;
-    background-color: rgb(47 115 104 /.16);
+    background-color: rgba(94,234,212,.16);
     color: #5EEAD4
 }
 html.dark .lx-rail-features span,
 html.dark .lx-orbit-dot {
     background-image: none;
-    background-color: #2f7368
+    background-color: #5EEAD4
 }
 html.dark .lx-icon-halo {
-    background-image: conic-gradient(from 0deg, #14B8A6, #5d3021, #181818, #14B8A6);
+    background-image: conic-gradient(from 0deg, #14B8A6, #f7a68b, #fff, #14B8A6);
     background-color: transparent
 }
 html.dark .lx-card {
@@ -976,17 +976,17 @@ html.dark .lx-card {
     background-color: rgba(15,23,42,.88)
 }
 html.dark .lx-card::before {
-    background-image: linear-gradient(90deg, #14B8A6, #5d3021 50%, #14B8A6);
+    background-image: linear-gradient(90deg, #14B8A6, #f7a68b 50%, #14B8A6);
     background-color: transparent
 }
 html.dark .lx-input:focus {
-    border-color: #72e8db
+    border-color: #14B8A6
 }
 html.dark .lx-eye:focus-visible {
-    outline-color: #79ded3
+    outline-color: #14B8A6
 }
 html.dark .lx-remember input {
-    accent-color: #79ded3
+    accent-color: #14B8A6
 }
 html.dark .lx-link {
     color: #5EEAD4
@@ -1009,15 +1009,15 @@ html.dark .lx-link:focus-visible {
 }
 html.dark .login-bg {
     background-image: radial-gradient(1200px 600px at 10% -10%, #233c3a 0%, transparent 60%), radial-gradient(900px 500px at 110% 10%, #381d10 0%, transparent 55%), none;
-    background-color: #151b21
+    background-color: #162326
 }
 html.dark .switch {
     background-image: none;
-    background-color: #2a3139
+    background-color: #263e43
 }
 html.dark .switch::after {
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .switch[aria-checked="true"] {
     background-image: none;
@@ -1025,12 +1025,12 @@ html.dark .switch[aria-checked="true"] {
 }
 html.dark body.presentation-mode {
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 @media (prefers-reduced-motion: reduce) {
     html.dark .skeleton {
         background-image: none;
-        background-color: #1f252c
+        background-color: #1d3034
     }
 }
 html.dark ::selection {
@@ -1044,7 +1044,7 @@ html.dark body {
 }
 html.dark #appHeader {
     background-image: none;
-    background-color: rgb(24 24 24 /.82)
+    background-color: rgb(19 32 34 /.82)
 }
 html.dark #appHeader::before {
     background: linear-gradient(90deg, #10A79E, #5c3222 55%, #10A79E)
@@ -1056,8 +1056,8 @@ html.dark .app-brand-name {
     color: transparent
 }
 html.dark #accountBtn {
-    background: linear-gradient(140deg, #1a2c2a, #181818);
-    border-color: #3f5e5a
+    background: linear-gradient(140deg, #1a2c2a, #132022);
+    border-color: #3f595e
 }
 html.dark .tab-btn {
     color: #acb5c1
@@ -1082,24 +1082,24 @@ html.dark .card {
 }
 @media (hover: hover) {
     html.dark .log-card:hover {
-        border-color: #3f5e5a
+        border-color: #3f595e
     }
 }
 @media (hover: hover) {
     html.dark .btn-ghost:hover:not(:disabled) {
-        border-color: #3f5e5a;
+        border-color: #3f595e;
         color: #aeeceb;
         background-image: none;
-        background-color: #112222
+        background-color: #142224
     }
 }
 html.dark .field {
     background-image: none;
-    background-color: #122020
+    background-color: #142124
 }
 @media (hover: hover) {
     html.dark .field:hover:not(:focus):not([aria-invalid="true"]) {
-        border-color: #3d454e
+        border-color: #384f53
     }
 }
 html.dark .field::placeholder {
@@ -1107,11 +1107,11 @@ html.dark .field::placeholder {
 }
 html.dark .seg {
     background-image: none;
-    background-color: #1d2325
+    background-color: #1a2a2d
 }
 html.dark .action-bar {
     background-image: none;
-    background-color: rgb(24 24 24 /.86)
+    background-color: rgb(19 32 34 /.86)
 }
 html.dark .ql-progress {
     color: #acb5c1;
@@ -1120,7 +1120,7 @@ html.dark .ql-progress {
 }
 html.dark .ql-progress-track {
     background-image: none;
-    background-color: #1f252c
+    background-color: #1d3034
 }
 html.dark .ql-progress-fill {
     background: linear-gradient(90deg, var(--c-brand), var(--c-primary))
@@ -1163,14 +1163,14 @@ html.dark .modal-backdrop {
 @media (max-width: 639px) {
     html.dark .modal-panel::before {
         background-image: none;
-        background-color: #292f33
+        background-color: #233a3e
     }
 }
 html.dark .modal-head {
-    border-bottom-color: #343d3f
+    border-bottom-color: #2e4145
 }
 html.dark .modal-foot {
-    border-top-color: #343d3f
+    border-top-color: #2e4145
 }
 html.dark .toast {
     background-image: none;
@@ -1190,21 +1190,21 @@ html.dark .toast-warn {
 }
 html.dark .toast-ico {
     background-image: none;
-    background-color: rgb(24 24 24 /.16)
+    background-color: rgb(19 32 34 /.16)
 }
 html.dark .toast::after {
     background-image: none;
-    background-color: rgb(24 24 24 /.38)
+    background-color: rgb(19 32 34 /.38)
 }
 html.dark input[type="checkbox"] {
     accent-color: #a5e8e6
 }
 html.dark .skeleton {
-    background-image: linear-gradient(90deg, #1d2525 0px, #222e2d 120px, #1d2525 240px);
+    background-image: linear-gradient(90deg, #1a2a2d 0px, #1f3337 120px, #1a2a2d 240px);
     background-color: transparent
 }
 html.dark #demoBanner {
-    background-image: repeating-linear-gradient(135deg, rgb(24 24 24 /.18) 0 12px, transparent 12px 24px)
+    background-image: repeating-linear-gradient(135deg, rgb(19 32 34 /.18) 0 12px, transparent 12px 24px)
 }
 html.dark ::-webkit-scrollbar-thumb {
     background-image: none;
@@ -1218,39 +1218,39 @@ html.dark :focus-visible {
     outline-color: rgb(160 239 237 /.45)
 }
 html.dark .card {
-    background-image: linear-gradient(180deg, rgb(24 24 24 /.9), rgb(24 24 24 /1))
+    background-image: linear-gradient(180deg, rgb(19 32 34 /.9), rgb(19 32 34 /1))
 }
 html.dark .kpi-card::before {
-    background: linear-gradient(90deg, var(--kpi), color-mix(in srgb, var(--kpi) 35%, #181818))
+    background: linear-gradient(90deg, var(--kpi), color-mix(in srgb, var(--kpi) 35%, #132022))
 }
 html.dark .kpi-ico {
-    background: color-mix(in srgb, var(--kpi) 12%, #181818)
+    background: color-mix(in srgb, var(--kpi) 12%, #132022)
 }
 html.dark .kpi-meter {
     background-image: none;
-    background-color: #1f2525
+    background-color: #1a2b2f
 }
 html.dark .kpi-meter > span {
     background: linear-gradient(90deg, #4ade80, var(--kpi))
 }
 html.dark .stat-chip {
-    background-image: linear-gradient(180deg, #181818, #182121);
+    background-image: linear-gradient(180deg, #132022, #162528);
     background-color: transparent;
-    border-color: #384343
+    border-color: #31464a
 }
 html.dark .stat-chip b {
     color: #aeeceb
 }
 @media (hover: hover) {
     html.dark .stat-chip:hover {
-        border-color: #3f5e5a
+        border-color: #3f595e
     }
 }
 html.dark .stat-chip.is-zero b {
     color: #919ba9
 }
 html.dark .empty-ico {
-    background: radial-gradient(circle at 30% 25%, #181818, #1a2c2a)
+    background: radial-gradient(circle at 30% 25%, #132022, #1a2c2a)
 }
 html.dark #pendingScreen.login-bg {
     background-image: radial-gradient(120% 100% at 14% -10%, #3B4A5E 0%, #1F2937 46%, #0B1220 100%);
@@ -1259,33 +1259,33 @@ html.dark #pendingScreen.login-bg {
 @media (max-width: 639px) {
     html.dark #appHeader {
         background-image: none !important;
-        background-color: rgb(24 24 24 /.97) !important
+        background-color: rgb(19 32 34 /.97) !important
     }
 }
 @media (max-width: 639px) {
     html.dark #tabNav {
         background-image: none;
-        background-color: rgb(24 24 24 /.9);
+        background-color: rgb(19 32 34 /.9);
         border-color: rgb(219 225 240 /.08)
     }
 }
 @media (max-width: 639px) {
     html.dark .action-bar {
-        border-color: #343c46
+        border-color: #314549
     }
 }
 html.dark .drp-detail {
     border-color: #59232a;
-    background-image: linear-gradient(180deg, #290c10, #181818);
+    background-image: linear-gradient(180deg, #290c10, #132022);
     background-color: transparent
 }
 html.dark .drp-detail-title {
     color: #e28ba3
 }
 html.dark .naranjo {
-    border-color: #343c46;
+    border-color: #314549;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .naranjo > summary::after {
     color: #94a3b8
@@ -1309,7 +1309,7 @@ html.dark .naranjo-score.tone-pending {
 }
 html.dark .naranjo-row:nth-child(odd) {
     background-image: none;
-    background-color: #151b21
+    background-color: #162326
 }
 html.dark .naranjo-q {
     color: #bdc5d2
@@ -1376,7 +1376,7 @@ html.dark .today-card.has-adr {
 }
 html.dark .today-item {
     background-image: none;
-    background-color: #151b21
+    background-color: #162326
 }
 html.dark .stat-chip.is-alert {
     background-image: none;
@@ -1389,26 +1389,26 @@ html.dark .mini-label {
 }
 html.dark .mini-bar {
     background-image: none;
-    background-color: #1d2225
+    background-color: #1a2a2d
 }
 html.dark .audit-item {
-    border-color: #343c46;
+    border-color: #314549;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .idle-count {
     color: #df758f
 }
 html.dark .log-form > div > .card::before,
 html.dark .soap-form .card::before {
-    background: linear-gradient(90deg, var(--sec), color-mix(in srgb, var(--sec) 25%, #181818))
+    background: linear-gradient(90deg, var(--sec), color-mix(in srgb, var(--sec) 25%, #132022))
 }
 html.dark .log-form > div > .card:focus-within,
 html.dark .soap-form .card:focus-within {
-    border-color: color-mix(in srgb, var(--sec) 35%, #333333)
+    border-color: color-mix(in srgb, var(--sec) 35%, #293a3d)
 }
 html.dark .sec-ico {
-    background: linear-gradient(145deg, #181818, color-mix(in srgb, var(--sec, #0E7C78) 14%, #181818))
+    background: linear-gradient(145deg, #132022, color-mix(in srgb, var(--sec, #0E7C78) 14%, #132022))
 }
 html.dark .sec-ico::after {
     color: #fff;
@@ -1418,8 +1418,8 @@ html.dark .sec-ico::after {
 html.dark .sec-no {
     color: #919ba9;
     background-image: none;
-    background-color: #181e25;
-    border-color: #343c46
+    background-color: #18272a;
+    border-color: #314549
 }
 html.dark .is-done > .section-title .sec-no {
     color: #a8f0dc;
@@ -1434,15 +1434,15 @@ html.dark .is-done > .sec-sum {
     color: #baf1e2
 }
 html.dark .chip-more {
-    border-color: #535a63;
+    border-color: #49676d;
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #bdc5d2
 }
 @media (hover: hover) {
     html.dark .chip-more:hover {
         background-image: none;
-        background-color: #151b21
+        background-color: #162326
     }
 }
 html.dark .log-form div:focus-within > .field-label,
@@ -1451,12 +1451,12 @@ html.dark .soap-form div:focus-within > .field-label {
 }
 html.dark .log-form .field:focus,
 html.dark .soap-form .field:focus {
-    border-color: color-mix(in srgb, var(--sec) 60%, #333333);
+    border-color: color-mix(in srgb, var(--sec) 60%, #293a3d);
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .log-form .chip[aria-pressed="true"] {
-    background-image: linear-gradient(135deg, rgb(24 24 24 /.18), rgb(24 24 24 /0) 55%)
+    background-image: linear-gradient(135deg, rgb(19 32 34 /.18), rgb(19 32 34 /0) 55%)
 }
 html.dark .log-form .chip-risk[aria-pressed="true"] {
     background-color: #b45309
@@ -1470,7 +1470,7 @@ html.dark .chip-tech[aria-pressed="true"] {
     border-color: #8a57d9
 }
 html.dark .log-form [data-preset] {
-    background-image: linear-gradient(180deg, #181818, #172121);
+    background-image: linear-gradient(180deg, #132022, #162427);
     background-color: transparent
 }
 html.dark .log-form [data-preset].is-active {
@@ -1492,12 +1492,12 @@ html.dark .snippet-tech {
     }
 }
 html.dark .tech-card {
-    background-image: linear-gradient(180deg, #140c29, #181818 140px)
+    background-image: linear-gradient(180deg, #140c29, #132022 140px)
 }
 html.dark .tech-panel {
     border-color: #2c2356;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .tech-ico {
     background-image: linear-gradient(145deg, #120d2b, #16102f);
@@ -1512,7 +1512,7 @@ html.dark .tech-hint {
 html.dark .tech-x {
     border-color: #2a214f;
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #9087ab
 }
 @media (hover: hover) {
@@ -1528,7 +1528,7 @@ html.dark .tech-ring {
 }
 html.dark .tech-ring::before {
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .tech-ring b {
     color: #c8c6e4
@@ -1570,9 +1570,9 @@ html.dark .tech-text {
     color: #d2d8e3
 }
 html.dark .tech-tg {
-    border-color: #3d454e;
+    border-color: #384f53;
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #94a3b8
 }
 @media (hover: hover) {
@@ -1595,7 +1595,7 @@ html.dark .tech-tg[data-state="N"] {
 }
 html.dark .tech-kpi {
     border-color: #2a214f;
-    background-image: linear-gradient(180deg, #140c29, #181818);
+    background-image: linear-gradient(180deg, #140c29, #132022);
     background-color: transparent
 }
 html.dark .tech-kpi-pre {
@@ -1605,22 +1605,22 @@ html.dark .tech-kpi-post {
     color: #aeeceb
 }
 html.dark .soap-form .soap-field {
-    border-color: #353d3f;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--sec) 4%, #181818), #181818)
+    border-color: #2e4145;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--sec) 4%, #132022), #132022)
 }
 html.dark .soap-form .soap-field:focus-within {
-    border-color: color-mix(in srgb, var(--sec) 40%, #333333)
+    border-color: color-mix(in srgb, var(--sec) 40%, #293a3d)
 }
 @media (hover: hover) {
     html.dark .toast button:hover {
         background-image: none;
-        background-color: rgb(24 24 24 /.12)
+        background-color: rgb(19 32 34 /.12)
     }
 }
 html.dark .ql-preview {
-    border-color: #3d454e;
+    border-color: #384f53;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .ql-preview > summary {
     color: #aeeceb
@@ -1633,7 +1633,7 @@ html.dark .log-form .seg-source .seg-btn[aria-pressed="true"] {
 html.dark .seg-outcome .seg-btn::before,
 html.dark .seg-sev .seg-btn::before {
     background-image: none;
-    background-color: var(--dot, #474e58)
+    background-color: var(--dot, #3b6169)
 }
 html.dark .seg-outcome .seg-btn[aria-pressed="true"]::before,
 html.dark .seg-sev .seg-btn[aria-pressed="true"]::before {
@@ -1667,7 +1667,7 @@ html.dark .xdrug-chip {
 }
 html.dark .ql-follow {
     border-color: #70622c;
-    background-image: linear-gradient(180deg, #2f280e, #181818);
+    background-image: linear-gradient(180deg, #2f280e, #132022);
     background-color: transparent
 }
 html.dark .ql-follow-title {
@@ -1682,7 +1682,7 @@ html.dark .ql-follow-all {
 html.dark .ql-follow-chip {
     border-color: #847134;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .ql-follow-an {
     color: #d2d8e3
@@ -1723,15 +1723,15 @@ html.dark .tpl-label {
     color: #a9e8e3
 }
 html.dark .snippet-tpl {
-    border-color: #3f5e5a;
+    border-color: #3f595e;
     background-image: none;
     background-color: #1a2c2a;
     color: #aeeceb
 }
 html.dark .step-nav {
     background-image: none;
-    background-color: #181818;
-    border-color: #384343
+    background-color: #132022;
+    border-color: #31464a
 }
 html.dark .step-dot {
     background-image: none;
@@ -1739,9 +1739,9 @@ html.dark .step-dot {
     color: #919ba9
 }
 html.dark .step-no {
-    border-color: #3d454e;
+    border-color: #384f53;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .step-dot.is-done .step-no {
     border-color: var(--c-ok, #9deaba);
@@ -1763,8 +1763,8 @@ html.dark .step-dot.is-current .step-no {
 html.dark .ql-ctx-btn {
     color: #dfe4f0;
     background-image: none;
-    background-color: rgb(24 24 24 /.96);
-    border-color: #343c46
+    background-color: rgb(19 32 34 /.96);
+    border-color: #314549
 }
 html.dark .ql-ctx-txt b {
     color: var(--c-primary-2, #a9e8e3)
@@ -1794,7 +1794,7 @@ html.dark .guide-box > summary:focus-visible {
 }
 html.dark .guide-def {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     border-color: #253e5e;
     color: #99aadb
 }
@@ -1806,7 +1806,7 @@ html.dark .guide-list li::marker {
 }
 html.dark .guide-device {
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .drug-dym {
     color: #e6b495;
@@ -1836,9 +1836,9 @@ html.dark .renal-box .renal-warn {
     color: #e2a48f
 }
 html.dark .dose-chip {
-    border-color: #3d454e;
+    border-color: #384f53;
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #bdc5d2
 }
 html.dark .dose-chip:hover {
@@ -1866,7 +1866,7 @@ html.dark .dose-chip.is-off:not(.is-on) {
 }
 html.dark .snippet-calc {
     color: #aeeceb;
-    background: color-mix(in srgb, #0E7C78 8%, #181818)
+    background: color-mix(in srgb, #0E7C78 8%, #132022)
 }
 html.dark .crcl-out {
     background-image: none;
@@ -1893,7 +1893,7 @@ html.dark .ql-pend-title {
 }
 html.dark .ql-pend-item {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     border-color: #5c5024
 }
 html.dark .ql-pend-item.is-match {
@@ -1909,7 +1909,7 @@ html.dark .tab-ink {
     background: linear-gradient(135deg, var(--c-primary), var(--c-primary-2))
 }
 html.dark .tab-ink.ink-pulse::after {
-    background-image: radial-gradient(closest-side, rgb(24 24 24 /.5), transparent);
+    background-image: radial-gradient(closest-side, rgb(19 32 34 /.5), transparent);
     background-color: transparent
 }
 html.dark .tabbar.has-ink .tab-btn[aria-selected="true"] {
@@ -1918,7 +1918,7 @@ html.dark .tabbar.has-ink .tab-btn[aria-selected="true"] {
 }
 html.dark .an-expand {
     color: #bdefed;
-    background: linear-gradient(100deg, #1a2c2a, #181818 70%)
+    background: linear-gradient(100deg, #1a2c2a, #132022 70%)
 }
 html.dark .an-expand span:last-child {
     color: #919ba9
@@ -1933,7 +1933,7 @@ html.dark .done-check path {
 }
 html.dark .smart-entry {
     border-color: transparent;
-    background: linear-gradient(#181818, #181818) padding-box,
+    background: linear-gradient(#132022, #132022) padding-box,
     conic-gradient(from var(--se-angle), #10A79E, #1f4e64, #5c3222, #2e1f5d, #10A79E) border-box
 }
 html.dark .se-ico {
@@ -1942,12 +1942,12 @@ html.dark .se-ico {
 }
 html.dark .se-box {
     background-image: none;
-    background-color: #151b21;
-    border-color: #343c46
+    background-color: #162326;
+    border-color: #314549
 }
 html.dark .se-box:focus-within {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     border-color: #a0efed
 }
 html.dark .se-input {
@@ -1960,8 +1960,8 @@ html.dark .se-input::placeholder {
 }
 html.dark .se-mic {
     background-image: none;
-    background-color: #181818;
-    border-color: #343c46
+    background-color: #132022;
+    border-color: #314549
 }
 html.dark .se-mic.is-rec {
     background-image: none;
@@ -1973,12 +1973,12 @@ html.dark .se-help {
 }
 html.dark .soap-cell {
     background-image: none;
-    background-color: #151b21;
-    border-color: #343c46
+    background-color: #162326;
+    border-color: #314549
 }
 html.dark .soap-cell:focus-within {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     border-color: #a0efed
 }
 html.dark .soap-lab {
@@ -2021,9 +2021,9 @@ html.dark .se-lead.is-done {
 }
 html.dark .se-chip.is-ghost {
     background-image: none;
-    background-color: #181e25;
+    background-color: #18272a;
     color: #bdc5d2;
-    border-color: #3d454e
+    border-color: #384f53
 }
 html.dark .se-chip.is-done {
     background-image: none;
@@ -2032,7 +2032,7 @@ html.dark .se-chip.is-done {
     border-color: #30634b
 }
 html.dark .se-miss {
-    border-top-color: #343c46
+    border-top-color: #314549
 }
 html.dark .se-lead.is-miss {
     color: #e6aa7d
@@ -2084,8 +2084,8 @@ html.dark .se-chip.is-why[aria-expanded="true"] {
 }
 html.dark .se-why {
     background-image: none;
-    background-color: #151b21;
-    border-color: #3d454e;
+    background-color: #162326;
+    border-color: #384f53;
     color: #bdc5d2
 }
 html.dark .se-why mark {
@@ -2168,7 +2168,7 @@ html.dark .calc-sex,
 html.dark .calc-add {
     border-color: #2e5d74;
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #9fd1ec
 }
 html.dark .calc-sex[aria-pressed="true"] {
@@ -2187,12 +2187,12 @@ html.dark .calc-ht-note {
     color: #acb5c1
 }
 html.dark .co-box {
-    border-color: #3c4c4b;
-    background-image: linear-gradient(180deg, #15211e, #181818);
+    border-color: #364d52;
+    background-image: linear-gradient(180deg, #162326, #132022);
     background-color: transparent
 }
 html.dark .co-box[open] {
-    border-color: #3d5451
+    border-color: #3a5257
 }
 html.dark .co-box > summary::before {
     color: #a5e8e6
@@ -2202,9 +2202,9 @@ html.dark .co-sum {
 }
 html.dark .co-tag {
     background-image: none;
-    background-color: #181e25;
+    background-color: #18272a;
     color: #bdc5d2;
-    border-color: #343c46
+    border-color: #314549
 }
 html.dark .co-tag.co-Improved {
     background-image: none;
@@ -2232,7 +2232,7 @@ html.dark .co-tag.co-cost {
 }
 html.dark .drp-detail.is-activity {
     border-color: #242f5c;
-    background-image: linear-gradient(180deg, #0c122a, #181818);
+    background-image: linear-gradient(180deg, #0c122a, #132022);
     background-color: transparent
 }
 html.dark .drp-detail.is-activity .drp-detail-title {
@@ -2242,9 +2242,9 @@ html.dark .timeline-item.is-soap .card {
     border-left-color: #7636e2
 }
 html.dark .pt-summary > div {
-    border-color: #364142;
+    border-color: #304448;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .pt-summary span {
     color: #919ba9
@@ -2254,16 +2254,16 @@ html.dark .adm-grid label {
 }
 html.dark #reportView {
     background-image: none;
-    background-color: #202627
+    background-color: #1c2d31
 }
 html.dark .rp-bar {
     background-image: none;
-    background-color: rgb(24 24 24 /.92);
-    border-bottom-color: #3b4546
+    background-color: rgb(19 32 34 /.92);
+    border-bottom-color: #34494e
 }
 html.dark .rp-sheet {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #dfe4f0
 }
 html.dark .rp-head {
@@ -2286,7 +2286,7 @@ html.dark .rp-sec h2 {
     color: #baedec
 }
 html.dark .rp-kpis > div {
-    border-color: #3d454e
+    border-color: #384f53
 }
 html.dark .rp-kpis span {
     color: #acb5c1
@@ -2296,15 +2296,15 @@ html.dark .rp-kpis small {
 }
 html.dark .rp-table th,
 html.dark .rp-table td {
-    border-color: #3d454e
+    border-color: #384f53
 }
 html.dark .rp-table th {
     background-image: none;
-    background-color: #1b2624
+    background-color: #19292d
 }
 html.dark .rp-table tfoot td {
     background-image: none;
-    background-color: #151b21
+    background-color: #162326
 }
 html.dark .rp-empty {
     color: #94a3b8
@@ -2321,7 +2321,7 @@ html.dark .rp-sign span {
 html.dark .ql-pend-more {
     border-color: #847134;
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #e6b495
 }
 html.dark .an-ward-note {
@@ -2355,7 +2355,7 @@ html.dark .chip.is-active {
 html.dark .to-top {
     color: #aeeceb;
     background-image: none;
-    background-color: rgb(24 24 24 /.9)
+    background-color: rgb(19 32 34 /.9)
 }
 html.dark .hl-auto {
     border-color: #847134;
@@ -2367,7 +2367,7 @@ html.dark .hl-auto .hl-why {
     color: #e6b495
 }
 html.dark .hl-board {
-    background-image: linear-gradient(180deg, #2a240c, #181818 40%);
+    background-image: linear-gradient(180deg, #2a240c, #132022 40%);
     background-color: transparent
 }
 html.dark .hl-card {
@@ -2402,7 +2402,7 @@ html.dark .hl-score-bar i {
 }
 html.dark .hl-why span {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     border-color: #847134;
     color: #e8bfa7
 }
@@ -2413,9 +2413,9 @@ html.dark .hl-why span {
     }
 }
 html.dark .det-sum {
-    border-color: #343c46;
+    border-color: #314549;
     background-image: none;
-    background-color: rgb(21 27 33 /0.502)
+    background-color: rgb(22 35 38 /0.502)
 }
 html.dark .field.is-prefill {
     background-image: none;
@@ -2435,9 +2435,9 @@ html.dark .det-case[aria-pressed="true"] {
     color: #bae9e6
 }
 html.dark .lab-trend {
-    border-color: #343c46;
+    border-color: #314549;
     background-image: none;
-    background-color: #151b21
+    background-color: #162326
 }
 html.dark .lab-trend-title {
     color: #bdc5d2
@@ -2473,9 +2473,9 @@ html.dark .se-learn > summary::after {
     color: #94a3b8
 }
 html.dark .se-learn-body {
-    border-color: #343c46;
+    border-color: #314549;
     background-image: none;
-    background-color: #151b21
+    background-color: #162326
 }
 html.dark .se-learn-empty,
 html.dark .se-learn-head {
@@ -2541,7 +2541,7 @@ html.dark .rule-box.has-high {
 }
 html.dark .rule-item {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     border-color: #70622c;
     border-left-color: #eeae44
 }
@@ -2625,8 +2625,8 @@ html.dark .wiz-q {
 }
 html.dark .wiz-note {
     background-image: none;
-    background-color: #151b21;
-    border-color: #343c46
+    background-color: #162326;
+    border-color: #314549
 }
 html.dark .rpl::before {
     background-image: none;
@@ -2634,8 +2634,8 @@ html.dark .rpl::before {
 }
 html.dark .ql-secnav {
     background-image: none;
-    background-color: rgb(24 24 24 /.96);
-    border-color: #343c46
+    background-color: rgb(19 32 34 /.96);
+    border-color: #314549
 }
 html.dark .ql-secnav button {
     color: #919ba9
@@ -2651,7 +2651,7 @@ html.dark .ql-secnav button.is-cur {
 @media (hover: hover) {
     html.dark .ql-secnav button:not(.is-cur):hover {
         background-image: none;
-        background-color: #181e25
+        background-color: #18272a
     }
 }
 html.dark.lite #appHeader,
@@ -2660,7 +2660,7 @@ html.dark.lite #tabNav,
 html.dark.lite .ql-secnav,
 html.dark.lite .ql-ctx-btn {
     background-image: none !important;
-    background-color: #181818 !important
+    background-color: #132022 !important
 }
 html.dark.lite .toast {
     background-image: none;
@@ -2693,8 +2693,8 @@ html.dark .se-check {
 }
 html.dark .se-voice {
     background-image: none;
-    background-color: #151b21;
-    border-color: #343c46
+    background-color: #162326;
+    border-color: #314549
 }
 html.dark .vo-txt {
     color: #d4dbe3
@@ -2708,7 +2708,7 @@ html.dark .vo-dot {
 }
 html.dark .vo-row.is-doubt {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     border-color: #70622c
 }
 html.dark .vo-act .snippet-chip.is-fix {
@@ -2733,7 +2733,7 @@ html.dark .se-check-head small {
 }
 html.dark .se-ck {
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     border-color: #5c5024
 }
 html.dark .se-ck-ico {
@@ -2785,35 +2785,30 @@ html.dark .soap-cell.has-issue {
 }
 html.dark .se-default {
     background-image: none;
-    background-color: #181e25;
+    background-color: #18272a;
     color: #acb5c1
 }
 html.dark .log-form > div > .card[data-sec],
 html.dark .log-form > div > .val-sec {
-    background-image: linear-gradient(180deg, color-mix(in srgb, var(--sec) 7%, #181818) 0, #181818 5.5rem);
-    border-color: color-mix(in srgb, var(--sec) 16%, #343c46)
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--sec) 7%, #132022) 0, #132022 5.5rem);
+    border-color: color-mix(in srgb, var(--sec) 16%, #314549)
 }
 html.dark .log-form > div > .card[data-sec]::before,
 html.dark .log-form > div > .val-sec::before {
-    background: linear-gradient(90deg, var(--sec), color-mix(in srgb, var(--sec) 35%, #181818), var(--sec));
-    background-size: 200% 100%
+    background: linear-gradient(90deg, var(--sec), color-mix(in srgb, var(--sec) 35%, #132022), var(--sec)) 0 0 / 200% 3px repeat-x
 }
 html.dark .log-form > div > .card[data-sec] .section-title,
 html.dark .log-form .val-sec .section-title {
     color: color-mix(in srgb, var(--sec-2) 82%, #dfe4f0)
 }
-html.dark .log-form > div > .card[data-sec] .section-title::before,
-html.dark .log-form .val-sec .section-title::before {
-    color: color-mix(in srgb, var(--sec) 75%, #fff)
-}
 html.dark .log-form [data-sec] .sec-ico,
 html.dark .log-form .val-sec .sec-ico {
-    background: linear-gradient(145deg, color-mix(in srgb, var(--sec) 22%, #181818), color-mix(in srgb, var(--sec) 42%, #181818))
+    background: linear-gradient(145deg, color-mix(in srgb, var(--sec) 22%, #132022), color-mix(in srgb, var(--sec) 42%, #132022))
 }
 html.dark .log-form [data-sec]:not(.is-done) > .section-title .sec-no {
     color: var(--sec-2);
-    background: color-mix(in srgb, var(--sec) 9%, #181818);
-    border-color: color-mix(in srgb, var(--sec) 24%, #333333)
+    background: color-mix(in srgb, var(--sec) 9%, #132022);
+    border-color: color-mix(in srgb, var(--sec) 24%, #293a3d)
 }
 html.dark .log-form .sub-head {
     color: color-mix(in srgb, var(--sec-2) 85%, #dfe4f0)
@@ -2834,25 +2829,21 @@ html.dark.dark .log-form .sub-head {
 }
 html.dark.dark .log-form [data-sec]:not(.is-done) > .section-title .sec-no {
     color: color-mix(in srgb, var(--sec) 45%, #f1f5f9);
-    background: color-mix(in srgb, var(--sec) 18%, #181818)
+    background: color-mix(in srgb, var(--sec) 18%, #131f22)
 }
 html.dark.dark .log-form > div > .card[data-sec],
 html.dark.dark .log-form > div > .val-sec {
-    background-image: linear-gradient(180deg, color-mix(in srgb, var(--sec) 14%, #181818) 0, #181818 5.5rem)
+    background-image: linear-gradient(180deg, color-mix(in srgb, var(--sec) 14%, #131f22) 0, #131f22 5.5rem)
 }
 html.dark.dark .log-form [data-sec] .sec-ico,
 html.dark.dark .log-form .val-sec .sec-ico {
-    background: linear-gradient(145deg, color-mix(in srgb, var(--sec) 30%, #181818), color-mix(in srgb, var(--sec) 55%, #181818))
-}
-html.dark.dark .log-form > div > .card[data-sec] .section-title::before,
-html.dark.dark .log-form .val-sec .section-title::before {
-    color: color-mix(in srgb, var(--sec) 60%, #f1f5f9)
+    background: linear-gradient(145deg, color-mix(in srgb, var(--sec) 30%, #131f22), color-mix(in srgb, var(--sec) 55%, #131f22))
 }
 @media (max-width: 639px) {
     html.dark .ql-ctx-bar {
         background-image: none;
-        background-color: #181818;
-        border-bottom-color: #343c46
+        background-color: #132022;
+        border-bottom-color: #314549
     }
 }
 @media (max-width: 639px) {
@@ -2870,7 +2861,7 @@ html.dark.dark .log-form .val-sec .section-title::before {
 @media (max-width: 639px) {
     html.dark .ql-ctx-bar .ql-secnav button {
         background-image: none;
-        background-color: #181e25
+        background-color: #18272a
     }
 }
 @media (max-width: 639px) {
@@ -2880,7 +2871,7 @@ html.dark.dark .log-form .val-sec .section-title::before {
     }
 }
 html.dark .chip-fold {
-    border-color: color-mix(in srgb, var(--sec, #a0efed) 45%, #3d454e);
+    border-color: color-mix(in srgb, var(--sec, #a0efed) 45%, #384f53);
     color: var(--sec, #bdc5d2)
 }
 html.dark .fix-item {
@@ -2912,7 +2903,7 @@ html.dark .atl-legend {
 }
 html.dark .atl-key {
     background-image: none;
-    background-color: #474e58
+    background-color: #3b6169
 }
 html.dark .atl-key.is-suspect,
 html.dark .atl-row.is-suspect .atl-bar {
@@ -2922,7 +2913,7 @@ html.dark .atl-row.is-suspect .atl-bar {
 html.dark .atl-key.is-other,
 html.dark .atl-row.is-other .atl-bar {
     background-image: none;
-    background-color: #474e58
+    background-color: #3b6169
 }
 html.dark .atl-key.is-event,
 html.dark .atl-row.is-event .atl-bar {
@@ -2950,14 +2941,14 @@ html.dark .atl-lab em {
 }
 html.dark .atl-track {
     background-image: none;
-    background-color: rgb(71 78 88 /.16)
+    background-color: rgb(59 97 105 /.16)
 }
 html.dark .atl-dot.is-onset {
     background-image: none;
     background-color: #be123c
 }
 html.dark .atl-track s {
-    border-left-color: rgb(83 90 99 /.45)
+    border-left-color: rgb(73 103 109 /.45)
 }
 html.dark .atl-track s.is-onset {
     border-left-color: #e05372
@@ -2975,13 +2966,13 @@ html.dark .adrf-auto {
     color: #9fd1ec
 }
 html.dark .adrf-sec {
-    border-color: #343c46;
+    border-color: #314549;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .adrf-sec.is-timeline {
-    border-color: #3f5e5a;
-    background-image: linear-gradient(180deg, #152624, #181818);
+    border-color: #3f595e;
+    background-image: linear-gradient(180deg, #152624, #132022);
     background-color: transparent
 }
 html.dark .adrf-sec h3 {
@@ -2999,8 +2990,8 @@ html.dark .adrf-sec > details > summary h3::after {
     color: #94a3b8
 }
 html.dark .adrf-item {
-    border-color: #343c46;
-    border-left-color: #535a63
+    border-color: #314549;
+    border-left-color: #49676d
 }
 html.dark .adrf-item.is-suspect {
     border-left-color: #a0efed
@@ -3021,7 +3012,7 @@ html.dark .adrf-bad {
 }
 html.dark .adrf-nj > li {
     background-image: none;
-    background-color: #151b21;
+    background-color: #162326;
     color: #bdc5d2
 }
 html.dark .adrf-nj > li.is-blank {
@@ -3048,7 +3039,7 @@ html.dark .adrf-nj > li.is-blank .adrf-why i {
     color: #e6b495
 }
 html.dark .adrf-crit {
-    border-color: #343c46
+    border-color: #314549
 }
 html.dark .adrf-crit > summary span {
     color: #919ba9
@@ -3073,7 +3064,7 @@ html.dark .adrf-hint {
 }
 html.dark .adrf-adv {
     background-image: none;
-    background-color: #151b21;
+    background-color: #162326;
     color: #bdc5d2
 }
 html.dark .adrf-adv h4 {
@@ -3099,7 +3090,7 @@ html.dark .adrf-sum small {
 }
 html.dark .adrf-who {
     background-image: none;
-    background-color: #181e25;
+    background-color: #18272a;
     color: #bdc5d2
 }
 html.dark .adrf-who.is-bad {
@@ -3118,7 +3109,7 @@ html.dark .adr-card {
 }
 html.dark .adr-card.is-done {
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .adr-card-head p {
     color: #acb5c1
@@ -3129,20 +3120,20 @@ html.dark .adr-card-warn {
     background-color: #2e200d
 }
 html.dark .drp-detail-view .atl {
-    border-color: #343c46;
+    border-color: #314549;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .adrf-tabs {
     background-image: none;
-    background-color: #181818;
-    border-bottom-color: #343c46
+    background-color: #132022;
+    border-bottom-color: #314549
 }
 html.dark .adrf-tabs button {
-    border-color: #3d4449;
+    border-color: #354c50;
     color: #acb5c1;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .adrf-tabs button[aria-pressed="true"] {
     background-image: none;
@@ -3163,7 +3154,7 @@ html.dark .adrf-full {
 }
 @media (min-width: 1100px) {
     html.dark .adrf[data-view] .adrf-paper {
-        border-color: #343c46
+        border-color: #314549
     }
 }
 html.dark .pf-pt p {
@@ -3201,9 +3192,9 @@ html.dark .tech-extra {
     border-top-color: #2a214f
 }
 html.dark .role-card {
-    border-color: #343c46;
+    border-color: #314549;
     background-image: none;
-    background-color: #181818
+    background-color: #132022
 }
 html.dark .role-kind {
     color: #919ba9
@@ -3221,7 +3212,7 @@ html.dark .role-num b {
     color: #dfe4f0
 }
 html.dark .role-card dl > div {
-    border-top-color: #2e3841
+    border-top-color: #2c3f43
 }
 html.dark .role-card dt {
     color: #919ba9
@@ -3245,14 +3236,14 @@ html.dark .role-tasks small {
 }
 html.dark .role-table thead th {
     color: #919ba9;
-    border-bottom-color: #343c46
+    border-bottom-color: #314549
 }
 html.dark .role-cell {
     color: #dfe4f0
 }
 html.dark .role-cell::before {
     background-image: none;
-    background-color: #2c4441
+    background-color: #2a454b
 }
 html.dark.dark .role-cell::before {
     background-image: none;
@@ -3273,9 +3264,9 @@ html.dark .wk-title {
     color: #bdc5d2
 }
 html.dark .wk-btn {
-    border-color: #3d4449;
+    border-color: #354c50;
     background-image: none;
-    background-color: #181818;
+    background-color: #132022;
     color: #d2d8e3
 }
 html.dark .th-deleted > summary {
@@ -3305,9 +3296,182 @@ html.dark .wk-head-act {
     color: #aeeceb
 }
 html.dark .wk-ctx {
-    border-color: #3d454e;
+    border-color: #384f53;
     background-image: none;
-    background-color: #151b21;
+    background-color: #162326;
     color: #bdc5d2
+}
+html.dark #resyncBtn {
+    color: #aeeceb
+}
+@media (max-width: 639px) {
+    html.dark .tab-btn {
+        color: #a4adb8
+    }
+}
+html.dark .wk-ico {
+    color: var(--wk);
+    background: color-mix(in srgb, var(--wk) 11%, #132022)
+}
+@media (hover: hover) {
+    html.dark .wk-btn:hover {
+        border-color: color-mix(in srgb, var(--wk) 45%, #384f53)
+    }
+}
+html.dark .wk-btn[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--wk) 7%, #132022);
+    border-color: var(--wk);
+    color: color-mix(in srgb, var(--wk) 78%, #dfe4f0)
+}
+html.dark .wk-btn[aria-pressed="true"] .wk-ico {
+    background-image: none;
+    background-color: var(--wk);
+    color: #fff
+}
+html.dark .wk-head-ico {
+    color: var(--sec, #a5e8e6)
+}
+html.dark .log-form .sec-ico {
+    color: var(--sec-2, #aeeceb)
+}
+html.dark .kpi-ico {
+    color: var(--kpi)
+}
+html.dark .td-stat-label {
+    color: #acb5c1
+}
+html.dark .td-stat.is-zero {
+    background-image: none;
+    background-color: transparent
+}
+html.dark .td-stat.is-zero b {
+    color: #8f99a3
+}
+html.dark .td-stat.is-alert b,
+html.dark .td-stat.is-alert .td-stat-label {
+    color: #dc8e8e
+}
+html.dark.dark body.bg-slate-50 {
+    background-color: #0a1214
+}
+html.dark.dark .card {
+    border-color: #20333a
+}
+html.dark.dark .field {
+    background-color: #0d181b;
+    border-color: #28404a
+}
+html.dark.dark .app-brand-name {
+    background-image: linear-gradient(100deg, #8be4db, #3cc7bc);
+    background-color: transparent
+}
+html.dark.dark .wk-ico,
+html.dark.dark .wk-btn {
+    color: color-mix(in srgb, var(--wk) 40%, #f1f5f9)
+}
+html.dark.dark .wk-ico {
+    background: color-mix(in srgb, var(--wk) 30%, #131f22)
+}
+html.dark.dark .wk-btn[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--wk) 20%, #131f22)
+}
+html.dark.dark .wk-btn[aria-pressed="true"] .wk-ico {
+    background-image: none;
+    background-color: var(--wk);
+    color: #fff
+}
+html.dark.dark .log-form .sec-ico {
+    color: color-mix(in srgb, var(--sec, #10a79e) 30%, #f1f5f9)
+}
+html.dark.dark .kpi-ico {
+    color: color-mix(in srgb, var(--kpi) 50%, #f1f5f9);
+    background: color-mix(in srgb, var(--kpi) 26%, #131f22)
+}
+html.dark.dark :is(#demoBanner,
+html.dark .badge-demo) {
+    color: #1f2937
+}
+html.dark.dark .seg {
+    background-color: #0d181b
+}
+html.dark.dark .seg-btn:is([aria-pressed="true"],
+html.dark [aria-selected="true"]):where(:not(.seg-outcome *,
+html.dark .seg-sev *,
+html.dark .seg-source *)) {
+    background-color: #26404a;
+    color: #c9f3ee
+}
+html.dark .text-slate-400,
+html.dark .section-hint,
+html.dark .se-help,
+html.dark .ql-kbd,
+html.dark .text-slate-500 {
+    color: #a2acb7
+}
+html.dark .tpl-label,
+html.dark .se-lead.is-done,
+html.dark .wk-head-act {
+    color: #baeeec
+}
+html.dark .se-lead.is-miss {
+    color: #e6b495
+}
+html.dark .soap-letter.soap-s {
+    background-image: none;
+    background-color: #0369a1
+}
+html.dark .soap-letter.soap-o {
+    background-image: none;
+    background-color: #0f766e
+}
+html.dark .soap-letter.soap-a {
+    background-image: none;
+    background-color: #b45309
+}
+html.dark.dark :is(.text-slate-400,
+html.dark .section-hint,
+html.dark .se-help,
+html.dark .ql-kbd,
+html.dark .text-slate-500,
+html.dark .team-lab) {
+    color: #a3b5bd
+}
+html.dark.dark :is(.tpl-label,
+html.dark .se-lead.is-done,
+html.dark .wk-head-act) {
+    color: #7fd8cf
+}
+html.dark.dark .se-lead.is-miss {
+    color: #f5c27a
+}
+html.dark.dark .chip-fold {
+    color: color-mix(in srgb, var(--sec, #10a79e) 45%, #f1f5f9)
+}
+html.dark.dark .seg-outcome .seg-btn[aria-pressed="true"][data-value="Pending"],
+html.dark.dark .seg-sev .seg-btn[aria-pressed="true"][data-value="2"] {
+    color: #1f2937
+}
+html.dark .ql-secnav button:not(.is-cur,
+html.dark .is-done) {
+    color: #acb5c1
+}
+html.dark.dark .ql-secnav button:not(.is-cur,
+html.dark .is-done) {
+    color: #b4c4cb
+}
+html.dark.dark .ql-ctx-btn b {
+    color: #7fd8cf
+}
+html.dark.dark .det-similar > summary {
+    color: #b9bffb
+}
+html.dark.dark .ql-miss-pill {
+    color: #fda4b4
+}
+html.dark .pt-summary b span {
+    color: #e6aa7d
+}
+html.dark.dark .pt-summary b span {
+    color: #f5c27a
 }
 }

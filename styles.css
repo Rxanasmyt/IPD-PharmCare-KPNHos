@@ -2223,7 +2223,7 @@ html.dark .role-cell::before { background: #17544f; }
 .wk-hint { margin-top: .45rem; font-size: .82rem; color: #475569; }
 .wk-head { width: 100%; min-height: 2.75rem; display: flex; align-items: center; gap: .6rem; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; color: #0f172a; }
 .wk-head[hidden], .wk-ctx[hidden] { display: none; }
-.wk-head.has-warn small::before { content: "⚠️ มีคำเตือนให้ตรวจ · "; font-weight: 700; color: #92400e; }
+.wk-head.has-warn small::before { content: "มีคำเตือนให้ตรวจ · "; font-weight: 700; color: #92400e; }
 .wk-head-ico { font-size: 1.1rem; }
 .wk-head-txt { flex: 1; min-width: 0; }
 .wk-head-txt b { display: block; font-size: .92rem; }
@@ -2247,7 +2247,7 @@ html.dark .role-cell::before { background: #17544f; }
  * Design v5 — ชุดไอคอนเส้นสองโทน · พื้นผิวโหมดมืดเป็นชั้น · มือถือกระชับ · แถบบันทึกจอใหญ่แถวเดียว
  * (หน้าตาและการจัดวางเท่านั้น ไม่เปลี่ยนข้อมูลหรือขั้นตอน)
  * ===================================================================== */
-.ico { width: 1.25em; height: 1.25em; flex: none; display: block; overflow: visible; }
+.ico { width: 1.25em; height: 1.25em; flex: none; display: inline-block; vertical-align: -.26em; overflow: visible; }
 
 /* ---------- เมนูหลัก ---------- */
 .tab-ico .ico { width: 1.3rem; height: 1.3rem; }
@@ -2350,3 +2350,198 @@ html.dark .ql-miss-pill { color: #fda4b4; }
 /* ภาพรวมผู้ป่วย: จำนวนเคสที่รอติดตามต้องเด่นเท่าช่องอื่นและเป็นสีอำพัน (เดิมถูกกฎของป้ายชื่อทับจนเล็กและเทา) */
 .pt-summary b span { display: inline; margin: 0; font-size: inherit; font-weight: inherit; color: #b45309; }
 html.dark .pt-summary b span { color: #f5c27a; }
+
+/* =====================================================================
+ * Design v6 — ไอคอนชุดเดียวทั้งระบบ · การ์ดรายการมีลำดับสายตา · ตัวกรองกระชับ · ช่องเลือกเข้าชุด
+ * (หน้าตาและการเคลื่อนไหวเท่านั้น ไม่เปลี่ยนข้อมูล ปุ่ม หรือขั้นตอน)
+ * ===================================================================== */
+/* ---------- ไอคอนคู่ข้อความ: เว้นระยะเท่ากันทุกที่ ---------- */
+.seg-btn:has(> .ico) { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+:where(p, b, label, summary, dd, h3, h4, small, #demoBanner, .wk-ctx, span:not([aria-hidden], [class*="-ico"])) > .ico { margin-inline-end: .2em; }
+.snippet-chip > .ico { margin-inline-end: .3rem; }
+.ql-follow-meta > .ico { margin-inline: .1rem .12rem; }
+.tag-mini { gap: .28rem; }
+.tag-mini .ico, .badge .ico, .co-tag .ico { width: 1.1em; height: 1.1em; }
+.td-stat-label { display: inline-flex; align-items: flex-start; gap: .3rem; }
+.td-ico { flex: none; line-height: 1; margin-top: .12rem; }
+.net-dot { display: inline-block; width: .55rem; height: .55rem; margin-right: .4rem; border-radius: 99px; background: #e11d48; } .net-dot.is-on { background: #16a34a; }
+.modal-title .ico { margin-right: .15em; color: var(--c-primary); }
+.chip-ico { display: inline-grid; place-items: center; }
+.had-ico { color: #b45309; margin-inline-end: .3rem; } .had-ico > .ico { margin: 0; }
+.lx-card-lock { color: #0A6F6C; }
+.wk-head.has-warn .wk-head-ico { color: #b45309; }
+.naranjo > summary > .naranjo-sum { flex: 1 1 14rem; min-width: 0; }
+.empty-ico { color: var(--c-primary); }
+.empty-ico .ico { width: 2.1rem; height: 2.1rem; stroke-width: 1.5; }
+.toast-ico .ico { width: .95rem; height: .95rem; stroke-width: 2.4; }
+
+/* ---------- ช่องเลือก วันที่ และค้นหา: เข้าชุดเดียวกันทุกเบราว์เซอร์ ---------- */
+:root {
+  --i-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23526173' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --i-find: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23647488' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.9-3.9'/%3E%3C/svg%3E");
+  --i-cal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23526173' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='3'/%3E%3Cpath d='M8 3v4m8-4v4M3.5 10h17'/%3E%3C/svg%3E");
+}
+html.dark {
+  --i-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9bcc4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --i-find: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2393a7b0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.9-3.9'/%3E%3C/svg%3E");
+  --i-cal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a9bcc4' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='3'/%3E%3Cpath d='M8 3v4m8-4v4M3.5 10h17'/%3E%3C/svg%3E");
+}
+select.field:not([multiple], [size]) { appearance: none; -webkit-appearance: none; background-image: var(--i-chev) !important; background-repeat: no-repeat !important; background-position: right .7rem center !important; background-size: 1.05rem !important; padding-right: 2.1rem; text-overflow: ellipsis; }
+input[type="search"].field { background-image: var(--i-find) !important; background-repeat: no-repeat !important; background-position: .85rem center !important; background-size: 1.1rem !important; padding-left: 2.5rem; }
+input[list].field::-webkit-calendar-picker-indicator { appearance: none; -webkit-appearance: none; display: block !important; background: var(--i-chev) center / 1.05rem no-repeat; width: 1.25rem; height: 1.25rem; padding: 0; opacity: 1; cursor: pointer; }
+input:is([type="date"], [type="month"]).field::-webkit-calendar-picker-indicator { background: var(--i-cal) center / 1.1rem no-repeat; width: 1.25rem; height: 1.25rem; padding: .15rem; border-radius: .4rem; opacity: 1; cursor: pointer; filter: none; }
+@media (hover: hover) { .field:not(:disabled, :focus, [aria-invalid="true"], .is-prefill):hover { border-color: #b6c6cd; } html.dark .field:not(:disabled, :focus, [aria-invalid="true"], .is-prefill):hover { border-color: #3c5a66; } }
+
+/* ---------- การ์ดรายการ (ประวัติ · SOAP · AN Thread): สถานะ → ยา/ปัญหา → รายละเอียด → คำสั่ง ---------- */
+.rec-card { --st: #94a3b8; display: grid; gap: .7rem; padding: .85rem .85rem .55rem 1.1rem; }
+.rec-card[data-st="Accepted"] { --st: #16a34a; }
+.rec-card[data-st="Modified"] { --st: #0284c7; }
+.rec-card[data-st="Rejected"] { --st: #e11d48; }
+.rec-card[data-st="Pending"] { --st: #f59e0b; }
+.rec-card.soap-card { --st: #7c3aed; }
+.rec-card::before { content: ""; position: absolute; left: -1px; top: 1rem; bottom: 1rem; width: 4px; border-radius: 0 4px 4px 0; background: var(--st); transition: top .3s var(--ease-snappy), bottom .3s var(--ease-snappy); }
+@media (hover: hover) { .rec-card:hover::before { top: .5rem; bottom: .5rem; } }
+.log-card.rec-card.is-highlight { box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -20px rgba(15, 23, 42, .22); }
+.timeline-item.is-soap .rec-card { border-left-width: 1px; border-left-color: var(--c-line); }
+.rec-head { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .7rem; }
+.rec-head .an-link { font-family: var(--font-display); letter-spacing: -.01em; }
+.rec-where { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; font-size: .84rem; color: #526173; min-width: 0; }
+.rec-where b { font-weight: 600; color: #334155; }
+.rec-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-left: auto; }
+.badge-dot::before { content: ""; width: .42rem; height: .42rem; border-radius: 99px; background: currentColor; margin-right: .1rem; flex: none; }
+.rec-body { display: grid; gap: .5rem; min-width: 0; }
+.rec-title { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; font-size: 1.08rem; font-weight: 700; line-height: 1.4; color: #0f172a; }
+.rec-title > .ico { color: var(--c-primary); }
+.soap-card .rec-title > .ico { color: #6d28d9; }
+.rec-title > small { font-size: .78rem; font-weight: 500; color: #526173; }
+.rec-title > small::before { content: "· "; }
+.rec-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.rec-chips:empty { display: none; }
+.rec-chips .tag-mini { padding: .18rem .55rem; border-radius: 999px; font-size: .76rem; }
+.rec-line { position: relative; padding-left: 1.65rem; font-size: .9rem; line-height: 1.55; color: #334155; }
+.rec-line > .ico { position: absolute; left: 0; top: .16em; width: 1.12rem; height: 1.12rem; color: #6b7c8d; }
+.rec-line.is-sub { font-size: .82rem; color: #526173; }
+.rec-body .drp-detail-view { border-left: 0; border-radius: .8rem; background: #f4f8f8; color: #1e3a3f; padding: .55rem .7rem; }
+.rec-body .drp-detail-view > .rec-line > .ico { color: var(--c-primary); }
+.rec-resolve { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .5rem .6rem .5rem .75rem; border-radius: .9rem; background: #fffbeb; }
+.rec-resolve-lb { font-size: .82rem; font-weight: 700; color: #78350f; margin-right: .35rem; }
+.soap-card > [data-sact="expand"] { justify-self: start; min-height: 36px; }
+.rec-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .1rem .75rem; padding-top: .45rem; border-top: 1px solid #eef3f4; }
+.rec-by { min-width: 0; font-size: .77rem; line-height: 1.5; color: #526173; }
+.rec-who { font-weight: 600; color: #334155; margin-right: .35rem; }
+/* แถบคำสั่ง: เรียบ ไม่มีกรอบ — ปุ่มครบทุกปุ่มเหมือนเดิม แต่ไม่แย่งสายตากับข้อมูลผู้ป่วย */
+.card-actions { display: flex; flex-wrap: wrap; gap: .1rem; margin-inline-end: -.35rem; }
+.card-actions > .btn { gap: .35rem; padding: .35rem .6rem; border-radius: .7rem; border-color: transparent; background: transparent; box-shadow: none; font-size: .82rem; color: #475569; }
+.card-actions > .btn .ico { color: #64748b; transition: color .15s ease-out, transform .25s var(--ease-spring, ease-out); }
+.card-actions > .btn-danger, .card-actions > .btn-danger .ico { color: #be123c; }
+.card-actions > .btn-soft { background: var(--c-brand-50); color: var(--c-primary-2); }
+.card-actions > .btn-soft .ico { color: inherit; }
+@media (hover: hover) {
+  .card-actions > .btn:hover:not(:disabled) { background: #edf5f5; color: var(--c-primary-2); }
+  .card-actions > .btn:hover .ico { color: var(--c-primary); transform: translateY(-1px); }
+  .card-actions > .btn-danger:hover:not(:disabled) { background: #fff1f2; color: #9f1239; }
+  .card-actions > .btn-danger:hover .ico { color: #9f1239; }
+}
+@media (min-width: 640px) { .rec-card { padding: 1.05rem 1.1rem .65rem 1.4rem; } }
+@media (max-width: 639px) {
+  #thView > .seg-btn > .ico { display: none; } #thView { display: flex; } #thView > .seg-btn { flex: 1 1 auto; padding-inline: .45rem; font-size: .82rem; }
+  .rec-card .rec-badges { margin-left: 0; }
+  .rec-head { justify-content: space-between; }
+  .rec-head > .an-link, .rec-head > .font-bold { flex: none; order: -2; }
+  .rec-badges { order: -1; margin-left: auto !important; }
+  .rec-where { flex: 1 1 100%; }
+  .rec-resolve-lb { flex: 1 1 100%; }
+  .rec-resolve { padding: .5rem .55rem .55rem; }
+  .rec-resolve > .btn, .td-acts > .btn { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: .3rem; gap: .25rem; font-size: .84rem; }
+  .card-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.3rem, 1fr)); gap: .1rem; width: 100%; margin: .1rem 0 0; }
+  .card-actions:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .card-actions > .btn { flex-direction: column; justify-content: center; gap: .18rem; min-height: 3.1rem; padding: .3rem 0; font-size: .72rem; line-height: 1.25; font-weight: 600; text-align: center; white-space: nowrap; }
+  .card-actions > .btn .ico { width: 1.25rem; height: 1.25rem; }
+}
+.td-acts { display: flex; flex-wrap: wrap; gap: .3rem; }
+@media (max-width: 639px) { .td-acts { flex: 1 1 100%; } }
+
+/* ---------- งานวันนี้ ---------- */
+.today-card.has-adr { border-left: 1px solid #fecaca; box-shadow: inset 4px 0 0 #dc2626; }
+.today-item { background: #f6f9f9; padding: .55rem .7rem; border-radius: .85rem; }
+.today-item p > b > .ico { color: #b45309; }
+.today-item .text-xs { margin-top: .15rem; }
+
+/* ---------- มือถือ: หัวหน้าเพจและตัวกรองกระชับ เห็นรายการแรกเร็วขึ้น ---------- */
+@media (max-width: 639px) {
+  #tab-soap .page-head-txt > p { display: none; }
+  #tab-history .page-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  #tab-history .page-head-txt { display: contents; }
+  #tab-history .page-head-txt > h2 { grid-column: 1 / -1; }
+  #tab-history .page-head-txt > p { font-size: .8rem; line-height: 1.45; }
+  #tab-history .filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #tab-history .filter-grid > .month-wrap { grid-column: auto; }
+  #tab-history .filter-grid :is(select.field, .month-wrap .field) { padding-inline: .6rem 1.45rem; font-size: .84rem; background-position-x: right .4rem !important; background-size: .95rem !important; }
+  #tab-history .month-ph { left: .6rem; font-size: .84rem; } #tab-history .month-ph .ico, .month-ph-x { display: none; }
+  #tab-history .filter-grid > .month-wrap .field { padding-right: .4rem; }
+  #hScope, #sScope { display: flex; flex: 1 1 100%; } #hScope > .seg-btn, #sScope > .seg-btn { flex: 1 1 0; padding-inline: .5rem; }
+  #tab-history .card-pad, #tab-soap .card-pad { padding: .8rem; }
+}
+@media (max-width: 359px) { #tab-history .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } #tab-history .filter-grid > .month-wrap { grid-column: 1 / -1; } }
+
+/* ---------- Dashboard ---------- */
+.role-card { position: relative; border-color: #e7eef0; background: linear-gradient(180deg, color-mix(in srgb, var(--role) 5%, #fff), #fff 5rem); transition: transform .25s var(--ease-snappy), box-shadow .25s ease-out, border-color .2s ease-out; }
+@media (hover: hover) { .role-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--role) 35%, #e2e8f0); box-shadow: 0 18px 32px -26px var(--role); } }
+.role-card h4 { display: flex; align-items: center; gap: .55rem; margin-top: .25rem; }
+.role-ico { display: grid; place-items: center; flex: none; width: 2.1rem; height: 2.1rem; border-radius: .7rem; background: color-mix(in srgb, var(--role) 12%, #fff); font-size: 1.02rem; }
+html.dark .role-card { border-color: #24363d; background: linear-gradient(180deg, color-mix(in srgb, var(--role) 14%, #131f22), #131f22 5rem); }
+html.dark .role-ico { background: color-mix(in srgb, var(--role) 32%, #131f22); }
+.role-cell::before { border-radius: .4rem; background: linear-gradient(90deg, #cdebe8, #a9dad5); }
+html.dark .role-cell::before { background: linear-gradient(90deg, #14423f, #1b625c); }
+.hl-card.is-top .hl-rank { font-size: .95rem; color: #713f12; background: linear-gradient(145deg, #fde68a, #f6b93b); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 6px 12px -8px #d97706; }
+.hl-card.is-top:nth-child(2) .hl-rank { color: #334155; background: linear-gradient(145deg, #f1f5f9, #b9c6d3); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 6px 12px -8px #64748b; }
+.hl-card.is-top:nth-child(3) .hl-rank { color: #5b2a12; background: linear-gradient(145deg, #f8d3b6, #dc9a6b); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 6px 12px -8px #9a5b2f; }
+
+/* ---------- ตัวเลือกแบบแถบ: ปุ่มที่เลือกเลื่อนไหลจากตัวเดิมไปตัวใหม่ (CSS anchor positioning — เบราว์เซอร์เก่าใช้ลักษณะเดิม) ---------- */
+@supports (anchor-scope: --seg) and (width: anchor-size(width)) {
+  .seg:not(.grid, .naranjo-seg) { position: relative; anchor-scope: --seg; }
+  .seg:not(.grid, .naranjo-seg) > .seg-btn { position: relative; z-index: 1; }
+  .seg:not(.grid, .naranjo-seg) > .seg-btn:is([aria-pressed="true"], [aria-selected="true"]) { anchor-name: --seg; background: transparent !important; box-shadow: none !important; }
+  .seg:not(.grid, .naranjo-seg):has(> .seg-btn:is([aria-pressed="true"], [aria-selected="true"]))::before {
+    content: ""; position: absolute; z-index: 0; pointer-events: none; position-anchor: --seg;
+    left: anchor(left); top: anchor(top); width: anchor-size(width); height: anchor-size(height);
+    border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .14), 0 0 0 1px rgba(14, 124, 120, .12);
+    transition: left .32s var(--ease-snappy), top .32s var(--ease-snappy), width .32s var(--ease-snappy);
+  }
+  .seg.seg-wrap:not(.grid, .naranjo-seg)::before { border-radius: .85rem !important; }
+  html.dark .seg:not(.grid, .naranjo-seg)::before { background: #26404a !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .07) !important; }
+}
+
+/* ---------- การเคลื่อนไหว: กล่องพับกางนุ่มทุกกล่อง · หน้าต่างย่อยไล่ลำดับ ---------- */
+@supports selector(::details-content) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not(.lite) :is(#appShell, .modal-root) details::details-content { block-size: 0; overflow: clip; transition: block-size .32s var(--ease-out-expo), content-visibility .32s allow-discrete; }
+    html:not(.lite) :is(#appShell, .modal-root) details[open]::details-content { block-size: auto; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.lite) .modal-panel .timeline-item { animation: fadeSlideIn .3s var(--ease-snappy) both; }
+  html:not(.lite) .modal-panel .timeline-item:nth-child(2) { animation-delay: .04s; } html:not(.lite) .modal-panel .timeline-item:nth-child(3) { animation-delay: .08s; } html:not(.lite) .modal-panel .timeline-item:nth-child(n+4) { animation-delay: .12s; }
+  html:not(.lite) .rec-resolve > .btn:active, html:not(.lite) .card-actions > .btn:active { transform: scale(.94); }
+}
+html.lite .role-card, html.lite .rec-card::before, html.lite .seg::before { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .role-card, .rec-card::before, .seg::before, .card-actions > .btn .ico { transition: none !important; } .role-card:hover { transform: none; } }
+
+/* ---------- โหมดมืด ---------- */
+html.dark .hl-card.is-top .hl-rank.hl-rank { color: #3b1d05; background: linear-gradient(145deg, #fde68a, #f6b93b); }
+html.dark .hl-card.is-top:nth-child(2) .hl-rank.hl-rank { color: #1e293b; background: linear-gradient(145deg, #e2e8f0, #a9b7c5); }
+html.dark .hl-card.is-top:nth-child(3) .hl-rank.hl-rank { color: #3f1c0a; background: linear-gradient(145deg, #f3c9a8, #d08c5c); }
+html.dark .rec-title { color: #e8f1f2; } html.dark .rec-title > .ico { color: #6fd0c6; } html.dark .soap-card .rec-title > .ico { color: #b9a2f5; }
+html.dark :is(.rec-where, .rec-by, .rec-line.is-sub, .rec-title > small) { color: #a3b5bd; }
+html.dark :is(.rec-where b, .rec-who, .rec-line) { color: #cfdde1; }
+html.dark .rec-body .drp-detail-view { background: #172629; color: #cfe3e4; }
+html.dark .rec-resolve { background: #2b2414; } html.dark .rec-resolve-lb { color: #f5c27a; }
+html.dark .rec-foot { border-top-color: #22333a; }
+html.dark .card-actions > .btn { background: transparent; color: #b4c4cb; } html.dark .card-actions > .btn .ico { color: #93a7b0; }
+html.dark .card-actions > .btn-danger, html.dark .card-actions > .btn-danger .ico { color: #fda4b4; }
+html.dark .card-actions > .btn-soft { background: #17393a; color: #9be3da; }
+html.dark .today-item { background: #17262a; } html.dark .today-item p > b > .ico, html.dark .had-ico { color: #f5c27a; }
+html.dark .today-card.has-adr { border-color: #20333a; }
+html.dark .empty-ico, html.dark .modal-title .ico { color: #6fd0c6; }
+
+@media print { .rec-card::before { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }

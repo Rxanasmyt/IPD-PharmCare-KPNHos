@@ -26,6 +26,7 @@ import { openAuditHistory, mountDeleted, confirmOverwrite } from "./audit-view.j
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
 import { createLogForm, editSanityWarnings } from "./quick-log.js";
 import { mountSoapThread } from "./soap-notes.js";
+import { ico, emo, icoText } from "./icons.js";
 
 let ctx = {};
 const DISPLAY_STEP = 150;
@@ -43,31 +44,31 @@ export function init(appCtx) {
   ctx.openAnThread = openAnThread;
   const panel = document.getElementById("tab-history");
   panel.innerHTML = `
-    <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
-      <div>
+    <div class="page-head flex flex-wrap items-end justify-between gap-2 mb-3">
+      <div class="page-head-txt">
         <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">ประวัติการบริบาล & ติดตามผลย้อนหลัง</h2>
         <p class="text-sm text-slate-500">บันทึกจากเภสัชกรทุกคนในฝ่าย — ใช้ส่งเวร/ติดตามผลต่อเนื่อง</p>
       </div>
-      <button type="button" id="hExportCsv" class="btn btn-ghost btn-sm" hidden>⬇️ Export CSV</button>
+      <button type="button" id="hExportCsv" class="btn btn-ghost btn-sm" hidden>${ico("download")} Export CSV</button>
     </div>
 
     <div class="card card-pad space-y-3 mb-3">
       <div class="flex flex-wrap items-center gap-2 justify-between">
         <div id="hScope" class="seg"></div>
-        <button type="button" id="hResetFilters" class="btn btn-danger btn-sm" hidden>✕ ล้างตัวกรองทั้งหมด (Reset Filters)</button>
+        <button type="button" id="hResetFilters" class="btn btn-danger btn-sm" hidden>${ico("x")} ล้างตัวกรองทั้งหมด (Reset Filters)</button>
       </div>
       <div class="filter-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
         <div class="input-clear-wrap sm:col-span-2 lg:col-span-1">
           <label for="hSearch" class="sr-only">ค้นหา</label>
-          <input id="hSearch" type="search" class="field" placeholder="🔎 ค้นหา AN / ยา / เภสัชกร" autocomplete="off" enterkeyhint="search" />
-          <button type="button" id="hSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>✕</button>
+          <input id="hSearch" type="search" class="field" placeholder="ค้นหา AN / ยา / เภสัชกร" autocomplete="off" enterkeyhint="search" />
+          <button type="button" id="hSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>${ico("x")}</button>
         </div>
         <label class="sr-only" for="hPharm">เภสัชกร</label>
         <select id="hPharm" class="field"></select>
         <label class="sr-only" for="hWard">หอผู้ป่วย</label>
         <select id="hWard" class="field"></select>
         <label class="sr-only" for="hMonth">เดือน/ปี</label>
-        <div class="month-wrap"><input id="hMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">📅 ทุกเดือน (ล่าสุด)</span></div>
+        <div class="month-wrap"><input id="hMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">${ico("cal")} ทุกเดือน<span class="month-ph-x"> (ล่าสุด)</span></span></div>
       </div>
       <div id="hQuick" class="scroll-row" role="group" aria-label="ตัวกรองด่วน"></div>
     </div>
@@ -79,7 +80,7 @@ export function init(appCtx) {
     <button type="button" id="hSearchAll" class="btn btn-soft btn-sm w-full mb-2" hidden></button>
     <div id="hList" class="grid gap-3"></div>
     <div class="mt-4 flex justify-center">
-      <button type="button" id="hLoadMore" class="btn btn-ghost" hidden>⬇️ โหลดข้อมูลย้อนหลังเพิ่มเติม (Load More)</button>
+      <button type="button" id="hLoadMore" class="btn btn-ghost" hidden>${ico("download")} โหลดข้อมูลย้อนหลังเพิ่มเติม (Load More)</button>
     </div>`;
 
   el = {
@@ -159,8 +160,8 @@ function renderFilterOptions() {
   if (!el.pharm) return;
   const pharms = uniq([...state.masterData.pharmacists, ...state.logs.map((l) => l.pharmacistName)]).sort((a, b) => a.localeCompare(b, "th"));
   const wards = uniq([...state.masterData.wards, ...state.logs.map((l) => l.ward)]);
-  el.pharm.innerHTML = `<option value="">👤 เภสัชกรทุกคน</option>` + pharms.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
-  el.ward.innerHTML = `<option value="">🏥 ทุกหอผู้ป่วย</option>` + wards.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+  el.pharm.innerHTML = `<option value="">เภสัชกรทุกคน</option>` + pharms.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+  el.ward.innerHTML = `<option value="">ทุกหอผู้ป่วย</option>` + wards.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
   el.pharm.value = pharms.includes(filters.pharmacist) ? filters.pharmacist : "";
   el.ward.value = wards.includes(filters.ward) ? filters.ward : "";
   if (el.pharm.value !== filters.pharmacist) filters.pharmacist = "";
@@ -235,7 +236,7 @@ function renderQuickChips(baseList) {
   const counts = { pending: base.filter((l) => l.outcomeStatus === "Pending").length, incomplete: shown.filter((l) => logQualityIssues(l).length).length, follow: new Set(openTasks(sourceLists({ withPending: false })).filter((t) => shown.includes(t.log)).map((t) => t.log.id)).size };
   el.quick.innerHTML = HISTORY_QUICK_FILTERS.map((f) => {
     const active = filters.quick === f.id;
-    return `<button type="button" class="chip chip-filter" data-quick="${f.id}" aria-pressed="${active}">${escapeHtml(f.label)}${f.withCount ? `<span class="count tabular-nums">${counts[f.id] ?? 0}</span>` : ""}</button>`;
+    return `<button type="button" class="chip chip-filter" data-quick="${f.id}" aria-pressed="${active}">${f.icon ? `${emo(f.icon)} ` : ""}${icoText(f.label)}${f.withCount ? `<span class="count tabular-nums">${counts[f.id] ?? 0}</span>` : ""}</button>`;
   }).join("");
 }
 
@@ -263,10 +264,10 @@ function render() {
   // ค้นด้วยชื่อยา/เภสัชกร หรือกรอง: ผลมาจากรายการที่โหลดไว้เท่านั้น → บอกให้ชัด และค้นทั้งหมดได้ในแตะเดียว
   const partial = isFilterActive() && state.logsHasMore && !filters.month && !anQuery() && filters.quick !== "pending";
   el.searchAll.hidden = !partial;
-  if (partial && !el.searchAll.disabled) el.searchAll.textContent = `🔎 ค้นแค่ ${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด — แตะเพื่อค้นย้อนหลังทั้งหมด`;
+  if (partial && !el.searchAll.disabled) el.searchAll.innerHTML = `${ico("search")} <span>ค้นแค่ ${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด — แตะเพื่อค้นย้อนหลังทั้งหมด</span>`;
   if (!filtered.length) {
     el.list.innerHTML = state.logs.length
-      ? emptyState("🔍", "ไม่พบรายการตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วยคำอื่น", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>↺ ล้างตัวกรองทั้งหมด</button>`)
+      ? emptyState("🔍", "ไม่พบรายการตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วยคำอื่น", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>${ico("undo")} ล้างตัวกรองทั้งหมด</button>`)
       : emptyState("📭", "ยังไม่มีบันทึกการบริบาล", "เริ่มบันทึกเคสแรกได้ที่แท็บ “บันทึกการบริบาล”");
   } else {
     el.list.innerHTML = shown.map(cardHtml).join("");
@@ -276,7 +277,7 @@ function render() {
 
 /* ---------- Card ---------- */
 function chipsHtml(l) {
-  const risk = l.riskTags.map((t) => `<span class="tag-mini risk">${escapeHtml(RISK_ICON[t] ?? "")} ${escapeHtml(t)}</span>`).join("");
+  const risk = l.riskTags.map((t) => `<span class="tag-mini risk">${emo(RISK_ICON[t])} ${escapeHtml(t)}</span>`).join("");
   const drp = l.drpCategories.map((t) => `<span class="tag-mini drp">${escapeHtml(DRP_SHORT[t] ?? t)}</span>`).join("");
   const ints = l.interventions.map((t) => `<span class="tag-mini int">${escapeHtml(INT_SHORT[t] ?? t)}</span>`).join("");
   return { risk, drp, ints };
@@ -286,16 +287,16 @@ function drpDetailsHtml(l) {
   const lines = formatDrpDetailLines(l);
   const tech = formatTechCheckLines(l);
   if (!lines.length && !tech.length) return "";
-  return `<div class="drp-detail-view">${lines.map((t) => `<p>📋 ${escapeHtml(t)}</p>`).join("")}${tech.map((t) => `<p>🫁 ${escapeHtml(t)}</p>`).join("")}${l?.drpDetails?.ADR?.assess ? timelineHtml(l.drpDetails.ADR.assess, l.serviceDate) : ""}</div>`;
+  return `<div class="drp-detail-view">${lines.map((t) => `<p class="rec-line">${ico("clip")} ${escapeHtml(t)}</p>`).join("")}${tech.map((t) => `<p class="rec-line">${ico("lungs")} ${escapeHtml(t)}</p>`).join("")}${l?.drpDetails?.ADR?.assess ? timelineHtml(l.drpDetails.ADR.assess, l.serviceDate) : ""}</div>`;
 }
 /** ข้อมูลผู้ป่วย + ผลลัพธ์ทางคลินิก + มูลค่าที่ประหยัดได้ (แสดงเฉพาะที่กรอก) */
 function extraInfoHtml(l) {
   const pt = patientInfoText(l);
   const co = clinicalOutcomeMeta(l.clinicalOutcome);
   const parts = [];
-  if (co || l.clinicalOutcomeNote) parts.push(`<span class="co-tag co-${escapeHtml(l.clinicalOutcome || "none")}">${co ? `${co.icon} ${escapeHtml(co.short)}` : "📈"}${l.clinicalOutcomeNote ? ` — ${escapeHtml(l.clinicalOutcomeNote)}` : ""}</span>`);
-  if (l.costSaving) parts.push(`<span class="co-tag co-cost">💰 ${escapeHtml(fmtBaht(l.costSaving))}${costTypeMeta(l.costType) ? ` <small>(${escapeHtml(costTypeMeta(l.costType).short)})</small>` : ""}</span>`);
-  return `${pt ? `<p class="text-xs text-slate-600 tabular-nums">🧑 ${escapeHtml(pt)}</p>` : ""}${parts.length ? `<div class="flex flex-wrap gap-1.5">${parts.join("")}</div>` : ""}`;
+  if (co || l.clinicalOutcomeNote) parts.push(`<span class="co-tag co-${escapeHtml(l.clinicalOutcome || "none")}">${co ? `${emo(co.icon)} ${escapeHtml(co.short)}` : ico("up")}${l.clinicalOutcomeNote ? ` — ${escapeHtml(l.clinicalOutcomeNote)}` : ""}</span>`);
+  if (l.costSaving) parts.push(`<span class="co-tag co-cost">${ico("coin")} ${escapeHtml(fmtBaht(l.costSaving))}${costTypeMeta(l.costType) ? ` <small>(${escapeHtml(costTypeMeta(l.costType).short)})</small>` : ""}</span>`);
+  return `${pt ? `<p class="rec-line is-sub tabular-nums">${ico("patient")} ${escapeHtml(pt)}</p>` : ""}${parts.length ? `<div class="flex flex-wrap gap-1.5">${parts.join("")}</div>` : ""}`;
 }
 function isHadDrug(name) {
   return !!drugInfo(str(name))?.isHad; // รวมชื่อยาที่มีความแรงต่อท้าย
@@ -303,66 +304,63 @@ function isHadDrug(name) {
 function actionButtons(l, { compact = false } = {}) {
   const edit = canEditLog(l), del = canDeleteLog(l);
   return `
-    <button type="button" class="btn btn-ghost btn-sm" data-act="copy-general" data-id="${escapeHtml(l.id)}" title="คัดลอกรูปแบบบันทึกทั่วไป">📋 ทั่วไป</button>
-    <button type="button" class="btn btn-ghost btn-sm" data-act="copy-handover" data-id="${escapeHtml(l.id)}" title="คัดลอกรูปแบบสรุปส่งต่อ/ปรึกษาทีม">📨 ส่งต่อ</button>
-    ${l.techChecks?.length || l.drpDetails?.ADR ? `<button type="button" class="btn btn-ghost btn-sm" data-act="print-form" data-id="${escapeHtml(l.id)}" title="พิมพ์ใบประเมิน / ใบแจ้งทีม">🖨️ แบบฟอร์ม</button>` : ""}
-    ${compact ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">🧵 AN Thread</button>`}
-    ${isActive() && l.outcomeStatus !== "Pending" ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-act="cout" data-id="${escapeHtml(l.id)}" title="บันทึกผลลัพธ์ทางคลินิก (ผู้ป่วยดีขึ้นจริงไหม)">📈 ผลทางคลินิก</button>` : ""}
-    ${edit ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-act="edit" data-id="${escapeHtml(l.id)}" title="แก้ไขเคส">✏️ แก้ไข</button>` : ""}
-    <button type="button" class="btn btn-ghost btn-sm no-present" data-act="audit" data-id="${escapeHtml(l.id)}" title="ประวัติการแก้ไข">🕘 ประวัติ</button>
-    ${del ? `<button type="button" class="btn btn-danger btn-sm no-present" data-act="delete" data-id="${escapeHtml(l.id)}" title="ลบ" aria-label="ลบรายการ">🗑️</button>` : ""}`;
+    <button type="button" class="btn btn-ghost btn-sm" data-act="copy-general" data-id="${escapeHtml(l.id)}" title="คัดลอกรูปแบบบันทึกทั่วไป">${ico("copy")} ทั่วไป</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-act="copy-handover" data-id="${escapeHtml(l.id)}" title="คัดลอกรูปแบบสรุปส่งต่อ/ปรึกษาทีม">${ico("send")} ส่งต่อ</button>
+    ${l.techChecks?.length || l.drpDetails?.ADR ? `<button type="button" class="btn btn-ghost btn-sm" data-act="print-form" data-id="${escapeHtml(l.id)}" title="พิมพ์ใบประเมิน / ใบแจ้งทีม">${ico("printer")} แบบฟอร์ม</button>` : ""}
+    ${compact ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">${ico("timeline")} AN Thread</button>`}
+    ${isActive() && l.outcomeStatus !== "Pending" ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-act="cout" data-id="${escapeHtml(l.id)}" title="บันทึกผลลัพธ์ทางคลินิก (ผู้ป่วยดีขึ้นจริงไหม)">${ico("up")} ผลทางคลินิก</button>` : ""}
+    ${edit ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-act="edit" data-id="${escapeHtml(l.id)}" title="แก้ไขเคส">${ico("edit")} แก้ไข</button>` : ""}
+    <button type="button" class="btn btn-ghost btn-sm no-present" data-act="audit" data-id="${escapeHtml(l.id)}" title="ประวัติการแก้ไข">${ico("history")} ประวัติ</button>
+    ${del ? `<button type="button" class="btn btn-danger btn-sm no-present" data-act="delete" data-id="${escapeHtml(l.id)}" title="ลบ" aria-label="ลบรายการ">${ico("trash")}</button>` : ""}`;
 }
 function resolveButtons(l) {
   if (!canQuickResolve(l)) return "";
-  return `<div class="flex flex-wrap items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-100 px-2 py-1.5 no-present">
-      <span class="text-xs font-semibold text-amber-900 mr-1">⏳ อัปเดตผล:</span>
-      <button type="button" class="btn btn-sm btn-soft" data-act="resolve" data-status="Accepted" data-id="${escapeHtml(l.id)}">✓ Accepted</button>
-      <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-act="resolve" data-status="Modified" data-id="${escapeHtml(l.id)}">≈ Modified</button>
-      <button type="button" class="btn btn-sm btn-danger" data-act="resolve" data-status="Rejected" data-id="${escapeHtml(l.id)}">✕ Rejected</button>
+  return `<div class="rec-resolve no-present" role="group" aria-label="อัปเดตผล">
+      <span class="rec-resolve-lb">${ico("hourglass")} อัปเดตผล</span>
+      <button type="button" class="btn btn-sm btn-soft" data-act="resolve" data-status="Accepted" data-id="${escapeHtml(l.id)}">${ico("tick")} Accepted</button>
+      <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-act="resolve" data-status="Modified" data-id="${escapeHtml(l.id)}">${ico("approx")} Modified</button>
+      <button type="button" class="btn btn-sm btn-danger" data-act="resolve" data-status="Rejected" data-id="${escapeHtml(l.id)}">${ico("x")} Rejected</button>
     </div>`;
 }
 /** แสดงสิ่งที่ยังขาดเฉพาะตอนเปิดตัวกรอง "ข้อมูลไม่ครบ" — กด ✏️ แก้ไข เพื่อเติมให้ครบ */
 function qualityHtml(l) {
   if (filters.quick !== "incomplete") return "";
   const issues = logQualityIssues(l);
-  return issues.length ? `<p class="quality-note">🧹 ${issues.map(escapeHtml).join(" · ")}</p>` : "";
+  return issues.length ? `<p class="quality-note">${ico("brush")} ${issues.map(escapeHtml).join(" · ")}</p>` : "";
 }
 function cardHtml(l) {
   const om = outcomeMeta(l.outcomeStatus);
   const sm = severityMeta(l.severityLevel);
   const c = chipsHtml(l);
   return `
-  <article class="card log-card p-3 sm:p-4 space-y-2.5 ${l._pending ? "is-pending-sync" : ""} ${isHighlightCase(l) ? "is-highlight" : ""}" data-id="${escapeHtml(l.id)}">
-    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+  <article class="card log-card rec-card ${l._pending ? "is-pending-sync" : ""} ${isHighlightCase(l) ? "is-highlight" : ""}" data-st="${escapeHtml(l.outcomeStatus)}" data-id="${escapeHtml(l.id)}">
+    <div class="rec-head">
       <button type="button" class="an-link text-base tabular-nums" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">AN ${escapeHtml(l.an)}</button>
-      <span class="text-slate-300">•</span>
-      <span class="text-sm font-semibold text-slate-700">${escapeHtml(l.ward || "-")}</span>
-      <span class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}</span>
-      <span class="ml-auto flex flex-wrap gap-1 items-center">
-        ${isHighlightCase(l) ? `<span class="badge badge-pending" title="เคสผลงานเด่น (ระบบคำนวณอัตโนมัติ)">⭐</span>` : ""}
+      <span class="rec-where"><b>${escapeHtml(l.ward || "-")}</b> <span class="tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}</span></span>
+      <span class="rec-badges">
+        ${isHighlightCase(l) ? `<span class="badge badge-pending" title="เคสผลงานเด่น (ระบบคำนวณอัตโนมัติ)">${ico("star")}</span>` : ""}
         <span class="badge ${sm.badge}">${escapeHtml(sm.short)}</span>
-        <span class="badge ${om.badge}">${escapeHtml(om.short)}</span>
+        <span class="badge badge-dot ${om.badge}">${escapeHtml(om.short)}</span>
       </span>
     </div>
-    <div class="space-y-1.5">
-      <p class="font-bold text-slate-900 flex items-center gap-2 flex-wrap">💊 ${escapeHtml(l.drugName || "-")} ${isHadDrug(l.drugName) || l.riskTags.some((t) => t.startsWith("HAD")) ? `<span class="badge badge-had">HAD</span>` : ""}
-        <span class="text-xs font-normal text-slate-500">• ${escapeHtml(sourceMeta(l.detectionSource).short)}</span></p>
-      ${c.risk ? `<div class="flex flex-wrap gap-1">${c.risk}</div>` : ""}
-      <div class="flex flex-wrap gap-1">${c.drp}${c.ints}</div>
+    <div class="rec-body">
+      <p class="rec-title">${ico("pill")} <span>${escapeHtml(l.drugName || "-")}</span> ${isHadDrug(l.drugName) || l.riskTags.some((t) => t.startsWith("HAD")) ? `<span class="badge badge-had">HAD</span>` : ""}
+        <small>${escapeHtml(sourceMeta(l.detectionSource).short)}</small></p>
+      <div class="rec-chips">${c.risk}${c.drp}${c.ints}</div>
       ${drpDetailsHtml(l)}
-      ${l.clinicalValues ? `<p class="text-sm text-slate-700 tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
-      ${l.clinicalNote ? `<p class="text-sm text-slate-600 line-clamp-2 whitespace-pre-line">📝 ${escapeHtml(l.clinicalNote)}</p>` : ""}
+      ${l.clinicalValues ? `<p class="rec-line tabular-nums">${ico("scope")} ${escapeHtml(l.clinicalValues)}</p>` : ""}
+      ${l.clinicalNote ? `<p class="rec-line line-clamp-2 whitespace-pre-line">${ico("msg")} ${escapeHtml(l.clinicalNote)}</p>` : ""}
       ${extraInfoHtml(l)}
     </div>
     ${qualityHtml(l)}
     ${resolveButtons(l)}
-    <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-      <div class="text-xs text-slate-500 mr-auto min-w-0">
-        <span class="font-semibold text-slate-700">👤 ${escapeHtml(l.pharmacistName || "-")}</span>
-        <span class="block sm:inline sm:ml-1 tabular-nums">แก้ไขล่าสุด: ${escapeHtml(l.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(l.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}</span>
-        ${l._pending ? `<span class="badge badge-sync ml-1">⏳ รอซิงค์ขึ้นระบบ</span>` : ""}
+    <div class="rec-foot">
+      <div class="rec-by">
+        <span class="rec-who">${ico("user")} ${escapeHtml(l.pharmacistName || "-")}</span>
+        <span class="rec-when tabular-nums">แก้ไขล่าสุด: ${escapeHtml(l.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(l.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}</span>
+        ${l._pending ? `<span class="badge badge-sync ml-1">${ico("hourglass")} รอซิงค์ขึ้นระบบ</span>` : ""}
       </div>
-      <div class="card-actions flex flex-wrap gap-1.5">${actionButtons(l)}</div>
+      <div class="card-actions" role="group" aria-label="คำสั่งของรายการนี้">${actionButtons(l)}</div>
     </div>
   </article>`;
 }
@@ -481,7 +479,7 @@ function openEdit(log) {
     subtitle: `บันทึกโดย ${log.pharmacistName} • ${formatServiceDate(log.serviceDate)}`,
     size: "wide",
     body: wrap,
-    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="editSave">💾 บันทึกการแก้ไข</button>`,
+    footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="editSave">${ico("save")} บันทึกการแก้ไข</button>`,
     // เผลอแตะพื้นหลัง/กด Esc/ยกเลิก หลังแก้ไขไปแล้ว → ถามก่อนทิ้ง (เดิมปิดทันที การแก้ไขหายหมด)
     // (กำลังบันทึกอยู่ → ปิดได้เลย การบันทึกทำต่อจนเสร็จ)
     beforeClose: () => saving || JSON.stringify(f.read()) === initial || confirmDialog({
@@ -552,15 +550,15 @@ export function openAnThread(anRaw, opts = {}) {
   body.innerHTML = `
     <div id="thAdr" class="mb-3 empty:hidden"></div>
     <div id="thView" class="seg seg-wrap mb-3" role="group" aria-label="มุมมอง AN Thread">
-      <button type="button" class="seg-btn" data-view="overview" aria-pressed="false">🧑 ภาพรวมผู้ป่วย</button>
-      <button type="button" class="seg-btn" data-view="drp" aria-pressed="true">💊 บันทึก DRP <span id="thDrpCount" class="tabular-nums"></span></button>
-      <button type="button" class="seg-btn" data-view="soap" aria-pressed="false">📝 SOAP Note <span id="thSoapCount" class="tabular-nums"></span></button>
+      <button type="button" class="seg-btn" data-view="overview" aria-pressed="false">${ico("patient")} ภาพรวมผู้ป่วย</button>
+      <button type="button" class="seg-btn" data-view="drp" aria-pressed="true">${ico("pill")} บันทึก DRP <span id="thDrpCount" class="tabular-nums"></span></button>
+      <button type="button" class="seg-btn" data-view="soap" aria-pressed="false">${ico("soap")} SOAP Note <span id="thSoapCount" class="tabular-nums"></span></button>
     </div>
     <div id="thDrpView">
       <div class="flex flex-wrap items-center gap-2 mb-3">
         <div id="thSeg" class="seg seg-wrap"></div>
-        <button type="button" class="btn btn-primary btn-sm" id="thCopyAll">📋 คัดลอกทั้งเคส</button>
-        <button type="button" class="btn btn-soft btn-sm no-present" id="thFollow">➕ บันทึกปัญหาเพิ่มของ AN นี้</button>
+        <button type="button" class="btn btn-primary btn-sm" id="thCopyAll">${ico("copy")} คัดลอกทั้งเคส</button>
+        <button type="button" class="btn btn-soft btn-sm no-present" id="thFollow">${ico("plus")} บันทึกปัญหาเพิ่มของ AN นี้</button>
       </div>
       <div id="thSummary" class="text-xs text-slate-500 mb-2 tabular-nums"></div>
       <div id="thList" class="timeline space-y-3">${skeletonCards(2)}</div>
@@ -617,14 +615,14 @@ export function openAnThread(anRaw, opts = {}) {
         ${tile("แพทย์ยอมรับ", resp.length ? `${Math.round((acc / resp.length) * 100)}% (${acc}/${resp.length})` : "–")}
         ${tile("รอติดตาม", pending ? `<span class="text-amber-600">${pending} เคส</span>` : "0")}
         ${tile("SOAP Note", soapLoaded ? `${soapNotes.length} ครั้ง` : "…")}
-        ${cos.length ? tile("ผลลัพธ์ทางคลินิก", cos.map((c) => c.icon).join(" ") + ` <small class="text-slate-500">${escapeHtml(cos[cos.length - 1].short)}</small>`) : ""}
+        ${cos.length ? tile("ผลลัพธ์ทางคลินิก", cos.map((c) => emo(c.icon)).join(" ") + ` <small class="text-slate-500">${escapeHtml(cos[cos.length - 1].short)}</small>`) : ""}
         ${cost ? tile("มูลค่าที่ประหยัดได้", escapeHtml(fmtBaht(cost))) : ""}
       </div>
-      ${risks.length ? `<div class="flex flex-wrap gap-1 mb-3">${risks.map((t) => `<span class="tag-mini risk">${escapeHtml(RISK_ICON[t] ?? "")} ${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+      ${risks.length ? `<div class="flex flex-wrap gap-1 mb-3">${risks.map((t) => `<span class="tag-mini risk">${emo(RISK_ICON[t])} ${escapeHtml(t)}</span>`).join("")}</div>` : ""}
       <div class="timeline space-y-3">${items.map((it) => it.kind === "drp" ? `
         <div class="timeline-item ${it.l.outcomeStatus === "Pending" ? "pending" : it.l.outcomeStatus === "Rejected" ? "rejected" : ""}">
           <div class="card p-3 space-y-1">
-            <div class="flex flex-wrap items-center gap-2 text-sm"><span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(it.l.serviceDate))}</span><span class="badge badge-modified">💊 DRP</span><span class="text-slate-500">${escapeHtml(it.l.ward)} • 👤 ${escapeHtml(it.l.pharmacistName)}</span><span class="ml-auto badge ${outcomeMeta(it.l.outcomeStatus).badge}">${escapeHtml(outcomeMeta(it.l.outcomeStatus).short)}</span></div>
+            <div class="flex flex-wrap items-center gap-2 text-sm"><span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(it.l.serviceDate))}</span><span class="badge badge-modified">${ico("pill")} DRP</span><span class="text-slate-500">${escapeHtml(it.l.ward)} • ${ico("user")} ${escapeHtml(it.l.pharmacistName)}</span><span class="ml-auto badge ${outcomeMeta(it.l.outcomeStatus).badge}">${escapeHtml(outcomeMeta(it.l.outcomeStatus).short)}</span></div>
             <p class="font-semibold">${escapeHtml(it.l.drugName)} <span class="text-sm font-normal text-slate-600">— ${escapeHtml(it.l.drpCategories.map((d) => DRP_SHORT[d] ?? d).join(", ") || (it.l.techChecks?.length ? "ประเมินเทคนิคการใช้ยา" : "-"))}</span></p>
             <p class="text-sm text-slate-600">→ ${escapeHtml(it.l.interventions.map((d) => INT_SHORT[d] ?? d).join(", ") || "-")}</p>
             ${extraInfoHtml(it.l)}
@@ -632,13 +630,13 @@ export function openAnThread(anRaw, opts = {}) {
         </div>` : `
         <div class="timeline-item is-soap">
           <div class="card p-3 space-y-1">
-            <div class="flex flex-wrap items-center gap-2 text-sm"><span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(it.n.serviceDate))}</span><span class="badge badge-accepted">📝 SOAP</span><span class="text-slate-500">${escapeHtml(it.n.ward)} • 👤 ${escapeHtml(it.n.pharmacistName)}</span>${it.n.followUpDate ? `<span class="ml-auto text-xs text-slate-500">นัดติดตาม ${escapeHtml(formatServiceDate(it.n.followUpDate))}</span>` : ""}</div>
+            <div class="flex flex-wrap items-center gap-2 text-sm"><span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(it.n.serviceDate))}</span><span class="badge badge-accepted">${ico("soap")} SOAP</span><span class="text-slate-500">${escapeHtml(it.n.ward)} • ${ico("user")} ${escapeHtml(it.n.pharmacistName)}</span>${it.n.followUpDate ? `<span class="ml-auto text-xs text-slate-500">นัดติดตาม ${escapeHtml(formatServiceDate(it.n.followUpDate))}</span>` : ""}</div>
             ${it.n.problem ? `<p class="font-semibold">${escapeHtml(it.n.problem)}</p>` : ""}
             ${it.n.assessment ? `<p class="text-sm text-slate-600 line-clamp-2"><b>A:</b> ${escapeHtml(it.n.assessment)}</p>` : ""}
             ${it.n.plan ? `<p class="text-sm text-slate-600 line-clamp-2"><b>P:</b> ${escapeHtml(it.n.plan)}</p>` : ""}
           </div>
         </div>`).join("")}</div>
-      <p class="text-xs text-slate-500 mt-2">ดูรายละเอียด/แก้ไขแต่ละรายการได้ที่แท็บ “💊 บันทึก DRP” และ “📝 SOAP Note”</p>`;
+      <p class="text-xs text-slate-500 mt-2">ดูรายละเอียด/แก้ไขแต่ละรายการได้ที่แท็บ “บันทึก DRP” และ “SOAP Note”</p>`;
   };
   body.querySelector("#thView").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
   unsubscribeHolder.soap = mountSoapThread(body.querySelector("#thSoapView"), an, {
@@ -692,24 +690,24 @@ export function openAnThread(anRaw, opts = {}) {
       const c = chipsHtml(l);
       return `
       <div class="timeline-item ${l.outcomeStatus === "Pending" ? "pending" : l.outcomeStatus === "Rejected" ? "rejected" : ""}">
-        <div class="card p-3 space-y-2 ${l._pending ? "is-pending-sync" : ""}">
-          <div class="flex flex-wrap items-center gap-2 text-sm">
+        <div class="card rec-card ${l._pending ? "is-pending-sync" : ""}" data-st="${escapeHtml(l.outcomeStatus)}">
+          <div class="rec-head">
             <span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}</span>
-            <span class="text-slate-500">${escapeHtml(l.ward)}</span>
-            <span class="text-slate-500">• 👤 ${escapeHtml(l.pharmacistName)}</span>
-            <span class="ml-auto flex gap-1">${isHighlightCase(l) ? `<span class="badge badge-pending">⭐</span>` : ""}<span class="badge ${severityMeta(l.severityLevel).badge}">${escapeHtml(severityMeta(l.severityLevel).short)}</span><span class="badge ${om.badge}">${escapeHtml(om.short)}</span></span>
+            <span class="rec-where"><b>${escapeHtml(l.ward)}</b></span>
+            <span class="rec-badges">${isHighlightCase(l) ? `<span class="badge badge-pending">${ico("star")}</span>` : ""}<span class="badge ${severityMeta(l.severityLevel).badge}">${escapeHtml(severityMeta(l.severityLevel).short)}</span><span class="badge ${om.badge}">${escapeHtml(om.short)}</span></span>
           </div>
-          <p class="font-semibold">💊 ${escapeHtml(l.drugName)}</p>
-          ${c.risk ? `<div class="flex flex-wrap gap-1">${c.risk}</div>` : ""}
-          <div class="flex flex-wrap gap-1">${c.drp}${c.ints}</div>
+          <div class="rec-body">
+          <p class="rec-title">${ico("pill")} <span>${escapeHtml(l.drugName)}</span></p>
+          <div class="rec-chips">${c.risk}${c.drp}${c.ints}</div>
           ${drpDetailsHtml(l)}
-          ${l.clinicalValues ? `<p class="text-sm tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
-          ${l.clinicalNote ? `<p class="text-sm text-slate-600 whitespace-pre-line">📝 ${escapeHtml(l.clinicalNote)}</p>` : ""}
+          ${l.clinicalValues ? `<p class="rec-line tabular-nums">${ico("scope")} ${escapeHtml(l.clinicalValues)}</p>` : ""}
+          ${l.clinicalNote ? `<p class="rec-line whitespace-pre-line">${ico("msg")} ${escapeHtml(l.clinicalNote)}</p>` : ""}
           ${extraInfoHtml(l)}
+          </div>
           ${resolveButtons(l)}
-          <div class="flex flex-wrap items-center gap-1.5 pt-1">
-            <span class="text-xs text-slate-400 mr-auto tabular-nums">แก้ไขล่าสุด ${escapeHtml(l.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(l.updatedAt))}${l._pending ? ` <span class="badge badge-sync">⏳ รอซิงค์ขึ้นระบบ</span>` : ""}</span>
-            ${actionButtons(l, { compact: true })}
+          <div class="rec-foot">
+            <div class="rec-by"><span class="rec-who">${ico("user")} ${escapeHtml(l.pharmacistName)}</span> <span class="rec-when tabular-nums">แก้ไขล่าสุด ${escapeHtml(l.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(l.updatedAt))}${l._pending ? ` <span class="badge badge-sync">${ico("hourglass")} รอซิงค์ขึ้นระบบ</span>` : ""}</span></div>
+            <div class="card-actions" role="group" aria-label="คำสั่งของรายการนี้">${actionButtons(l, { compact: true })}</div>
           </div>
         </div>
       </div>`;

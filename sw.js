@@ -26,6 +26,7 @@ const APP_SHELL = [
   "./js/utils.js",
   "./js/state.js",
   "./js/icons.js",
+  "./js/icon-sprite.js",
   "./js/ui.js",
   "./js/data-service.js",
   "./js/auth-rbac.js",

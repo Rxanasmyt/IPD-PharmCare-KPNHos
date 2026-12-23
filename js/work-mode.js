@@ -82,8 +82,8 @@ export function createWorkMode(form, bar, { onSet = () => {} } = {}) {
     const f = form.el, bad = !f.date.value || !f.pharm.value.trim();
     if (bad) ctx.classList.add("wk-open");
     const open = ctx.classList.contains("wk-open"), src = f.source.querySelector('[aria-pressed="true"],[aria-checked="true"],.is-active')?.textContent.replace(/\s+/g, " ").trim() ?? "";
-    const d = f.date.value.split("-"), t = open ? "พับ วันที่ · เภสัชกร · ที่มา ▴" : `📅 ${Number(d[2])}/${Number(d[1])}/${Number(d[0]) + 543} · ${f.pharm.value.trim()} · ${src} — แก้ไข ▾`;
-    if (more.textContent !== t) more.textContent = t;
+    const d = f.date.value.split("-"), t = open ? "พับ วันที่ · เภสัชกร · ที่มา ▴" : `${Number(d[2])}/${Number(d[1])}/${Number(d[0]) + 543} · ${f.pharm.value.trim()} · ${src} — แก้ไข ▾`;
+    if (more.dataset.t !== t) { more.dataset.t = t; more.innerHTML = open ? escapeHtml(t) : `${ico("cal")} <span>${escapeHtml(t)}</span>`; }
     more.hidden = bad;
     more.setAttribute("aria-expanded", String(open));
   }

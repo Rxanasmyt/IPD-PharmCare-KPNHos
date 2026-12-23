@@ -8,6 +8,7 @@
 import { escapeHtml } from "./utils.js";
 import { THAI_TO_GENERIC, drugWordsOf } from "./smart-entry.js";
 import { typoDistance } from "./soap-check.js";
+import { ico } from "./icons.js";
 
 /* ---------- คำที่พูดเป็นตัวอักษร ---------- */
 const SPOKEN = [
@@ -194,8 +195,8 @@ export function attachVoice({ mic, panel, target, label = () => "", drugs = () =
       ${on ? `<div class="vo-live"><span class="vo-dot" aria-hidden="true"></span><span class="vo-txt"><b>กำลังฟัง ลงช่อง ${escapeHtml(label(target()))}</b> ${live ? escapeHtml(live) : '<span class="vo-hint">พูดได้เลย แตะช่องอื่นเพื่อย้ายช่อง · อย่าพูดชื่อหรือ AN ผู้ป่วย เพราะเบราว์เซอร์อาจส่งเสียงออกไปแปลงนอก รพ.</span>'}</span><button type="button" class="snippet-chip" data-vo="stop">■ หยุด</button></div>` : ""}
       ${note ? `<p class="vo-note">${escapeHtml(note)}</p>` : ""}
       ${seg ? `
-        ${doubts.map((d, i) => `<div class="vo-row is-doubt"><span class="vo-txt">❓ ได้ยิน “<b>${escapeHtml(d.said)}</b>” ${d.kind === "drug" ? (d.options.length ? "หมายถึงยานี้หรือไม่" : "") : d.options.length ? "ตัวเลขไม่แน่ใจ" : "ตีความได้หลายจำนวน พิมพ์ตัวเลขเอง"}</span><span class="vo-act">${d.options.map((o) => `<button type="button" class="snippet-chip is-fix" data-vo-pick="${i}" data-v="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join("")}<button type="button" class="snippet-chip" data-vo-keep="${i}">คงเดิม</button></span></div>`).join("")}
-        ${nums.length || drug.length ? `<p class="vo-row"><span class="vo-txt">🔎 ทวนอีกครั้ง: ${[...drug, ...nums].map((x) => `<b class="vo-num">${escapeHtml(x)}</b>`).join(" ")}</span></p>` : ""}
+        ${doubts.map((d, i) => `<div class="vo-row is-doubt"><span class="vo-txt">${ico("help")} ได้ยิน “<b>${escapeHtml(d.said)}</b>” ${d.kind === "drug" ? (d.options.length ? "หมายถึงยานี้หรือไม่" : "") : d.options.length ? "ตัวเลขไม่แน่ใจ" : "ตีความได้หลายจำนวน พิมพ์ตัวเลขเอง"}</span><span class="vo-act">${d.options.map((o) => `<button type="button" class="snippet-chip is-fix" data-vo-pick="${i}" data-v="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join("")}<button type="button" class="snippet-chip" data-vo-keep="${i}">คงเดิม</button></span></div>`).join("")}
+        ${nums.length || drug.length ? `<p class="vo-row"><span class="vo-txt">${ico("search")} ทวนอีกครั้ง: ${[...drug, ...nums].map((x) => `<b class="vo-num">${escapeHtml(x)}</b>`).join(" ")}</span></p>` : ""}
         <div class="vo-row"><button type="button" class="snippet-chip" data-vo="undo">↩ ลบที่เพิ่งพูด</button>${on ? "" : '<button type="button" class="snippet-chip" data-vo="close">✓ ตรวจแล้ว</button>'}</div>` : ""}`;
   };
   const show = () => { mic.classList.toggle("is-rec", on); mic.setAttribute("aria-pressed", String(on)); draw(); };
@@ -242,11 +243,11 @@ export function attachVoice({ mic, panel, target, label = () => "", drugs = () =
       if (bad) { stop(); toast(bad, "warn"); return; }
       if (!on || !mine) { show(); return; }
       if (!el.isConnected || !el.getClientRects().length || document.visibilityState === "hidden") { stop(); return; }
-      if (quiet >= QUIET_LIMIT) { stop("ไม่ได้ยินเสียงพูด หยุดฟังแล้ว — แตะ 🎤 เพื่อพูดต่อ"); return; }
+      if (quiet >= QUIET_LIMIT) { stop("ไม่ได้ยินเสียงพูด หยุดฟังแล้ว — แตะปุ่มไมค์เพื่อพูดต่อ"); return; }
       setTimeout(() => { if (on && !rec) listen(); }, 120);
     };
     rec = r; cur = el;
-    try { r.start(); } catch { stop("เริ่มไมโครโฟนไม่ได้ — ลองแตะ 🎤 อีกครั้ง"); return; }
+    try { r.start(); } catch { stop("เริ่มไมโครโฟนไม่ได้ — ลองแตะปุ่มไมค์อีกครั้ง"); return; }
     show();
   }
   mic.addEventListener("pointerdown", (e) => e.preventDefault()); // ไม่ให้ช่องที่พิมพ์อยู่เสียโฟกัส

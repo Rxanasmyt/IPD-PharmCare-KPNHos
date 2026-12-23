@@ -10,7 +10,7 @@
  *    ปุ่ม "ใช้ข้อมูลเดิม" จากรายการล่าสุดของ AN
  * ===================================================================== */
 
-import { ico } from "./icons.js";
+import { ico, emo, icoText } from "./icons.js";
 import {
   DETECTION_SOURCES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, SEVERITY_LEVELS,
   SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, NOTE_SNIPPETS, RISK, INT,
@@ -30,7 +30,6 @@ import {
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, createSoapNote, deleteLog, deleteSoapNote, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
-import { TASK_ICON } from "./roles.js";
 import { SOAP_BOXES, draftItems, hasText, mergeDraft, maskDraft, outcomeLine } from "./soap-draft.js";
 import { workBarHtml, createWorkMode } from "./work-mode.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
@@ -198,7 +197,7 @@ export function suggestDrugName(name) {
 /** กล่อง "📖 แนวทางการประเมิน" แบบพับได้ (ข้อความช่วยจำ ไม่บันทึกลงฐานข้อมูล) */
 function guideHtml(title, { def = "", sections = [] } = {}, cls = "") {
   return `<details class="guide-box ${cls}">
-    <summary><span aria-hidden="true">📖</span> ${escapeHtml(title)}</summary>
+    <summary><span aria-hidden="true">${ico("book")}</span> ${escapeHtml(title)}</summary>
     <div class="guide-body">
       ${def ? `<p class="guide-def">${escapeHtml(def)}</p>` : ""}
       ${sections.filter((x) => x.items?.length).map((x) => `${x.head ? `<p class="guide-head">${escapeHtml(x.head)}</p>` : ""}<${x.ordered ? "ol" : "ul"} class="guide-list">${x.items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</${x.ordered ? "ol" : "ul"}>`).join("")}
@@ -252,7 +251,7 @@ export function createLogForm(root, opts = {}) {
             <label class="field-label" for="${p}-an">AN<span class="req">*</span></label>
             <div class="input-clear-wrap">
               <input id="${p}-an" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" inputmode="text" enterkeyhint="next" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 690004948 หรือย่อ 69/4948" maxlength="30" required />
-              <button type="button" id="${p}-an-clear" class="input-clear" aria-label="ล้าง AN" hidden>✕</button>
+              <button type="button" id="${p}-an-clear" class="input-clear" aria-label="ล้าง AN" hidden>${ico("x")}</button>
             </div>
           </div>
         </div>
@@ -284,10 +283,10 @@ export function createLogForm(root, opts = {}) {
         </div>
         <div id="${p}-presets" class="flex flex-wrap gap-2"></div>
         <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
-          <span class="text-xs font-semibold text-slate-500">⭐ Preset ของฉัน:</span>
+          <span class="text-xs font-semibold text-slate-500">${ico("star")} Preset ของฉัน:</span>
           <div id="${p}-mypresets" class="contents"></div>
           <button type="button" id="${p}-mypreset-save" class="snippet-chip">＋ บันทึกการเลือกตอนนี้เป็น Preset</button>
-          <button type="button" id="${p}-mypreset-manage" class="snippet-chip" hidden>⚙️ จัดการ</button>
+          <button type="button" id="${p}-mypreset-manage" class="snippet-chip" hidden>${ico("sliders")} จัดการ</button>
         </div>
       </section>` : ""}
 
@@ -296,10 +295,10 @@ export function createLogForm(root, opts = {}) {
         <h3 id="${p}-drug-title" class="section-title"><span class="sec-ico" aria-hidden="true">${ico("pill")}</span>ยา & ความเสี่ยง<span class="sec-no" aria-hidden="true">ขั้น 2</span></h3>
         <p class="sec-sum" data-sum="drug" aria-live="polite" hidden></p>
         <div>
-          <label class="field-label flex items-center gap-2" for="${p}-drug"><span>ชื่อยา<span class="req">*</span></span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
+          <label class="field-label flex items-center gap-2" for="${p}-drug"><span>ชื่อยา<span class="req">*</span></span><span id="${p}-had" class="badge badge-had" hidden>${ico("alert")} HAD</span></label>
           <div class="input-clear-wrap">
             <input id="${p}-drug" type="text" class="field" list="${p}-drug-list" autocomplete="off" enterkeyhint="next" placeholder="พิมพ์ชื่อยา เช่น amlo, warf (มีบัญชียา รพ.)" maxlength="120" required />
-            <button type="button" id="${p}-drug-clear" class="input-clear" aria-label="ล้างชื่อยา" hidden>✕</button>
+            <button type="button" id="${p}-drug-clear" class="input-clear" aria-label="ล้างชื่อยา" hidden>${ico("x")}</button>
           </div>
           <p id="${p}-drug-info" class="drug-info" hidden></p>
           <p id="${p}-drug-dym" class="drug-dym" aria-live="polite" hidden></p>
@@ -353,7 +352,7 @@ export function createLogForm(root, opts = {}) {
       <section id="${p}-val-sec" class="card card-pad space-y-3 val-sec" data-step="3" aria-labelledby="${p}-val-title">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 id="${p}-val-title" class="section-title"><span class="sec-ico" aria-hidden="true">${ico("pulse")}</span>ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
-          <button type="button" id="${p}-val-add" class="btn btn-soft btn-sm val-add" aria-controls="${p}-val-body" aria-expanded="false" hidden>➕ เติมค่าแล็บ / รายละเอียด<span class="val-need"></span></button>
+          <button type="button" id="${p}-val-add" class="btn btn-soft btn-sm val-add" aria-controls="${p}-val-body" aria-expanded="false" hidden>${ico("plus")} เติมค่าแล็บ / รายละเอียด<span class="val-need"></span></button>
         </div>
         <div id="${p}-val-body" class="val-body space-y-3">
         <div class="pt-grid grid grid-cols-3 gap-2" role="group" aria-label="ข้อมูลผู้ป่วย">
@@ -402,11 +401,11 @@ export function createLogForm(root, opts = {}) {
           <div id="${p}-sev" class="seg seg-wrap seg-sev w-full grid grid-cols-1 sm:grid-cols-3"></div>
         </div>
         <details id="${p}-co" class="co-box">
-          <summary><span class="font-bold">📈 ผลลัพธ์ทางคลินิก & มูลค่าที่ประหยัดได้</span> <span class="font-normal text-slate-400">(ไม่บังคับ — กลับมากรอกภายหลังได้)</span><span id="${p}-co-sum" class="co-sum"></span></summary>
+          <summary><span class="font-bold">${ico("up")} ผลลัพธ์ทางคลินิก & มูลค่าที่ประหยัดได้</span> <span class="font-normal text-slate-400">(ไม่บังคับ — กลับมากรอกภายหลังได้)</span><span id="${p}-co-sum" class="co-sum"></span></summary>
           <div class="space-y-3 pt-3">
             <div>
               <span class="field-label">ผู้ป่วยดีขึ้นจริงไหม <span class="font-normal text-slate-400">(แตะซ้ำเพื่อยกเลิก)</span></span>
-              <div id="${p}-cout" class="seg seg-wrap w-full grid grid-cols-2 sm:grid-cols-4" role="group" aria-label="ผลลัพธ์ทางคลินิก">${CLINICAL_OUTCOMES.map((o) => `<button type="button" class="seg-btn" data-cout="${o.value}" aria-pressed="false">${o.icon} ${escapeHtml(o.short)}</button>`).join("")}</div>
+              <div id="${p}-cout" class="seg seg-wrap w-full grid grid-cols-2 sm:grid-cols-4" role="group" aria-label="ผลลัพธ์ทางคลินิก">${CLINICAL_OUTCOMES.map((o) => `<button type="button" class="seg-btn" data-cout="${o.value}" aria-pressed="false">${emo(o.icon)} ${escapeHtml(o.short)}</button>`).join("")}</div>
             </div>
             <div>
               <label class="field-label" for="${p}-conote">หลักฐาน / ค่าที่ติดตาม</label>
@@ -490,13 +489,13 @@ export function createLogForm(root, opts = {}) {
     el.trend.hidden = !rows.length;
     const arrow = { up: "↑", down: "↓", same: "→", "": "" };
     const d = (ymd) => formatServiceDate(ymd).replace(/\s*\d{2,4}$/, "");
-    el.trend.innerHTML = rows.length ? `<p class="lab-trend-title">📈 ค่าแล็บเดิมของ AN นี้</p>
+    el.trend.innerHTML = rows.length ? `<p class="lab-trend-title">${ico("up")} ค่าแล็บเดิมของ AN นี้</p>
       <ul class="lab-trend-list">${rows.map((r) => `<li class="${r.flag ? "is-flag" : ""}"><b>${escapeHtml(r.name)}</b>
         ${r.points.map((x) => `<span class="lt-pt"><span class="tabular-nums">${x.v}</span><small>${escapeHtml(d(x.date))}</small></span>`).join('<span class="lt-sep" aria-hidden="true">›</span>')}
         ${r.now !== null ? `<span class="lt-sep" aria-hidden="true">›</span><span class="lt-pt is-now"><b class="tabular-nums">${r.now}</b><small>ตอนนี้</small></span>` : ""}
         ${r.dir ? `<span class="lt-dir is-${r.dir}" aria-label="${r.dir === "up" ? "เพิ่มขึ้น" : r.dir === "down" ? "ลดลง" : "คงที่"}">${arrow[r.dir]}</span>` : ""}
         ${r.unit ? `<small class="text-slate-500">${escapeHtml(r.unit)}</small>` : ""}
-        ${r.flag ? `<span class="lt-flag">⚠️ ${escapeHtml(r.flag)}</span>` : ""}</li>`).join("")}</ul>` : "";
+        ${r.flag ? `<span class="lt-flag">${ico("alert")} ${escapeHtml(r.flag)}</span>` : ""}</li>`).join("")}</ul>` : "";
   }
   /* ---------- แป้นค่าแล็บ: ชิปค่าที่ควรดูของยานี้ → พิมพ์เลข → Enter ไปค่าถัดไป ---------- */
   let labKey = "", labMore = false, labsKey = "";
@@ -518,7 +517,7 @@ export function createLogForm(root, opts = {}) {
     el.valuesSnips.innerHTML = `${rec.length ? `<p class="lab-why">ค่าที่ควรดูของ <b>${escapeHtml(drug || "ยานี้")}</b> — แตะแล้วพิมพ์ตัวเลข</p>` : ""}
       ${keys.map(chip).join("")}
       <button type="button" class="snippet-chip lab-more" data-lab-more aria-expanded="${labMore}">${labMore ? "ย่อ ▴" : "ค่าอื่น ▾"}</button>
-      <button type="button" class="snippet-chip snippet-calc" data-crcl>🧮 คำนวณ CrCl</button>`;
+      <button type="button" class="snippet-chip snippet-calc" data-crcl>${ico("calc")} คำนวณ CrCl</button>`;
   }
   const labParse = () => {
     const t = el.labIn.value.trim(), n = /^\d{1,3}(?:,\d{3})+$/.test(t) ? t.replace(/,/g, "") : t.replace(",", ".");
@@ -552,7 +551,7 @@ export function createLogForm(root, opts = {}) {
   }
   el.labIn.addEventListener("input", () => {
     const n = labParse(), bad = n !== null ? labIssue(labKey, labKey === "plt" && Number(n) >= 2000 ? Number(n) / 1000 : Number(n)) : "";
-    el.labEntry.querySelector(".lab-entry-msg").textContent = bad ? `⚠️ ${labDef(labKey).label} ${n} ${bad}` : "";
+    el.labEntry.querySelector(".lab-entry-msg").innerHTML = bad ? `${ico("alert")} ${escapeHtml(`${labDef(labKey).label} ${n} ${bad}`)}` : "";
     el.labIn.toggleAttribute("aria-invalid", !!bad);
   });
   el.labIn.addEventListener("change", commitLab);
@@ -592,13 +591,13 @@ export function createLogForm(root, opts = {}) {
     const btn = (s, t) => `<button type="button" class="calc-sex" data-calc-sex="${s}" aria-pressed="${src === "calc" && calcSex === s}">${t} <b class="tabular-nums">${pair[s]}</b>${pair.use ? `<small>${pair.use[s].kind} ${Math.round(pair.use[s].kg)} kg</small>` : ""}</button>`;
     const sexes = pair ? `<span class="calc-row">${btn("m", "ชาย")}${btn("f", "หญิง")}<small>mL/min</small></span>` : "";
     const out = [];
-    if (stale) out.push(`<p class="calc-line is-warn">⚠️ CrCl <b>${cur}</b> ${src === "history" ? "มาจากบันทึกเดิม" : "ที่กรอก"} ไม่ตรงกับ SCr ${scr} — แตะเพศเพื่อใช้ค่าที่คำนวณใหม่</p>${sexes}`);
-    else if (pair && (cur === null || src === "calc")) out.push(`<p class="calc-line">🧮 CrCl จาก SCr ${scr} (Cockcroft–Gault)${src === "calc" ? "" : " — แตะเพศเพื่อใส่ค่า"}</p>${sexes}`);
-    else if (lack.length) out.push(`<p class="calc-line">🧮 เติม${lack.join("และ")} แล้วระบบจะคำนวณ CrCl ให้</p>`);
-    if (gfr !== null) out.push(`<p class="calc-line">🧮 eGFR เด็ก <b>${gfr}</b> mL/min/1.73 m² (Bedside Schwartz)${gfrIn === gfr ? " ✓" : ` <button type="button" class="calc-add" data-calc-gfr="${gfr}">＋ ใส่ค่า</button>`}</p>`);
-    else if (child && age >= 1 && scr !== null) out.push('<p class="calc-line">🧮 เติมส่วนสูง แล้วระบบจะคำนวณ eGFR เด็ก (Bedside Schwartz) ให้</p>');
-    if (out.length && (pair || gfr !== null) && scrUnstable) out.push('<p class="calc-line is-warn">⚠️ SCr กำลังเปลี่ยน (อาจเป็น AKI) — ค่าจากสูตรอาจสูงกว่าจริง</p>');
-    adj.forEach((a) => out.push(`<p class="calc-line">🧮 ${a.text ? `<b>${escapeHtml(a.text)}</b> <button type="button" class="calc-add" data-calc-add="${escapeHtml(a.text)}">＋ ใส่ค่า</button>` : ""}<small>${escapeHtml(a.note)}</small></p>`));
+    if (stale) out.push(`<p class="calc-line is-warn">${ico("alert")} CrCl <b>${cur}</b> ${src === "history" ? "มาจากบันทึกเดิม" : "ที่กรอก"} ไม่ตรงกับ SCr ${scr} — แตะเพศเพื่อใช้ค่าที่คำนวณใหม่</p>${sexes}`);
+    else if (pair && (cur === null || src === "calc")) out.push(`<p class="calc-line">${ico("calc")} CrCl จาก SCr ${scr} (Cockcroft–Gault)${src === "calc" ? "" : " — แตะเพศเพื่อใส่ค่า"}</p>${sexes}`);
+    else if (lack.length) out.push(`<p class="calc-line">${ico("calc")} เติม${lack.join("และ")} แล้วระบบจะคำนวณ CrCl ให้</p>`);
+    if (gfr !== null) out.push(`<p class="calc-line">${ico("calc")} eGFR เด็ก <b>${gfr}</b> mL/min/1.73 m² (Bedside Schwartz)${gfrIn === gfr ? " ✓" : ` <button type="button" class="calc-add" data-calc-gfr="${gfr}">＋ ใส่ค่า</button>`}</p>`);
+    else if (child && age >= 1 && scr !== null) out.push(`<p class="calc-line">${ico("calc")} เติมส่วนสูง แล้วระบบจะคำนวณ eGFR เด็ก (Bedside Schwartz) ให้</p>`);
+    if (out.length && (pair || gfr !== null) && scrUnstable) out.push(`<p class="calc-line is-warn">${ico("alert")} SCr กำลังเปลี่ยน (อาจเป็น AKI) — ค่าจากสูตรอาจสูงกว่าจริง</p>`);
+    adj.forEach((a) => out.push(`<p class="calc-line">${ico("calc")} ${a.text ? `<b>${escapeHtml(a.text)}</b> <button type="button" class="calc-add" data-calc-add="${escapeHtml(a.text)}">＋ ใส่ค่า</button>` : ""}<small>${escapeHtml(a.note)}</small></p>`));
     const askHt = (child && age >= 1 && scr !== null) || (!!pair && (stale || cur === null || src === "calc"));
     el.calc.hidden = !out.length;
     el.calc.querySelector(".calc-out").innerHTML = out.join("");
@@ -643,13 +642,13 @@ export function createLogForm(root, opts = {}) {
     renalKey = key;
     el.renal.hidden = !rows.length;
     if (rows.length && child) { // ตารางเป็นขนาดผู้ใหญ่ — ไม่แสดงตัวเลขให้เด็ก
-      el.renal.innerHTML = `<p class="renal-title">🫘 ยาที่ต้องปรับตามการทำงานของไต <span class="tabular-nums">(${escapeHtml(String(crcl))} mL/min)</span></p>
-      <p>${rows.map((r) => `<b>${escapeHtml(r.name)}</b>`).join(" · ")}</p><p class="renal-warn">👶 ผู้ป่วยเด็ก: ตารางในแอปเป็นขนาดผู้ใหญ่จึงไม่แสดง — คำนวณ mg/kg จากแหล่งอ้างอิงยาเด็ก</p>`;
+      el.renal.innerHTML = `<p class="renal-title">${ico("kidney")} ยาที่ต้องปรับตามการทำงานของไต <span class="tabular-nums">(${escapeHtml(String(crcl))} mL/min)</span></p>
+      <p>${rows.map((r) => `<b>${escapeHtml(r.name)}</b>`).join(" · ")}</p><p class="renal-warn">${ico("baby")} ผู้ป่วยเด็ก: ตารางในแอปเป็นขนาดผู้ใหญ่จึงไม่แสดง — คำนวณ mg/kg จากแหล่งอ้างอิงยาเด็ก</p>`;
       return;
     }
-    el.renal.innerHTML = rows.length ? `<p class="renal-title">🫘 ขนาดยาตามการทำงานของไต <span class="tabular-nums">(CrCl ${escapeHtml(String(crcl))} mL/min)</span></p>
-      <ul class="renal-list">${rows.map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.basis !== "CrCl" ? ` <small>(ตาม ${escapeHtml(r.basis)})</small>` : ""}: ${escapeHtml(r.text)}${perKgHint(r.text, wt) ? `<br><span class="renal-kg">🧮 นน. ${escapeHtml(String(wt))} kg: ${escapeHtml(perKgHint(r.text, wt))}</span>` : ""}<br><small class="text-slate-500">ขนาดปกติ ${escapeHtml(r.usual)}${r.note ? ` · ${escapeHtml(r.note)}` : ""}</small></li>`).join("")}</ul>
-      <p class="renal-warn">⚠️ ${escapeHtml(RENAL_DOSE_DISCLAIMER)}</p>` : "";
+    el.renal.innerHTML = rows.length ? `<p class="renal-title">${ico("kidney")} ขนาดยาตามการทำงานของไต <span class="tabular-nums">(CrCl ${escapeHtml(String(crcl))} mL/min)</span></p>
+      <ul class="renal-list">${rows.map((r) => `<li><b>${escapeHtml(r.name)}</b>${r.basis !== "CrCl" ? ` <small>(ตาม ${escapeHtml(r.basis)})</small>` : ""}: ${escapeHtml(r.text)}${perKgHint(r.text, wt) ? `<br><span class="renal-kg">${ico("calc")} นน. ${escapeHtml(String(wt))} kg: ${escapeHtml(perKgHint(r.text, wt))}</span>` : ""}<br><small class="text-slate-500">ขนาดปกติ ${escapeHtml(r.usual)}${r.note ? ` · ${escapeHtml(r.note)}` : ""}</small></li>`).join("")}</ul>
+      <p class="renal-warn">${ico("alert")} ${escapeHtml(RENAL_DOSE_DISCLAIMER)}</p>` : "";
   }
   /* ---------- ตัวช่วยไม่ใช้ AI: ฐานความรู้ยา · กฎทางคลินิก · ปัญหาที่ทีมเคยพบกับยานี้ ---------- */
   const ageNow = () => ptVal("age");
@@ -668,11 +667,11 @@ export function createLogForm(root, opts = {}) {
     if (key === kbKey) return;
     kbKey = key;
     el.kb.hidden = !groups.length;
-    el.kb.innerHTML = groups.length ? `<p class="kb-title">📚 ข้อมูลยาที่เกี่ยวข้องกับผู้ป่วยนี้</p>
-      ${groups.map((g) => `<div class="kb-group is-${g.kind}"><p class="kb-head">${escapeHtml(g.title)}</p>
+    el.kb.innerHTML = groups.length ? `<p class="kb-title">${ico("book")} ข้อมูลยาที่เกี่ยวข้องกับผู้ป่วยนี้</p>
+      ${groups.map((g) => `<div class="kb-group is-${g.kind}"><p class="kb-head">${icoText(g.title)}</p>
         <ul class="kb-list">${g.rows.map((r) => `<li>${r.level ? `<span class="kb-level is-${r.level === "ห้ามใช้" ? "high" : r.level === "หลีกเลี่ยง" ? "warn" : "info"}">${escapeHtml(r.level)}</span> ` : ""}<b>${escapeHtml(r.name)}</b>: ${escapeHtml(r.text)}</li>`).join("")}</ul>
         <p class="kb-src">ที่มา: ${escapeHtml(g.source)}</p></div>`).join("")}
-      <p class="renal-warn">⚠️ ${escapeHtml(KB_DISCLAIMER)}</p>` : "";
+      <p class="renal-warn">${ico("alert")} ${escapeHtml(KB_DISCLAIMER)}</p>` : "";
   }
   /** กฎทางคลินิก (ยา + แล็บ + แท็ก + อายุ) — คำเตือนอย่างเดียว ไม่บล็อกการบันทึก */
   const ruleDrugs = () => [...drugList(), ...parseSmartEntry(el.values.value, { drugs: masterDrugs() }).drugs];
@@ -696,13 +695,13 @@ export function createLogForm(root, opts = {}) {
     const row = (x) => {
       const t = x.msg.replace(/^(?:⛔|⚠️)\s*/u, ""), m = / — |: /.exec(t); // หัวข้อ (ตัวหนา) | สิ่งที่ควรทำ
       return `<li class="rule-item is-${x.level}${seen.has(x.msg) ? "" : " is-new"}" data-rule="${escapeHtml(x.msg)}">
-        <span class="rule-lv">${x.level === "high" ? "⛔ ควรแก้ไข" : "⚠️ ควรทบทวน"}</span>
+        <span class="rule-lv">${x.level === "high" ? `${ico("stop")} ควรแก้ไข` : `${ico("alert")} ควรทบทวน`}</span>
         <p class="rule-msg"><b>${escapeHtml(m ? t.slice(0, m.index) : t)}</b>${m ? `<span class="rule-do">${escapeHtml(t.slice(m.index + m[0].length))}</span>` : ""}</p>
         <span class="rule-acts">${x.suggest && !model.drpCategories.has(DRP[x.suggest]) ? `<button type="button" class="snippet-chip rule-drp" data-rule-drp="${x.suggest}" aria-label="บันทึกเป็น DRP: ${escapeHtml(shortOfKey(x.suggest))}">＋ DRP: ${escapeHtml(shortOfKey(x.suggest))}</button>` : ""}<button type="button" class="snippet-chip rule-ack" data-rule-ack>✓ ทบทวนแล้ว</button></span></li>`;
     };
     el.rules.hidden = !all.length;
     el.rules.classList.toggle("has-high", high > 0);
-    el.rules.innerHTML = all.length ? `<p class="rule-title">🩺 ตรวจกฎทางคลินิก <span class="font-normal">(${items.length} ข้อ)</span></p>
+    el.rules.innerHTML = all.length ? `<p class="rule-title">${ico("shield")} ตรวจกฎทางคลินิก <span class="font-normal">(${items.length} ข้อ)</span></p>
       ${items.length ? `<ul class="rule-list">${shown.map(row).join("")}</ul>` : ""}
       ${items.length > shown.length || (rulesOpen && items.length > Math.max(RULES_SHOWN, high)) ? `<button type="button" class="rule-more" data-rule-more aria-expanded="${rulesOpen}">${rulesOpen ? "ย่อรายการ ▴" : `ดูอีก ${items.length - shown.length} ข้อ ▾`}</button>` : ""}
       ${acked ? `<button type="button" class="rule-more is-ack" data-rule-unack>✓ ทบทวนแล้ว ${acked} ข้อ · แสดงอีกครั้ง</button>` : ""}
@@ -735,7 +734,7 @@ export function createLogForm(root, opts = {}) {
     if (key === teamKey) return;
     teamKey = key;
     el.team.hidden = !stats.length;
-    el.team.innerHTML = stats.length ? `<span class="team-lab">👥 ทีมเคยพบกับยานี้:</span>${stats.map((x) => `<button type="button" class="snippet-chip" data-team-drp="${x.key}" aria-pressed="${model.drpCategories.has(x.value)}" title="แตะเพื่อเลือก DRP นี้">${escapeHtml(DRP_CATEGORIES.find((d) => d.key === x.key)?.short ?? x.key)} <b class="tabular-nums">×${x.n}</b></button>`).join("")}` : "";
+    el.team.innerHTML = stats.length ? `<span class="team-lab">${ico("users")} ทีมเคยพบกับยานี้:</span>${stats.map((x) => `<button type="button" class="snippet-chip" data-team-drp="${x.key}" aria-pressed="${model.drpCategories.has(x.value)}" title="แตะเพื่อเลือก DRP นี้">${escapeHtml(DRP_CATEGORIES.find((d) => d.key === x.key)?.short ?? x.key)} <b class="tabular-nums">×${x.n}</b></button>`).join("")}` : "";
   }
   el.team?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-team-drp]");
@@ -772,7 +771,7 @@ export function createLogForm(root, opts = {}) {
     el.ctype.querySelectorAll("[data-ctype]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ctype === model.costType)));
     const o = CLINICAL_OUTCOMES.find((x) => x.value === model.clinicalOutcome);
     const cost = cleanRangeNum(el.cost.value, [0, COST_MAX], 0);
-    el.coSum.textContent = [o ? `${o.icon} ${o.short}` : "", cost ? `💰 ${cost.toLocaleString("th-TH")} บาท` : ""].filter(Boolean).join(" • ");
+    el.coSum.innerHTML = [o ? `${emo(o.icon)} ${escapeHtml(o.short)}` : "", cost ? `${ico("coin")} ${cost.toLocaleString("th-TH")} บาท` : ""].filter(Boolean).join(" • ");
   }
   el.cout.addEventListener("click", (e) => { const b = e.target.closest("[data-cout]"); if (!b) return; model.clinicalOutcome = model.clinicalOutcome === b.dataset.cout ? "" : b.dataset.cout; renderCo(); });
   el.ctype.addEventListener("click", (e) => { const b = e.target.closest("[data-ctype]"); if (!b) return; model.costType = model.costType === b.dataset.ctype ? "" : b.dataset.ctype; renderCo(); });
@@ -783,7 +782,7 @@ export function createLogForm(root, opts = {}) {
   /* ---------- หลายยา ปัญหาเดียวกัน ---------- */
   function renderExtraDrugs() {
     if (!el.xdrugs) return;
-    el.xdrugs.innerHTML = model.extraDrugs.map((d, i) => `<button type="button" class="snippet-chip xdrug-chip" data-xdel="${i}" title="แตะเพื่อนำ ${escapeHtml(d)} ออก" aria-label="นำ ${escapeHtml(d)} ออก">💊 ${escapeHtml(d)} <span aria-hidden="true">✕</span></button>`).join("");
+    el.xdrugs.innerHTML = model.extraDrugs.map((d, i) => `<button type="button" class="snippet-chip xdrug-chip" data-xdel="${i}" title="แตะเพื่อนำ ${escapeHtml(d)} ออก" aria-label="นำ ${escapeHtml(d)} ออก">${ico("pill")} ${escapeHtml(d)} <span aria-hidden="true">${ico("x")}</span></button>`).join("");
     el.xdrugAdd.textContent = model.extraDrugs.length ? "＋ เพิ่มยาอีก" : "＋ เพิ่มยาอื่น (ปัญหาเดียวกัน)";
     setTimeout(() => afterPointer(refreshRiskSuggest), 0);
   }
@@ -901,7 +900,7 @@ export function createLogForm(root, opts = {}) {
       .flatMap((d) => DRP_NOTE_TEMPLATES[d.key].map((t, i) => ({ key: d.key, i, label: d.short + (DRP_NOTE_TEMPLATES[d.key].length > 1 ? ` (${i + 1})` : "") })));
     el.tpl.hidden = !items.length;
     el.tpl.innerHTML = items.length
-      ? `<span class="tpl-label">📝 แม่แบบตาม DRP:</span>` + items.map((t) => `<button type="button" class="snippet-chip snippet-tpl" data-tpl="${t.key}" data-tpl-i="${t.i}" title="${escapeHtml(DRP_NOTE_TEMPLATES[t.key][t.i])}">＋ ${escapeHtml(t.label)}</button>`).join("")
+      ? `<span class="tpl-label">${ico("note")} แม่แบบตาม DRP:</span>` + items.map((t) => `<button type="button" class="snippet-chip snippet-tpl" data-tpl="${t.key}" data-tpl-i="${t.i}" title="${escapeHtml(DRP_NOTE_TEMPLATES[t.key][t.i])}">＋ ${escapeHtml(t.label)}</button>`).join("")
       : "";
   }
   el.tpl?.addEventListener("click", (e) => {
@@ -992,7 +991,7 @@ export function createLogForm(root, opts = {}) {
   function casesHtml(key) {
     const list = DRP_COMMON_CASES[key];
     if (!list?.length) return "";
-    return `<div class="det-cases" role="group" aria-label="ปัญหาที่พบบ่อย"><span class="det-cases-lab">⚡ ปัญหาที่พบบ่อย:</span>${list.map((c, i) =>
+    return `<div class="det-cases" role="group" aria-label="ปัญหาที่พบบ่อย"><span class="det-cases-lab">${ico("bolt")} ปัญหาที่พบบ่อย:</span>${list.map((c, i) =>
       `<button type="button" class="snippet-chip det-case" data-case="${key}" data-case-i="${i}" aria-pressed="${usedCases.has(`${key}:${i}`)}">${escapeHtml(c.label)}</button>`).join("")}</div>`;
   }
   function applyCase(key, i) {
@@ -1030,8 +1029,8 @@ export function createLogForm(root, opts = {}) {
       ? renalDoseFor([canonDrugName(el.drug.value)], crcl).map((x) => x.text).filter((v) => v !== cur && !list.includes(v)) : [];
     const chip = (v) => `<button type="button" class="snippet-chip" data-memo-v="${escapeHtml(v)}">${escapeHtml(v)}</button>`;
     return [
-      renal.length ? `<span class="det-memo-lab">🫘 ตามตารางไต (CrCl ${escapeHtml(String(crcl))}):</span>${renal.map(chip).join("")}` : "",
-      list.length ? `<span class="det-memo-lab">🕘 ที่เคยใช้:</span>${list.map(chip).join("")}` : "",
+      renal.length ? `<span class="det-memo-lab">${ico("kidney")} ตามตารางไต (CrCl ${escapeHtml(String(crcl))}):</span>${renal.map(chip).join("")}` : "",
+      list.length ? `<span class="det-memo-lab">${ico("history")} ที่เคยใช้:</span>${list.map(chip).join("")}` : "",
     ].join("");
   }
   function refreshMemo() {
@@ -1081,14 +1080,14 @@ export function createLogForm(root, opts = {}) {
     if (f.type === "naranjo") {
       const ans = arr(rec.naranjo);
       return `<details class="naranjo"${focus === "adr" && key === "ADR" && !naranjoScore(ans).answered ? "" : " open"}>
-        <summary><span class="font-bold">🧮 ${escapeHtml(f.label)}</span><span class="naranjo-sum" data-naranjo-sum="${key}">${naranjoSummaryHtml(rec)}</span></summary>
+        <summary><span class="font-bold">${ico("calc")} ${escapeHtml(f.label)}</span><span class="naranjo-sum" data-naranjo-sum="${key}">${naranjoSummaryHtml(rec)}</span></summary>
         <ol class="naranjo-list">${NARANJO_QUESTIONS.map((item, i) => `
           <li class="naranjo-row"><span class="naranjo-q"><b class="tabular-nums">${i + 1}.</b> ${escapeHtml(item.q)}</span>
             <span class="seg naranjo-seg" role="group" aria-label="ข้อ ${i + 1}">${NARANJO_ANSWERS.map((a, j) => `<button type="button" class="seg-btn" data-dk="${key}" data-nq="${i}" data-na="${a.value}" aria-pressed="${ans[i] === a.value}">${a.label} <small class="tabular-nums">${item.s[j] > 0 ? "+" : ""}${item.s[j]}</small></button>`).join("")}</span></li>`).join("")}
         </ol>
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-slate-500">
           <span>≥9 ใช่แน่นอน • 5–8 น่าจะใช่ • 1–4 อาจจะใช่ • ≤0 ไม่น่าใช่</span>
-          <button type="button" class="snippet-chip" data-naranjo-clear="${key}">↺ ล้างคำตอบ</button>
+          <button type="button" class="snippet-chip" data-naranjo-clear="${key}">${ico("undo")} ล้างคำตอบ</button>
         </div>
       </details>`;
     }
@@ -1097,13 +1096,13 @@ export function createLogForm(root, opts = {}) {
   /* ---------- แบบประเมินแพ้ยา + ไทม์ไลน์ ---------- */
   function adrCardHtml(rec) {
     const a = cleanAssess(rec.assess);
-    if (!a) return `<div class="adr-card"><div class="adr-card-head"><p><b>🩺 แบบประเมินแพ้ยา</b><br>เติมจาก SOAP ให้ · วาดไทม์ไลน์การได้รับยา · ตอบ Naranjo และ WHO-UMC พร้อมเหตุผล</p>
+    if (!a) return `<div class="adr-card"><div class="adr-card-head"><p><b>${ico("allergy")} แบบประเมินแพ้ยา</b><br>เติมจาก SOAP ให้ · วาดไทม์ไลน์การได้รับยา · ตอบ Naranjo และ WHO-UMC พร้อมเหตุผล</p>
       <button type="button" class="btn btn-primary btn-sm" data-adr-open>เปิดแบบประเมิน</button></div></div>`;
     const w = whoUmc(a, rec.naranjo), drug = el.drug.value.trim();
     const other = drug && !arr(a.drugs).some((d) => d.suspect && (sameDrug(d.name, drug) || drugMatches(drug, d.name)));
-    return `<div class="adr-card is-done"><div class="adr-card-head"><p><b>🩺 แบบประเมินแพ้ยา</b> · WHO-UMC <b>${escapeHtml(w.en)}</b> (${escapeHtml(w.th)})</p>
+    return `<div class="adr-card is-done"><div class="adr-card-head"><p><b>${ico("allergy")} แบบประเมินแพ้ยา</b> · WHO-UMC <b>${escapeHtml(w.en)}</b> (${escapeHtml(w.th)})</p>
       <span class="flex flex-wrap gap-1.5"><button type="button" class="btn btn-ghost btn-sm" data-adr-open>แก้ไข / พิมพ์</button><button type="button" class="btn btn-ghost btn-sm" data-adr-clear>ลบแบบประเมิน</button></span></div>
-      ${other ? `<p class="adr-card-warn">⚠️ ยาในฟอร์ม (${escapeHtml(drug)}) ไม่อยู่ในรายการยาที่สงสัยของแบบประเมินนี้ — เปิดเพื่อตรวจ หรือลบแล้วประเมินใหม่</p>` : ""}
+      ${other ? `<p class="adr-card-warn">${ico("alert")} ยาในฟอร์ม (${escapeHtml(drug)}) ไม่อยู่ในรายการยาที่สงสัยของแบบประเมินนี้ — เปิดเพื่อตรวจ หรือลบแล้วประเมินใหม่</p>` : ""}
       ${timelineHtml(a, el.date.value)}</div>`;
   }
   function refreshAdrCard() {
@@ -1178,9 +1177,9 @@ export function createLogForm(root, opts = {}) {
     el.drpDet.innerHTML = keys.map((key) => {
       const form = DRP_DETAIL_FORMS[key];
       return `<div class="drp-detail${form.activity ? " is-activity" : ""}${before.has(key) ? "" : " is-new"}" data-detail="${key}">
-        <p class="drp-detail-title">📝 ${escapeHtml(form.title)} <span class="font-normal text-slate-400">(ไม่บังคับ)</span></p>
+        <p class="drp-detail-title">${ico("note")} ${escapeHtml(form.title)} <span class="font-normal text-slate-400">(ไม่บังคับ)</span></p>
         ${adrFirst(key) ? `<div class="mb-3">${fieldHtml(key, form.fields.find((f) => f.type === "adr"))}</div>` : ""}
-        ${DRP_WIZARD[key] ? `<div class="det-wiz-row"><button type="button" class="snippet-chip det-wiz" data-wiz="${key}">🧭 ถามทีละขั้น</button><span class="det-wiz-hint">ตอบ 2–4 ข้อ ระบบเติมรายละเอียด การจัดการ และรายละเอียดสั้น ๆ ให้</span></div>` : ""}
+        ${DRP_WIZARD[key] ? `<div class="det-wiz-row"><button type="button" class="snippet-chip det-wiz" data-wiz="${key}">${ico("compass")} ถามทีละขั้น</button><span class="det-wiz-hint">ตอบ 2–4 ข้อ ระบบเติมรายละเอียด การจัดการ และรายละเอียดสั้น ๆ ให้</span></div>` : ""}
         ${casesHtml(key)}
         ${DRP[key] ? `<div class="det-similar-box" data-similar="${key}"></div>` : ""}
         ${DRP_GUIDES[key] ? guideHtml("แนวทางการประเมิน", { def: DRP_GUIDES[key].def, sections: [{ head: "ประเมินอย่างไร", items: DRP_GUIDES[key].check }, { head: "ควรบันทึก", items: [DRP_GUIDES[key].record].filter(Boolean) }] }) : ""}
@@ -1197,11 +1196,11 @@ export function createLogForm(root, opts = {}) {
     const list = !editingId && drug ? similarCases(state.logs, { drug, drp: DRP[key], excludeId: editingId, match: drugMatches }) : [];
     if (!list.length) return "";
     const short = (v) => INTERVENTIONS.find((t) => t.value === v)?.short ?? v;
-    return `<details class="det-similar"><summary>👥 เคสคล้ายกันของทีม (${list.length}) <span class="font-normal text-slate-400">— ยาเดียวกัน ปัญหาเดียวกัน</span></summary>
+    return `<details class="det-similar"><summary>${ico("users")} เคสคล้ายกันของทีม (${list.length}) <span class="font-normal text-slate-400">— ยาเดียวกัน ปัญหาเดียวกัน</span></summary>
       <ul class="det-similar-list">${list.map((l) => {
         const co = CLINICAL_OUTCOMES.find((o) => o.value === l.clinicalOutcome);
         const sum = detSummary(l.drpDetails?.[key]);
-        return `<li><p class="sim-meta">${escapeHtml(formatServiceDate(l.serviceDate))}${l.ward ? ` · ${escapeHtml(l.ward)}` : ""} · ${escapeHtml(outcomeMeta(l.outcomeStatus).short)}${co ? ` · ${co.icon} ${escapeHtml(co.short)}` : ""}</p>
+        return `<li><p class="sim-meta">${escapeHtml(formatServiceDate(l.serviceDate))}${l.ward ? ` · ${escapeHtml(l.ward)}` : ""} · ${escapeHtml(outcomeMeta(l.outcomeStatus).short)}${co ? ` · ${emo(co.icon)} ${escapeHtml(co.short)}` : ""}</p>
           <p class="sim-int">${arr(l.interventions).map((v) => `<span class="sim-tag">${escapeHtml(short(v))}</span>`).join("")}</p>
           ${sum ? `<p class="sim-det">${escapeHtml(sum)}</p>` : ""}
           ${l.clinicalNote ? `<p class="sim-note">${escapeHtml(str(l.clinicalNote).slice(0, 160))}</p>` : ""}
@@ -1399,7 +1398,7 @@ export function createLogForm(root, opts = {}) {
       const s = techScore(list, n);
       const pct = s.assessed ? Math.round((s.correct / n) * 100) : 0;
       return `<span class="tech-ring tone-${tone}${s.assessed ? "" : " is-empty"}" style="--pct:${pct}"><b class="tabular-nums">${s.assessed ? s.correct : "–"}</b><small>/${n}</small></span>
-        <span class="tech-ring-label">${label}${s.assessed && s.assessed < n ? `<small>ประเมิน ${s.assessed} ข้อ</small>` : s.assessed && s.correct === n ? "<small>ถูกทุกข้อ 🎉</small>" : ""}</span>`;
+        <span class="tech-ring-label">${label}${s.assessed && s.assessed < n ? `<small>ประเมิน ${s.assessed} ข้อ</small>` : s.assessed && s.correct === n ? "<small>ถูกทุกข้อ</small>" : ""}</span>`;
     };
     return `${ring("ก่อนสอน", c.pre, "pre")}<span class="tech-arrow" aria-hidden="true">→</span>${ring("หลังสอน", c.post, "post")}`;
   }
@@ -1422,9 +1421,9 @@ export function createLogForm(root, opts = {}) {
     const id = `${p}-tp-${dev.key}`;
     return `<div class="tech-panel" data-tpanel="${dev.key}">
       <div class="tech-head">
-        <span class="tech-ico" aria-hidden="true">${dev.icon}</span>
+        <span class="tech-ico" aria-hidden="true">${emo(dev.icon)}</span>
         <div class="min-w-0 flex-1"><p class="tech-title">${escapeHtml(dev.label)}</p><p class="tech-hint">${escapeHtml(dev.hint)}</p></div>
-        <button type="button" class="tech-x" data-tremove="${dev.key}" aria-label="เอา ${escapeHtml(dev.label)} ออก">✕</button>
+        <button type="button" class="tech-x" data-tremove="${dev.key}" aria-label="เอา ${escapeHtml(dev.label)} ออก">${ico("x")}</button>
       </div>
       <div class="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
         <div><label class="sr-only" for="${id}-prod">ชื่อยา/ผลิตภัณฑ์</label>
@@ -1435,7 +1434,7 @@ export function createLogForm(root, opts = {}) {
       <div class="tech-bulk">
         <button type="button" class="snippet-chip" data-tall="pre" data-tdev="${dev.key}" title="เติม ✓ เฉพาะข้อที่ยังว่าง">✓ ก่อนสอน: ที่เหลือถูก</button>
         <button type="button" class="snippet-chip" data-tall="post" data-tdev="${dev.key}" title="เติม ✓ เฉพาะข้อที่ยังว่าง">✓ หลังสอน: ที่เหลือถูก</button>
-        <button type="button" class="snippet-chip" data-tclear="${dev.key}">↺ ล้าง</button>
+        <button type="button" class="snippet-chip" data-tclear="${dev.key}">${ico("undo")} ล้าง</button>
       </div>
       <p class="tech-verdict" data-tverdict="${dev.key}" aria-live="polite">${techVerdictHtml(c)}</p>
       <ol class="tech-steps" aria-label="ขั้นตอน ${escapeHtml(dev.label)}">
@@ -1456,7 +1455,7 @@ export function createLogForm(root, opts = {}) {
     el.techPick.innerHTML = TECH_DEVICE_GROUPS.filter((g) => list.some((d) => d.group === g.key)).map((g) => `
       <div><span class="field-label">${escapeHtml(g.label)}</span>
         <div class="flex flex-wrap gap-1.5" role="group" aria-label="${escapeHtml(g.label)}">${list.filter((d) => d.group === g.key).map((d) =>
-          `<button type="button" class="chip chip-sm chip-tech ${guess === d.key && !on.has(d.key) ? "chip-suggested" : ""}" data-tpick="${d.key}" aria-pressed="${on.has(d.key)}"><span aria-hidden="true">${d.icon}</span>${escapeHtml(d.label)}</button>`).join("")}</div>
+          `<button type="button" class="chip chip-sm chip-tech ${guess === d.key && !on.has(d.key) ? "chip-suggested" : ""}" data-tpick="${d.key}" aria-pressed="${on.has(d.key)}"><span class="chip-ico" aria-hidden="true">${emo(d.icon)}</span>${escapeHtml(d.label)}</button>`).join("")}</div>
       </div>`).join("") + more;
   }
   function renderTech() {
@@ -1470,7 +1469,7 @@ export function createLogForm(root, opts = {}) {
     // คงสถานะเปิด/ปิดของกล่องแนวทางรายอุปกรณ์ไว้หลังวาดใหม่
     const openTips = new Set([...el.techList.querySelectorAll("[data-tpanel] > .guide-device[open]")].map((d) => d.parentElement.dataset.tpanel));
     el.techList.innerHTML = model.techChecks.length
-      ? `${model.techChecks.map(techPanelHtml).join("")}<div class="tech-extra">${techExtraHtml()}<button type="button" class="btn btn-ghost btn-sm" data-tprint>🖨️ พิมพ์ใบประเมิน / ใบแจ้งทีม / ใบสอนผู้ป่วย</button></div>`
+      ? `${model.techChecks.map(techPanelHtml).join("")}<div class="tech-extra">${techExtraHtml()}<button type="button" class="btn btn-ghost btn-sm" data-tprint>${ico("printer")} พิมพ์ใบประเมิน / ใบแจ้งทีม / ใบสอนผู้ป่วย</button></div>`
       : `<p class="text-sm text-slate-500 px-1">เลือกอุปกรณ์ด้านบนเพื่อเปิดเช็กลิสต์ (สูงสุด ${MAX_TECH_CHECKS} อุปกรณ์ต่อบันทึก)</p>`;
     openTips.forEach((k) => { const d = el.techList.querySelector(`[data-tpanel="${k}"] > .guide-device`); if (d) d.open = true; });
     if (wasHidden) el.tech.classList.add("anim-in");
@@ -1482,7 +1481,7 @@ export function createLogForm(root, opts = {}) {
     const dev = TECH_BY_KEY[key];
     const show = !!dev && !techRec(key);
     el.techSug.hidden = !show;
-    el.techSug.innerHTML = show ? `<button type="button" class="snippet-chip snippet-tech" data-tsug="${key}">🫁 ประเมินเทคนิค ${escapeHtml(dev.label)}</button>` : "";
+    el.techSug.innerHTML = show ? `<button type="button" class="snippet-chip snippet-tech" data-tsug="${key}">${ico("lungs")} ประเมินเทคนิค ${escapeHtml(dev.label)}</button>` : "";
   }
   function addTechDevice(key, { scroll = false } = {}) {
     const dev = TECH_BY_KEY[key];
@@ -1645,7 +1644,7 @@ export function createLogForm(root, opts = {}) {
   const renderHl = () => {
     const h = highlightCase(read());
     el.hlAuto.hidden = !h.ok;
-    if (h.ok) el.hlAuto.innerHTML = `<b>⭐ เข้าเกณฑ์เคสผลงานเด่น</b> <span class="tabular-nums">(${h.score} คะแนน)</span> — จะแสดงใน Dashboard อัตโนมัติ<br><span class="hl-why">${h.reasons.map(escapeHtml).join(" · ")}</span>`;
+    if (h.ok) el.hlAuto.innerHTML = `<b>${ico("star")} เข้าเกณฑ์เคสผลงานเด่น</b> <span class="tabular-nums">(${h.score} คะแนน)</span> — จะแสดงใน Dashboard อัตโนมัติ<br><span class="hl-why">${h.reasons.map(escapeHtml).join(" · ")}</span>`;
   };
 
   function renderMasterOptions() {
@@ -1654,7 +1653,7 @@ export function createLogForm(root, opts = {}) {
     const current = el.ward.value || el.ward.dataset.pending || "";
     const list = [...allowed];
     if (current && !list.includes(current)) list.push(current); // แสดงค่าเดิม (โหมดแก้ไข)
-    el.ward.innerHTML = `<option value="">— เลือกหอผู้ป่วย —</option>` + list.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}${allowed.includes(w) ? "" : " (ไม่มีสิทธิ์)"}</option>`).join("");
+    el.ward.innerHTML = `<option value="">เลือกหอผู้ป่วย —</option>` + list.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}${allowed.includes(w) ? "" : " (ไม่มีสิทธิ์)"}</option>`).join("");
     if (current && list.includes(current)) { el.ward.value = current; delete el.ward.dataset.pending; }
     // รายการยาในตั้งค่า + บัญชียา รพ. — คำใบ้แสดง HAD / นอกบัญชี / ความแรงที่มีใน รพ.
     // แต่ละยามีตัวเลือก "ชื่อยา + ความแรง" ต่อท้าย เพื่อเลือกขนาดยาที่มีใน รพ. ได้ทันที
@@ -1670,7 +1669,7 @@ export function createLogForm(root, opts = {}) {
     if (!el.fav) return;
     const list = topDrugs(8);
     el.fav.innerHTML = list.length
-      ? `<span class="text-xs font-semibold text-slate-500">ใช้บ่อย:</span>` + list.map((n) => `<button type="button" class="snippet-chip" data-fav="${escapeHtml(n)}">${drugMeta(n)?.isHad ? "⚠️ " : "💊 "}${escapeHtml(n)}</button>`).join("")
+      ? `<span class="text-xs font-semibold text-slate-500">ใช้บ่อย:</span>` + list.map((n) => `<button type="button" class="snippet-chip" data-fav="${escapeHtml(n)}">${drugMeta(n)?.isHad ? `<span class="had-ico" title="ยาเสี่ยงสูง (HAD)">${ico("alert")}<span class="sr-only">HAD</span></span>` : ico("pill")} ${escapeHtml(n)}</button>`).join("")
       : "";
   }
   el.fav?.addEventListener("click", (e) => {
@@ -1696,7 +1695,7 @@ export function createLogForm(root, opts = {}) {
       let n = 0;
       if (el.drugInfo.dataset.key !== key) {
         el.drugInfo.dataset.key = key;
-        const off = d?.off ? `<span>🚫 ไม่มีในบัญชียา รพ.</span>` : "";
+        const off = d?.off ? `<span>${ico("ban")} ไม่มีในบัญชียา รพ.</span>` : "";
         const chips = group.flatMap((g) => drugStrengths(g).map((x) => {
           const v = `${g.name} ${x.s}`; const on = v.toLowerCase() === cur;
           // หลายยาชื่อขึ้นต้นเหมือนกัน → ใส่ส่วนท้ายชื่อยา (เช่น "(oral)", "inj.") ไว้หน้าความแรง
@@ -1741,7 +1740,7 @@ export function createLogForm(root, opts = {}) {
   el.noteSnips.addEventListener("click", (e) => { const b = e.target.closest("[data-snip]"); if (b) insertSnippet(el.note, b.dataset.snip, " "); });
 
   if (el.presets) {
-    el.presets.innerHTML = CLINICAL_PRESETS.map((pr) => `<button type="button" class="chip" data-preset="${escapeHtml(pr.id)}"><span aria-hidden="true">${escapeHtml(pr.icon)}</span>${escapeHtml(pr.label)}</button>`).join("");
+    el.presets.innerHTML = CLINICAL_PRESETS.map((pr) => `<button type="button" class="chip" data-preset="${escapeHtml(pr.id)}"><span class="chip-ico" aria-hidden="true">${emo(pr.icon)}</span>${escapeHtml(pr.label)}</button>`).join("");
     el.presets.addEventListener("click", (e) => {
       const b = e.target.closest("[data-preset]");
       if (!b) return;
@@ -1784,7 +1783,7 @@ export function createLogForm(root, opts = {}) {
     if (!el.myPresets) return;
     const list = loadMyPresets();
     el.myPresets.innerHTML = list.length
-      ? list.map((pr) => `<button type="button" class="chip" data-mypreset="${escapeHtml(pr.id)}"><span aria-hidden="true">⭐</span>${escapeHtml(pr.label)}</button>`).join("")
+      ? list.map((pr) => `<button type="button" class="chip" data-mypreset="${escapeHtml(pr.id)}"><span aria-hidden="true">${ico("star")}</span>${escapeHtml(pr.label)}</button>`).join("")
       : `<span class="text-xs text-slate-400">ยังไม่มี — เลือกชิปที่ใช้บ่อยแล้วกดบันทึก</span>`;
     el.myPresetManage.hidden = !list.length;
   }
@@ -1805,7 +1804,7 @@ export function createLogForm(root, opts = {}) {
       return;
     }
     const list = loadMyPresets();
-    if (list.length >= MAX_MY_PRESETS) { toast(`มี Preset ครบ ${MAX_MY_PRESETS} รายการแล้ว — ลบอันที่ไม่ใช้ก่อน (⚙️ จัดการ)`, "warn"); return; }
+    if (list.length >= MAX_MY_PRESETS) { toast(`มี Preset ครบ ${MAX_MY_PRESETS} รายการแล้ว — ลบอันที่ไม่ใช้ก่อน (ปุ่มจัดการ)`, "warn"); return; }
     const m = openModal({
       title: "⭐ บันทึกเป็น Preset ของฉัน",
       size: "narrow",
@@ -1846,7 +1845,7 @@ export function createLogForm(root, opts = {}) {
     const draw = () => {
       const list = loadMyPresets();
       ul.innerHTML = list.length
-        ? list.map((pr) => `<li class="flex items-center justify-between gap-2 py-2"><span class="min-w-0"><b class="text-sm">⭐ ${escapeHtml(pr.label)}</b><span class="block text-xs text-slate-500 truncate">${escapeHtml([pr.drug, ...arr(pr.drps), ...arr(pr.interventions)].filter(Boolean).join(", "))}</span></span><button type="button" class="btn btn-ghost btn-sm text-rose-600" data-del="${escapeHtml(pr.id)}">🗑 ลบ</button></li>`).join("")
+        ? list.map((pr) => `<li class="flex items-center justify-between gap-2 py-2"><span class="min-w-0"><b class="text-sm">${ico("star")} ${escapeHtml(pr.label)}</b><span class="block text-xs text-slate-500 truncate">${escapeHtml([pr.drug, ...arr(pr.drps), ...arr(pr.interventions)].filter(Boolean).join(", "))}</span></span><button type="button" class="btn btn-ghost btn-sm text-rose-600" data-del="${escapeHtml(pr.id)}">${ico("trash")} ลบ</button></li>`).join("")
         : `<li class="py-3 text-sm text-slate-500">ไม่มี Preset ส่วนตัว</li>`;
     };
     ul.addEventListener("click", (e) => {
@@ -2129,37 +2128,37 @@ export function createLogForm(root, opts = {}) {
     <section class="smart-entry soap-entry card card-pad" aria-labelledby="${p}-se-title" aria-describedby="${p}-se-help">
       <div class="flex items-center justify-between gap-2">
         <h3 id="${p}-se-title" class="section-title"><span class="sec-ico se-ico" aria-hidden="true">${ico("note")}</span>SOAP Note</h3>
-        <span class="section-hint">🔗 เชื่อมกับฟอร์ม</span>
+        <span class="section-hint">${ico("link")} เชื่อมกับฟอร์ม</span>
       </div>
       <p id="${p}-se-help" class="se-help">พิมพ์หรือพูดใน S · O · A · P — ระบบอ่านแล้วเติม<span class="sm:hidden">ฟอร์มให้ และกรอกฟอร์มก็เติมกลับมาที่ SOAP</span><span class="hidden sm:inline"> <b>AN · ยา · ค่าแล็บ · แท็กความเสี่ยง · DRP (จาก A) · การจัดการ/ผลตอบรับ (จาก P)</b> ให้เอง และ<b>กรอกในฟอร์มก็เติมกลับมาที่ SOAP</b> · ตรวจ/แก้ก่อนบันทึก · กดบันทึกเคสแล้วได้ทั้งบันทึก DRP และ SOAP Note</span></p>
       <div class="soap-grid">
         ${SOAP_KEYS.map((k) => `<div class="soap-cell">
-          <label class="soap-lab" for="${p}-soap-${k.id}"><span class="soap-letter soap-${k.l}" aria-hidden="true">${k.l}</span><span>${k.name}</span><span class="soap-from" hidden>🔗 จากฟอร์ม</span><span class="soap-warn" hidden></span></label>
+          <label class="soap-lab" for="${p}-soap-${k.id}"><span class="soap-letter soap-${k.l}" aria-hidden="true">${k.l}</span><span>${k.name}</span><span class="soap-from" hidden>${ico("link")} จากฟอร์ม</span><span class="soap-warn" hidden></span></label>
           <textarea id="${p}-soap-${k.id}" class="se-input soap-input" data-soap="${k.id}" rows="2" maxlength="3000" spellcheck="false" placeholder="${escapeHtml(k.ph)}"></textarea>
         </div>`).join("")}
       </div>
       <div class="soap-draft" id="${p}-soap-draft" hidden>
         <span id="${p}-soap-link"></span>
-        <button type="button" class="btn btn-soft btn-sm" data-soap-draft hidden>↺ ใส่ข้อมูลจากฟอร์มที่ลบไปกลับมา</button>
+        <button type="button" class="btn btn-soft btn-sm" data-soap-draft hidden>${ico("undo")} ใส่ข้อมูลจากฟอร์มที่ลบไปกลับมา</button>
       </div>
       <div id="${p}-se-voice" class="se-voice" aria-live="polite" hidden></div>
-      <div class="soap-tpl tpl-row chip-scroll" role="group" aria-label="แม่แบบ SOAP ตาม DRP"><span class="tpl-label">🧾 แม่แบบ SOAP:</span>${DRP_CATEGORIES.filter((d) => SOAP_TEMPLATES[d.key]).map((d) => `<button type="button" class="snippet-chip snippet-tpl" data-soap-tpl="${d.key}" title="เติมช่อง S/O/A/P ที่ยังว่าง (A/P ที่มีข้อความแล้วจะต่อท้าย)">＋ ${escapeHtml(d.short)}</button>`).join("")}</div>
+      <div class="soap-tpl tpl-row chip-scroll" role="group" aria-label="แม่แบบ SOAP ตาม DRP"><span class="tpl-label">${ico("receipt")} แม่แบบ SOAP:</span>${DRP_CATEGORIES.filter((d) => SOAP_TEMPLATES[d.key]).map((d) => `<button type="button" class="snippet-chip snippet-tpl" data-soap-tpl="${d.key}" title="เติมช่อง S/O/A/P ที่ยังว่าง (A/P ที่มีข้อความแล้วจะต่อท้าย)">＋ ${escapeHtml(d.short)}</button>`).join("")}</div>
       <div class="soap-foot">
         <div class="soap-follow">
-          <label class="soap-follow-lab" for="${p}-soap-follow">📅 นัดติดตาม</label>
+          <label class="soap-follow-lab" for="${p}-soap-follow">${ico("cal")} นัดติดตาม</label>
           <input id="${p}-soap-follow" type="date" class="field tabular-nums" />
           ${[1, 2, 3, 7].map((d) => `<button type="button" class="snippet-chip" data-fu="${d}">+${d} วัน</button>`).join("")}
         </div>
-        <button type="button" id="${p}-se-mic" class="se-mic" aria-pressed="false" aria-label="พูดแทนการพิมพ์ (ลงช่องที่เลือกอยู่)" title="พูดแทนการพิมพ์ — ลงช่อง S/O/A/P ที่เลือกอยู่" hidden>🎤</button>
-        <button type="button" id="${p}-soap-copy" class="btn btn-ghost btn-sm" title="คัดลอก SOAP ที่เรียบเรียงแล้ว (รวม DRP รายละเอียด การจัดการ ผลตอบรับ) ไปวางใน HOSxP">📋 คัดลอก SOAP (HOSxP)</button>
-        <button type="button" id="${p}-soap-only" class="btn btn-ghost btn-sm" title="ไม่มีปัญหาเรื่องยา — บันทึกเฉพาะ SOAP Note (ต้องมีวันที่ AN Ward เภสัชกร)">📝 บันทึกเฉพาะ SOAP</button>
+        <button type="button" id="${p}-se-mic" class="se-mic" aria-pressed="false" aria-label="พูดแทนการพิมพ์ (ลงช่องที่เลือกอยู่)" title="พูดแทนการพิมพ์ — ลงช่อง S/O/A/P ที่เลือกอยู่" hidden>${ico("mic")}</button>
+        <button type="button" id="${p}-soap-copy" class="btn btn-ghost btn-sm" title="คัดลอก SOAP ที่เรียบเรียงแล้ว (รวม DRP รายละเอียด การจัดการ ผลตอบรับ) ไปวางใน HOSxP">${ico("copy")} คัดลอก SOAP (HOSxP)</button>
+        <button type="button" id="${p}-soap-only" class="btn btn-ghost btn-sm" title="ไม่มีปัญหาเรื่องยา — บันทึกเฉพาะ SOAP Note (ต้องมีวันที่ AN Ward เภสัชกร)">${ico("soap")} บันทึกเฉพาะ SOAP</button>
       </div>
       <div id="${p}-se-chips" class="se-chips" aria-live="polite"></div>
       <div id="${p}-se-check" class="se-check" aria-live="polite" hidden></div>
       <p id="${p}-se-default" class="se-default" hidden></p>
       <div id="${p}-se-miss" class="se-chips se-miss" aria-live="polite"></div>
       <details id="${p}-se-learn" class="se-learn">
-        <summary>📊 ความแม่นยำการอ่าน SOAP ของฉัน</summary>
+        <summary>${ico("chart")} ความแม่นยำการอ่าน SOAP ของฉัน</summary>
         <div class="se-learn-body" aria-live="polite"></div>
       </details>
     </section>`);
@@ -2282,7 +2281,7 @@ export function createLogForm(root, opts = {}) {
     function paintLink(els) {
       const on = SOAP_BOXES.filter((k) => linkOf[k].some((x) => boxLines(k).has(x.text)));
       SOAP_BOXES.forEach((k) => { soapEl[k].closest(".soap-cell").querySelector(".soap-from").hidden = !on.includes(k); });
-      const note = on.length ? "🔗 บรรทัดจากฟอร์มปรับตามฟอร์มให้เอง — แก้หรือพิมพ์เพิ่มได้" : "";
+      const note = on.length ? "บรรทัดจากฟอร์มปรับตามฟอร์มให้เอง — แก้หรือพิมพ์เพิ่มได้" : "";
       if (linkNote.textContent !== note) linkNote.textContent = note;
       const lost = [...gone.keys()].some((id) => els.has(id)) && SOAP_BOXES.some((k) => !soapEl[k].value.trim());
       draftBox.querySelector("[data-soap-draft]").hidden = !lost;
@@ -2359,7 +2358,7 @@ export function createLogForm(root, opts = {}) {
       r.clinicalValues.forEach((v) => c.push(["ค่า", v, `val:${v}`]));
       r.drpKeys.forEach((k) => c.push(["DRP", label(DRP_CATEGORIES, k)?.short ?? k, `drp:${k}`]));
       r.intKeys.forEach((k) => c.push(["จัดการ", label(INTERVENTIONS, k)?.short ?? k, `int:${k}`]));
-      r.riskKeys.forEach((k) => c.push(["แท็ก", `${label(RISK_TAGS, k)?.icon ?? ""} ${k === "WARFARIN" ? "Warfarin / ยาต้านแข็งตัว" : label(RISK_TAGS, k)?.value.split(/\s[/(]/)[0] ?? k}`, `risk:${k}`]));
+      r.riskKeys.forEach((k) => c.push(["แท็ก", `${k === "WARFARIN" ? "Warfarin / ยาต้านแข็งตัว" : label(RISK_TAGS, k)?.value.split(/\s[/(]/)[0] ?? k}`, `risk:${k}`, label(RISK_TAGS, k)?.icon ?? ""]));
       if (r.detectionSource) c.push(["ที่มา", r.detectionSource]);
       if (r.outcomeStatus) c.push(["ผล", outcomeMeta(r.outcomeStatus).th ?? r.outcomeStatus, "out"]);
       if (r.severityLevel) c.push(["ระดับ", String(r.severityLevel)]);
@@ -2378,9 +2377,9 @@ export function createLogForm(root, opts = {}) {
       if (kind === "out") return !model.outcomeStatus || model.outcomeStatus !== lastParse?.outcomeStatus;
       return false;
     };
-    const chipHtml = (c, cls) => c.map(([k, v, key], i) => key
-      ? `<button type="button" class="se-chip ${cls} is-why${chipOff(key) ? " is-off" : ""}" style="--i:${i}" data-ch="${i}" aria-expanded="${whyOpen === key}" title="แตะเพื่อดูว่าอ่านมาจากคำไหน"><b>${escapeHtml(k)}</b> ${escapeHtml(v)}</button>`
-      : `<span class="se-chip ${cls}" style="--i:${i}"><b>${escapeHtml(k)}</b> ${escapeHtml(v)}</span>`).join("");
+    const chipHtml = (c, cls) => c.map(([k, v, key, icon], i) => key
+      ? `<button type="button" class="se-chip ${cls} is-why${chipOff(key) ? " is-off" : ""}" style="--i:${i}" data-ch="${i}" aria-expanded="${whyOpen === key}" title="แตะเพื่อดูว่าอ่านมาจากคำไหน"><b>${icoText(k)}</b> ${icon ? `${emo(icon)} ` : ""}${escapeHtml(v)}</button>`
+      : `<span class="se-chip ${cls}" style="--i:${i}"><b>${icoText(k)}</b> ${escapeHtml(v)}</span>`).join("");
     let lastParse = null, lastChips = [], whyOpen = "";
     const whyEl = document.createElement("div");
     whyEl.className = "se-why"; whyEl.hidden = true; whyEl.setAttribute("aria-live", "polite");
@@ -2411,7 +2410,7 @@ export function createLogForm(root, opts = {}) {
       const learned = off && auto.blocked?.has(whyOpen);
       const html = `<p><b>${escapeHtml(item[0])} ${escapeHtml(item[1])}</b>${learned ? ' <span class="se-why-off">(ไม่เติมให้ — คุณเคยเอาออกในกรณีแบบนี้)</span>' : off ? ' <span class="se-why-off">(เอาออกแล้ว)</span>' : ""}</p>
         <p class="se-why-src">${where || why ? `${where}${why}` : "เติมจากข้อความ SOAP"}</p>
-        <div class="se-why-act">${src.k && src.start != null ? '<button type="button" class="snippet-chip" data-why="show">🔍 ดูในข้อความ</button>' : ""}${canRemove ? (off ? '<button type="button" class="snippet-chip" data-why="add">↺ ใส่กลับ</button>' : '<button type="button" class="snippet-chip" data-why="remove">✕ เอาออก (อ่านผิด)</button>') : ""}<button type="button" class="snippet-chip" data-why="close">ปิด</button></div>`;
+        <div class="se-why-act">${src.k && src.start != null ? `<button type="button" class="snippet-chip" data-why="show">${ico("search")} ดูในข้อความ</button>` : ""}${canRemove ? (off ? `<button type="button" class="snippet-chip" data-why="add">${ico("undo")} ใส่กลับ</button>` : `<button type="button" class="snippet-chip" data-why="remove">${ico("x")} เอาออก (อ่านผิด)</button>`) : ""}<button type="button" class="snippet-chip" data-why="close">ปิด</button></div>`;
       if (whyEl.dataset.html !== html) { whyEl.innerHTML = html; whyEl.dataset.html = html; }
     }
     function toggleAuto(key, on) {
@@ -2440,10 +2439,10 @@ export function createLogForm(root, opts = {}) {
     function renderLearn() {
       const rep = soapLearnReport();
       const body = learnEl.querySelector(".se-learn-body");
-      body.innerHTML = !rep.auto ? `<p class="se-learn-empty">ยังไม่มีข้อมูล — ระบบจะนับเมื่อบันทึกเคสที่เติมจาก SOAP (ข้อที่คงไว้ = อ่านถูก, ข้อที่ ✕ เอาออก = อ่านผิด)</p>`
+      body.innerHTML = !rep.auto ? `<p class="se-learn-empty">ยังไม่มีข้อมูล — ระบบจะนับเมื่อบันทึกเคสที่เติมจาก SOAP (ข้อที่คงไว้ = อ่านถูก, ข้อที่เอาออก = อ่านผิด)</p>`
         : `<p class="se-learn-sum">เติมให้ <b class="tabular-nums">${rep.auto}</b> ข้อ · เอาออก <b class="tabular-nums">${rep.removed}</b> ข้อ · อ่านถูก <b class="tabular-nums">${rep.accuracy}%</b></p>
           ${rep.items.length ? `<p class="se-learn-head">ข้อที่คุณเอาออกบ่อย</p><ul class="se-learn-list">${rep.items.map((x) => `<li><span><b>${escapeHtml(x.label)}</b>${x.phrase ? ` จาก “${escapeHtml(x.phrase)}”` : ""} <small class="tabular-nums">เอาออก ${x.r} · คงไว้ ${x.k}</small>${x.blocked ? ' <span class="se-learn-tag">ไม่เติมให้แล้ว</span>' : ""}</span><button type="button" class="snippet-chip" data-learn-reset="${escapeHtml(x.id)}">ล้าง</button></li>`).join("")}</ul>` : ""}
-          <button type="button" class="snippet-chip" data-learn-reset="">↺ ล้างการเรียนรู้ทั้งหมด</button>`;
+          <button type="button" class="snippet-chip" data-learn-reset="">${ico("undo")} ล้างการเรียนรู้ทั้งหมด</button>`;
     }
     learnEl.addEventListener("toggle", () => { if (learnEl.open) renderLearn(); });
     learnEl.addEventListener("click", (e) => {
@@ -2782,7 +2781,7 @@ export function createLogForm(root, opts = {}) {
       SOAP_KEYS.forEach((k) => {
         const n = ckList.filter((x) => x.field === k.id && x.kind !== "conflict").length, cell = soapEl[k.id].closest(".soap-cell"), b = cell.querySelector(".soap-warn");
         cell.classList.toggle("has-issue", n > 0);
-        b.hidden = !n; if (n) b.textContent = `⚠ ${n} จุด`;
+        b.hidden = !n; if (n) b.innerHTML = `${ico("alert")} ${n} จุด`;
       });
       // SOAP ไม่ได้ระบุผลตอบรับ/ความรุนแรง แต่ฟอร์มมีค่าเริ่มต้น → บอกให้รู้ว่าจะติดไปกับบันทึกและ HOSxP
       const s = typedSoap(), miss = [];
@@ -2796,8 +2795,8 @@ export function createLogForm(root, opts = {}) {
         if (!lastParse.drugs.length && !drugList().length) lost.push((lastParse.offList ?? []).length ? "ชื่อยาในบัญชียา รพ." : "ชื่อยา (ถ้าไม่มีในบัญชียา รพ. ให้พิมพ์เองในช่องชื่อยา)");
         if (!lastParse.drpKeys.length && !model.drpCategories.size) lost.push("ปัญหา DRP");
       }
-      const lostHtml = lost.length ? `<span data-soap-lost>⚠️ <b>อ่านไม่พบจาก A:</b> ${escapeHtml(lost.join(" และ "))} — กรุณาเลือกเองในฟอร์ม</span>${!drugList().length ? (lastParse.offList ?? []).map((w) => `<button type="button" class="snippet-chip" data-use-drug="${escapeHtml(w)}">＋ ใช้ชื่อยา “${escapeHtml(w)}” ตามที่พิมพ์</button>`).join("") : ""}` : "";
-      const note = lostHtml + (miss.length ? `<span>ℹ️ อ่านไม่พบใน SOAP: ${escapeHtml(miss.join(" และ "))} — เป็นค่าเริ่มต้นของฟอร์ม จะบันทึกตามนี้ แต่<b>ยังไม่ใส่ในข้อความ HOSxP</b> จนกว่าจะพิมพ์ใน P เลือกในฟอร์ม หรือกดยืนยัน</span><button type="button" class="snippet-chip" data-def-ok>✓ ถูกต้อง</button>` : "");
+      const lostHtml = lost.length ? `<span data-soap-lost>${ico("alert")} <b>อ่านไม่พบจาก A:</b> ${escapeHtml(lost.join(" และ "))} — กรุณาเลือกเองในฟอร์ม</span>${!drugList().length ? (lastParse.offList ?? []).map((w) => `<button type="button" class="snippet-chip" data-use-drug="${escapeHtml(w)}">＋ ใช้ชื่อยา “${escapeHtml(w)}” ตามที่พิมพ์</button>`).join("") : ""}` : "";
+      const note = lostHtml + (miss.length ? `<span>${ico("bulb")} อ่านไม่พบใน SOAP: ${escapeHtml(miss.join(" และ "))} — เป็นค่าเริ่มต้นของฟอร์ม จะบันทึกตามนี้ แต่<b>ยังไม่ใส่ในข้อความ HOSxP</b> จนกว่าจะพิมพ์ใน P เลือกในฟอร์ม หรือกดยืนยัน</span><button type="button" class="snippet-chip" data-def-ok>✓ ถูกต้อง</button>` : "");
       if (defEl.dataset.html !== note) { defEl.innerHTML = note; defEl.dataset.html = note; }
       defEl.hidden = !note;
     }
@@ -2913,8 +2912,8 @@ export function init(appCtx) {
         <p class="ql-sub text-sm text-slate-500">Quick DRP & Care Log — แตะชิปเพื่อบันทึกให้เสร็จภายใน 1 นาที</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button type="button" id="qlStepToggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="แสดงฟอร์มทีละขั้น: ผู้ป่วย → ยา → ปัญหา → ผลลัพธ์">🪜 ทีละขั้น</button>
-        <button type="button" id="qlResetBtn" class="btn btn-ghost btn-sm">↺ ล้างฟอร์ม</button>
+        <button type="button" id="qlStepToggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="แสดงฟอร์มทีละขั้น: ผู้ป่วย → ยา → ปัญหา → ผลลัพธ์">${ico("steps")} ทีละขั้น</button>
+        <button type="button" id="qlResetBtn" class="btn btn-ghost btn-sm">${ico("undo")} ล้างฟอร์ม</button>
       </div>
     </div>
     ${workBarHtml()}
@@ -2937,11 +2936,11 @@ export function init(appCtx) {
           <span class="ql-miss" role="group" aria-label="ช่องบังคับที่ยังไม่ได้กรอก — แตะเพื่อไปยังช่องนั้น"></span>
           <span class="ql-kbd">Ctrl + Enter = บันทึก</span>
         </div>
-        <button type="submit" id="qlSubmitPrimary" class="btn btn-primary text-base">💾 บันทึกเคส</button>
+        <button type="submit" id="qlSubmitPrimary" class="btn btn-primary text-base">${ico("save")} บันทึกเคส</button>
       </div>
       <p id="qlBatchNote" class="mt-2 text-xs text-sky-800 bg-sky-50 border border-sky-100 rounded-xl px-3 py-2" hidden></p>
       <details id="qlPreview" class="ql-preview mt-3">
-        <summary>👁 ดูข้อความสำหรับ HOSxP ก่อนบันทึก <span class="font-normal text-slate-500">(ตรวจความถูกต้อง)</span></summary>
+        <summary>${ico("eye")} ดูข้อความสำหรับ HOSxP ก่อนบันทึก <span class="font-normal text-slate-500">(ตรวจความถูกต้อง)</span></summary>
         <pre id="qlPreviewText" class="copy-preview mt-2"></pre>
       </details>
     </form>`;
@@ -3106,20 +3105,20 @@ function renderFollow() {
     const tip = [
       `AN ${g.an} • ${g.ward || "-"}`,
       ...g.pending.map((l) => `รอติดตาม: ${l.drugName} — ${l.drpCategories.join(", ") || "-"} (${formatServiceDate(l.serviceDate)})`),
-      ...g.tasks.map((t) => `${TASK_ICON[t.type]} ${t.text}`),
+      ...g.tasks.map((t) => t.text),
       g.soap ? `SOAP นัดติดตาม ${formatServiceDate(g.soap.followUpDate)}${g.soap.problem ? ` — ${g.soap.problem}` : ""}` : "",
       g.alerts.length ? `แพ้/ADR: ${g.alerts.map((a) => a.drug).join(", ")}` : "",
     ].filter(Boolean).join("\n");
     return `<button type="button" class="ql-follow-chip${g.an === cur ? " is-current" : ""}${g.alerts.length ? " has-adr" : ""}" data-fan="${escapeHtml(g.an)}" data-fward="${escapeHtml(g.ward || "")}" title="${escapeHtml(tip)}" aria-pressed="${g.an === cur}">
       <span class="ql-follow-an tabular-nums">AN ${escapeHtml(g.an)}</span>
-      <span class="ql-follow-meta">${escapeHtml(g.ward || "-")}${g.pending.length ? ` • ⏳${g.pending.length}` : ""}${g.soap ? " • 📅" : ""}${g.tasks.length ? " • 📌" : ""}${g.alerts.length ? " • 🚫" : ""}</span>
+      <span class="ql-follow-meta">${escapeHtml(g.ward || "-")}${g.pending.length ? ` • ${ico("hourglass")}${g.pending.length}` : ""}${g.soap ? ` • ${ico("cal")}` : ""}${g.tasks.length ? ` • ${ico("pin")}` : ""}${g.alerts.length ? ` • ${ico("ban")}` : ""}</span>
     </button>`;
   };
   box.hidden = false;
   box.innerHTML = `
     <div class="ql-follow-head">
-      <span class="ql-follow-title">📋 ต้องติดตามวันนี้ <b class="tabular-nums">${list.length}</b> ราย</span>
-      <span class="ql-follow-hint">แตะ AN เพื่อเริ่มบันทึก • ⏳ รอผล 📅 SOAP ถึงนัด 📌 งานตามต่อ 🚫 แพ้ยา</span>
+      <span class="ql-follow-title">${ico("clip")} ต้องติดตามวันนี้ <b class="tabular-nums">${list.length}</b> ราย</span>
+      <span class="ql-follow-hint">แตะ AN เพื่อเริ่มบันทึก • ${ico("hourglass")} รอผล ${ico("cal")} SOAP ถึงนัด ${ico("pin")} งานตามต่อ ${ico("ban")} แพ้ยา</span>
       <button type="button" class="ql-follow-all" data-fact="today">ดูทั้งหมด →</button>
     </div>
     <div class="ql-follow-list">${list.slice(0, FOLLOW_MAX).map(chip).join("")}${list.length > FOLLOW_MAX ? `<button type="button" class="ql-follow-chip ql-follow-more" data-fact="today">+${list.length - FOLLOW_MAX} ราย</button>` : ""}</div>`;
@@ -3169,10 +3168,10 @@ function renderSoapMissing() {
   box.dataset.key = key;
   box._miss = list;
   box._ci = issues;
-  const ci = issues.length ? `<div class="se-ci"><span class="se-lead is-warn">🧭 ข้อมูลอาจขัดกัน ${issues.length} ข้อ — แตะเพื่อไปแก้</span>${issues.map((x, i) => `<button type="button" class="se-chip is-warn" data-ci="${i}">${escapeHtml(x.msg)}</button>`).join("")}</div>` : "";
+  const ci = issues.length ? `<div class="se-ci"><span class="se-lead is-warn">${ico("compass")} ข้อมูลอาจขัดกัน ${issues.length} ข้อ — แตะเพื่อไปแก้</span>${issues.map((x, i) => `<button type="button" class="se-chip is-warn" data-ci="${i}">${escapeHtml(x.msg)}</button>`).join("")}</div>` : "";
   box.innerHTML = !typed ? "" : (list.length
-    ? `<span class="se-lead is-miss">⚠️ ยังไม่ได้เติม ${list.length} ช่อง — แตะเพื่อไปเติม</span>${list.map((m, i) => `<button type="button" class="se-chip is-miss${m.req ? " is-req" : ""}" data-mi="${i}">${escapeHtml(m.label)}</button>`).join("")}`
-    : issues.length ? "" : `<span class="se-lead is-done">✓ เติมข้อมูลครบทุกส่วนแล้ว — ตรวจทานแล้วกด 💾 บันทึกเคส</span>`) + ci;
+    ? `<span class="se-lead is-miss">${ico("alert")} ยังไม่ได้เติม ${list.length} ช่อง — แตะเพื่อไปเติม</span>${list.map((m, i) => `<button type="button" class="se-chip is-miss${m.req ? " is-req" : ""}" data-mi="${i}">${escapeHtml(m.label)}</button>`).join("")}`
+    : issues.length ? "" : `<span class="se-lead is-done">✓ เติมข้อมูลครบทุกส่วนแล้ว — ตรวจทานแล้วกดบันทึกเคส</span>`) + ci;
 }
 function requiredStatusOf(v, f) {
   return [
@@ -3218,7 +3217,7 @@ function updateCtxBar() {
     const key = [v.an, v.ward, ...drugs, navKey].join("|");
     if (bar.dataset.key !== key) {
       bar.dataset.key = key;
-      bar.innerHTML = `<button type="button" class="ql-ctx-btn" title="แตะเพื่อกลับไปดู/แก้ข้อมูลผู้ป่วย"><span aria-hidden="true">📌</span><span class="ql-ctx-txt"><b>AN ${escapeHtml(v.an || "—")}</b>${v.ward ? ` · ${escapeHtml(v.ward)}` : ""}${drugs.length ? ` · 💊 ${escapeHtml(drugs.join(", "))}` : ""}</span></button>`
+      bar.innerHTML = `<button type="button" class="ql-ctx-btn" title="แตะเพื่อกลับไปดู/แก้ข้อมูลผู้ป่วย"><span aria-hidden="true">${ico("pin")}</span><span class="ql-ctx-txt"><b>AN ${escapeHtml(v.an || "—")}</b>${v.ward ? ` · ${escapeHtml(v.ward)}` : ""}${drugs.length ? ` · ${ico("pill")} ${escapeHtml(drugs.join(", "))}` : ""}</span></button>`
         + (items.length ? `<nav class="ql-secnav" aria-label="ไปยังส่วนของฟอร์ม">${items.map((x) => `<button type="button" data-jump="${x.k}" class="${x.sec.classList.contains("is-done") ? "is-done" : ""}">${x.label}</button>`).join("")}</nav>` : "");
       bar.dataset.cur = "";
     }
@@ -3296,7 +3295,7 @@ function setStepper(on, { save = false } = {}) {
   if (save) lsSet(stepKey(), stepper.on ? "1" : null);
   const btn = document.getElementById("qlStepToggle");
   btn?.setAttribute("aria-pressed", String(stepper.on));
-  if (btn) btn.textContent = stepper.on ? "🪜 ทีละขั้น: เปิด" : "🪜 ทีละขั้น";
+  if (btn) btn.innerHTML = `${ico("steps")} ${stepper.on ? "ทีละขั้น: เปิด" : "ทีละขั้น"}`;
   document.getElementById("qlStepNav").hidden = !stepper.on;
   document.getElementById("qlStepDots").hidden = !stepper.on;
   form?.el.date.closest(".log-form")?.classList.toggle("is-stepped", stepper.on);
@@ -3384,7 +3383,7 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
   // ยาเดียวกันมีเคส Pending ค้างอยู่ → อาจเป็นการติดตามผลเคสเดิม (บันทึกใหม่จะนับซ้ำ)
   if (history) {
     const open = openPendingOf(v.an, fm.drugList());
-    if (open.length) out.push({ msg: `${open[0].drugName} ของ AN นี้มีเคส “รอติดตามผล” ค้างอยู่ (${formatServiceDate(open[0].serviceDate)}) — ถ้าเป็นการติดตามผลเคสเดิม ให้อัปเดตผลในกล่อง ⏳ ใต้ช่อง AN แทนการบันทึกใหม่ (กันนับซ้ำ)`, node: f.pend || f.an });
+    if (open.length) out.push({ msg: `${open[0].drugName} ของ AN นี้มีเคส “รอติดตามผล” ค้างอยู่ (${formatServiceDate(open[0].serviceDate)}) — ถ้าเป็นการติดตามผลเคสเดิม ให้อัปเดตผลในกล่อง “เคสรอติดตามผล” ใต้ช่อง AN แทนการบันทึกใหม่ (กันนับซ้ำ)`, node: f.pend || f.an });
   }
   // AN ใหม่ที่รูปแบบต่างจาก AN อื่น หรือคล้าย AN เดิม (ตัวเลขสลับ) → อาจพิมพ์ผิด (ประวัติจะแยกเป็นผู้ป่วยใหม่)
   if (history && lookedUpAn === v.an && !currentAnLogs.length) {
@@ -3421,7 +3420,7 @@ function updateBatchNote() {
   if (!p) return;
   const n = batch.saves || batch.items.length;
   p.hidden = !batch.items.length;
-  if (n) p.textContent = `🧾 บันทึกแล้ว ${n} ปัญหาของ AN ${batch.an}${batch.items.length > n ? ` (${batch.items.length} ยา)` : ""} — กด “💾 บันทึกเคส” ที่ปัญหาสุดท้าย ระบบจะรวมทุกปัญหาเป็นสรุปเดียวสำหรับคัดลอกไป HOSxP`;
+  if (n) p.textContent = `บันทึกแล้ว ${n} ปัญหาของ AN ${batch.an}${batch.items.length > n ? ` (${batch.items.length} ยา)` : ""} — กด “บันทึกเคส” ที่ปัญหาสุดท้าย ระบบจะรวมทุกปัญหาเป็นสรุปเดียวสำหรับคัดลอกไป HOSxP`;
 }
 function focusFirstMissing() {
   const miss = requiredStatus().find((i) => !i.ok);
@@ -3484,7 +3483,7 @@ function renderDraftOffer() {
   const when = d.savedAt ? new Date(d.savedAt).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "-";
   box.innerHTML = `
     <div class="mb-3 rounded-2xl border border-sky-200 bg-sky-50 p-3 anim-in" role="status">
-      <p class="text-sm font-bold text-sky-900">📝 มีฉบับร่างที่ยังไม่ได้บันทึก (${escapeHtml(when)})</p>
+      <p class="text-sm font-bold text-sky-900">${ico("note")} มีฉบับร่างที่ยังไม่ได้บันทึก (${escapeHtml(when)})</p>
       <p class="text-sm text-sky-900/90 mt-0.5">AN ${escapeHtml(d.an || "-")} • ${escapeHtml([...arr(d.extraDrugs), d.drugName].filter(Boolean).join(", ") || "-")}${arr(d.drpCategories).length ? ` — ${escapeHtml(arr(d.drpCategories).join(", "))}` : ""}</p>
       <div class="mt-2 flex flex-wrap gap-2">
         <button type="button" class="btn btn-primary btn-sm" data-act="restore">↩️ กู้คืนฉบับร่าง</button>
@@ -3719,13 +3718,13 @@ function renderPend() {
   box.classList.remove("show-all");
   box.hidden = !list.length;
   if (!list.length) { box.innerHTML = ""; return; }
-  box.innerHTML = `<p class="ql-pend-title">⏳ เคสรอติดตามผลของ AN ${escapeHtml(an)} — ถ้าวันนี้เป็นการ<b>ติดตามผลเคสเดิม</b> ให้อัปเดตผลที่นี่ (ไม่ต้องบันทึกเคสใหม่ ป้องกันนับซ้ำ)</p>
+  box.innerHTML = `<p class="ql-pend-title">${ico("hourglass")} เคสรอติดตามผลของ AN ${escapeHtml(an)} — ถ้าวันนี้เป็นการ<b>ติดตามผลเคสเดิม</b> ให้อัปเดตผลที่นี่ (ไม่ต้องบันทึกเคสใหม่ ป้องกันนับซ้ำ)</p>
     <ul class="ql-pend-list">${list.map((l) => `<li class="ql-pend-item${drugs.some((d) => drugMatches(l.drugName, d)) ? " is-match" : ""}">
-      <span class="ql-pend-info"><b>💊 ${escapeHtml(l.drugName || "-")}</b> <span class="text-slate-500">• ${escapeHtml(formatServiceDate(l.serviceDate))} • ${escapeHtml(arr(l.drpCategories).map((d) => DRP_CATEGORIES.find((c) => c.value === d)?.short ?? d).join(", ") || "-")}</span></span>
+      <span class="ql-pend-info"><b>${ico("pill")} ${escapeHtml(l.drugName || "-")}</b> <span class="text-slate-500">• ${escapeHtml(formatServiceDate(l.serviceDate))} • ${escapeHtml(arr(l.drpCategories).map((d) => DRP_CATEGORIES.find((c) => c.value === d)?.short ?? d).join(", ") || "-")}</span></span>
       <span class="ql-pend-acts" role="group" aria-label="อัปเดตผล ${escapeHtml(l.drugName || "")}">
-        <button type="button" class="btn btn-sm btn-soft" data-pres="Accepted" data-pid="${escapeHtml(l.id)}">✓ ยอมรับ</button>
+        <button type="button" class="btn btn-sm btn-soft" data-pres="Accepted" data-pid="${escapeHtml(l.id)}">${ico("tick")} ยอมรับ</button>
         <button type="button" class="btn btn-sm btn-ghost !text-sky-700" data-pres="Modified" data-pid="${escapeHtml(l.id)}">≈ บางส่วน</button>
-        <button type="button" class="btn btn-sm btn-danger" data-pres="Rejected" data-pid="${escapeHtml(l.id)}">✕ ไม่ยอมรับ</button>
+        <button type="button" class="btn btn-sm btn-danger" data-pres="Rejected" data-pid="${escapeHtml(l.id)}">${ico("x")} ไม่ยอมรับ</button>
       </span></li>`).join("")}</ul>${list.length > 1 ? `<button type="button" class="ql-pend-more" data-pmore aria-expanded="false">ดูเคสรอติดตามทั้งหมด (${list.length})</button>` : ""}`;
 }
 async function onPendClick(e) {
@@ -3790,10 +3789,10 @@ async function lookupAn() {
   if (!logs.length) {
     const chk = newAnCheck(an);
     const near = chk.near;
-    banner.innerHTML = `<p class="text-xs text-slate-500 px-1">🆕 ยังไม่มีประวัติการบริบาลของ AN นี้</p>${chk.format || near ? `
+    banner.innerHTML = `<p class="text-xs text-slate-500 px-1">${ico("badge")} ยังไม่มีประวัติการบริบาลของ AN นี้</p>${chk.format || near ? `
       <div class="an-check anim-in" role="status">
-        ${chk.format ? `<p>⚠️ ${escapeHtml(chk.format)} — ตรวจว่าพิมพ์ AN ถูก (ไม่ใช่ HN)</p>` : ""}
-        ${near ? `<p>🤔 หมายถึง <b>AN ${escapeHtml(near.an)}</b>${near.ward ? ` (${escapeHtml(near.ward)}` : " ("}${near.drugName ? ` • ${escapeHtml(near.drugName)}` : ""} • ${escapeHtml(formatServiceDate(near.serviceDate))}) หรือไม่? (ตัวเลขสลับกัน)</p>
+        ${chk.format ? `<p>${ico("alert")} ${escapeHtml(chk.format)} — ตรวจว่าพิมพ์ AN ถูก (ไม่ใช่ HN)</p>` : ""}
+        ${near ? `<p>${ico("help")} หมายถึง <b>AN ${escapeHtml(near.an)}</b>${near.ward ? ` (${escapeHtml(near.ward)}` : " ("}${near.drugName ? ` • ${escapeHtml(near.drugName)}` : ""} • ${escapeHtml(formatServiceDate(near.serviceDate))}) หรือไม่? (ตัวเลขสลับกัน)</p>
         <button type="button" class="btn btn-amber btn-sm mt-1.5" data-act="use-an" data-an="${escapeHtml(near.an)}">ใช้ AN ${escapeHtml(near.an)}</button>` : ""}
       </div>` : ""}`;
     banner.querySelector('[data-act="use-an"]')?.addEventListener("click", (e) => {
@@ -3831,7 +3830,7 @@ async function lookupAn() {
     <div data-adr>${adrAlertHtml(currentAlerts, { highlightDrug: normalizeDrugName(form.el.drug.value) })}</div>
     <div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 anim-in" role="status">
       <div class="flex items-start gap-2">
-        <span aria-hidden="true" class="text-lg leading-none">⚠️</span>
+        <span aria-hidden="true" class="text-lg leading-none">${ico("alert")}</span>
         <div class="min-w-0 flex-1 text-sm">
           <p class="font-bold text-amber-900">พบประวัติ AN ${escapeHtml(an)} แล้ว ${logs.length} รายการ${todayCount ? ` (วันนี้ ${todayCount})` : ""}${pending ? ` • รอติดตาม ${pending}` : ""}</p>
           <p class="text-amber-900/90 mt-0.5 leading-relaxed">
@@ -3842,9 +3841,9 @@ async function lookupAn() {
         </div>
       </div>
       <div class="an-acts mt-2 flex flex-wrap gap-2">
-        <button type="button" class="btn btn-amber btn-sm" data-act="thread">🧵 ดูประวัติเคสนี้ (AN Thread)</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-act="soap">📝 เขียน SOAP ของ AN นี้</button>
-        ${latest.drugName ? `<button type="button" class="btn btn-ghost btn-sm" data-act="copy">📋 ใช้ข้อมูลเดิม: ${escapeHtml(latest.drugName)}${latest.drpCategories.length ? " + DRP" : ""}</button>` : ""}
+        <button type="button" class="btn btn-amber btn-sm" data-act="thread">${ico("timeline")} ดูประวัติเคสนี้ (AN Thread)</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="soap">${ico("soap")} เขียน SOAP ของ AN นี้</button>
+        ${latest.drugName ? `<button type="button" class="btn btn-ghost btn-sm" data-act="copy">${ico("copy")} ใช้ข้อมูลเดิม: ${escapeHtml(latest.drugName)}${latest.drpCategories.length ? " + DRP" : ""}</button>` : ""}
         ${latest.ward && !form.el.ward.value && isWardAllowed(latest.ward) ? `<button type="button" class="btn btn-ghost btn-sm" data-act="ward">ใช้ Ward เดิม: ${escapeHtml(latest.ward)}</button>` : ""}
       </div>
     </div>`;
@@ -4104,10 +4103,10 @@ async function saveSoapOnly() {
     const m = openModal({
       title: "บันทึก SOAP Note แล้ว",
       subtitle: `AN ${sp.an} • ${sp.ward}`,
-      body: `<div class="space-y-3"><div>${res.status === "local" ? `<span class="badge badge-sync">⏳ บันทึกในเครื่องแล้ว — รอซิงค์ขึ้นระบบ</span>` : `<span class="badge badge-accepted">✓ บันทึกขึ้นระบบแล้ว${isDemo() ? " (Demo)" : ""}</span>`}</div>
+      body: `<div class="space-y-3"><div>${res.status === "local" ? `<span class="badge badge-sync">${ico("hourglass")} บันทึกในเครื่องแล้ว — รอซิงค์ขึ้นระบบ</span>` : `<span class="badge badge-accepted">✓ บันทึกขึ้นระบบแล้ว${isDemo() ? " (Demo)" : ""}</span>`}</div>
         <p class="text-xs text-slate-500">ตัวอักษรล้วน วางใน Progress note ของ HOSxP ได้ทันที · ดู/แก้ภายหลังได้ที่แท็บ SOAP และ AN Thread</p>
         <pre class="copy-preview"></pre></div>`,
-      footer: `<button type="button" class="btn btn-ghost" data-close>ปิด</button><button type="button" class="btn btn-primary" id="soapOnlyCopy" autofocus>📋 คัดลอกข้อความ</button>`,
+      footer: `<button type="button" class="btn btn-ghost" data-close>ปิด</button><button type="button" class="btn btn-primary" id="soapOnlyCopy" autofocus>${ico("copy")} คัดลอกข้อความ</button>`,
     });
     const txt = composeSoapNote(sp);
     m.body.querySelector(".copy-preview").textContent = txt;
@@ -4202,7 +4201,7 @@ export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
     ? formatHosxpNote(list, { alerts: adrAlerts([...arr(opts.history), ...list]) })
     : list.map(mode === "general" ? formatGeneralLogText : formatHandoverLogText).join(mode === "general" ? "\n" : "\n\n"));
   const statusHtml = res.status === "local"
-    ? `<span class="badge badge-sync">⏳ บันทึกในเครื่องแล้ว — รอซิงค์ขึ้นระบบ</span>`
+    ? `<span class="badge badge-sync">${ico("hourglass")} บันทึกในเครื่องแล้ว — รอซิงค์ขึ้นระบบ</span>`
     : `<span class="badge badge-accepted">✓ บันทึกขึ้นระบบแล้ว${isDemo() ? " (Demo)" : ""}</span>`;
   const m = openModal({
     title: "บันทึกเคสเรียบร้อย",
@@ -4221,8 +4220,8 @@ export function openSummaryModal(logs, res = { status: "synced" }, opts = {}) {
       </div>`,
     footer: `
       <button type="button" class="btn btn-ghost" data-close>ปิด</button>
-      <button type="button" class="btn btn-soft" id="sumMore">➕ เพิ่มปัญหาของ AN นี้</button>
-      <button type="button" class="btn btn-primary" id="sumCopy" autofocus>📋 คัดลอกข้อความ</button>`,
+      <button type="button" class="btn btn-soft" id="sumMore">${ico("plus")} เพิ่มปัญหาของ AN นี้</button>
+      <button type="button" class="btn btn-primary" id="sumCopy" autofocus>${ico("copy")} คัดลอกข้อความ</button>`,
   });
   const preview = m.body.querySelector("#sumPreview");
   const hint = m.body.querySelector("#sumHint");

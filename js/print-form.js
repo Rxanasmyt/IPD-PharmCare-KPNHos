@@ -8,6 +8,7 @@
 import { openModal, toast } from "./ui.js";
 import { escapeHtml as h, str, arr, formatServiceDate, cleanTechChecks, cleanDrpDetails } from "./utils.js";
 import { NARANJO_QUESTIONS, NARANJO_ANSWERS, naranjoScore, naranjoLevel, DRP_DETAIL_FORMS, TECH_DEVICES, TECH_CRITICAL, techScore, techVerdict } from "./constants.js";
+import { ico } from "./icons.js";
 import { ALTCAUSE, CRIT, PREVQ, ADVRULES, TRIGGERS } from "./adr-knowledge.js";
 import { fmtDT, latency, cleanAssess, refAdvice, whoUmc, critFlags, preventability, timelineHtml, SERIOUS, HPVC, hpvcOf, rxLabel, CRIT_NAME } from "./adr-assess.js";
 
@@ -237,7 +238,7 @@ export function openPrintForms(data, { start = "" } = {}) {
     <div class="pf-host" aria-label="ตัวอย่างกระดาษ"></div>`;
   const foot = document.createElement("div");
   foot.className = "adrf-foot";
-  foot.innerHTML = `<p class="pf-info" aria-live="polite"></p><button type="button" class="btn btn-primary" data-print>🖨️ พิมพ์ / บันทึก PDF</button>`;
+  foot.innerHTML = `<p class="pf-info" aria-live="polite"></p><button type="button" class="btn btn-primary" data-print>${ico("printer")} พิมพ์ / บันทึก PDF</button>`;
   const host = wrap.querySelector(".pf-host"), isBlank = () => cur.id.endsWith("-blank");
   const draw = () => {
     const n = showSheets(host, cur.html(p));

@@ -7,7 +7,7 @@
  * ===================================================================== */
 
 import { isDark } from "./theme.js";
-import { ico } from "./icons.js";
+import { ico, emo, icoText } from "./icons.js";
 import { ROLES, TASK_ICON, roleStats, roleMatrix, roleLines } from "./roles.js";
 import { drugInfo } from "./formulary.js";
 import { RISK, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore, DETECTION_SOURCES, CLINICAL_OUTCOMES, COST_TYPES, AGE_GROUPS, PENDING_OVERDUE_HOURS, SEVERITY_LEVELS } from "./constants.js";
@@ -57,17 +57,17 @@ export function init(appCtx) {
   const panel = document.getElementById("tab-dashboard");
   panel.innerHTML = `
     <div class="print-only mb-2"><p class="text-lg font-bold">WardRx — รายงานผลงานการบริบาลทางเภสัชกรรมผู้ป่วยใน</p></div>
-    <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
-      <div>
+    <div class="page-head flex flex-wrap items-end justify-between gap-2 mb-3">
+      <div class="page-head-txt">
         <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">Dashboard นำเสนอผลงานการบริบาลผู้ป่วยใน</h2>
         <p id="dPeriodLabel" class="text-sm text-slate-500 tabular-nums"></p>
       </div>
       <div class="dash-actions flex flex-wrap gap-2 no-present no-print">
-        <button type="button" id="dCopy" class="btn btn-primary btn-sm">📋 คัดลอกสรุปตัวเลขรายงาน</button>
-        <button type="button" id="dPresent" class="btn btn-ghost btn-sm">🖥️ โหมดนำเสนอ<span class="hidden sm:inline"> (Presentation Mode)</span></button>
-        <button type="button" id="dReport" class="btn btn-soft btn-sm">📄 รายงานพร้อมพิมพ์<span class="hidden sm:inline"> / PDF</span></button>
-        <button type="button" id="dPrint" class="btn btn-ghost btn-sm">🖨️ พิมพ์</button>
-        <button type="button" id="dBackup" class="btn btn-ghost btn-sm" hidden>💾 สำรองข้อมูล<span class="hidden sm:inline"> JSON (Backup)</span></button>
+        <button type="button" id="dCopy" class="btn btn-primary btn-sm">${ico("copy")} คัดลอกสรุปตัวเลขรายงาน</button>
+        <button type="button" id="dPresent" class="btn btn-ghost btn-sm">${ico("monitor")} โหมดนำเสนอ<span class="hidden sm:inline"> (Presentation Mode)</span></button>
+        <button type="button" id="dReport" class="btn btn-soft btn-sm">${ico("file")} รายงานพร้อมพิมพ์<span class="hidden sm:inline"> / PDF</span></button>
+        <button type="button" id="dPrint" class="btn btn-ghost btn-sm">${ico("printer")} พิมพ์</button>
+        <button type="button" id="dBackup" class="btn btn-ghost btn-sm" hidden>${ico("save")} สำรองข้อมูล<span class="hidden sm:inline"> JSON (Backup)</span></button>
       </div>
     </div>
 
@@ -207,8 +207,8 @@ export function onProfileChanged() { if (el.backup) el.backup.hidden = !canExpor
 function renderFilterOptions() {
   const wards = uniq([...state.masterData.wards, ...rangeLogs.map((l) => l.ward)]);
   const pharms = uniq([...state.masterData.pharmacists, ...rangeLogs.map((l) => l.pharmacistName)]).sort((a, b) => a.localeCompare(b, "th"));
-  el.ward.innerHTML = `<option value="">🏥 ทุกหอผู้ป่วย</option>` + wards.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
-  el.pharm.innerHTML = `<option value="">👤 เภสัชกรทุกคน</option>` + pharms.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
+  el.ward.innerHTML = `<option value="">ทุกหอผู้ป่วย</option>` + wards.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
+  el.pharm.innerHTML = `<option value="">เภสัชกรทุกคน</option>` + pharms.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
   el.ward.value = wards.includes(filters.ward) ? filters.ward : "";
   el.pharm.value = pharms.includes(filters.pharmacist) ? filters.pharmacist : "";
   filters.ward = el.ward.value;
@@ -301,13 +301,13 @@ function roleHtml(s, r) {
     consult: [[from.map(([k]) => k.replace("ทีมสหวิชาชีพอื่น", "ทีมอื่น")).join(" · ") + (noFrom ? " · ไม่ระบุ" : ""), [...from.map(([, n]) => fmtInt(n)), ...(noFrom ? [fmtInt(noFrom)] : [])].join(" · ")], ["ยอมรับคำแนะนำ", pc(x.consult.accepted, x.consult.responded)], ["รอผลตอบรับ", fmtInt(x.consult.pending)]],
   };
   return `<section class="card card-pad mb-3 role-board" id="dRoles" aria-labelledby="dRolesT">
-    <h3 id="dRolesT" class="section-title">🧭 ผลงานตามบทบาทเภสัชกรบริบาล</h3>
+    <h3 id="dRolesT" class="section-title">${ico("compass")} ผลงานตามบทบาทเภสัชกรบริบาล</h3>
     <p class="text-xs text-slate-500 mb-3">บันทึกหนึ่งรายการนับได้มากกว่า 1 บทบาท เช่น แพทย์ปรึกษาเรื่องแพ้ยา${s.roleSoapOnly ? ` • ผู้ป่วยที่ทบทวนด้วย SOAP โดยไม่มีบันทึก DRP อีก ${fmtInt(s.roleSoapOnly)} AN` : ""}</p>
     <div class="role-grid">${ROLES.map((o) => `<article class="role-card" data-role="${o.k}" style="--role:${o.color}">
-      <p class="role-kind">${o.kind}</p><h4>${o.icon} ${escapeHtml(o.label)}</h4>
+      <p class="role-kind">${o.kind}</p><h4><span class="role-ico" aria-hidden="true">${emo(o.icon)}</span><span>${escapeHtml(o.label)}</span></h4>
       <p class="role-num"><b data-count="${x[o.k].n}">${fmtInt(x[o.k].n)}</b> ครั้ง <span>${fmtInt(x[o.k].an)} AN</span></p>
       <dl>${rows[o.k].map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${v}</dd></div>`).join("")}</dl></article>`).join("")}</div>
-    ${x.tasks.length ? `<details class="role-tasks"><summary>📌 งานที่ต้องตามต่อ ${fmtInt(x.tasks.length)} รายการ</summary><ul>${x.tasks.slice(0, 30).map((t) => `<li><button type="button" class="an-link tabular-nums" data-an="${escapeHtml(t.log.an)}">AN ${escapeHtml(t.log.an)}</button> <span>${TASK_ICON[t.type]} ${escapeHtml(t.text)}</span> <small>${escapeHtml(formatServiceDate(t.log.serviceDate))} • ${escapeHtml(t.log.ward)}</small></li>`).join("")}</ul>${x.tasks.length > 30 ? `<p class="text-xs text-slate-500">แสดง 30 จาก ${fmtInt(x.tasks.length)} รายการ</p>` : ""}</details>` : ""}
+    ${x.tasks.length ? `<details class="role-tasks"><summary>${ico("pin")} งานที่ต้องตามต่อ ${fmtInt(x.tasks.length)} รายการ</summary><ul>${x.tasks.slice(0, 30).map((t) => `<li><button type="button" class="an-link tabular-nums" data-an="${escapeHtml(t.log.an)}">AN ${escapeHtml(t.log.an)}</button> <span>${emo(TASK_ICON[t.type])} ${escapeHtml(t.text)}</span> <small>${escapeHtml(formatServiceDate(t.log.serviceDate))} • ${escapeHtml(t.log.ward)}</small></li>`).join("")}</ul>${x.tasks.length > 30 ? `<p class="text-xs text-slate-500">แสดง 30 จาก ${fmtInt(x.tasks.length)} รายการ</p>` : ""}</details>` : ""}
     <div class="role-by no-print" role="group" aria-label="แยกตาม">${ROLE_BY.map(([k, t]) => `<button type="button" class="chip chip-sm" data-roleby="${k}" aria-pressed="${k === roleBy}">${t}</button>`).join("")}</div>
     <div id="dRoleTable" class="overflow-x-auto">${roleTableHtml(s, r)}</div>
   </section>`;
@@ -315,35 +315,35 @@ function roleHtml(s, r) {
 function miniBars(rows) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
   return `<div class="space-y-1.5">${rows.map(([label, v, color]) => `
-    <div class="mini-row"><span class="mini-label">${escapeHtml(label)}</span><span class="mini-bar"><span style="width:${((v / max) * 100).toFixed(1)}%;background:${color}"></span></span><b class="tabular-nums">${fmtInt(v)}</b></div>`).join("")}</div>`;
+    <div class="mini-row"><span class="mini-label">${Array.isArray(label) ? `${emo(label[0])} ${escapeHtml(label[1])}` : escapeHtml(label)}</span><span class="mini-bar"><span style="width:${((v / max) * 100).toFixed(1)}%;background:${color}"></span></span><b class="tabular-nums">${fmtInt(v)}</b></div>`).join("")}</div>`;
 }
 function insightsHtml(x) {
   return `
     <div class="grid lg:grid-cols-3 gap-3 mb-3">
       <div class="card card-pad">
-        <h3 class="section-title mb-1">🩺 ADR / แพ้ยา & Naranjo</h3>
+        <h3 class="section-title mb-1">${ico("allergy")} ADR / แพ้ยา & Naranjo</h3>
         <p class="text-xs text-slate-500 mb-2 tabular-nums">${fmtInt(x.adr)} เคส • แพ้ยา ${x.allergy} • ADR ${x.adrKind}</p>
         ${miniBars([["ใช่แน่นอน (Definite)", x.levels.Definite, "#BE123C"], ["น่าจะใช่ (Probable)", x.levels.Probable, "#C2410C"], ["อาจจะใช่ (Possible)", x.levels.Possible, "#B45309"], ["ไม่น่าใช่ (Doubtful)", x.levels.Doubtful, "#64748B"], ["ยังไม่ประเมิน", x.levels.none, "#CBD5E1"]])}
         <div class="flex flex-wrap gap-1.5 mt-3">${[...x.actions.entries()].map(([k, v]) => `<span class="stat-chip ${v ? "" : "is-zero"} !py-1 text-xs"><span>${escapeHtml(k)}</span><b>${v}</b></span>`).join("")}</div>
       </div>
       <div class="card card-pad">
-        <h3 class="section-title mb-1">🔗 ปฏิกิริยาระหว่างยา (DDI)</h3>
+        <h3 class="section-title mb-1">${ico("link")} ปฏิกิริยาระหว่างยา (DDI)</h3>
         <p class="text-xs text-slate-500 mb-2 tabular-nums">${fmtInt(x.ddi)} เคส</p>
         ${miniBars([...[...x.ddiLevels.entries()].map(([k, v], i) => [k, v, ["#BE123C", "#E11D48", "#F59E0B", "#0EA5E9"][i]]), ["ไม่ระบุระดับ", x.ddiNone, "#CBD5E1"]])}
       </div>
       <div class="card card-pad">
-        <h3 class="section-title mb-1">📝 SOAP Note</h3>
+        <h3 class="section-title mb-1">${ico("soap")} SOAP Note</h3>
         <p class="kpi-value text-slate-900 !text-3xl"><span data-count="${x.soap}">${fmtInt(x.soap)}</span> <span class="text-sm font-normal text-slate-500">ครั้ง</span></p>
         <p class="text-xs text-slate-500 tabular-nums mb-2">ผู้ป่วย ${fmtInt(x.soapAn)} AN • มีนัดติดตาม ${fmtInt(x.soapFollow)}</p>
         ${x.soap ? miniBars([...x.soapByPharm.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, v, "#0E8E88"])) : `<p class="text-sm text-slate-500">ยังไม่มี SOAP Note ในช่วงนี้</p>`}
       </div>
       ${x.risks.length ? `<div class="card card-pad">
-        <h3 class="section-title mb-1">🏷️ แท็กความเสี่ยงของผู้ป่วย</h3>
+        <h3 class="section-title mb-1">${ico("tag")} แท็กความเสี่ยงของผู้ป่วย</h3>
         <p class="text-xs text-slate-500 mb-2">จำนวนบันทึกที่มีแต่ละแท็ก (ทุกแท็กที่บันทึก)</p>
-        ${miniBars(x.risks.slice(0, 16).map((t) => [`${t.icon} ${t.value}`, t.n, "#0E8E88"]))}
+        ${miniBars(x.risks.slice(0, 16).map((t) => [[t.icon, t.value], t.n, "#0E8E88"]))}
       </div>` : ""}
       ${x.details.length ? `<div class="card card-pad lg:col-span-${x.risks.length ? 2 : 3}">
-        <h3 class="section-title mb-1">📋 รายละเอียดปัญหาจากแบบฟอร์ม DRP</h3>
+        <h3 class="section-title mb-1">${ico("clip")} รายละเอียดปัญหาจากแบบฟอร์ม DRP</h3>
         <p class="text-xs text-slate-500 mb-2">สาเหตุ / ลักษณะที่พบบ่อยของแต่ละ DRP (จากแบบฟอร์มรายละเอียด) • ตัวเลขในวงเล็บ = กรอกรายละเอียดแล้ว / ทั้งหมด</p>
         <div class="grid sm:grid-cols-2 gap-3">${x.details.map((d) => `
           <div class="det-sum">
@@ -363,14 +363,14 @@ function techCardHtml(t) {
       <p class="tabular-nums"><span class="tech-kpi-pre">${pctTxt(pre)}</span><span class="text-slate-400 mx-1">→</span><span class="tech-kpi-post">${pctTxt(post)}</span></p></div>`;
   return `
       <div class="card card-pad lg:col-span-3">
-        <h3 class="section-title mb-1">🫁 ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
+        <h3 class="section-title mb-1">${ico("lungs")} ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
         <p class="text-xs text-slate-500 mb-3 tabular-nums">ประเมิน ${fmtInt(t.n)} ครั้ง • ผู้ป่วย ${fmtInt(t.patients)} AN • ตัวเลข = ก่อนสอน → หลังสอน</p>
         <div class="grid sm:grid-cols-2 gap-3 mb-3">
           ${pair("ร้อยละการประเมินที่ใช้ยาถูกต้องครบทุกขั้นตอน", pct(t.preAll, t.preN), pct(t.postAll, t.postN))}
           ${pair("ร้อยละขั้นตอนที่ทำถูกต้อง (เฉลี่ยจากข้อที่ประเมิน)", t.preN ? Math.round(t.preAvg * 100) : null, t.postN ? Math.round(t.postAvg * 100) : null)}
         </div>
         <div class="space-y-1.5">${t.rows.map((r) => `
-          <div class="mini-row"><span class="mini-label">${escapeHtml(r.dev.icon)} ${escapeHtml(r.dev.label)} <span class="text-slate-400">(${r.n})</span></span>
+          <div class="mini-row"><span class="mini-label">${emo(r.dev.icon)} ${escapeHtml(r.dev.label)} <span class="text-slate-400">(${r.n})</span></span>
             <span class="mini-bar tech-mini" title="ถูกครบทุกขั้นตอน: ก่อน ${pctTxt(pct(r.preAll, r.preN))} → หลัง ${pctTxt(pct(r.postAll, r.postN))}">${[[pct(r.postAll, r.postN) ?? 0, "#0E8E88"], [pct(r.preAll, r.preN) ?? 0, "#F59E0B"]].sort((a, b) => b[0] - a[0]).map(([w, c]) => `<span style="width:${w}%;background:${c}"></span>`).join("")}</span>
             <b class="tabular-nums">${pctTxt(pct(r.postAll, r.postN))}</b></div>`).join("")}</div>
         <p class="text-xs text-slate-500 mt-2"><span class="inline-block w-2.5 h-2.5 rounded-full align-middle" style="background:#F59E0B"></span> ก่อนสอน &nbsp; <span class="inline-block w-2.5 h-2.5 rounded-full align-middle" style="background:#0E8E88"></span> หลังสอน (ร้อยละการประเมินที่ถูกครบทุกขั้นตอน)</p>
@@ -544,10 +544,10 @@ function indicatorsHtml(x) {
   const covSub = x.wardFiltered ? "คิดทั้งโรงพยาบาล — เลือก “ทุกหอผู้ป่วย / เภสัชกรทุกคน”"
     : !x.months.length ? "ช่วงเวลานี้ยังไม่เริ่ม"
     : x.missingMonths.length === x.months.length ? "ยังไม่ได้กรอกยอดผู้ป่วยรับใหม่ (ตั้งค่า → ยอดรับใหม่)"
-    : `${fmtInt(x.patients)} AN ÷ รับใหม่ ${fmtInt(x.admissions)} ราย${x.missingMonths.length ? ` • ⚠️ ขาดยอด ${x.missingMonths.length} เดือน` : ""}`;
+    : `${fmtInt(x.patients)} AN ÷ รับใหม่ ${fmtInt(x.admissions)} ราย${x.missingMonths.length ? ` • ${ico("alert")} ขาดยอด ${x.missingMonths.length} เดือน` : ""}`;
   const srcTotal = x.sources.reduce((a, s) => a + s.n, 0);
   return `
-    <h3 class="section-title mb-2 mt-1">🎯 ตัวชี้วัดคุณภาพการบริบาล</h3>
+    <h3 class="section-title mb-2 mt-1">${ico("target")} ตัวชี้วัดคุณภาพการบริบาล</h3>
     <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-3" id="dIndicators">
       ${tile("#0E7C78", "alert", "DRP ต่อผู้ป่วย 1 ราย", x.drpPerPatient === null ? "–" : `<span data-count="${x.drpPerPatient.toFixed(2)}" data-dec="2">${fmtDec(x.drpPerPatient)}</span>`, `${fmtInt(x.drpCount)} DRP ÷ ${fmtInt(x.patients)} AN • ผู้ป่วยที่พบ DRP ${fmtDec(x.drpPerDrpPatient)} ต่อราย`)}
       ${tile("#0284C7", "patient", "ความครอบคลุมการบริบาล", x.coverage === null ? "–" : `<span data-count="${x.coverage.toFixed(1)}" data-dec="1">${x.coverage.toFixed(1)}</span>%`, covSub, x.coverage === null ? "" : `<div class="kpi-meter" aria-hidden="true"><span style="width:${Math.min(100, x.coverage).toFixed(1)}%"></span></div>`)}
@@ -558,29 +558,29 @@ function indicatorsHtml(x) {
     </div>
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
       <div class="card card-pad">
-        <h3 class="section-title mb-2">🔎 สัดส่วนช่องทางที่พบปัญหา</h3>
+        <h3 class="section-title mb-2">${ico("search")} สัดส่วนช่องทางที่พบปัญหา</h3>
         <div class="chart-box chart-box-sm"><canvas id="chSrc" role="img" aria-label="กราฟโดนัทสัดส่วนช่องทางที่พบปัญหา: ${x.sources.map((s) => `${s.short} ${s.n}`).join(", ")}"></canvas></div>
         <p class="text-xs text-slate-500 mt-2 tabular-nums">${x.sources.map((s) => `${escapeHtml(s.short)} ${formatPercent(s.n, srcTotal)}`).join(" • ")}</p>
       </div>
       <div class="card card-pad">
-        <h3 class="section-title mb-1">📈 ผลลัพธ์ทางคลินิก</h3>
+        <h3 class="section-title mb-1">${ico("up")} ผลลัพธ์ทางคลินิก</h3>
         <p class="text-xs text-slate-500 mb-2 tabular-nums">เคสที่มี DRP และได้ผลตอบรับแล้ว ${fmtInt(x.coBase)} เคส</p>
-        ${miniBars([...CLINICAL_OUTCOMES.map((o) => [`${o.icon} ${o.short}`, x.co[o.value], o.color]), ["ยังไม่ประเมิน", x.coNone, "#CBD5E1"]])}
+        ${miniBars([...CLINICAL_OUTCOMES.map((o) => [[o.icon, o.short], x.co[o.value], o.color]), ["ยังไม่ประเมิน", x.coNone, "#CBD5E1"]])}
       </div>
       <div class="card card-pad">
-        <h3 class="section-title mb-1">🧑 กลุ่มอายุผู้ป่วย</h3>
+        <h3 class="section-title mb-1">${ico("patient")} กลุ่มอายุผู้ป่วย</h3>
         <p class="text-xs text-slate-500 mb-2 tabular-nums">ระบุอายุ ${fmtInt(x.ageKnown)} จาก ${fmtInt(x.patients)} AN${x.ageMedian !== null ? ` • มัธยฐาน ${Math.round(x.ageMedian)} ปี` : ""} • CrCl &lt; 30: ${fmtInt(x.crclLow)} AN</p>
         ${miniBars([...x.ageGroups.map((g, i) => [g.label, g.n, ["#0891B2", "#0E8E88", "#F59E0B", "#E11D48"][i]]), ["ไม่ระบุอายุ", x.patients - x.ageKnown, "#CBD5E1"]])}
       </div>
       ${x.medrec.n || x.discharge.n ? `
       <div class="card card-pad lg:col-span-3">
-        <h3 class="section-title mb-2">📋 Med Rec & ให้คำปรึกษาก่อนจำหน่าย</h3>
+        <h3 class="section-title mb-2">${ico("clip")} Med Rec & ให้คำปรึกษาก่อนจำหน่าย</h3>
         <div class="flex flex-wrap gap-2 text-sm tabular-nums">
-          <span class="stat-chip"><span>🔁 Med Rec</span><b>${fmtInt(x.medrec.n)}</b></span>
+          <span class="stat-chip"><span>${ico("swap")} Med Rec</span><b>${fmtInt(x.medrec.n)}</b></span>
           <span class="stat-chip"><span>ยาเดิมที่ทบทวน</span><b>${fmtInt(x.medrec.homeMeds)}</b></span>
           <span class="stat-chip"><span>ความคลาดเคลื่อนที่พบ</span><b>${fmtInt(x.medrec.disc)}</b></span>
           <span class="stat-chip"><span>% เคสที่พบความคลาดเคลื่อน</span><b>${formatPercent(x.medrec.withDisc, x.medrec.n)}</b></span>
-          <span class="stat-chip"><span>📦 ให้คำปรึกษาก่อนจำหน่าย</span><b>${fmtInt(x.discharge.n)}</b></span>
+          <span class="stat-chip"><span>${ico("box")} ให้คำปรึกษาก่อนจำหน่าย</span><b>${fmtInt(x.discharge.n)}</b></span>
           <span class="stat-chip"><span>ยากลับบ้าน</span><b>${fmtInt(x.discharge.meds)}</b></span>
           <span class="stat-chip"><span>Teach-back ถูกต้อง</span><b>${formatPercent(x.discharge.tbOk, x.discharge.tbN)}</b></span>
         </div>
@@ -671,7 +671,7 @@ function renderBody() {
         <span class="kpi-ico" aria-hidden="true">${ico("alert")}</span>
         <p class="text-xs font-semibold text-slate-500">HAD & Renal Dosing</p>
         <p class="kpi-value text-amber-600 mt-1"><span data-count="${s.had}">${fmtInt(s.had)}</span> <span class="text-lg text-slate-400">/</span> <span data-count="${s.renal}">${fmtInt(s.renal)}</span></p>
-        <p class="text-xs text-slate-500 mt-1">⚠️ HAD • 🫘 Renal Dose</p>
+        <p class="text-xs text-slate-500 mt-1">${ico("alert")} HAD • ${ico("kidney")} Renal Dose</p>
       </div>
       <div class="card card-pad anim-in kpi-card" style="--kpi:#E11D48">
         <span class="kpi-ico" aria-hidden="true">${ico("shield")}</span>
@@ -687,8 +687,8 @@ function renderBody() {
     <!-- Risk strip -->
     <div class="card card-pad mb-3">
       <div class="flex flex-wrap gap-2 text-sm tabular-nums">
-        ${[["🦠 AMS", s.ams], ["🩸 Warfarin", s.warfarin], ["🚑 Refer", s.refer], ["🩺 ADR", s.adr], ["💉 Insulin", s.insulin], ["📦 Discharge", s.discharge], ["⏳ Pending", s.byOutcome.Pending]]
-          .map(([k, v]) => `<span class="stat-chip ${v ? "" : "is-zero"}"><span>${k}</span><b>${fmtInt(v)}</b></span>`).join("")}
+        ${[["🦠 AMS", s.ams], ["🩸 Warfarin", s.warfarin], ["🚑 Refer", s.refer], ["🩺 ADR", s.adr, "allergy"], ["💉 Insulin", s.insulin], ["📦 Discharge", s.discharge], ["⏳ Pending", s.byOutcome.Pending]]
+          .map(([k, v, i]) => `<span class="stat-chip ${v ? "" : "is-zero"}"><span>${i ? `${ico(i)} ${k.split(" ")[1]}` : icoText(k)}</span><b>${fmtInt(v)}</b></span>`).join("")}
       </div>
     </div>
 
@@ -718,7 +718,7 @@ function renderBody() {
     <!-- Workload table + Top drugs -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
       <div class="card card-pad overflow-x-auto">
-        <h3 class="section-title mb-2">👥 สรุปภาระงานรายเภสัชกร</h3>
+        <h3 class="section-title mb-2">${ico("users")} สรุปภาระงานรายเภสัชกร</h3>
         <table class="w-full text-sm">
           <thead><tr class="text-left text-xs text-slate-500 border-b border-slate-200"><th class="py-2 pr-2">เภสัชกร</th><th class="py-2 px-2 text-right">เคส</th><th class="py-2 px-2 text-right">ยอมรับ</th><th class="py-2 px-2 text-right">Pending</th><th class="py-2 px-2 text-right">ระดับ 3</th><th class="py-2 pl-2 text-right">SOAP</th></tr></thead>
           <tbody>${[...s.pharm.entries()].sort((a, b) => b[1].total - a[1].total).map(([name, v]) => `
@@ -733,7 +733,7 @@ function renderBody() {
         </table>
       </div>
       <div class="card card-pad overflow-x-auto">
-        <h3 class="section-title mb-2">💊 Top 5 ยาที่มีการบริบาล</h3>
+        <h3 class="section-title mb-2">${ico("pill")} Top 5 ยาที่มีการบริบาล</h3>
         <table class="w-full text-sm">
           <thead><tr class="text-left text-xs text-slate-500 border-b border-slate-200"><th class="py-2 pr-2">#</th><th class="py-2 pr-2">ยา</th><th class="py-2 px-2 text-right">เคส</th><th class="py-2 pl-2 text-right">ยอมรับ</th></tr></thead>
           <tbody>${[...s.drugs.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 5).map(([name, v], i) => `
@@ -745,7 +745,7 @@ function renderBody() {
             </tr>`).join("")}</tbody>
         </table>
         <div class="mt-3 rounded-xl bg-teal-50 border border-teal-100 p-3 text-sm">
-          <p class="font-bold text-teal-900">🦠 สรุป AMS / ยาปฏิชีวนะ</p>
+          <p class="font-bold text-teal-900">${ico("germ")} สรุป AMS / ยาปฏิชีวนะ</p>
           <p class="text-teal-900/90 tabular-nums mt-0.5">${s.ams} เคส • ยอมรับ ${formatPercent(s.amsAccepted, s.amsResponded)}${s.amsDrugs.length ? ` • ยาที่พบบ่อย: ${s.amsDrugs.map(([n, c]) => `${escapeHtml(n)} (${c})`).join(", ")}` : ""}</p>
         </div>
       </div>
@@ -755,7 +755,7 @@ function renderBody() {
     <div class="card card-pad hl-board">
       <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
         <div>
-          <h3 class="section-title">⭐ เคสผลงานเด่น — แนะนำนำเสนอ <span class="text-xs font-normal text-slate-500">(${s.highlights.length})</span></h3>
+          <h3 class="section-title">${ico("star")} เคสผลงานเด่น — แนะนำนำเสนอ <span class="text-xs font-normal text-slate-500">(${s.highlights.length})</span></h3>
           <p class="text-xs text-slate-500 mt-0.5">ระบบคัดเลือกอัตโนมัติจากความรุนแรงที่ป้องกันได้ ผลการตอบรับ ผู้ป่วยดีขึ้นจริง มูลค่าที่ประหยัดได้ ยาเสี่ยงสูง และความครบของการบันทึก (คะแนน ≥ ${HIGHLIGHT_MIN})</p>
         </div>
       </div>
@@ -765,18 +765,18 @@ function renderBody() {
         return `
         <article class="hl-card${i < 3 ? " is-top" : ""}" style="--i:${i}">
           <div class="flex items-center gap-2">
-            <span class="hl-rank" aria-label="อันดับ ${i + 1}">${i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</span>
+            <span class="hl-rank" aria-label="อันดับ ${i + 1}">${i + 1}</span>
             <span class="font-bold tabular-nums">AN ${escapeHtml(l.an)}</span><span class="text-xs text-slate-500 truncate">${escapeHtml(l.ward)}</span>
             <span class="ml-auto badge ${outcomeMeta(l.outcomeStatus).badge}">${escapeHtml(outcomeMeta(l.outcomeStatus).short)}</span>
           </div>
           <div class="hl-score" title="คะแนนเคสเด่น ${h.score}"><span class="hl-score-bar"><i style="width:${pct}%"></i></span><b class="tabular-nums">${h.score}</b><small>คะแนน</small></div>
-          <p class="font-semibold">💊 ${escapeHtml(l.drugName)} <span class="badge badge-sev${l.severityLevel}">ระดับ ${l.severityLevel}</span></p>
+          <p class="font-semibold">${ico("pill")} ${escapeHtml(l.drugName)} <span class="badge badge-sev${l.severityLevel}">ระดับ ${l.severityLevel}</span></p>
           <p class="text-xs text-slate-600">${escapeHtml(l.drpCategories.join(", ") || (l.techChecks?.length ? "ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ" : "-"))}</p>
           <div class="hl-why">${h.reasons.map((r) => `<span>${escapeHtml(r)}</span>`).join("")}</div>
-          ${l.clinicalValues ? `<p class="text-xs tabular-nums">🔬 ${escapeHtml(l.clinicalValues)}</p>` : ""}
+          ${l.clinicalValues ? `<p class="text-xs tabular-nums">${ico("scope")} ${escapeHtml(l.clinicalValues)}</p>` : ""}
           ${l.clinicalNote ? `<p class="text-xs text-slate-600 line-clamp-3">${escapeHtml(l.clinicalNote)}</p>` : ""}
-          <div class="flex items-center gap-2 pt-1 mt-auto"><span class="text-xs text-slate-500 mr-auto">👤 ${escapeHtml(l.pharmacistName)} • ${escapeHtml(formatServiceDate(l.serviceDate))}</span>
-            <button type="button" class="btn btn-ghost btn-sm no-present" data-copy-hl="${escapeHtml(l.id)}">📨 คัดลอก</button></div>
+          <div class="flex items-center gap-2 pt-1 mt-auto"><span class="text-xs text-slate-500 mr-auto">${ico("user")} ${escapeHtml(l.pharmacistName)} • ${escapeHtml(formatServiceDate(l.serviceDate))}</span>
+            <button type="button" class="btn btn-ghost btn-sm no-present" data-copy-hl="${escapeHtml(l.id)}">${ico("send")} คัดลอก</button></div>
         </article>`;
       }).join("")}</div>` : `<p class="text-sm text-slate-500">ยังไม่มีเคสที่เข้าเกณฑ์เคสผลงานเด่นในช่วงนี้ — เคสที่ป้องกันอันตรายรุนแรง แพทย์ยอมรับ และบันทึกผลลัพธ์/รายละเอียดครบ จะขึ้นที่นี่อัตโนมัติ</p>`}
     </div>`;

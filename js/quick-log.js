@@ -3107,6 +3107,7 @@ export function init(appCtx) {
   on("profile", () => { form?.renderMasterOptions(); applyDefaults({ onlyEmpty: true }); });
   ctx.prefillQuickLog = (log) => prefillFromLog({ work: "drp", ...log });
   ctx.startWork = startWork;
+  ctx.suggestDrug = suggestDrugName;
 }
 
 /* ---------- แถบ "ต้องติดตามวันนี้" (DRP Pending + SOAP ถึงกำหนด ของหอที่มีสิทธิ์) ---------- */

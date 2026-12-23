@@ -121,12 +121,15 @@ export function openQuickFind(ctx, { an = "" } = {}) {
     const fresh = FULL_AN.test(full) && /^\d/.test(full) && !index.some((g) => g.an === full);
     if (fresh) shown = [{ an: full, ward: "", drugs: [], alerts: [], pending: 0, isNew: true }, ...shown];
     const tasks = isActive() ? TASKS.filter((t) => !q || t.hay.toLowerCase().includes(lc)) : [];
+    // สะกดชื่อยาผิด → เสนอชื่อที่ใกล้เคียง เฉพาะเมื่อมีผู้ป่วยที่ใช้ยานั้นจริง
+    const near = q && !shown.length ? ctx.suggestDrug?.(q) ?? "" : "", sug = near && findPatients(index, near).length ? near : "";
     const pages = PAGES.filter((p) => (!p.admin || isAdmin()) && (!q || p.label.toLowerCase().includes(lc)));
     out.innerHTML = [
       shown.length ? `<h3 class="qf-h">${q ? `ผู้ป่วย${hits.length > MAX_ROWS ? ` <small>แสดง ${MAX_ROWS} จาก ${hits.length} ราย — พิมพ์เพิ่มเพื่อให้แคบลง</small>` : ""}` : "ผู้ป่วยล่าสุด"}</h3><ul class="qf-list">${shown.map(row).join("")}</ul>` : "",
       tasks.length ? `<h3 class="qf-h">เริ่มบันทึก</h3><div class="qf-cmds">${tasks.map((t, i) => cmd("data-qf-task", t, i)).join("")}</div>` : "",
       pages.length ? `<h3 class="qf-h">ไปที่หน้า</h3><div class="qf-cmds">${pages.map((p, i) => cmd("data-qf-page", p, i)).join("")}</div>` : "",
       !shown.length && !tasks.length && !pages.length ? `<p class="qf-none">ไม่พบ “${escapeHtml(q)}” ในผู้ป่วย ${index.length.toLocaleString("th-TH")} รายที่โหลดไว้<br><small>พิมพ์ AN ให้ครบเพื่อค้นทั้งฐานข้อมูล</small></p>` : "",
+      sug ? `<p class="qf-none">หมายถึง <button type="button" class="drug-dym-btn" data-qf-sug="${escapeHtml(sug)}">${escapeHtml(sug)}</button> ใช่ไหม?</p>` : "",
     ].join("");
     live.textContent = q ? `พบผู้ป่วย ${hits.length} ราย` : "";
     // เหลือรายเดียว → เปิดปุ่มงานให้เลย
@@ -139,11 +142,12 @@ export function openQuickFind(ctx, { an = "" } = {}) {
     btn.parentElement.classList.toggle("is-open", on);
   }
   out.addEventListener("click", (e) => {
-    const act = e.target.closest("[data-pt-act]"), r = e.target.closest(".qf-row"), t = e.target.closest("[data-qf-task]"), p = e.target.closest("[data-qf-page]");
+    const act = e.target.closest("[data-pt-act]"), r = e.target.closest(".qf-row"), t = e.target.closest("[data-qf-task]"), s = e.target.closest("[data-qf-sug]"), p = e.target.closest("[data-qf-page]");
     if (act) {
       const g = shown.find((x) => x.an === act.closest(".qf-item").querySelector(".qf-row").dataset.qfAn);
       if (g) go(() => runPatientAction(ctx, act.dataset.ptAct, g));
-    } else if (r) toggle(r);
+    } else if (s) { input.value = s.dataset.qfSug; render(); input.focus(); }
+    else if (r) toggle(r);
     else if (t) go(() => ctx.startWork?.(t.dataset.qfTask));
     else if (p) go(() => ctx.switchTab?.(p.dataset.qfPage));
   });
@@ -157,11 +161,11 @@ export function openQuickFind(ctx, { an = "" } = {}) {
       clearTimeout(timer); render();
       const first = out.querySelector(".qf-row");
       if (first) { toggle(first, true); first.parentElement.querySelector("[data-pt-act]")?.focus(); }
-      else out.querySelector(".qf-cmd")?.focus();
+      else out.querySelector(".drug-dym-btn, .qf-cmd")?.focus();
       return;
     }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const items = [input, ...[...out.querySelectorAll(".qf-row, .qf-item.is-open [data-pt-act], .qf-cmd")]];
+    const items = [input, ...[...out.querySelectorAll(".qf-row, .qf-item.is-open [data-pt-act], .drug-dym-btn, .qf-cmd")]];
     const i = items.indexOf(document.activeElement);
     const next = items[Math.min(items.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)))];
     if (next) { e.preventDefault(); next.focus(); }

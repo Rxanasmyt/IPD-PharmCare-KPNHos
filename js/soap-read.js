@@ -11,6 +11,7 @@ import { findDdiPairs } from "./ddi.js";
 import { renalDoseFor } from "./renal-dose.js";
 import { doseFits, perDay } from "./clinical-parse.js";
 import { crclCG } from "./lab-pad.js";
+import { DRP_CATEGORIES, INTERVENTIONS, OUTCOMES } from "./constants.js";
 
 /* กลุ่มยา → แท็กความเสี่ยงที่แนะนำ */
 export const RISK_DRUG_HINTS = [
@@ -266,4 +267,25 @@ function sourcesOf(r, s, pa, rp, isHad) {
   if (r.outcomeStatus) put("out", ev(rp, `out:${r.outcomeStatus}`) || ev(pa, `out:${r.outcomeStatus}`), ev(rp, `out:${r.outcomeStatus}`) ? "P" : "A");
   if (r.severityLevel) put("sev", ev(r, "sev"), "A");
   return out;
+}
+
+/**
+ * ข้อของฟอร์มที่ผู้ใช้เขียนไว้ใน SOAP แล้ว → (รหัสข้อ, ค่า) => boolean — ใช้กันการเล่าซ้ำ
+ * อ่านพบจากคำในข้อความจริงเท่านั้น (ข้อที่ระบบอนุมานให้ไม่นับ) · ค่าในฟอร์มต่างจากที่เขียน = ยังไม่ได้เขียน (ต้องแสดงให้เห็น)
+ * @param {object} r ผลของ readSoapNote @param {object} [det] ผลของ detailsFromSoap จากข้อความเดียวกัน
+ */
+export function saidIn(r, det = {}) {
+  const at = (kind, list, value) => { const key = list.find((x) => x.value === value)?.key; return !!key && !!r.src?.[`${kind}:${key}`]?.t; };
+  const flat = (t) => str(t).replace(/\s+/g, " ").trim().toLowerCase();
+  return (id, val = "") => {
+    if (id.startsWith("drp:")) return at("drp", DRP_CATEGORIES, id.slice(4));
+    if (id.startsWith("int:")) return at("int", INTERVENTIONS, id.slice(4));
+    if (id === "out") { const o = OUTCOMES.find((x) => x.value === r.outcomeStatus); return !!o && val === `ผลการตอบรับ: ${o.th ?? o.label}`; }
+    if (!id.startsWith("d:")) return false;
+    const [key, f] = id.slice(2).split("."), v = det[key]?.[f];
+    if (v === undefined || v === "" || f === "naranjo" || f === "assess") return false;
+    if (Array.isArray(v)) return val.split(", ").every((x) => v.includes(x));
+    const has = flat(v).split(/\s*,\s*/);
+    return flat(val) === flat(v) || (f === "basis" && flat(val).split(/\s*,\s*/).every((x) => has.includes(x)));
+  };
 }

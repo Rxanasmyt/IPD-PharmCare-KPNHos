@@ -23,7 +23,9 @@ import { openAuditHistory } from "./audit-view.js";
 import { loadSoapDraft, saveSoapDraft } from "./prefs.js";
 import { soapTypos, applyTypoFix, applyAllFixes, checkListHtml } from "./soap-check.js";
 import { drugCatalog } from "./formulary.js";
-import { readSoapNote } from "./soap-read.js";
+import { readSoapNote, saidIn } from "./soap-read.js";
+import { detailsFromSoap } from "./soap-autofill.js";
+import { parseSmartEntry, drugMentions } from "./smart-entry.js";
 import { canEditLog, canDeleteLog, canExport, getAllowedWards, isWardAllowed, isActive } from "./auth-rbac.js";
 
 const MAX_SOAP = 3000;
@@ -53,7 +55,7 @@ const hasSoapText = (n) => SOAP_FIELDS.some((f) => str(n?.[f.id]).trim());
 function unstatedInSoap(n, log) {
   if (!log || !hasSoapText(n)) return {};
   const r = readSoapNote(n, { drugs: drugCatalog() });
-  return { outcome: log.outcomeStatus === "Accepted" && !r.outcomeStatus, severity: Number(log.severityLevel) === 1 && !r.severityLevel };
+  return { outcome: log.outcomeStatus === "Accepted" && !r.outcomeStatus, severity: Number(log.severityLevel) === 1 && !r.severityLevel, said: saidIn(r, detailsFromSoap(n, r, { findDrugs: (t) => parseSmartEntry(t, { drugs: drugCatalog() }).drugs, mentions: (t) => drugMentions(t, drugCatalog()), drug: str(log.drugName) })) };
 }
 /**
  * ข้อความ SOAP สำหรับคัดลอก — เรียบเรียงแบบเดียวกับหน้าบันทึก (composeSoapNote)

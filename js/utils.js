@@ -10,6 +10,7 @@ import {
 } from "./constants.js";
 import { maskDoses, inrRelevant, infantYears } from "./clinical-parse.js";
 import { cleanAssess, assessParts } from "./adr-assess.js";
+import { draftItems, flowTyped, hasText } from "./soap-draft.js";
 
 /* ---------- ความปลอดภัย (XSS) ---------- */
 const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" };
@@ -395,11 +396,6 @@ export function drpDetailParts(log) {
 }
 /** ข้อความสรุปรายละเอียด DRP (1 บรรทัดต่อประเภท) */
 export const formatDrpDetailLines = (log) => drpDetailParts(log).map((g) => `${g.name} — ${g.parts.map((x) => x.text).join(" • ")}`);
-/** "แพทย์ปรึกษา: ขอขนาดยาตามไต" จากรายละเอียดการรับปรึกษา */
-export function consultLine(l) {
-  const c = cleanDrpDetails(l?.drpDetails).CONSULT;
-  return c?.ask ? `${c.from || "ทีม"}ปรึกษา: ${c.ask}` : c?.from ? `ผู้ปรึกษา: ${c.from}` : "";
-}
 /** ข้อมูลผู้ป่วย (อายุ น้ำหนัก CrCl) และค่าทางคลินิกที่ไม่ซ้ำกับข้อมูลผู้ป่วย */
 export function clinicalLines(l) {
   const pt = [l.patientAge != null && `อายุ ${ageYearsText(l.patientAge)} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
@@ -642,11 +638,12 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
     HOSXP_RULE,
     `AN ${dash(head.an)} Ward ${dash(head.ward)}${str(head.pharm).trim() ? ` | เภสัชกร ${str(head.pharm).trim()}` : ""}`,
   ];
-  // ข้อความที่มีใน S/O/A/P แล้ว (เช่น ร่างจากแบบบันทึก) ไม่ใส่ซ้ำ — เทียบทั้งบรรทัด/ทั้งหัวข้อเท่านั้น
-  const written = new Set(["subjective", "objective", "assessment", "plan"].flatMap((k) => str(x[k]).split("\n")).flatMap((t) => [t, ...t.split(" • ")]).map((t) => t.replace(/\s+/g, " ").replace(/^\s*-\s/, "").trim()));
-  const fresh = (...forms) => !forms.some((t) => written.has(t.replace(/\s+/g, " ").trim()));
-  const { pt, vals: clin } = clinicalLines(l);
-  if (pt.length && fresh(pt.join(", "))) lines.push(`ข้อมูลผู้ป่วย: ${pt.join(", ")}`);
+  // ข้อที่เขียนไว้ใน S/O/A/P แล้ว (พิมพ์เองหรือเติมจากฟอร์ม) ไม่เล่าซ้ำ
+  const low = ["subjective", "objective", "assessment", "plan"].map((k) => str(x[k])).join(" \n ").replace(/\s+/g, " ").toLowerCase();
+  const has = (t) => hasText(low, t);
+  const drugs = [...new Set(list.flatMap((g) => [g.drugName, ...arr(g.extraDrugs)]).map((d) => str(d).trim()).filter(Boolean))];
+  const { pt } = clinicalLines(l);
+  if (pt.some((v) => !has(v.replace(/\s*(?:mL\/min|kg)$/, "")))) lines.push(`ข้อมูลผู้ป่วย: ${pt.join(", ")}`);
   // คะแนน Naranjo ที่พิมพ์ใน SOAP เป็นหลัก — ไม่ให้คะแนนจากแบบประเมินที่ยังตอบไม่ครบมาขัดกัน
   const typedNj = naranjoInText(x), formNj = cleanDrpDetails(l.drpDetails).ADR?.naranjoScore;
   const njDiffers = typedNj !== null && formNj !== undefined && typedNj !== formNj;
@@ -659,37 +656,38 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
     if (!body && !ex.length) return;
     // ไม่ได้พิมพ์ช่องนี้แต่มีข้อมูลจากแบบบันทึก → หัวข้อเปล่า ตามด้วยรายการ (ไม่ขึ้น “A: -” ค้างไว้)
     // พิมพ์หลายบรรทัด → ขึ้นบรรทัดใหม่ใต้หัวข้อ ให้ทุกบรรทัดชิดซ้ายเท่ากัน
-    lines.push("", body ? `${label}:${body.includes("\n") ? "\n" : " "}${body}` : `${label}:`);
-    ex.forEach((t) => lines.push(`- ${t}`));
+    // ประโยคชนิดเดียวกันที่มีอยู่แล้ว → ต่อเป็นประโยคเดียว ไม่ขึ้น "เภสัชกรได้…" สองบรรทัด
+    const rows = body ? body.split("\n") : [];
+    for (const t of ex) {
+      const m = /^(?:นอกจากนี้ )?(เภสัชกรได้|ค่าทางคลินิกที่เกี่ยวข้อง: )(.*)$/.exec(t), at = m ? rows.findIndex((r) => r.replace(/^นอกจากนี้ /, "").startsWith(m[1])) : -1;
+      if (at >= 0) rows[at] += `${m[1] === "เภสัชกรได้" ? " และ" : ", "}${m[2]}`; else rows.push(t);
+    }
+    const all = rows.join("\n");
+    lines.push("", `${label}:${all.includes("\n") ? "\n" : " "}${all}`);
   };
   lines.push(HOSXP_RULE);
   const secAt = lines.length;
-  const consult = consultLine(l);
-  sec("S", x.subjective, [fresh(consult) && consult]);
-  // O: ค่าทางคลินิกที่ยังไม่ได้เขียนไว้ใน O
+  // ข้อมูลจากฟอร์มที่ยังไม่ได้เขียนไว้ → เรียบเรียงเป็นประโยคต่อท้ายข้อความเดิม
   const oLow = str(x.objective).toLowerCase();
-  const vals = clin.filter((v) => !oLow.includes(v.split(/\s+/)[0].toLowerCase()));
-  sec("O", x.objective, [vals.length && `ค่าทางคลินิก: ${vals.join(", ")}`]);
-  const drugs = [...new Set(list.flatMap((g) => [g.drugName, ...arr(g.extraDrugs)]).map((d) => str(d).trim()).filter(Boolean))];
-  const drp = arr(l.drpCategories);
-  const tech = list.length ? formatTechCheckLines(l) : [];
-  const problem = `${drugs.join(", ") || "-"} — ${drp.length ? drp.join(", ") : tech.length ? "ประเมินเทคนิคการใช้ยา" : "-"}`;
-  sec("A", x.assessment, list.length ? [
-    fresh(problem) && `ปัญหา: ${problem}`,
-    // รายละเอียดแต่ละแบบฟอร์ม: 1 หัวข้อต่อบรรทัด (อ่านง่ายกว่าต่อกันยาว)
-    ...drpDetailParts(l).filter((g) => g.key !== "CONSULT").flatMap((g, _i, all) => g.parts.map((v) => v.text)
-      .filter((part) => !(njDiffers && /^Naranjo \d|^Naranjo -\d/.test(part)) && fresh(part, `${g.name}: ${part}`))
-      .map((part) => (all.length > 1 ? `${g.name}: ${part}` : part))),
-    ...tech.filter((t) => fresh(t)),
+  const info = patientInfoFromText(low);
+  const story = list.length ? draftItems(l, drugs, { outcome: !opts.omit?.outcome, known: (t) => has(t) || (t.startsWith("น้ำหนัก") && info.patientWeight != null), keep: (id, val, words) => {
+    if (id.startsWith("pt:")) return false; // อยู่ในหัวบันทึกแล้ว
+    if (id === "val:อายุ" || id === "val:น้ำหนัก") return info[id === "val:อายุ" ? "patientAge" : "patientWeight"] == null && !has(val);
+    if (id.startsWith("val:")) return !oLow.includes(val.split(/\s+/)[0].toLowerCase()) && !has(val);
+    if (id === "d:ADR.naranjo" && njDiffers) return false;
+    // เขียนด้วยคำอื่นแล้ว ("ขนาดสูงเกิน") → ไม่เล่าซ้ำ ยกเว้นปัญหาที่ยังไม่ได้บอกว่าเป็นยาอะไร
+    const said = opts.omit?.said?.(id, val) && (!id.startsWith("drp:") || drugs.some((d) => has(d.split(/[\s/(+]/)[0])));
+    return !words.every(has) && !said;
+  } }).items : null;
+  const add = (k) => (story ? story[k].map((s) => s.text) : []);
+  sec("S", flowTyped(x.subjective, "subjective", drugs), add("subjective"));
+  sec("O", flowTyped(x.objective, "objective", drugs), add("objective"));
+  sec("A", flowTyped(x.assessment, "assessment", drugs), [
+    ...add("assessment"),
     // ความรุนแรงของอันตรายที่ป้องกันได้ (ระดับที่เลือกในแบบบันทึก)
-    l.severityLevel && !opts.omit?.severity && `ความรุนแรง: ${SEVERITY_LEVELS.find((v) => v.value === Number(l.severityLevel))?.label ?? `ระดับ ${l.severityLevel}`}`,
-  ] : []);
-  const om = list.length ? outcomeMeta(l.outcomeStatus) : null;
-  sec("P", x.plan, [
-    list.length && arr(l.interventions).length && fresh(`การจัดการ: ${arr(l.interventions).join(", ")}`) && `การจัดการ: ${arr(l.interventions).join(", ")}`,
-    om && !opts.omit?.outcome && fresh(`ผลการตอบรับ: ${om.th ?? om.label}`) && `ผลการตอบรับ: ${om.th ?? om.label}`,
-    x.followUpDate && `นัดติดตาม: ${hosxpDate(x.followUpDate)}`,
+    list.length && l.severityLevel && !opts.omit?.severity && !new RegExp(`ความรุนแรง\\s*(?::\\s*)?ระดับ\\s*${Number(l.severityLevel)}(?!\\d)`).test(low) && `ความรุนแรง: ${SEVERITY_LEVELS.find((v) => v.value === Number(l.severityLevel))?.label ?? `ระดับ ${l.severityLevel}`}`,
   ]);
+  sec("P", flowTyped(x.plan, "plan", drugs), [...add("plan"), x.followUpDate && `นัดติดตาม: ${hosxpDate(x.followUpDate)}`]);
   if (lines[secAt] === "") lines.splice(secAt, 1); // หัวข้อแรกชิดเส้นคั่น
   return toHosxpText(lines.join("\n"));
 }

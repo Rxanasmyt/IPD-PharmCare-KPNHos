@@ -2182,6 +2182,9 @@ html.dark .role-cell::before { background: #17544f; }
 /* ---------- 🧾 ร่าง SOAP จากแบบบันทึก ---------- */
 .soap-draft { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; margin-top: .6rem; font-size: .82rem; color: #475569; }
 .soap-draft[hidden] { display: none; }
+.soap-from { margin-left: auto; padding: .1rem .5rem; border-radius: 999px; background: #e6f6f4; color: #0b5d59; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.soap-from[hidden] { display: none; }
+.soap-from:not([hidden]) + .soap-warn { margin-left: 0; }
 .soap-draft-form { display: grid; gap: .75rem; }
 .soap-draft-form .snippet-chip { margin: 0 .75rem .6rem; }
 .soap-draft-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; width: 100%; }

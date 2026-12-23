@@ -3230,4 +3230,9 @@ html.dark .role-cell.is-zero {
 html.dark .soap-draft {
     color: #acb5c1
 }
+html.dark .soap-from {
+    background-image: none;
+    background-color: #1a2c2a;
+    color: #bbeeeb
+}
 }

@@ -522,12 +522,18 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   check("no conflict when consistent", !same.length, JSON.stringify(same.map((x) => x.key)));
 }
 
+// ── ระยะเวลานัดตรวจไม่ใช่ค่าแล็บ ──
+for (const [plan, want] of [["นัดเจาะ INR 1 สัปดาห์", ""], ["ติดตาม INR 10 วัน", ""], ["ตรวจ SCr 2 เดือนถัดไป", ""], ["INR 3 weeks", ""], ["INR 3.2 วันนี้", "INR 3.2"], ["INR 2.1 สัปดาห์ก่อน", "INR 2.1"], ["INR 4 วันที่ 5", "INR 4"], ["INR 3.5 เสนอลดขนาด", "INR 3.5"], ["K 5.8", "K 5.8 mEq/L"]]) {
+  const got = parseSmartEntry(plan, { drugs: [] }).clinicalValues.join(", ");
+  check(`ค่าแล็บ/ระยะเวลา: ${plan}`, got === want, got);
+}
+
 // ── ข้อความสำหรับ HOSxP: บรรทัดความรุนแรง + ไม่ขึ้น “A: -” เมื่อมีรายการต่อท้าย ──
 {
   const note = composeSoapNote({ subjective: "ปวดท้อง", assessment: "", plan: "ลดขนาดยา", serviceDate: "2026-12-21", an: "6910001" },
     [{ drugName: "Enoxaparin", drpCategories: [DRP.OVERDOSE], interventions: [], severityLevel: 2 }]);
-  check("hosxp: severity line", /\n- ความรุนแรง: ระดับ 2/.test(note), note);
-  check("hosxp: empty A heading has no dash", /\nA:\n- ปัญหา/.test(note) && !/A: -/.test(note), note);
+  check("hosxp: severity line", /\nความรุนแรง: ระดับ 2/.test(note), note);
+  check("hosxp: empty A heading has no dash", /\nA:\nEnoxaparin ขนาดยาสูงเกินไป/.test(note) && !/A: -/.test(note), note);
 }
 
 // ── เทคนิคการใช้ยาเทคนิคพิเศษจาก SOAP ──

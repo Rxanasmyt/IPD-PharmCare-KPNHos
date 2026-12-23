@@ -8,7 +8,8 @@
 import { labText, infantYears, INFANT } from "./clinical-parse.js";
 
 /* ---------- ค่าทางคลินิก ---------- */
-const NUM = "(\\d+(?:\\.\\d+)?)";
+// "นัดเจาะ INR 1 สัปดาห์" = ระยะเวลา ไม่ใช่ค่าแล็บ ("INR 3.2 วันนี้" ยังเป็นค่า)
+const NUM = "(\\d+(?:\\.\\d+)?)(?![\\d.]*\\s*(?:สัปดาห์|เดือน|วัน|ชั่วโมง|weeks?|wks?|months?|days?)(?:(?=ต่อมา|ถัดไป|ข้างหน้า|หลัง)|(?![ก-๙a-z])))";
 const VALUE_RULES = [
   { re: new RegExp(`\\bcrcl\\s*[:=]?\\s*${NUM}`, "i"), out: (n) => `CrCl ${n} ml/min`, key: "crcl" },
   { re: new RegExp(`\\begfr\\s*[:=]?\\s*${NUM}`, "i"), out: (n) => `eGFR ${n} ml/min/1.73m²`, key: "egfr" },

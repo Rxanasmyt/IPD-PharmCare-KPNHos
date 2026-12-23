@@ -8,6 +8,7 @@
  * ===================================================================== */
 
 import { timelineHtml } from "./adr-assess.js";
+import { openTasks, rolesOf } from "./roles.js";
 import { HISTORY_QUICK_FILTERS, OUTCOMES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS } from "./constants.js";
 import { state, on, lock, unlock, getActivePharmacist, isDemo } from "./state.js";
 import {
@@ -203,6 +204,7 @@ function applyFilters(list, { ignoreQuick = false } = {}) {
   const q = filters.search;
   const qAn = normalizeAn(q).toLowerCase();
   const quick = ignoreQuick ? null : HISTORY_QUICK_FILTERS.find((f) => f.id === filters.quick);
+  const follow = quick?.id === "follow" ? new Set(openTasks(list).map((t) => t.log.id)) : null;
   return list.filter((l) => {
     if (filters.month && !str(l.serviceDate).startsWith(filters.month)) return false;
     if (filters.scope === "mine" && !(l.recordedByUid === uid || (me && l.pharmacistName === me))) return false;
@@ -212,6 +214,8 @@ function applyFilters(list, { ignoreQuick = false } = {}) {
       if (quick.id === "pending" && l.outcomeStatus !== "Pending") return false;
       if (quick.id === "highlight" && !isHighlightCase(l)) return false;
       if (quick.id === "incomplete" && !logQualityIssues(l).length) return false;
+      if (quick.id === "follow" && !follow.has(l.id)) return false;
+      if (quick.role && !rolesOf(l).includes(quick.role)) return false;
       if (quick.risk && !l.riskTags.includes(quick.risk)) return false;
     }
     if (q) {
@@ -226,7 +230,7 @@ function renderQuickChips(baseList) {
   const base = applyFilters(baseList, { ignoreQuick: true });
   // "ข้อมูลไม่ครบ" นับจากรายการเดียวกับที่จะแสดง (ไม่รวมเคส Pending เก่าที่ดึงมาเพิ่ม)
   const shown = applyFilters(sourceLists({ withPending: false }), { ignoreQuick: true });
-  const counts = { pending: base.filter((l) => l.outcomeStatus === "Pending").length, incomplete: shown.filter((l) => logQualityIssues(l).length).length };
+  const counts = { pending: base.filter((l) => l.outcomeStatus === "Pending").length, incomplete: shown.filter((l) => logQualityIssues(l).length).length, follow: new Set(openTasks(sourceLists({ withPending: false })).filter((t) => shown.includes(t.log)).map((t) => t.log.id)).size };
   el.quick.innerHTML = HISTORY_QUICK_FILTERS.map((f) => {
     const active = filters.quick === f.id;
     return `<button type="button" class="chip chip-filter" data-quick="${f.id}" aria-pressed="${active}">${escapeHtml(f.label)}${f.withCount ? `<span class="count tabular-nums">${counts[f.id] ?? 0}</span>` : ""}</button>`;

@@ -3166,4 +3166,65 @@ html.dark .tv.is-partial {
 html.dark .tech-extra {
     border-top-color: #2a214f
 }
+html.dark .role-card {
+    border-color: #343c46;
+    background-image: none;
+    background-color: #181818
+}
+html.dark .role-kind {
+    color: #919ba9
+}
+html.dark .role-card h4 {
+    color: var(--role)
+}
+html.dark.dark .role-card h4 {
+    color: color-mix(in srgb, var(--role) 45%, #f1f5f9)
+}
+html.dark .role-num {
+    color: #acb5c1
+}
+html.dark .role-num b {
+    color: #dfe4f0
+}
+html.dark .role-card dl > div {
+    border-top-color: #2e3841
+}
+html.dark .role-card dt {
+    color: #919ba9
+}
+html.dark .role-card dd {
+    color: #d2d8e3
+}
+html.dark .role-tasks {
+    background-image: none;
+    background-color: #2e200d;
+    border-color: #654927
+}
+html.dark .role-tasks summary {
+    color: #e2a48f
+}
+html.dark .role-tasks li {
+    border-top-color: #654927
+}
+html.dark .role-tasks small {
+    color: #919ba9
+}
+html.dark .role-table thead th {
+    color: #919ba9;
+    border-bottom-color: #343c46
+}
+html.dark .role-cell {
+    color: #dfe4f0
+}
+html.dark .role-cell::before {
+    background-image: none;
+    background-color: #2c4441
+}
+html.dark.dark .role-cell::before {
+    background-image: none;
+    background-color: #17544f
+}
+html.dark .role-cell.is-zero {
+    color: #94a3b8
+}
 }

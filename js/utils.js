@@ -334,7 +334,7 @@ export function cleanDrpDetails(raw, selected = null, activities = null) {
   const act = activities ? new Set(arr(activities)) : null;
   const out = {};
   // DRP ตามลำดับหมวด แล้วตามด้วยแบบฟอร์มกิจกรรม (Med Rec / ให้คำปรึกษาก่อนจำหน่าย)
-  const keys = [...DRP_CATEGORIES.map((d) => ({ key: d.key, value: d.value })), ...[...Object.keys(ACTIVITY_FORMS), "TECH"].map((k) => ({ key: k, activity: true }))];
+  const keys = [...DRP_CATEGORIES.map((d) => ({ key: d.key, value: d.value })), ...[...Object.keys(ACTIVITY_FORMS), "TECH", "CONSULT"].map((k) => ({ key: k, activity: true }))];
   for (const d of keys) {
     const form = DRP_DETAIL_FORMS[d.key];
     const v = src[d.key];

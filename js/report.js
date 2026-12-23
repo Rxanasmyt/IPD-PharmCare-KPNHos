@@ -8,7 +8,8 @@
 import { DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, CLINICAL_OUTCOMES, SEVERITY_LEVELS } from "./constants.js";
 import { escapeHtml, formatServiceDate, formatPercent, fmtInt, fmtBaht, outcomeMeta, copyTextWithFeedback } from "./utils.js";
 import { toast, pushBackLayer } from "./ui.js";
-import { indicatorSummaryLines, fmtHours } from "./dashboard.js";
+import { indicatorSummaryLines, fmtHours, roleRows } from "./dashboard.js";
+import { ROLES, roleLines } from "./roles.js";
 
 let view = null;
 let prevFocus = null;
@@ -38,6 +39,12 @@ function table(head, rows, { foot = null, num = [] } = {}) {
   </table>`;
 }
 
+const roleResult = {
+  tech: (x) => `ทำถูกครบทุกขั้น ก่อนสอน ${pct(x.preOk, x.preN)} → หลังสอน ${pct(x.postOk, x.postN)}`,
+  adr: (x) => `Naranjo น่าจะใช่ขึ้นไป ${x.probable}/${x.naranjo} • Serious ${x.serious} • ออกบัตรแพ้ยา ${x.card} • รายงาน HPVC ${x.sent} (รอ ${x.wait})`,
+  drp: (x) => `พบ ${x.drps} DRP • ยอมรับ ${pct(x.accepted, x.responded)} • ความรุนแรงที่ป้องกันระดับ 2–3: ${x.harm} รายการ`,
+  consult: (x) => `${Object.entries(x.from).map(([k, n]) => `${k} ${n}`).join(" • ")} • ยอมรับ ${pct(x.accepted, x.responded)} • รอผล ${x.pending}`,
+};
 function reportHtml({ stats: s, range: r, filters: f, demo, by }) {
   const x = s.ind;
   const e = escapeHtml;
@@ -76,7 +83,15 @@ function reportHtml({ stats: s, range: r, filters: f, demo, by }) {
   </section>
 
   <section class="rp-sec">
-    <h2>2. ตัวชี้วัดคุณภาพการบริบาล</h2>
+    <h2>2. ผลงานตามบทบาทเภสัชกรบริบาล</h2>
+    ${table(["บทบาท", "ครั้ง", "ผู้ป่วย (AN)", "ผลลัพธ์"], ROLES.map((o) => [`${o.kind}: ${e(o.label)}`, fmtInt(s.roles[o.k].n), fmtInt(s.roles[o.k].an), e(roleResult[o.k](s.roles[o.k]))]), { num: [1, 2] })}
+    ${table(["เดือน", ...ROLES.map((o) => o.short)], roleRows(s, r, "month").map(([k, v]) => [e(k), ...ROLES.map((o) => fmtInt(v[o.k]))]), { num: [1, 2, 3, 4] })}
+    ${table(["เภสัชกร", ...ROLES.map((o) => o.short)], roleRows(s, r, "pharm").map(([k, v]) => [e(k), ...ROLES.map((o) => fmtInt(v[o.k]))]), { num: [1, 2, 3, 4] })}
+    <p class="rp-note">บันทึกหนึ่งรายการนับได้มากกว่า 1 บทบาท</p>
+  </section>
+
+  <section class="rp-sec">
+    <h2>3. ตัวชี้วัดคุณภาพการบริบาล</h2>
     ${table(["ตัวชี้วัด", "ผลการดำเนินงาน", "วิธีคำนวณ"], [
       ["อัตราการยอมรับคำแนะนำของแพทย์", s.acceptRate === null ? "–" : `${s.acceptRate.toFixed(1)}%`, "(Accepted + Modified) ÷ เคสที่มี DRP และได้ผลตอบรับแล้ว"],
       ["จำนวน DRP ต่อผู้ป่วย 1 ราย", dec(x.drpPerPatient), `จำนวน DRP (${fmtInt(x.drpCount)}) ÷ ผู้ป่วยที่ได้รับการบริบาล (${fmtInt(x.patients)} AN)`],
@@ -91,42 +106,42 @@ function reportHtml({ stats: s, range: r, filters: f, demo, by }) {
 
   <div class="rp-cols">
     <section class="rp-sec">
-      <h2>3. ประเภทปัญหาจากการใช้ยา (DRP)</h2>
+      <h2>4. ประเภทปัญหาจากการใช้ยา (DRP)</h2>
       ${table(["ประเภท", "จำนวน", "ร้อยละ"], DRP_CATEGORIES.filter((d) => s.drp.get(d.value)).sort((a, b) => s.drp.get(b.value) - s.drp.get(a.value)).map((d) => [e(d.short), fmtInt(s.drp.get(d.value)), pct(s.drp.get(d.value), drpTotal)]), { foot: ["รวม", fmtInt(drpTotal), "100%"], num: [1, 2] })}
     </section>
     <section class="rp-sec">
-      <h2>4. การจัดการของเภสัชกร</h2>
+      <h2>5. การจัดการของเภสัชกร</h2>
       ${table(["การจัดการ", "จำนวน", "ร้อยละ"], INTERVENTIONS.filter((d) => s.ints.get(d.value)).sort((a, b) => s.ints.get(b.value) - s.ints.get(a.value)).map((d) => [e(d.short), fmtInt(s.ints.get(d.value)), pct(s.ints.get(d.value), intTotal)]), { foot: ["รวม", fmtInt(intTotal), "100%"], num: [1, 2] })}
     </section>
     <section class="rp-sec">
-      <h2>5. ผลการตอบรับ & ความรุนแรง</h2>
+      <h2>6. ผลการตอบรับ & ความรุนแรง</h2>
       ${table(["ผลการตอบรับ", "จำนวน", "ร้อยละ"], OUTCOMES.map((o) => [e(o.label), fmtInt(s.byOutcome[o.value]), pct(s.byOutcome[o.value], outTotal)]), { num: [1, 2] })}
       ${table(["ระดับความรุนแรงที่ป้องกันได้", "จำนวน", "ร้อยละ"], SEVERITY_LEVELS.map((v) => [e(v.label), fmtInt(s[`sev${v.value}`]), pct(s[`sev${v.value}`], s.total)]), { num: [1, 2] })}
     </section>
     <section class="rp-sec">
-      <h2>6. ช่องทางที่พบปัญหา & ผลลัพธ์ทางคลินิก</h2>
+      <h2>7. ช่องทางที่พบปัญหา & ผลลัพธ์ทางคลินิก</h2>
       ${table(["ช่องทาง", "จำนวน", "ร้อยละ"], x.sources.map((v) => [e(v.label), fmtInt(v.n), pct(v.n, srcTotal)]), { num: [1, 2] })}
       ${table(["ผลลัพธ์ทางคลินิก", "จำนวน", "ร้อยละ"], [...CLINICAL_OUTCOMES.map((o) => [e(o.label), fmtInt(x.co[o.value]), pct(x.co[o.value], x.coBase)]), ["ยังไม่ประเมิน", fmtInt(x.coNone), pct(x.coNone, x.coBase)]], { num: [1, 2] })}
     </section>
   </div>
 
   <section class="rp-sec">
-    <h2>7. ผลงานรายหอผู้ป่วย</h2>
+    <h2>8. ผลงานรายหอผู้ป่วย</h2>
     ${table(["หอผู้ป่วย", "บันทึก", "DRP", "Intervention"], wardRows.map(([w, v]) => [e(w), fmtInt(v.cases), fmtInt(v.drp), fmtInt(v.int)]), { num: [1, 2, 3] })}
   </section>
 
   <section class="rp-sec">
-    <h2>8. ภาระงานรายเภสัชกร</h2>
+    <h2>9. ภาระงานรายเภสัชกร</h2>
     ${table(["เภสัชกร", "บันทึก", "ยอมรับ", "Pending", "ระดับ 3", "SOAP"], pharmRows.map(([n, v]) => [e(n), fmtInt(v.total), pct(v.drpAccepted, v.drpResponded), fmtInt(v.Pending), fmtInt(v.sev3), fmtInt(s.insights.soapByPharm.get(n) ?? 0)]), { num: [1, 2, 3, 4, 5] })}
   </section>
 
   <section class="rp-sec">
-    <h2>9. ยาที่มีการบริบาลมากที่สุด 10 อันดับ</h2>
+    <h2>10. ยาที่มีการบริบาลมากที่สุด 10 อันดับ</h2>
     ${table(["#", "ยา", "บันทึก", "ยอมรับ"], drugs.map(([n, v], i) => [String(i + 1), `${e(n)}${v.had ? " <b>(HAD)</b>" : ""}`, fmtInt(v.total), pct(v.accepted, v.responded)]), { num: [0, 2, 3] })}
   </section>
 
   <section class="rp-sec">
-    <h2>10. กิจกรรมเฉพาะ</h2>
+    <h2>11. กิจกรรมเฉพาะ</h2>
     ${table(["กิจกรรม", "ผลการดำเนินงาน"], [
       ["ADR / แพ้ยา", `${fmtInt(s.insights.adr)} เคส (Naranjo: ใช่แน่นอน ${s.insights.levels.Definite}, น่าจะใช่ ${s.insights.levels.Probable}, อาจจะใช่ ${s.insights.levels.Possible}) • ออกบัตรแพ้ยา ${s.insights.actions.get("ออกบัตรแพ้ยา") ?? 0} • รายงาน HPVC ${s.insights.actions.get("รายงาน ADR (HPVC)") ?? 0}`],
       ["ปฏิกิริยาระหว่างยา (DDI)", `${fmtInt(s.insights.ddi)} เคส (${[...s.insights.ddiLevels.entries()].map(([k, v]) => `${e(k)} ${v}`).join(", ")})`],
@@ -142,7 +157,7 @@ function reportHtml({ stats: s, range: r, filters: f, demo, by }) {
 
   ${hl.length ? `
   <section class="rp-sec">
-    <h2>11. เคสผลงานเด่น</h2>
+    <h2>12. เคสผลงานเด่น</h2>
     ${hl.map((l, i) => `<div class="rp-case"><p><b>${i + 1}. AN ${e(l.an)}</b> • ${e(l.ward)} • ${e(formatServiceDate(l.serviceDate))} • ${e(l.pharmacistName)}</p>
       <p>💊 ${e(l.drugName)} — ${e(l.drpCategories.join(", ") || "-")} → ${e(l.interventions.join(", ") || "-")} • ผล: ${e(outcomeMeta(l.outcomeStatus).label)} • ระดับ ${l.severityLevel}</p>
       ${l.clinicalNote ? `<p class="rp-note">${e(l.clinicalNote)}</p>` : ""}</div>`).join("")}
@@ -183,6 +198,7 @@ export function openReport(opts) {
       const text = [
         `รายงานผลการบริบาลทางเภสัชกรรมผู้ป่วยใน — ${opts.range.label} (${formatServiceDate(opts.range.start)} – ${formatServiceDate(opts.range.end)})`,
         `• บันทึก ${s.total} ครั้ง ผู้ป่วย ${s.anCount} AN • ยอมรับ ${s.acceptRate === null ? "–" : s.acceptRate.toFixed(1) + "%"} • ป้องกันอันตรายรุนแรง ${s.sev3} ครั้ง`,
+        ...roleLines(s.roles),
         ...indicatorSummaryLines(s.ind),
       ].join("\n");
       copyTextWithFeedback(text, b, toast, "คัดลอกข้อความรายงานแล้ว");

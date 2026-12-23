@@ -247,6 +247,14 @@ export const DRP_DETAIL_FORMS = Object.freeze({
     ],
   },
   /* การประเมินเทคนิคการใช้ยา: กรอกในการ์ดเทคนิค (ไม่ขึ้นในส่วน DRP) */
+  // ผู้ปรึกษา (แสดงเมื่อที่มา = Consult) — ใช้แยกงานรับปรึกษาตามวิชาชีพใน Dashboard
+  CONSULT: {
+    title: "รายละเอียดการรับปรึกษา", activity: true, short: "รับ Consult",
+    fields: [
+      { id: "from", type: "seg", label: "ผู้ปรึกษา", options: ["แพทย์", "พยาบาล", "ทีมสหวิชาชีพอื่น"] },
+      { id: "ask", type: "text", label: "เรื่องที่ปรึกษา", placeholder: "เช่น ขอขนาดยาตามไต, ยาฉีดผสมร่วมกันได้ไหม", max: 200 },
+    ],
+  },
   TECH: {
     title: "รายละเอียดการประเมินเทคนิคการใช้ยา",
     activity: true, short: "ประเมินเทคนิคการใช้ยา",
@@ -1308,6 +1316,9 @@ export const HISTORY_QUICK_FILTERS = Object.freeze([
   { id: "pending", label: "⏳ รอติดตามผล (Pending)", withCount: true },
   { id: "highlight", label: "⭐ เคสเด่น" },
   { id: "incomplete", label: "🧹 ข้อมูลไม่ครบ", withCount: true },
+  { id: "follow", label: "📌 ต้องตามต่อ", withCount: true },
+  { id: "r-drp", label: "🔎 ตรวจ DRP (เชิงรุก)", role: "drp" },
+  { id: "r-consult", label: "🤝 รับ Consult", role: "consult" },
   { id: "HAD", label: "⚠️ HAD", risk: RISK.HAD },
   { id: "AMS", label: "🦠 AMS", risk: RISK.AMS },
   { id: "WARFARIN", label: "🩸 Warfarin", risk: RISK.WARFARIN },

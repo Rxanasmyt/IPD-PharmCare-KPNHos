@@ -2149,3 +2149,32 @@ button.tech-text { text-align: left; min-height: 36px; background: none; border:
   .ctx-top > [data-sec="ctx"] > [id$="-an-banner"], .ctx-top > [data-sec="ctx"] > .ql-pend { order: 1; }
   .ctx-top > [data-sec="ctx"] > [id$="-an-banner"]:empty { display: none; }
 }
+
+/* ---------- ผลงานตามบทบาท (Dashboard) + รับ Consult ---------- */
+.consult-box { display: grid; gap: .5rem; margin-top: .6rem; }
+.consult-box[hidden] { display: none; }
+@media (min-width: 640px) { .consult-box { grid-template-columns: auto minmax(0, 1fr); align-items: center; } }
+.role-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr)); }
+.role-card { border: 1px solid #e2e8f0; border-radius: 1rem; padding: .85rem 1rem; background: #fff; }
+.role-kind { font-size: .75rem; font-weight: 600; color: #64748b; }
+.role-card h4 { font-weight: 700; font-size: .98rem; line-height: 1.4; color: var(--role); }
+html.dark .role-card h4 { color: color-mix(in srgb, var(--role) 45%, #f1f5f9); }
+.role-num { margin: .35rem 0 .5rem; font-size: .85rem; color: #475569; }
+.role-num b { font-family: var(--font-display); font-size: 1.9rem; line-height: 1.1; color: #0f172a; font-variant-numeric: tabular-nums; }
+.role-num span { margin-left: .4rem; }
+.role-card dl > div { display: flex; justify-content: space-between; gap: .75rem; padding: .32rem 0; border-top: 1px solid #f1f5f9; font-size: .82rem; }
+.role-card dt { color: #64748b; } .role-card dd { font-weight: 700; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: #1e293b; }
+.role-tasks { margin-top: .75rem; border-radius: .8rem; background: #fff7ed; border: 1px solid #fed7aa; padding: .25rem .85rem; }
+.role-tasks summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; font-weight: 600; font-size: .9rem; color: #9a3412; }
+.role-tasks li { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; padding: .4rem 0; border-top: 1px solid #fed7aa; font-size: .86rem; }
+.role-tasks li button { min-height: 36px; } .role-tasks small { color: #64748b; }
+.role-by { display: flex; flex-wrap: wrap; gap: .4rem; margin: .9rem 0 .5rem; }
+.role-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.role-table thead th { text-align: left; vertical-align: bottom; font-weight: 600; font-size: .78rem; line-height: 1.35; color: #64748b; padding: .35rem .5rem; border-bottom: 1px solid #e2e8f0; }
+.role-table tbody th { text-align: left; font-weight: 500; padding: .3rem .5rem; }
+.role-table td { padding: .2rem .5rem; width: 19%; }
+.role-cell { position: relative; display: block; padding: .15rem .5rem; font-weight: 600; font-variant-numeric: tabular-nums; border-radius: .3rem; isolation: isolate; color: #0f172a; }
+.role-cell::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: .3rem; background: #b8e0dc; z-index: -1; }
+html.dark .role-cell::before { background: #17544f; }
+@media (max-width: 639px) { .role-table th, .role-table td { padding-inline: .25rem !important; } .role-table td { width: 18%; } .role-table thead th { font-size: .72rem; } }
+.role-cell.is-zero { color: #94a3b8; font-weight: 400; }

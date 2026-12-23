@@ -7,11 +7,12 @@
  * ===================================================================== */
 
 import { state, on, lock, unlock } from "./state.js";
-import { escapeHtml, formatServiceDate, getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, adrAlerts, adrAlertText, outcomeMeta, str } from "./utils.js";
+import { escapeHtml, cleanDrpDetails, formatServiceDate, getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, adrAlerts, adrAlertText, outcomeMeta, str } from "./utils.js";
 import { $, toast, emptyState, resolveReasonDialog } from "./ui.js";
-import { subscribeSoapRecent, subscribeAdrLogs, resolvePending } from "./data-service.js";
-import { canQuickResolve, isActive } from "./auth-rbac.js";
+import { subscribeSoapRecent, subscribeAdrLogs, resolvePending, updateLog } from "./data-service.js";
+import { canQuickResolve, canEditLog, isActive } from "./auth-rbac.js";
 import { isDue } from "./soap-notes.js";
+import { openTasks, TASK_ICON } from "./roles.js";
 
 let ctx = {};
 let el = {};
@@ -48,7 +49,7 @@ export function init(appCtx) {
   el.print.addEventListener("click", () => window.print());
   el.body.addEventListener("click", onClick);
   const rerender = () => { updateBadge(); if (state.activeTab === "today") render(); };
-  ["pending-logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, rerender));
+  ["pending-logs", "logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, rerender));
 }
 
 export function onSessionStart() {
@@ -75,23 +76,30 @@ function dueSoaps() {
   }
   return [...map.values()];
 }
-/** รายการ AN ที่มีงานค้าง (DRP Pending / SOAP ถึงกำหนด) — ใช้ทั้งแท็บนี้และแถบ "ต้องติดตามวันนี้" ในหน้าบันทึก */
+/** งานตามบทบาทที่ยังไม่จบ: เทคนิคยาที่ต้องประเมินซ้ำ (7 วันล่าสุด — ช่วงที่ผู้ป่วยน่าจะยังนอนอยู่) · ADR รอรายงาน HPVC (90 วัน) */
+const TASK_DAYS = { tech: 7, hpvc: 90 };
+function roleTasks() {
+  const pool = new Map([...state.adrLogs, ...state.logs].map((l) => [l.id, l]));
+  return openTasks([...pool.values()]).filter((t) => daysAgo(t.log.serviceDate) <= TASK_DAYS[t.type]);
+}
+/** รายการ AN ที่มีงานค้าง (DRP Pending / SOAP ถึงกำหนด / งานตามต่อ) — ใช้ทั้งแท็บนี้และแถบ "ต้องติดตามวันนี้" ในหน้าบันทึก */
 export function followUpAns(ward = "") {
   const pend = state.pendingLogs.filter((l) => !ward || l.ward === ward);
   const due = dueSoaps().filter((n) => !ward || n.ward === ward);
   const byAn = new Map();
   const get = (an, ward) => {
-    if (!byAn.has(an)) byAn.set(an, { an, ward, pending: [], soap: null });
+    if (!byAn.has(an)) byAn.set(an, { an, ward, pending: [], soap: null, tasks: [] });
     return byAn.get(an);
   };
   pend.forEach((l) => get(l.an, l.ward).pending.push(l));
   due.forEach((n) => { const g = get(n.an, n.ward); g.soap = n; g.ward = g.ward || n.ward; });
+  roleTasks().filter((t) => !ward || t.log.ward === ward).forEach((t) => get(t.log.an, t.log.ward).tasks.push(t));
   const adrByAn = new Map();
   state.adrLogs.forEach((l) => { if (!adrByAn.has(l.an)) adrByAn.set(l.an, []); adrByAn.get(l.an).push(l); });
   for (const g of byAn.values()) {
     g.alerts = adrAlerts(adrByAn.get(g.an) ?? []);
     g.pending.sort((a, b) => a.serviceDate.localeCompare(b.serviceDate));
-    g.oldest = [g.pending[0]?.serviceDate, g.soap?.followUpDate].filter(Boolean).sort()[0] ?? "";
+    g.oldest = [g.pending[0]?.serviceDate, g.soap?.followUpDate, g.tasks[0]?.log.serviceDate].filter(Boolean).sort()[0] ?? "";
   }
   return [...byAn.values()];
 }
@@ -115,7 +123,7 @@ function daysAgo(ymd) {
 function updateBadge() {
   const b = document.getElementById("tabTodayCount");
   if (!b) return;
-  const n = state.mode === "firebase" || state.mode === "demo" ? new Set([...state.pendingLogs.map((l) => l.an), ...dueSoaps().map((x) => x.an)]).size : 0;
+  const n = state.mode === "firebase" || state.mode === "demo" ? new Set([...state.pendingLogs.map((l) => l.an), ...dueSoaps().map((x) => x.an), ...roleTasks().map((t) => t.log.an)]).size : 0;
   b.textContent = String(n);
   b.hidden = !n;
 }
@@ -133,13 +141,16 @@ function render() {
   const pendingN = items.reduce((s, x) => s + x.pending.length, 0);
   const dueN = items.filter((x) => x.soap).length;
   const adrN = items.filter((x) => x.alerts.length).length;
+  const taskN = (k) => items.reduce((s, x) => s + x.tasks.filter((t) => t.type === k).length, 0);
   el.stats.innerHTML = `
     <span class="stat-chip">👥 ผู้ป่วย <b class="tabular-nums">${items.length}</b></span>
     <span class="stat-chip">⏳ DRP รอติดตาม <b class="tabular-nums">${pendingN}</b></span>
     <span class="stat-chip">📅 SOAP ถึงกำหนด <b class="tabular-nums">${dueN}</b></span>
+    <span class="stat-chip">🫁 ประเมินเทคนิคซ้ำ <b class="tabular-nums">${taskN("tech")}</b></span>
+    <span class="stat-chip">🩺 รอรายงาน HPVC <b class="tabular-nums">${taskN("hpvc")}</b></span>
     <span class="stat-chip ${adrN ? "is-alert" : ""}">🚫 มีประวัติแพ้ยา <b class="tabular-nums">${adrN}</b></span>`;
   if (!items.length) {
-    el.body.innerHTML = emptyState("🎉", "ไม่มีงานค้างวันนี้", "ไม่มีเคส DRP รอติดตามผล และไม่มี SOAP ที่ถึงกำหนดนัด" + (filters.ward ? ` ใน${filters.ward}` : ""));
+    el.body.innerHTML = emptyState("🎉", "ไม่มีงานค้างวันนี้", "ไม่มีเคส DRP รอติดตามผล SOAP ที่ถึงกำหนด หรืองานที่ต้องตามต่อ" + (filters.ward ? ` ใน${filters.ward}` : ""));
     return;
   }
   el.body.innerHTML = g.map((w) => `
@@ -164,6 +175,14 @@ function anCard(g) {
       </div>` : ""}
     </li>`;
   }).join("");
+  const tasks = g.tasks.map((t) => `<li class="today-item">
+      <div class="min-w-0">
+        <p class="text-sm"><b>${TASK_ICON[t.type]} ${escapeHtml(t.text)}</b></p>
+        <p class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(t.log.serviceDate))} • 👤 ${escapeHtml(t.log.pharmacistName)}</p>
+      </div>
+      ${t.type === "tech" ? (isActive() ? `<div class="no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="retech" data-id="${escapeHtml(t.log.id)}">🫁 ประเมินซ้ำ</button></div>` : "")
+        : canEditLog(t.log) ? `<div class="no-print"><button type="button" class="btn btn-sm btn-soft" data-tact="hpvc" data-id="${escapeHtml(t.log.id)}">✓ รายงานแล้ว</button></div>` : ""}
+    </li>`).join("");
   const n = g.soap;
   const soap = n ? `<li class="today-item">
       <div class="min-w-0">
@@ -182,7 +201,7 @@ function anCard(g) {
         ${isActive() && !n ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="soap" data-an="${escapeHtml(g.an)}" title="เขียน SOAP ของ AN นี้">📝 SOAP</button>` : ""}
       </span>
     </div>
-    <ul class="space-y-1.5">${soap}${pend}</ul>
+    <ul class="space-y-1.5">${soap}${pend}${tasks}</ul>
   </article>`;
 }
 
@@ -191,6 +210,13 @@ async function onClick(e) {
   if (!btn) return;
   const act = btn.dataset.tact;
   if (act === "thread") { ctx.openAnThread?.(btn.dataset.an); return; }
+  if (act === "retech" || act === "hpvc") {
+    const t = roleTasks().find((x) => x.type === (act === "hpvc" ? "hpvc" : "tech") && x.log.id === btn.dataset.id);
+    if (!t) return;
+    if (act === "retech") ctx.prefillQuickLog?.({ an: t.log.an, ward: t.log.ward, retech: t.log });
+    else await markHpvcSent(t.log);
+    return;
+  }
   if (act === "drp") { ctx.prefillQuickLog?.({ an: btn.dataset.an, ward: btn.dataset.ward }); return; }
   if (act === "soap") {
     const prev = state.soapRecent.find((n) => n.an === btn.dataset.an);
@@ -227,6 +253,19 @@ async function onClick(e) {
   }
 }
 
+/** ADR รอรายงาน → รายงานแล้ว (วันนี้) — แก้เฉพาะสถานะ HPVC ในแบบประเมินเดิม */
+async function markHpvcSent(log) {
+  if (log._pending) { toast("รายการนี้ยังรอซิงค์ขึ้นระบบ กรุณารอสักครู่", "warn"); return; }
+  const key = `hpvc:${log.id}`;
+  if (!lock(key)) return;
+  try {
+    const d = log.drpDetails, act = "รายงาน ADR (HPVC)", actions = d.ADR.actions ?? [];
+    const next = cleanDrpDetails({ ...d, ADR: { ...d.ADR, actions: [...new Set([...actions, act])], assess: { ...d.ADR.assess, hpvc: "sent", hpvcDate: getTodayLocalDateString() } } });
+    const res = await updateLog(log.id, { drpDetails: next }, log);
+    toast(`บันทึกว่ารายงาน HPVC แล้ว — AN ${log.an}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
+  } catch (err) { toast(mapFirebaseError(err, "อัปเดตไม่สำเร็จ"), "error"); } finally { unlock(key); }
+}
+
 /* ---------- ข้อความส่งเวร ---------- */
 function handoverText(g) {
   const lines = [`📋 รายการส่งเวร — WardRx (${formatServiceDate(getTodayLocalDateString())})${filters.ward ? ` • ${filters.ward}` : ""}`];
@@ -235,6 +274,7 @@ function handoverText(g) {
     for (const x of w.items) {
       lines.push(`• AN ${x.an}${x.alerts.length ? ` 🚫 แพ้/ADR: ${x.alerts.map(adrAlertText).join("; ")}` : ""}`);
       if (x.soap) lines.push(`   📅 นัดติดตาม ${formatServiceDate(x.soap.followUpDate)}${x.soap.problem ? ` — ${x.soap.problem}` : ""}${x.soap.plan ? ` | P: ${str(x.soap.plan).replace(/\s*\n\s*/g, " ")}` : ""}`);
+      x.tasks.forEach((t) => lines.push(`   ${TASK_ICON[t.type]} ${t.text}`));
       x.pending.forEach((l) => lines.push(`   ⏳ ${l.drugName}: ${l.drpCategories.join(", ") || "-"} (${formatServiceDate(l.serviceDate)}, ${l.pharmacistName})${l.clinicalNote ? ` — ${l.clinicalNote.replace(/\s*\n\s*/g, " ")}` : ""}`));
     }
   }

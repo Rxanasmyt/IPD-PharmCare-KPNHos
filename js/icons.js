@@ -10,7 +10,7 @@ import { escapeHtml } from "./utils.js";
 const EMOJI = {
   "📋": "clip", "🖨": "printer", "🖥": "monitor", "👤": "user", "🙋": "user", "👥": "users", "🔒": "lock", "📲": "phone", "📘": "book", "📖": "book", "📚": "book",
   "🗑": "trash", "📄": "file", "💾": "save", "🏥": "ward", "🧭": "compass", "📌": "pin", "🔗": "link", "🏷": "tag", "🎯": "target", "🔎": "search", "🔍": "search",
-  "📈": "up", "📉": "down", "➖": "minus", "❓": "help", "🔁": "swap", "📦": "box", "⭐": "star", "🔬": "scope", "📨": "send", "⬇": "download", "📅": "cal", "🕘": "history",
+  "📈": "up", "📉": "down", "➖": "minus", "❓": "help", "❔": "help", "🔁": "swap", "📦": "box", "⭐": "star", "🔬": "scope", "📨": "send", "⬇": "download", "📅": "cal", "🕘": "history",
   "⏳": "hourglass", "⏱": "clock", "💰": "coin", "🧵": "timeline", "✏": "edit", "🧹": "brush", "🧮": "calc", "🫘": "kidney", "👶": "baby", "⚡": "bolt", "🚫": "ban", "🧾": "receipt",
   "🎤": "mic", "📊": "chart", "🪜": "steps", "👁": "eye", "🤔": "help", "🗂": "folder", "📂": "folder", "🌱": "sprout", "♻": "restore", "🛠": "wrench", "💡": "bulb", "✉": "mail",
   "🔑": "key", "⛔": "stop", "🎞": "film", "🌗": "contrast", "🔔": "bell", "☀": "sun", "🌙": "moon", "✨": "sparkles", "⚙": "sliders", "⚠": "alert", "✅": "check", "➕": "plus", "✕": "x",

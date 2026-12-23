@@ -16,6 +16,7 @@ import {
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
+import { swapList } from "./ui-motion.js";
 import {
   subscribeSoapNotes, loadMoreSoap, setSoapMonth, watchSoapByAn, fetchSoapByAn, createSoapNote, updateSoapNote, deleteSoapNote,
   fetchLogsByAn,
@@ -112,7 +113,7 @@ function cardHtml(n, pool, { inThread = false } = {}) {
     </div>
     ${n.problem ? `<p class="rec-title">${ico("soap")} <span>${escapeHtml(n.problem)}</span></p>` : ""}
     <div class="soap-body space-y-1.5">${soapBlocks(n, { clamp: !inThread })}</div>
-    ${!inThread ? `<button type="button" class="text-xs font-semibold text-brand-700 hover:underline" data-sact="expand">แสดงทั้งหมด ▾</button>` : ""}
+    ${!inThread ? `<button type="button" class="text-xs font-semibold text-brand-700 hover:underline" data-sact="expand" aria-expanded="false">แสดงทั้งหมด ▾</button>` : ""}
     <div class="rec-foot">
       <div class="rec-by">
         <span class="rec-who">${ico("user")} ${escapeHtml(n.pharmacistName || "-")}</span>
@@ -145,16 +146,16 @@ export function init(appCtx) {
     <div class="card card-pad space-y-3 mb-3">
       <div class="flex flex-wrap items-center gap-2 justify-between">
         <div id="sScope" class="seg"></div>
-        <button type="button" id="sDue" class="chip chip-filter" aria-pressed="false">${ico("cal")} ถึงกำหนดติดตาม <span id="sDueCount" class="count tabular-nums">0</span></button>
+        <button type="button" id="sDue" class="chip chip-filter" aria-pressed="false">${ico("cal")} <span>ถึงกำหนด<span class="s-due-x">ติดตาม</span></span> <span id="sDueCount" class="count tabular-nums">0</span></button>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <div class="input-clear-wrap sm:col-span-2">
-          <label for="sSearch" class="sr-only">ค้นหา</label>
-          <input id="sSearch" type="search" class="field" placeholder="ค้นหา AN / ปัญหา / เภสัชกร / ข้อความ" autocomplete="off" enterkeyhint="search" />
+      <div class="s-filter">
+        <div class="input-clear-wrap">
+          <label for="sSearch" class="sr-only">ค้นหา AN ปัญหา เภสัชกร หรือข้อความ</label>
+          <input id="sSearch" type="search" class="field" placeholder="AN / ปัญหา / ข้อความ" autocomplete="off" enterkeyhint="search" />
           <button type="button" id="sSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>${ico("x")}</button>
         </div>
         <label class="sr-only" for="sMonth">เดือน/ปี</label>
-        <div class="month-wrap"><input id="sMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">${ico("cal")} ทุกเดือน (ล่าสุด)</span></div>
+        <div class="month-wrap"><input id="sMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">ทุกเดือน<span class="month-ph-x"> (ล่าสุด)</span></span></div>
       </div>
     </div>
     <div class="flex items-center justify-between gap-2 mb-2 text-xs text-slate-500">
@@ -257,22 +258,31 @@ function render() {
   el.count.textContent = `แสดง ${list.length.toLocaleString("th-TH")} รายการ`;
   el.sourceNote.textContent = (filters.month ? `SOAP ทั้งเดือน ${filters.month}` : `${state.soapNotes.length.toLocaleString("th-TH")} รายการล่าสุด`)
     + (remote.an && remote.an === anQ ? ` + ทั้งหมดของ AN ${remote.an}` : "");
-  el.list.innerHTML = list.length
+  // การ์ดที่กางอ่านอยู่ ต้องไม่หุบเองเมื่อมีข้อมูลใหม่เข้ามา
+  const open = new Set([...el.list.querySelectorAll(".soap-card.is-expanded")].map((c) => c.dataset.id));
+  swapList(el.list, list.length
     ? list.map((n) => cardHtml(n, duePool)).join("")
     : all.length
       ? emptyState("🔍", "ไม่พบ SOAP Note ตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วย AN", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>${ico("undo")} ล้างตัวกรองทั้งหมด</button>`)
-      : emptyState("📝", "ยังไม่มี SOAP Note", "กด “เขียน SOAP Note” เพื่อเริ่มบันทึกการติดตามผู้ป่วย");
+      : emptyState("📝", "ยังไม่มี SOAP Note", "กด “เขียน SOAP Note” เพื่อเริ่มบันทึกการติดตามผู้ป่วย"), {
+    item: ".soap-card",
+    after: () => el.list.querySelectorAll(".soap-card").forEach((c) => { if (open.has(c.dataset.id)) expand(c, true); }),
+  });
   el.loadMore.hidden = !(state.soapHasMore && !filters.month);
 }
 
+function expand(card, on) {
+  card.classList.toggle("is-expanded", on);
+  const b = card.querySelector('[data-sact="expand"]');
+  if (b) { b.textContent = on ? "ย่อ ▴" : "แสดงทั้งหมด ▾"; b.setAttribute("aria-expanded", String(on)); }
+}
 async function handleAction(e, pool) {
   const btn = e.target.closest("[data-sact]");
   if (!btn) return;
   const act = btn.dataset.sact;
   if (act === "expand") {
     const card = btn.closest(".soap-card");
-    const open = card.classList.toggle("is-expanded");
-    btn.textContent = open ? "ย่อ ▴" : "แสดงทั้งหมด ▾";
+    expand(card, !card.classList.contains("is-expanded"));
     return;
   }
   if (act === "thread") { ctx.openAnThread?.(btn.dataset.an, { view: "soap" }); return; }

@@ -6,6 +6,7 @@
 import { escapeHtml, drugMatches } from "./utils.js";
 import { CLINICAL_OUTCOMES } from "./constants.js";
 import { ico, emo, icoText } from "./icons.js";
+import { lastTap } from "./ui-motion.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -129,9 +130,9 @@ window.addEventListener("popstate", () => {
   try { top.onBack(); } catch (err) { console.error(err); }
 });
 
-export function openModal({ title = "", subtitle = "", body = "", footer = "", size = "", onClose, dismissible = true, beforeClose, guardDirty = false } = {}) {
+export function openModal({ title = "", subtitle = "", body = "", footer = "", size = "", onClose, dismissible = true, beforeClose, guardDirty = false, rootClass = "" } = {}) {
   const root = document.createElement("div");
-  root.className = "modal-root";
+  root.className = `modal-root ${rootClass}`.trim();
   const titleId = `mt_${Math.random().toString(36).slice(2, 8)}`;
   root.innerHTML = `
     <div class="modal-backdrop" data-close></div>
@@ -167,7 +168,7 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduce) root.remove();
     else {
-      root.className = "modal-closing";
+      root.className = `modal-closing ${rootClass}`.trim();
       root.setAttribute("aria-hidden", "true");
       root.inert = true;
       setTimeout(() => root.remove(), 170);
@@ -228,6 +229,8 @@ export function openModal({ title = "", subtitle = "", body = "", footer = "", s
   modalStack.push(api);
   const releaseBack = pushBackLayer(() => { if (dismissible && modalStack[modalStack.length - 1] === api) userClose("back"); });
   document.body.appendChild(root);
+  const tap = lastTap(), panel = root.querySelector(".modal-panel");
+  if (tap) panel.style.transformOrigin = `${Math.round(tap.x - panel.offsetLeft)}px ${Math.round(tap.y - panel.offsetTop)}px`;
   document.body.style.overflow = "hidden";
   requestAnimationFrame(() => {
     // หน้าต่างที่มีแต่ข้อความยาว (เช่น วิธีใช้) — ให้เลื่อนอ่านด้วยคีย์บอร์ดได้

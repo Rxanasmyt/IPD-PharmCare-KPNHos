@@ -27,6 +27,7 @@ import { startIdleWatch, stopIdleWatch } from "./idle-logout.js";
 import * as Dashboard from "./dashboard.js";
 import * as Settings from "./settings-admin.js";
 import * as Notify from "./notify.js";
+import { bindQuickFind } from "./quick-find.js";
 import { ico } from "./icons.js";
 
 const TABS = ["log", "today", "history", "soap", "dashboard", "settings"];
@@ -727,6 +728,7 @@ function bindShell() {
     toast(`เภสัชกรที่ใช้งาน: ${e.target.value}`, "success");
   });
   $("#syncStatus").addEventListener("click", () => showSyncDetails());
+  bindQuickFind(appCtx, $("#quickFindBtn"));
   $("#resyncBtn").addEventListener("click", async () => {
     const btn = $("#resyncBtn");
     if (btn.disabled) return;

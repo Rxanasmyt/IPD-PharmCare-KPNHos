@@ -3791,4 +3791,239 @@ html.dark.dark .empty-ico,
 html.dark.dark .modal-title .ico {
     color: #6fd0c6
 }
+@media (min-width: 1024px) {
+    html.dark .qf-open.btn-icon {
+        color: #acb5c1;
+        background-image: none;
+        background-color: #18282b;
+        border-color: #34494d
+    }
+}
+@media (min-width: 1280px) {
+    html.dark .qf-kbd {
+        border-color: #364c50;
+        background-image: none;
+        background-color: #132022;
+        color: #919ba9
+    }
+}
+html.dark .qf-box {
+    background-image: linear-gradient(#132022 82%, transparent);
+    background-color: transparent
+}
+html.dark .qf-box > .ico {
+    color: #a5e8e6
+}
+html.dark .qf-box .field {
+    background-image: none;
+    background-color: #162427
+}
+html.dark .qf-h {
+    color: #a4adb8
+}
+html.dark .qf-item {
+    border-color: #31464a;
+    background-image: none;
+    background-color: #132022
+}
+html.dark .qf-item.is-open {
+    border-color: #4c736f
+}
+html.dark .qf-row {
+    background-image: none;
+    background-color: transparent
+}
+html.dark .qf-main {
+    color: #dfe4f0
+}
+html.dark .qf-main small {
+    color: #a4adb8
+}
+html.dark .qf-sub {
+    color: #acb5c1
+}
+html.dark .qf-chev {
+    color: #919ba9
+}
+html.dark .qf-act {
+    border-color: #32474c;
+    background-image: none;
+    background-color: #162528;
+    color: #bdc5d2
+}
+html.dark .qf-act .ico {
+    color: var(--ac, #a5e8e6)
+}
+html.dark .qf-cmd {
+    border-color: #32474c;
+    background-image: none;
+    background-color: #132022;
+    color: #bdc5d2
+}
+html.dark .qf-cmd .ico {
+    color: #a5e8e6
+}
+html.dark .qf-none {
+    color: #acb5c1
+}
+@media (hover: hover) {
+    html.dark .qf-item:hover {
+        border-color: #3f595e
+    }
+}
+@media (hover: hover) {
+    html.dark .qf-act:hover,
+html.dark .qf-cmd:hover {
+        background-image: none;
+        background-color: #1a2c2a;
+        border-color: #4c736f
+    }
+}
+html.dark .th-start > span {
+    color: #a4adb8
+}
+html.dark .d-nav-row {
+    background-image: none;
+    background-color: rgb(19 32 34 /.92);
+    border-color: #32474c
+}
+html.dark .d-nav-row::before {
+    background: linear-gradient(135deg, var(--c-primary), var(--c-primary-2))
+}
+html.dark .d-nav button {
+    background-image: none;
+    background-color: transparent;
+    color: #acb5c1
+}
+html.dark .d-nav button[aria-current] {
+    color: #fff
+}
+@media (hover: hover) {
+    html.dark .d-nav button:not([aria-current]):hover {
+        color: #aeeceb
+    }
+}
+html.dark .lg-i {
+    background-image: none;
+    background-color: transparent;
+    color: #bdc5d2
+}
+html.dark .lg-i > b {
+    color: #dfe4f0
+}
+html.dark .lg-i > small {
+    color: #a4adb8
+}
+@media (hover: hover) {
+    html.dark .lg-i:hover {
+        background-image: none;
+        background-color: #18282b
+    }
+}
+html.dark .lg-i:focus-visible {
+    background-image: none;
+    background-color: #18282b
+}
+html.dark .det-none {
+    color: #a4adb8
+}
+html.dark .det-none .stat-chip.is-zero {
+    color: #a4adb8
+}
+@media (max-width: 639px) {
+    html.dark .log-form .chip-grid .chip-suggested:not([aria-pressed="true"])::after {
+        background-image: none;
+        background-color: transparent;
+        color: #98e6e3
+    }
+}
+html.dark .stamp > span {
+    color: #fff;
+    background-image: none;
+    background-color: var(--st)
+}
+html.dark.lite .d-nav-row {
+    background-image: none;
+    background-color: #132022
+}
+html.dark.dark .qf-open.btn-icon {
+    color: #cfdde1
+}
+html.dark.dark .qf-kbd {
+    background-image: none;
+    background-color: #17262a;
+    border-color: #2a3f47;
+    color: #a3b5bd
+}
+html.dark.dark .qf-box {
+    background-image: linear-gradient(#131f22 82%, transparent);
+    background-color: transparent
+}
+html.dark.dark .qf-box .field {
+    background-image: none;
+    background-color: #0f191c
+}
+html.dark.dark :is(.qf-item,
+html.dark .qf-cmd) {
+    background-image: none;
+    background-color: #17262a;
+    border-color: #263a42
+}
+html.dark.dark .qf-item.is-open {
+    border-color: #2f7f79
+}
+html.dark.dark .qf-main {
+    color: #f1f5f9
+}
+html.dark.dark :is(.qf-main small,
+html.dark .qf-h,
+html.dark .th-start > span,
+html.dark .lg-i > small,
+html.dark .det-none,
+html.dark .det-none .stat-chip.is-zero) {
+    color: #a3b5bd
+}
+html.dark.dark :is(.qf-sub,
+html.dark .qf-none,
+html.dark .qf-cmd,
+html.dark .lg-i) {
+    color: #cfdde1
+}
+html.dark.dark .lg-i > b {
+    color: #f1f5f9
+}
+html.dark.dark .qf-act {
+    background-image: none;
+    background-color: #1b2d32;
+    border-color: #2a3f47;
+    color: #dbe7ea
+}
+html.dark.dark .qf-act .ico,
+html.dark.dark .qf-cmd .ico,
+html.dark.dark .qf-box > .ico {
+    color: color-mix(in srgb, var(--ac, #35b6ac) 45%, #e8f6f5)
+}
+html.dark.dark .d-nav-row {
+    background-image: none;
+    background-color: rgba(19, 31, 34, .92);
+    border-color: #263a42
+}
+html.dark.dark .d-nav button {
+    color: #b4c4cb
+}
+html.dark.dark .d-nav button[aria-current] {
+    color: #fff
+}
+@media (hover: hover) {
+    html.dark.dark :is(.qf-act,
+html.dark .qf-cmd,
+html.dark .lg-i):hover {
+        background-image: none;
+        background-color: #21383c
+    }
+}
+html.dark.dark .lg-i:focus-visible {
+    background-image: none;
+    background-color: #21383c
+}
 }

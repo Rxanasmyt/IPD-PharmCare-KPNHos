@@ -63,11 +63,11 @@ export function init(appCtx) {
         <p id="dPeriodLabel" class="text-sm text-slate-500 tabular-nums"></p>
       </div>
       <div class="dash-actions flex flex-wrap gap-2 no-present no-print">
-        <button type="button" id="dCopy" class="btn btn-primary btn-sm">${ico("copy")} คัดลอกสรุปตัวเลขรายงาน</button>
-        <button type="button" id="dPresent" class="btn btn-ghost btn-sm">${ico("monitor")} โหมดนำเสนอ<span class="hidden sm:inline"> (Presentation Mode)</span></button>
-        <button type="button" id="dReport" class="btn btn-soft btn-sm">${ico("file")} รายงานพร้อมพิมพ์<span class="hidden sm:inline"> / PDF</span></button>
-        <button type="button" id="dPrint" class="btn btn-ghost btn-sm">${ico("printer")} พิมพ์</button>
-        <button type="button" id="dBackup" class="btn btn-ghost btn-sm" hidden>${ico("save")} สำรองข้อมูล<span class="hidden sm:inline"> JSON (Backup)</span></button>
+        <button type="button" id="dCopy" class="btn btn-primary btn-sm">${ico("copy")} <span>คัดลอกสรุป<span class="da-x">ตัวเลขรายงาน</span></span></button>
+        <button type="button" id="dReport" class="btn btn-soft btn-sm">${ico("file")} <span>รายงาน<span class="da-x">พร้อมพิมพ์ /</span> PDF</span></button>
+        <button type="button" id="dPresent" class="btn btn-ghost btn-sm">${ico("monitor")} <span><span class="da-x">โหมด</span>นำเสนอ</span></button>
+        <button type="button" id="dPrint" class="btn btn-ghost btn-sm">${ico("printer")} <span>พิมพ์</span></button>
+        <button type="button" id="dBackup" class="btn btn-ghost btn-sm" hidden>${ico("save")} <span>สำรอง<span class="da-x">ข้อมูล JSON</span></span></button>
       </div>
     </div>
 
@@ -113,7 +113,28 @@ export function init(appCtx) {
     openReport({ stats: lastStats, range: r, filters: { ...filters }, demo: isDemo(), by: state.profile?.fullName || state.profile?.email || "" });
   });
   el.backup.addEventListener("click", backupJson);
-  window.addEventListener("resize", () => charts.forEach((c) => { try { c.resize(); } catch { /* ignore */ } }));
+  window.addEventListener("resize", () => { charts.forEach((c) => { try { c.resize(); } catch { /* ignore */ } }); spySections(); });
+  // แถบทางลัดในหน้า: เน้นส่วนที่กำลังดู
+  let raf = 0;
+  window.addEventListener("scroll", () => { if (state.activeTab === "dashboard" && !raf) raf = requestAnimationFrame(() => { raf = 0; spySections(); }); }, { passive: true });
+  el.body.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-dgo]");
+    if (!b) return;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(b.dataset.dgo)?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+  });
+  // แตะ/ชี้รายการใต้กราฟโดนัท → เน้นชิ้นนั้นในกราฟ
+  const lit = (e) => {
+    const b = e.target.closest?.("[data-lg]"), c = b && charts.get(b.dataset.lg);
+    if (!c) return;
+    const on = [{ datasetIndex: 0, index: Number(b.dataset.i) }];
+    c.setActiveElements(on); c.tooltip?.setActiveElements(on, { x: 0, y: 0 }); c.update();
+  };
+  const unlit = (e) => { const c = charts.get(e.target.closest?.("[data-lg]")?.dataset.lg); if (c) { c.setActiveElements([]); c.tooltip?.setActiveElements([], { x: 0, y: 0 }); c.update(); } };
+  el.body.addEventListener("click", lit);
+  el.body.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") lit(e); });
+  el.body.addEventListener("pointerout", (e) => { if (e.pointerType === "mouse") unlit(e); });
+  el.body.addEventListener("focusout", unlit);
   // ข้อมูลมาตรฐานเปลี่ยน (เช่น ยอดผู้ป่วยรับใหม่) → คำนวณความครอบคลุมใหม่
   on("master", () => { if (state.activeTab === "dashboard") { if (rangeLoaded) renderBody(); else renderFilterOptions(); } else dirty = true; });
   on("profile", () => { if (el.backup) el.backup.hidden = !canExport(); });
@@ -200,6 +221,7 @@ export function onShow() {
   if (!rangeKey) subscribeRange();
   else if (dirty) renderBody();
   else charts.forEach((c) => { try { c.resize(); } catch { /* ignore */ } });
+  spySections();
 }
 export function onResync() { rangeKey = ""; if (state.activeTab === "dashboard") subscribeRange(); }
 export function onProfileChanged() { if (el.backup) el.backup.hidden = !canExport(); }
@@ -312,6 +334,48 @@ function roleHtml(s, r) {
     <div id="dRoleTable" class="overflow-x-auto">${roleTableHtml(s, r)}</div>
   </section>`;
 }
+/* ---------- แถบทางลัดในหน้า ---------- */
+const SECTIONS = [["dRoles", "ผลงาน"], ["dKpi", "ภาพรวม"], ["dQuality", "คุณภาพ"], ["dCharts", "กราฟ"], ["dSafety", "ความปลอดภัย"], ["dTeam", "ทีม & ยา"], ["dStars", "เคสเด่น"]];
+const navHtml = () => `<nav id="dNav" class="d-nav no-print no-present" aria-label="ไปยังส่วนของ Dashboard"><div class="d-nav-row">${SECTIONS.map(([id, t]) => `<button type="button" data-dgo="${id}">${t}</button>`).join("")}</div></nav>`;
+/** ส่วนที่กำลังดู = ส่วนสุดท้ายที่หัวเลื่อนขึ้นมาถึงใต้แถบทางลัดแล้ว */
+function spySections() {
+  const nav = document.getElementById("dNav"), row = nav?.firstElementChild;
+  if (!row?.offsetWidth) return;
+  const hdr = document.getElementById("appHeader")?.getBoundingClientRect().height ?? 0;
+  document.documentElement.style.setProperty("--hdr-h", `${Math.round(hdr)}px`);
+  const line = hdr + nav.offsetHeight + Math.min(140, window.innerHeight * 0.18);
+  let cur = SECTIONS[0][0];
+  for (const [id] of SECTIONS) { const s = document.getElementById(id); if (s && s.getBoundingClientRect().top <= line) cur = id; }
+  if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4) cur = SECTIONS.at(-1)[0];
+  if (nav.dataset.cur === cur && nav.dataset.w === String(row.offsetWidth)) return;
+  nav.dataset.cur = cur; nav.dataset.w = String(row.offsetWidth);
+  row.querySelectorAll("[data-dgo]").forEach((b) => {
+    const on = b.dataset.dgo === cur;
+    if (!on) { b.removeAttribute("aria-current"); return; }
+    b.setAttribute("aria-current", "true");
+    row.style.setProperty("--x", `${b.offsetLeft}px`);
+    row.style.setProperty("--w", `${b.offsetWidth}px`);
+    if (row.scrollWidth > row.clientWidth) row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: "auto" });
+  });
+}
+/** แถบกราฟเล็กโตขึ้นเมื่อเลื่อนมาถึง (ค่าจริงอยู่ใน HTML แล้ว — พิมพ์/โหมดลดการเคลื่อนไหวเห็นเต็มทันที) */
+let barWatch = null;
+function watchBars(root) {
+  barWatch?.disconnect();
+  barWatch = null;
+  if (!("IntersectionObserver" in window) || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("lite")) return;
+  const cards = [...root.querySelectorAll(".card, .hl-card")].filter((c) => c.querySelector(":scope .mini-bar, :scope .hl-score-bar"));
+  barWatch = new IntersectionObserver((list) => list.forEach((x) => { if (x.isIntersecting) { x.target.classList.remove("bars-wait"); barWatch?.unobserve(x.target); } }), { rootMargin: "0px 0px -8% 0px" });
+  for (const c of cards) { if (c.getBoundingClientRect().top < window.innerHeight) continue; c.classList.add("bars-wait"); barWatch.observe(c); }
+}
+/** คำอธิบายกราฟโดนัทแบบข้อความ — อ่านค่าได้ครบโดยไม่ต้องแตะกราฟ */
+const legendHtml = (key, rows) => {
+  const sum = rows.reduce((a, r) => a + r.n, 0);
+  return `<ul class="lg">${rows.map((r, i) => `<li><button type="button" class="lg-i" data-lg="${key}" data-i="${i}"><i style="background:${r.color}"></i><span>${escapeHtml(r.label)}</span><b>${fmtInt(r.n)}</b><small>${formatPercent(r.n, sum)}</small></button></li>`).join("")}</ul>`;
+};
+const drpRows = (s) => DRP_CATEGORIES.map((d, i) => ({ label: d.short, color: SERIES[i % SERIES.length], n: s.drp.get(d.value) ?? 0 })).filter((d) => d.n > 0);
+const SRC_COLORS = { Proactive: "#0E8E88", Consult: "#F08A64", MedRec: "#0284C7" };
+const srcRows = (x) => x.sources.filter((s) => s.n > 0).map((s) => ({ label: s.short, color: SRC_COLORS[s.value], n: s.n }));
 function miniBars(rows) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
   return `<div class="space-y-1.5">${rows.map(([label, v, color]) => `
@@ -342,15 +406,16 @@ function insightsHtml(x) {
         <p class="text-xs text-slate-500 mb-2">จำนวนบันทึกที่มีแต่ละแท็ก (ทุกแท็กที่บันทึก)</p>
         ${miniBars(x.risks.slice(0, 16).map((t) => [[t.icon, t.value], t.n, "#0E8E88"]))}
       </div>` : ""}
-      ${x.details.length ? `<div class="card card-pad lg:col-span-${x.risks.length ? 2 : 3}">
+      ${x.details.length ? `<div class="card card-pad ${x.details.some((d) => d.fields.length) ? "" : "det-empty "}lg:col-span-${x.risks.length ? 2 : 3}">
         <h3 class="section-title mb-1">${ico("clip")} รายละเอียดปัญหาจากแบบฟอร์ม DRP</h3>
         <p class="text-xs text-slate-500 mb-2">สาเหตุ / ลักษณะที่พบบ่อยของแต่ละ DRP (จากแบบฟอร์มรายละเอียด) • ตัวเลขในวงเล็บ = กรอกรายละเอียดแล้ว / ทั้งหมด</p>
-        <div class="grid sm:grid-cols-2 gap-3">${x.details.map((d) => `
+        ${x.details.some((d) => d.fields.length) ? `<div class="grid sm:grid-cols-2 gap-3">${x.details.filter((d) => d.fields.length).map((d) => `
           <div class="det-sum">
             <p class="font-semibold text-sm">${escapeHtml(d.short)} <span class="text-xs font-normal text-slate-500 tabular-nums">(${d.filled}/${d.n})</span></p>
-            ${d.fields.length ? d.fields.map((f) => `<p class="text-xs text-slate-500 mt-1">${escapeHtml(f.label)}</p>
-              <div class="flex flex-wrap gap-1 mt-0.5">${f.top.map(([o, v]) => `<span class="stat-chip !py-0.5 text-xs"><span>${escapeHtml(o)}</span><b>${v}</b></span>`).join("")}</div>`).join("") : `<p class="text-xs text-slate-400 mt-1">ยังไม่ได้กรอกรายละเอียด</p>`}
-          </div>`).join("")}</div>
+            ${d.fields.map((f) => `<p class="text-xs text-slate-500 mt-1">${escapeHtml(f.label)}</p>
+              <div class="flex flex-wrap gap-1 mt-0.5">${f.top.map(([o, v]) => `<span class="stat-chip !py-0.5 text-xs"><span>${escapeHtml(o)}</span><b>${v}</b></span>`).join("")}</div>`).join("")}
+          </div>`).join("")}</div>` : ""}
+        ${x.details.some((d) => !d.fields.length) ? `<div class="det-none"><span>ยังไม่ได้กรอกรายละเอียด:</span>${x.details.filter((d) => !d.fields.length).map((d) => `<span class="stat-chip is-zero !py-0.5 text-xs"><span>${escapeHtml(d.short)}</span><b>${d.n}</b></span>`).join("")}</div>` : ""}
       </div>` : ""}
       ${x.tech.n ? techCardHtml(x.tech) : ""}
     </div>`;
@@ -545,9 +610,8 @@ function indicatorsHtml(x) {
     : !x.months.length ? "ช่วงเวลานี้ยังไม่เริ่ม"
     : x.missingMonths.length === x.months.length ? "ยังไม่ได้กรอกยอดผู้ป่วยรับใหม่ (ตั้งค่า → ยอดรับใหม่)"
     : `${fmtInt(x.patients)} AN ÷ รับใหม่ ${fmtInt(x.admissions)} ราย${x.missingMonths.length ? ` • ${ico("alert")} ขาดยอด ${x.missingMonths.length} เดือน` : ""}`;
-  const srcTotal = x.sources.reduce((a, s) => a + s.n, 0);
   return `
-    <h3 class="section-title mb-2 mt-1">${ico("target")} ตัวชี้วัดคุณภาพการบริบาล</h3>
+    <h3 id="dQuality" class="section-title mb-2 mt-1">${ico("target")} ตัวชี้วัดคุณภาพการบริบาล</h3>
     <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-3" id="dIndicators">
       ${tile("#0E7C78", "alert", "DRP ต่อผู้ป่วย 1 ราย", x.drpPerPatient === null ? "–" : `<span data-count="${x.drpPerPatient.toFixed(2)}" data-dec="2">${fmtDec(x.drpPerPatient)}</span>`, `${fmtInt(x.drpCount)} DRP ÷ ${fmtInt(x.patients)} AN • ผู้ป่วยที่พบ DRP ${fmtDec(x.drpPerDrpPatient)} ต่อราย`)}
       ${tile("#0284C7", "patient", "ความครอบคลุมการบริบาล", x.coverage === null ? "–" : `<span data-count="${x.coverage.toFixed(1)}" data-dec="1">${x.coverage.toFixed(1)}</span>%`, covSub, x.coverage === null ? "" : `<div class="kpi-meter" aria-hidden="true"><span style="width:${Math.min(100, x.coverage).toFixed(1)}%"></span></div>`)}
@@ -560,7 +624,7 @@ function indicatorsHtml(x) {
       <div class="card card-pad">
         <h3 class="section-title mb-2">${ico("search")} สัดส่วนช่องทางที่พบปัญหา</h3>
         <div class="chart-box chart-box-sm"><canvas id="chSrc" role="img" aria-label="กราฟโดนัทสัดส่วนช่องทางที่พบปัญหา: ${x.sources.map((s) => `${s.short} ${s.n}`).join(", ")}"></canvas></div>
-        <p class="text-xs text-slate-500 mt-2 tabular-nums">${x.sources.map((s) => `${escapeHtml(s.short)} ${formatPercent(s.n, srcTotal)}`).join(" • ")}</p>
+        ${legendHtml("src", srcRows(x))}
       </div>
       <div class="card card-pad">
         <h3 class="section-title mb-1">${ico("up")} ผลลัพธ์ทางคลินิก</h3>
@@ -649,11 +713,12 @@ function renderBody() {
   }
   const acceptTxt = s.acceptRate === null ? "–" : `${s.acceptRate.toFixed(1)}%`;
   el.body.innerHTML = `
+    ${navHtml()}
     <!-- ผลงานตามบทบาท -->
     ${roleHtml(s, r)}
 
     <!-- KPI -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+    <div id="dKpi" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
       <div class="card card-pad anim-in kpi-card" style="--kpi:#0E7C78">
         <span class="kpi-ico" aria-hidden="true">${ico("pill")}</span>
         <p class="text-xs font-semibold text-slate-500">Total Interventions</p>
@@ -693,30 +758,31 @@ function renderBody() {
     </div>
 
     <!-- Charts -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
+    <div id="dCharts" class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
       <div class="card card-pad">
         <h3 class="section-title mb-2">DRP & Intervention ตามหอผู้ป่วย</h3>
         <div class="chart-box"><canvas id="chWard" role="img" aria-label="กราฟแท่งจำนวน DRP และ Intervention แยกตามหอผู้ป่วย"></canvas></div>
       </div>
       <div class="card card-pad">
         <h3 class="section-title mb-2">สัดส่วนประเภทปัญหา (DRP)</h3>
-        <div class="chart-box"><canvas id="chDrp" role="img" aria-label="กราฟโดนัทสัดส่วนประเภท DRP"></canvas></div>
+        <div class="donut"><div class="chart-box"><canvas id="chDrp" role="img" aria-label="กราฟโดนัทสัดส่วนประเภท DRP"></canvas></div>
+        ${legendHtml("drp", drpRows(s))}</div>
       </div>
       <div class="card card-pad">
         <h3 class="section-title mb-2">ประเภทการจัดการของเภสัชกร</h3>
-        <div class="chart-box"><canvas id="chInt" role="img" aria-label="กราฟแท่งแนวนอนประเภทการจัดการ"></canvas></div>
+        <div class="chart-box" style="--ch:${INTERVENTIONS.length * 28 + 34}px"><canvas id="chInt" role="img" aria-label="กราฟแท่งแนวนอนประเภทการจัดการ"></canvas></div>
       </div>
       <div class="card card-pad">
         <h3 class="section-title mb-2">Workload ตามเภสัชกร (ผลการตอบรับ)</h3>
-        <div class="chart-box"><canvas id="chPharm" role="img" aria-label="กราฟแท่งซ้อนจำนวนเคสและผลการตอบรับแยกตามเภสัชกร"></canvas></div>
+        <div class="chart-box" style="--ch:${Math.max(280, Math.min(12, s.pharm.size) * 32 + 80)}px"><canvas id="chPharm" role="img" aria-label="กราฟแท่งซ้อนจำนวนเคสและผลการตอบรับแยกตามเภสัชกร"></canvas></div>
       </div>
     </div>
 
     <!-- ข้อมูลจากแบบฟอร์ม DRP & SOAP -->
-    ${insightsHtml(s.insights)}
+    <div id="dSafety">${insightsHtml(s.insights)}</div>
 
     <!-- Workload table + Top drugs -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
+    <div id="dTeam" class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
       <div class="card card-pad overflow-x-auto">
         <h3 class="section-title mb-2">${ico("users")} สรุปภาระงานรายเภสัชกร</h3>
         <table class="w-full text-sm">
@@ -752,7 +818,7 @@ function renderBody() {
     </div>
 
     <!-- Highlight cases (คำนวณอัตโนมัติ) -->
-    <div class="card card-pad hl-board">
+    <div id="dStars" class="card card-pad hl-board">
       <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
         <div>
           <h3 class="section-title">${ico("star")} เคสผลงานเด่น — แนะนำนำเสนอ <span class="text-xs font-normal text-slate-500">(${s.highlights.length})</span></h3>
@@ -796,20 +862,25 @@ function renderBody() {
   });
   renderCharts(s);
   animateCounts(el.body);
+  watchBars(el.body);
+  spySections();
 }
 
-/** ตัวเลข KPI วิ่งขึ้นจาก 0 (ค่าสุดท้ายถูกเขียนไว้ใน HTML แล้ว — ปิดแอนิเมชันได้ด้วย reduced motion) */
+/** ตัวเลข KPI วิ่งจากค่าที่แสดงอยู่เดิมไปค่าใหม่ (ครั้งแรกเริ่มจาก 0 · ค่าสุดท้ายถูกเขียนไว้ใน HTML แล้ว — ปิดแอนิเมชันได้ด้วย reduced motion) */
+let lastCounts = [];
 function animateCounts(root) {
+  const before = lastCounts;
+  lastCounts = [...root.querySelectorAll("[data-count]")].map((n) => Number(n.dataset.count) || 0);
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-  const nodes = [...root.querySelectorAll("[data-count]")];
-  if (!nodes.length) return;
-  const items = nodes.map((n) => ({ n, to: Number(n.dataset.count) || 0, dec: Number(n.dataset.dec || 0) }));
+  const nodes = [...root.querySelectorAll("[data-count]")], keep = before.length === nodes.length;
+  const items = nodes.map((n, i) => ({ n, from: keep ? before[i] : 0, to: lastCounts[i], dec: Number(n.dataset.dec || 0) })).filter((it) => it.from !== it.to);
+  if (!items.length) return;
   const fmt = (v, dec) => v.toLocaleString("th-TH", { minimumFractionDigits: dec, maximumFractionDigits: dec });
   const t0 = performance.now(), dur = 750;
   const step = (t) => {
     const k = Math.max(0, Math.min(1, (t - t0) / dur)); // เวลาเฟรมแรกอาจมาก่อน t0 → ไม่ให้ตัวเลขติดลบ
     const e = 1 - Math.pow(1 - k, 3);
-    for (const it of items) if (it.n.isConnected) it.n.textContent = fmt(it.to * e, it.dec);
+    for (const it of items) if (it.n.isConnected) it.n.textContent = fmt(k < 1 ? it.from + (it.to - it.from) * e : it.to, it.dec);
     if (k < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -887,6 +958,18 @@ const centerTotal = (total) => ({
     ctx.restore();
   },
 });
+/** ค่าที่ปลายแท่งแนวนอน */
+const barValues = {
+  id: "barValues",
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    ctx.save();
+    ctx.fillStyle = INK; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    ctx.font = '700 12px "Plus Jakarta Sans", "IBM Plex Sans Thai", sans-serif';
+    chart.getDatasetMeta(0).data.forEach((b, i) => { const v = chart.data.datasets[0].data[i]; if (v) ctx.fillText(v.toLocaleString("th-TH"), b.x + 6, b.y); });
+    ctx.restore();
+  },
+};
 function renderCharts(s, { print = false } = {}) {
   setChartPalette(!print && isDark()); // พิมพ์ = พื้นขาวเสมอ
   if (typeof window.Chart === "function") {
@@ -913,11 +996,11 @@ function renderCharts(s, { print = false } = {}) {
   });
 
   // 2) DRP doughnut (ลำดับสีคงที่ตามลำดับหมวด DRP)
-  const drpOrder = DRP_CATEGORIES.map((d, i) => ({ ...d, color: SERIES[i % SERIES.length], n: s.drp.get(d.value) ?? 0 })).filter((d) => d.n > 0);
+  const drpOrder = drpRows(s);
   makeChart("drp", "chDrp", {
     type: "doughnut",
     data: {
-      labels: drpOrder.map((d) => d.short),
+      labels: drpOrder.map((d) => d.label),
       datasets: [{ data: drpOrder.map((d) => d.n), backgroundColor: drpOrder.map((d) => d.color), borderColor: SURFACE, borderWidth: 3, borderRadius: 6, hoverOffset: 8 }],
     },
     plugins: [centerTotal(drpOrder.reduce((a, d) => a + d.n, 0))],
@@ -925,8 +1008,7 @@ function renderCharts(s, { print = false } = {}) {
       cutout: "66%",
       plugins: {
         ...baseOptions().plugins,
-        legend: { position: "right", labels: { color: INK, boxWidth: 12, usePointStyle: true, pointStyle: "rectRounded", font: { size: 11 },
-          generateLabels: (chart) => chart.data.labels.map((label, i) => ({ text: `${label} (${chart.data.datasets[0].data[i]})`, fillStyle: chart.data.datasets[0].backgroundColor[i], strokeStyle: "#fff", lineWidth: 0, index: i, hidden: !chart.getDataVisibility(i), fontColor: INK })) } },
+        legend: { display: false }, // คำอธิบายเป็นข้อความใต้/ข้างกราฟ (legendHtml)
         tooltip: { ...baseOptions().plugins.tooltip, callbacks: { label: (c) => ` ${c.label}: ${c.parsed} (${formatPercent(c.parsed, s.total)} ของเคส)` } },
       },
     }),
@@ -934,21 +1016,23 @@ function renderCharts(s, { print = false } = {}) {
 
   // 3) Intervention types (horizontal)
   const intOrder = INTERVENTIONS.map((d) => ({ ...d, n: s.ints.get(d.value) ?? 0 })).sort((a, b) => b.n - a.n);
+  const intAxis = axis(true);
+  intAxis.x.grace = "8%";
+  intAxis.y.ticks = { ...intAxis.y.ticks, autoSkip: false };
   makeChart("int", "chInt", {
-    type: "bar",
+    type: "bar", plugins: [barValues],
     data: { labels: intOrder.map((d) => d.short), datasets: [{ label: "จำนวนครั้ง", data: intOrder.map((d) => d.n), backgroundColor: grad("#0E7C78", "#A8DDD7", true), hoverBackgroundColor: "#0E7C78", borderRadius: 8, borderSkipped: "start", maxBarThickness: 26 }] },
-    options: baseOptions({ indexAxis: "y", scales: axis(true), plugins: { ...baseOptions().plugins, legend: { display: false }, tooltip: { ...baseOptions().plugins.tooltip, callbacks: { title: (items) => intOrder[items[0].dataIndex]?.value ?? "" } } } }),
+    options: baseOptions({ indexAxis: "y", scales: intAxis, plugins: { ...baseOptions().plugins, legend: { display: false }, tooltip: { ...baseOptions().plugins.tooltip, callbacks: { title: (items) => intOrder[items[0].dataIndex]?.value ?? "" } } } }),
   });
 
   // 5) ช่องทางที่พบปัญหา (doughnut — สีคงที่ตามลำดับช่องทาง)
-  const src = s.ind.sources.filter((x) => x.n > 0);
-  const SRC_COLORS = { Proactive: "#0E8E88", Consult: "#F08A64", MedRec: "#0284C7" };
+  const src = srcRows(s.ind);
   makeChart("src", "chSrc", {
     type: "doughnut",
-    data: { labels: src.map((x) => x.short), datasets: [{ data: src.map((x) => x.n), backgroundColor: src.map((x) => SRC_COLORS[x.value]), borderColor: SURFACE, borderWidth: 3, borderRadius: 6, hoverOffset: 8 }] },
+    data: { labels: src.map((x) => x.label), datasets: [{ data: src.map((x) => x.n), backgroundColor: src.map((x) => x.color), borderColor: SURFACE, borderWidth: 3, borderRadius: 6, hoverOffset: 8 }] },
     options: baseOptions({
       cutout: "62%",
-      plugins: { ...baseOptions().plugins, legend: { position: "right", labels: { color: INK, boxWidth: 12, usePointStyle: true, pointStyle: "rectRounded", font: { size: 11 } } },
+      plugins: { ...baseOptions().plugins, legend: { display: false },
         tooltip: { ...baseOptions().plugins.tooltip, callbacks: { label: (c) => ` ${c.label}: ${c.parsed} (${formatPercent(c.parsed, s.total)})` } } },
     }),
   });
@@ -958,6 +1042,7 @@ function renderCharts(s, { print = false } = {}) {
   const stackedAxis = axis(true);
   stackedAxis.x.stacked = true;
   stackedAxis.y.stacked = true;
+  stackedAxis.y.ticks = { ...stackedAxis.y.ticks, autoSkip: false };
   makeChart("pharm", "chPharm", {
     type: "bar",
     data: {

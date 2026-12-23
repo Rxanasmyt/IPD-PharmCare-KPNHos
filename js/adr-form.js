@@ -67,7 +67,7 @@ export function assessNote(a, naranjo, { an = "", date = "", reviewer = "", extr
   if (tl.length) L.push("", "ไทม์ไลน์:", ...tl, "");
   if (arr(x.alt).length) L.push(`สาเหตุอื่นที่พิจารณา: ${x.alt.map((id) => ALTCAUSE.find((c) => c.id === id)?.label).join(", ")}${x.altNote ? ` - ${x.altNote}` : ""}`);
   L.push(`หยุดยาแล้วดีขึ้น (dechallenge): ${yn(3)}`, `ให้ยาซ้ำแล้วเกิดอีก (rechallenge): ${yn(4)}`);
-  if (answered) { const lv = naranjoLevel(score); L.push(`Naranjo score: ${score} คะแนน = ${lv.th} (${lv.en})`); }
+  if (answered === NARANJO_QUESTIONS.length) { const lv = naranjoLevel(score); L.push(`Naranjo score: ${score} คะแนน = ${lv.th} (${lv.en})`); }
   L.push(`WHO-UMC: ${who.en} (${who.th})`);
   const fl = critFlags(x.crit).filter((f) => f.hits);
   if (fl.length) L.push(`เกณฑ์คัดกรองรุนแรง: ${fl.map((f) => `${f.name} ${f.hits}/${f.total} ข้อ${f.met ? " (เข้าเกณฑ์)" : ""}`).join(", ")}`);
@@ -307,7 +307,7 @@ export function openAdrForm({ saved, auto, naranjo = [], date, an = "", reviewer
     if (!b) return;
     clearTimeout(live.t); live();
     const r = result(), ans = r._ans, clean = cleanAssess(r);
-    if (b.dataset.x === "copy") { copyTextWithFeedback(assessNote(clean, ans, { an, date, reviewer, extra: ex }), b, toast, "คัดลอกแบบประเมินแล้ว — นำไปวางใน HOSxP ได้เลย"); return; }
+    if (b.dataset.x === "copy") { const n = naranjoScore(ans).answered; copyTextWithFeedback(assessNote(clean, ans, { an, date, reviewer, extra: ex }), b, toast, n < NARANJO_QUESTIONS.length ? `คัดลอกแล้ว แต่ยังไม่ใส่คะแนน Naranjo — ตอบแล้ว ${n}/${NARANJO_QUESTIONS.length} ข้อ` : "คัดลอกแบบประเมินแล้ว — นำไปวางใน HOSxP ได้เลย"); return; }
     if (b.dataset.x === "print") { openPrintForms({ adr: { a: clean, ans, extra: ex }, pt: paper, reviewer }); return; }
     if (!clean?.drugs?.some((d) => d.suspect)) { toast("ระบุยาที่สงสัยอย่างน้อย 1 รายการ", "warn"); refocus('[data-p="drugs.0.name"]'); return; }
     if (!clean.events?.some((x) => x.desc)) { toast("ระบุอาการที่พบ", "warn"); refocus('[data-p="events.0.desc"]'); return; }

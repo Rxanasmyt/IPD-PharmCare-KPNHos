@@ -9,6 +9,7 @@
 import { state, on, lock, unlock } from "./state.js";
 import { escapeHtml, cleanDrpDetails, formatServiceDate, getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, adrAlerts, adrAlertText, outcomeMeta, str } from "./utils.js";
 import { $, toast, emptyState, resolveReasonDialog } from "./ui.js";
+import { swapList, stamp } from "./ui-motion.js";
 import { subscribeSoapRecent, subscribeAdrLogs, resolvePending, updateLog } from "./data-service.js";
 import { canQuickResolve, canEditLog, isActive } from "./auth-rbac.js";
 import { isDue } from "./soap-notes.js";
@@ -150,11 +151,11 @@ function render() {
     el.body.innerHTML = emptyState("🎉", "ไม่มีงานค้างวันนี้", "ไม่มีเคส DRP รอติดตามผล SOAP ที่ถึงกำหนด หรืองานที่ต้องตามต่อ" + (filters.ward ? ` ใน${filters.ward}` : ""));
     return;
   }
-  el.body.innerHTML = g.map((w) => `
+  swapList(el.body, g.map((w) => `
     <section class="space-y-2">
       <h3 class="section-title flex items-center gap-2">${ico("ward")} ${escapeHtml(w.ward)} <span class="badge badge-sev1 tabular-nums">${w.items.length} ราย</span></h3>
       <div class="grid gap-2 lg:grid-cols-2 items-start">${w.items.map(anCard).join("")}</div>
-    </section>`).join("");
+    </section>`).join(""), { item: ".today-card" });
 }
 
 function anCard(g) {
@@ -189,13 +190,14 @@ function anCard(g) {
       ${isActive() ? `<div class="no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="soap" data-an="${escapeHtml(g.an)}">${ico("soap")} เขียน SOAP ติดตาม</button></div>` : ""}
     </li>` : "";
   return `
-  <article class="card p-3 space-y-2 today-card ${g.alerts.length ? "has-adr" : ""}">
+  <article data-id="an:${escapeHtml(g.an)}" class="card p-3 space-y-2 today-card ${g.alerts.length ? "has-adr" : ""}">
     <div class="flex flex-wrap items-center gap-2">
       <button type="button" class="an-link text-base tabular-nums" data-tact="thread" data-an="${escapeHtml(g.an)}">AN ${escapeHtml(g.an)}</button>
       ${g.alerts.length ? `<span class="badge badge-sev3" title="${escapeHtml(g.alerts.map(adrAlertText).join("\n"))}">${ico("ban")} แพ้/ADR: ${escapeHtml(g.alerts.map((a) => a.drug).join(", "))}</span>` : ""}
       <span class="ml-auto flex gap-1 no-print">
         ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="drp" data-an="${escapeHtml(g.an)}" data-ward="${escapeHtml(g.ward)}" title="บันทึก DRP ของ AN นี้">${ico("pill")} DRP</button>` : ""}
         ${isActive() && !n ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="soap" data-an="${escapeHtml(g.an)}" title="เขียน SOAP ของ AN นี้">${ico("soap")} SOAP</button>` : ""}
+        ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm btn-icon" data-tact="more" data-an="${escapeHtml(g.an)}" title="งานอื่นของ AN นี้ (เทคนิคยา / แพ้ยา)" aria-label="งานอื่นของ AN ${escapeHtml(g.an)}">${ico("plus")}</button>` : ""}
       </span>
     </div>
     <ul class="space-y-1.5">${soap}${pend}${tasks}</ul>
@@ -214,6 +216,7 @@ async function onClick(e) {
     else await markHpvcSent(t.log);
     return;
   }
+  if (act === "more") { ctx.openQuickFind?.({ an: btn.dataset.an }); return; }
   if (act === "drp") { ctx.prefillQuickLog?.({ an: btn.dataset.an, ward: btn.dataset.ward }); return; }
   if (act === "soap") {
     const prev = state.soapRecent.find((n) => n.an === btn.dataset.an);
@@ -233,7 +236,9 @@ async function onClick(e) {
     try {
       const reason = btn.dataset.status === "Accepted" ? "" : await resolveReasonDialog({ status: btn.dataset.status, drugName: log.drugName, an: log.an });
       if (reason === null) return;
+      const at = btn.closest(".today-item")?.getBoundingClientRect();
       const res = await resolvePending(log.id, btn.dataset.status, log, reason);
+      stamp(at, btn.dataset.status);
       toast(`อัปเดต AN ${log.an} เป็น ${outcomeMeta(btn.dataset.status).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
     } catch (err) {
       toast(mapFirebaseError(err, "อัปเดตไม่สำเร็จ"), "error");

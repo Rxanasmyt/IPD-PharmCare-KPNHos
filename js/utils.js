@@ -373,8 +373,14 @@ export function cleanDrpDetails(raw, selected = null, activities = null) {
 /** ตอบ Naranjo ยังไม่ครบ 10 ข้อ → บอกจำนวนที่ตอบ (คะแนนยังไม่ใช่ผลสรุป) */
 const njPart = (ans) => { const n = naranjoScore(ans).answered; return n && n < NARANJO_QUESTIONS.length ? ` - ตอบ ${n}/${NARANJO_QUESTIONS.length} ข้อ` : ""; };
 
-/** รายละเอียด DRP แยกเป็นหัวข้อย่อย → [{ key, name, parts: [{ id, text }] }] */
-export function drpDetailParts(log) {
+/** บรรทัดคะแนนจากฟอร์มที่ตอบยังไม่ครบ ซึ่งบันทึกรุ่นก่อนใส่ไว้ในช่อง SOAP ("Naranjo 2 คะแนน = … - ตอบ 1/10 ข้อ") */
+const dropPartialNj = (t) => str(t).split("\n").filter((r) => !/^\s*Naranjo -?\d{1,2} คะแนน = .* - ตอบ \d\/10 ข้อ\s*$/.test(r)).join("\n");
+
+/**
+ * รายละเอียด DRP แยกเป็นหัวข้อย่อย → [{ key, name, parts: [{ id, text }] }]
+ * hosxp = ข้อความที่นำไปวางใน HOSxP: ใส่คะแนน Naranjo เฉพาะเมื่อตอบครบ 10 ข้อ
+ */
+export function drpDetailParts(log, { hosxp = false } = {}) {
   const details = cleanDrpDetails(log?.drpDetails);
   const lines = [];
   for (const [key, rec] of Object.entries(details)) {
@@ -382,7 +388,7 @@ export function drpDetailParts(log) {
     const parts = [];
     for (const f of form.fields) {
       if (f.type === "naranjo") {
-        if (rec.naranjo) {
+        if (rec.naranjo && !(hosxp && njPart(rec.naranjo))) {
           const lv = naranjoLevel(rec.naranjoScore);
           parts.push({ id: f.id, text: `Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})${njPart(rec.naranjo)}` });
         }
@@ -397,7 +403,7 @@ export function drpDetailParts(log) {
   return lines;
 }
 /** ข้อความสรุปรายละเอียด DRP (1 บรรทัดต่อประเภท) */
-export const formatDrpDetailLines = (log) => drpDetailParts(log).map((g) => `${g.name} — ${g.parts.map((x) => x.text).join(" • ")}`);
+export const formatDrpDetailLines = (log, opts) => drpDetailParts(log, opts).map((g) => `${g.name} — ${g.parts.map((x) => x.text).join(" • ")}`);
 /** ข้อมูลผู้ป่วย (อายุ น้ำหนัก CrCl) และค่าทางคลินิกที่ไม่ซ้ำกับข้อมูลผู้ป่วย */
 export function clinicalLines(l) {
   const pt = [l.patientAge != null && `อายุ ${ageYearsText(l.patientAge)} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
@@ -476,6 +482,7 @@ export function adrAlerts(logs) {
     else {
       const newer = rec.date >= prev.date;
       const merged = newer ? { ...prev, ...Object.fromEntries(Object.entries(rec).filter(([k, v]) => k !== "isAllergy" && v !== "" && v !== null)) } : prev;
+      if (newer && rec.score !== null) merged.partial = rec.partial; // จำนวนข้อที่ตอบต้องมาจากบันทึกเดียวกับคะแนน
       map.set(key, { ...merged, isAllergy: /Allergy/.test(merged.kind ?? ""), count: prev.count + 1 });
     }
   }
@@ -500,6 +507,9 @@ export function drugMatches(a, b) {
 export function adrAlertText(a) {
   return [a.drug, a.kind ? a.kind.replace(/ \(.*\)$/, "") : "", a.reaction, a.level ? `Naranjo ${a.score} ${a.level.th}${a.partial ?? ""}` : ""].filter(Boolean).join(" • ");
 }
+
+/** สำหรับ HOSxP: ไม่ใส่คะแนน Naranjo ที่ตอบยังไม่ครบ 10 ข้อ */
+const adrAlertHosxp = (a) => adrAlertText(a.partial ? { ...a, level: null } : a);
 
 /** รูปแบบบันทึกทั่วไป (บรรทัดเดียว) */
 export function formatGeneralLogText(log) {
@@ -612,13 +622,14 @@ const HOSXP_RULE = "-".repeat(40);
 /** คะแนน Naranjo ที่พิมพ์ไว้ใน SOAP ("Naranjo 6", "Naranjo score = 6 คะแนน") · ไม่ได้พิมพ์ → null */
 export function naranjoInText(soap) {
   // ต้องเป็นคะแนน (−4 ถึง 13) บนบรรทัดเดียวกัน — ไม่ใช่จำนวนข้อ ช่วงคะแนน วันที่ หรือระยะเวลา
-  const t = ["assessment", "plan", "objective", "subjective"].map((k) => str(soap?.[k])).join("\n");
+  const t = ["assessment", "plan", "objective", "subjective"].map((k) => dropPartialNj(soap?.[k])).join("\n");
   const m = /naranjo(?:['’]s)?[ \t]*(?:(?:algorithm|score|scale|probability|คะแนน|ได้|รวม|เท่ากับ|probable|possible|definite|doubtful|[:=(])[ \t]*)*(-?\d{1,2})(?![\d.]|[ \t]*(?:[-–/]|ข้อ|วัน|ชม|ชั่วโมง|นาที|สัปดาห์|เดือน))/i.exec(t);
   const n = m ? Number(m[1]) : null;
   return n !== null && n >= -4 && n <= 13 ? n : null;
 }
 export function composeSoapNote(soap, logs = [], opts = {}) {
-  const x = soap ?? {};
+  const x = { ...soap };
+  for (const k of ["subjective", "objective", "assessment", "plan"]) if (x[k]) x[k] = dropPartialNj(x[k]);
   const list = arr(logs).filter(Boolean);
   const l = list[0] ?? {};
   const head = { serviceDate: x.serviceDate || l.serviceDate, an: x.an || l.an, ward: x.ward || l.ward, pharm: x.pharmacistName || l.pharmacistName };
@@ -646,12 +657,12 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
   const drugs = [...new Set(list.flatMap((g) => [g.drugName, ...arr(g.extraDrugs)]).map((d) => str(d).trim()).filter(Boolean))];
   const { pt } = clinicalLines(l);
   if (pt.some((v) => !has(v.replace(/\s*(?:mL\/min|kg)$/, "")))) lines.push(`ข้อมูลผู้ป่วย: ${pt.join(", ")}`);
-  // คะแนน Naranjo ที่พิมพ์ใน SOAP เป็นหลัก — ไม่ให้คะแนนจากแบบประเมินที่ยังตอบไม่ครบมาขัดกัน
+  // คะแนน Naranjo ที่พิมพ์ใน SOAP เป็นหลัก · ไม่ได้พิมพ์ → ใช้คะแนนจากแบบประเมินเฉพาะเมื่อตอบครบ 10 ข้อ
   const typedNj = naranjoInText(x), formNj = cleanDrpDetails(l.drpDetails).ADR?.naranjoScore;
   const njDiffers = typedNj !== null && formNj !== undefined && typedNj !== formNj;
   const alerts = (opts.alerts ?? (list.length ? adrAlerts(list) : []))
-    .map((a) => (njDiffers && a.level && a.score === formNj && drugMatches(a.drug, l.drugName) ? { ...a, score: typedNj, level: naranjoLevel(typedNj) } : a));
-  if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertText).join("; ")}`);
+    .map((a) => (typedNj !== null && a.level && a.score === formNj && drugMatches(a.drug, l.drugName) ? { ...a, score: typedNj, level: naranjoLevel(typedNj), partial: "" } : a));
+  if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertHosxp).join("; ")}`);
   const sec = (label, text, extra = []) => {
     const body = one(text);
     const ex = extra.filter(Boolean);
@@ -768,7 +779,7 @@ export function formatHosxpNote(logs, opts = {}) {
     `Pharmacist note ${multiDate ? `${hosxpDate(dates[0])} - ${hosxpDate(dates[dates.length - 1])}` : hosxpDate(dates[0])}`,
     `AN ${dash(last.an)} Ward ${wards.length ? wards.join(", ") : "-"}`,
   ];
-  if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertText).join("; ")}`);
+  if (alerts.length) lines.push(`ประวัติแพ้ยา/ADR: ${alerts.map(adrAlertHosxp).join("; ")}`);
   // หลายยาที่ปัญหา/การจัดการ/ผลเหมือนกันทุกอย่าง (บันทึกแบบ "หลายยา ปัญหาเดียวกัน") → รวมเป็นปัญหาเดียว
   const sig = (l) => arr(l.techChecks).length ? null : JSON.stringify([str(l.serviceDate), arr(l.drpCategories), str(l.clinicalValues).trim(), str(l.clinicalNote).trim(), l.drpDetails ?? {}, arr(l.interventions), str(l.outcomeStatus)]);
   const probs = [];
@@ -784,7 +795,7 @@ export function formatHosxpNote(logs, opts = {}) {
     lines.push("", `${probs.length > 1 ? `ปัญหาที่ ${i + 1}: ` : "ปัญหา: "}${[...new Set(drugs)].join(", ")}${multiDate ? ` (${hosxpDate(l.serviceDate)})` : ""}`);
     lines.push(`- DRP: ${drp.length ? drp.join(", ") : tech.length ? "ประเมินเทคนิคการใช้ยา (ไม่พบปัญหา)" : "-"}`);
     if (str(l.clinicalValues).trim()) lines.push(`- ข้อมูลทางคลินิก: ${str(l.clinicalValues).trim()}`);
-    formatDrpDetailLines(l).forEach((t) => lines.push(`- ${t}`));
+    formatDrpDetailLines(l, { hosxp: true }).forEach((t) => lines.push(`- ${t}`));
     tech.forEach((t) => lines.push(`- ${t}`));
     if (str(l.clinicalNote).trim()) lines.push(`- รายละเอียด/การประเมิน: ${str(l.clinicalNote).trim().replace(/\s*\n\s*/g, " ")}`);
     lines.push(`- ข้อเสนอแนะ/การจัดการ: ${joinList(l.interventions)}`);

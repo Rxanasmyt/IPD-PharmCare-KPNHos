@@ -9,6 +9,8 @@
 
 import { timelineHtml } from "./adr-assess.js";
 import { openTasks, rolesOf } from "./roles.js";
+import { patientActionsHtml, runPatientAction } from "./quick-find.js";
+import { swapList, stamp } from "./ui-motion.js";
 import { HISTORY_QUICK_FILTERS, OUTCOMES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS } from "./constants.js";
 import { state, on, lock, unlock, getActivePharmacist, isDemo } from "./state.js";
 import {
@@ -68,7 +70,7 @@ export function init(appCtx) {
         <label class="sr-only" for="hWard">หอผู้ป่วย</label>
         <select id="hWard" class="field"></select>
         <label class="sr-only" for="hMonth">เดือน/ปี</label>
-        <div class="month-wrap"><input id="hMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">${ico("cal")} ทุกเดือน<span class="month-ph-x"> (ล่าสุด)</span></span></div>
+        <div class="month-wrap"><input id="hMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">ทุกเดือน<span class="month-ph-x"> (ล่าสุด)</span></span></div>
       </div>
       <div id="hQuick" class="scroll-row" role="group" aria-label="ตัวกรองด่วน"></div>
     </div>
@@ -270,7 +272,7 @@ function render() {
       ? emptyState("🔍", "ไม่พบรายการตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วยคำอื่น", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>${ico("undo")} ล้างตัวกรองทั้งหมด</button>`)
       : emptyState("📭", "ยังไม่มีบันทึกการบริบาล", "เริ่มบันทึกเคสแรกได้ที่แท็บ “บันทึกการบริบาล”");
   } else {
-    el.list.innerHTML = shown.map(cardHtml).join("");
+    swapList(el.list, shown.map(cardHtml).join(""), { item: ".log-card" });
   }
   el.loadMore.hidden = !(displayLimit < filtered.length || (state.logsHasMore && !filters.month));
 }
@@ -419,8 +421,10 @@ async function doResolve(log, status, btn) {
   try {
     const reason = status === "Accepted" ? "" : await resolveReasonDialog({ status, drugName: log.drugName, an: log.an });
     if (reason === null) return;
+    const at = btn.closest(".rec-card")?.getBoundingClientRect();
     setButtonLoading(btn, true, "…");
     const res = await resolvePending(log.id, status, log, reason);
+    stamp(at, status);
     toast(`อัปเดต AN ${log.an} เป็น ${outcomeMeta(status).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
   } catch (err) {
     toast(mapFirebaseError(err, "อัปเดตสถานะไม่สำเร็จ"), "error");
@@ -604,8 +608,10 @@ export function openAnThread(anRaw, opts = {}) {
       ...logs.map((l) => ({ t: l._createdMs, d: l.serviceDate, kind: "drp", l })),
       ...soapNotes.map((n) => ({ t: n._createdMs, d: n.serviceDate, kind: "soap", n })),
     ].sort((a, b) => (a.d === b.d ? a.t - b.t : a.d < b.d ? -1 : 1));
-    if (!items.length) { box.innerHTML = `<p class="text-sm text-slate-500">ยังไม่มีบันทึกของ AN นี้</p>`; return; }
-    box.innerHTML = `
+    const acts = patientActionsHtml(an, { skip: ["thread"] });
+    const start = acts ? `<div class="th-start no-present" role="group" aria-label="เริ่มงานกับ AN นี้"><span>เริ่มงานกับ AN นี้</span>${acts}</div>` : "";
+    if (!items.length) { box.innerHTML = `${start}<p class="text-sm text-slate-500">ยังไม่มีบันทึกของ AN นี้</p>`; return; }
+    box.innerHTML = `${start}
       <div class="pt-summary mb-3">
         ${tile("ช่วงที่ได้รับการบริบาล", first ? `${escapeHtml(formatServiceDate(first))}${last !== first ? ` – ${escapeHtml(formatServiceDate(last))}` : ""}` : "-")}
         ${tile("จำนวนวัน", `${fmtIntTh(days)} วัน`)}
@@ -642,6 +648,13 @@ export function openAnThread(anRaw, opts = {}) {
   unsubscribeHolder.soap = mountSoapThread(body.querySelector("#thSoapView"), an, {
     onCount: (n, list = []) => { const c = body.querySelector("#thSoapCount"); if (c) c.textContent = `(${n})`; soapNotes = list; soapLoaded = true; renderOverview(); },
     closeParent: () => m.close(),
+  });
+  body.querySelector("#thOverview").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pt-act]");
+    if (!b) return;
+    const last = logs[logs.length - 1], note = [...soapNotes].sort((x, y) => str(x.serviceDate).localeCompare(str(y.serviceDate))).at(-1);
+    m.close();
+    runPatientAction(ctx, b.dataset.ptAct, { an, ward: last?.ward || note?.ward || "", problem: note?.problem || "" });
   });
   setView(opts.view === "soap" ? "soap" : opts.view === "drp" ? "drp" : "overview");
   renderSegmented(body.querySelector("#thSeg"), [

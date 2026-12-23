@@ -9,6 +9,7 @@
     "test:draft": "node scripts/test-soap-draft.mjs",
     "test:voice": "node scripts/test-voice.mjs",
     "build:dark": "node scripts/build-dark-css.mjs",
+    "build:manual": "node scripts/manual-shots.mjs",
     "watch:css": "tailwindcss -c tailwind.config.js -i ./src/tailwind.input.css -o ./css/tailwind.css --watch",
     "vendor:chart": "node -e \"require('fs').copyFileSync('node_modules/chart.js/dist/chart.umd.js','vendor/chart.umd.min.js')\"",
     "serve": "npx --yes http-server -p 8080 -c-1 .",

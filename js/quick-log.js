@@ -250,7 +250,7 @@ export function createLogForm(root, opts = {}) {
           <div>
             <label class="field-label" for="${p}-an">AN<span class="req">*</span></label>
             <div class="input-clear-wrap">
-              <input id="${p}-an" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" inputmode="text" enterkeyhint="next" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 690004948 หรือย่อ 69/4948" maxlength="30" required />
+              <input id="${p}-an" type="text" class="field font-semibold tracking-wide tabular-nums uppercase" inputmode="text" enterkeyhint="next" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น 69/4948" maxlength="30" required />
               <button type="button" id="${p}-an-clear" class="input-clear" aria-label="ล้าง AN" hidden>${ico("x")}</button>
             </div>
           </div>
@@ -1054,11 +1054,12 @@ export function createLogForm(root, opts = {}) {
       }
     }
   }
+  const naranjoPartial = (ans) => { const n = naranjoScore(ans).answered; return n > 0 && n < NARANJO_QUESTIONS.length; };
   function naranjoSummaryHtml(rec) {
     const { score, answered } = naranjoScore(rec.naranjo);
     if (!answered) return `<span class="text-slate-500">ยังไม่ได้ประเมิน — ตอบคำถามด้านล่าง (ข้อที่ไม่ทราบ = 0 คะแนน)</span>`;
     const lv = naranjoLevel(score);
-    return `<span class="naranjo-score tone-${lv.tone}"><b class="tabular-nums">${score}</b> คะแนน</span><b>${escapeHtml(lv.th)}</b> <span class="text-slate-500">(${lv.en}) • ตอบแล้ว ${answered}/10</span>`;
+    return `<span class="naranjo-score tone-${lv.tone}"><b class="tabular-nums">${score}</b> คะแนน</span><b>${escapeHtml(lv.th)}</b> <span class="text-slate-500">(${lv.en}) • ตอบแล้ว ${answered}/10${answered < NARANJO_QUESTIONS.length ? " — ครบ 10 ข้อจึงใส่คะแนนใน SOAP/HOSxP" : ""}</span>`;
   }
   function fieldHtml(key, f) {
     const rec = model.drpDetails[key] ?? {};
@@ -1087,7 +1088,8 @@ export function createLogForm(root, opts = {}) {
         </ol>
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-slate-500">
           <span>≥9 ใช่แน่นอน • 5–8 น่าจะใช่ • 1–4 อาจจะใช่ • ≤0 ไม่น่าใช่</span>
-          <button type="button" class="snippet-chip" data-naranjo-clear="${key}">${ico("undo")} ล้างคำตอบ</button>
+          <span class="flex flex-wrap gap-1.5"><button type="button" class="snippet-chip" data-naranjo-rest="${key}" title="ตอบ “ไม่ทราบ” (0 คะแนน) ให้ข้อที่ยังไม่ได้ตอบทั้งหมด"${naranjoPartial(ans) ? "" : " hidden"}>${ico("tick")} ข้อที่เหลือ = ไม่ทราบ</button>
+          <button type="button" class="snippet-chip" data-naranjo-clear="${key}">${ico("undo")} ล้างคำตอบ</button></span>
         </div>
       </details>`;
     }
@@ -1181,8 +1183,8 @@ export function createLogForm(root, opts = {}) {
         ${adrFirst(key) ? `<div class="mb-3">${fieldHtml(key, form.fields.find((f) => f.type === "adr"))}</div>` : ""}
         ${DRP_WIZARD[key] ? `<div class="det-wiz-row"><button type="button" class="snippet-chip det-wiz" data-wiz="${key}">${ico("compass")} ถามทีละขั้น</button><span class="det-wiz-hint">ตอบ 2–4 ข้อ ระบบเติมรายละเอียด การจัดการ และรายละเอียดสั้น ๆ ให้</span></div>` : ""}
         ${casesHtml(key)}
-        ${DRP[key] ? `<div class="det-similar-box" data-similar="${key}"></div>` : ""}
-        ${DRP_GUIDES[key] ? guideHtml("แนวทางการประเมิน", { def: DRP_GUIDES[key].def, sections: [{ head: "ประเมินอย่างไร", items: DRP_GUIDES[key].check }, { head: "ควรบันทึก", items: [DRP_GUIDES[key].record].filter(Boolean) }] }) : ""}
+        <div class="det-refs">${DRP[key] ? `<div class="det-similar-box" data-similar="${key}"></div>` : ""}
+        ${DRP_GUIDES[key] ? guideHtml("แนวทางการประเมิน", { def: DRP_GUIDES[key].def, sections: [{ head: "ประเมินอย่างไร", items: DRP_GUIDES[key].check }, { head: "ควรบันทึก", items: [DRP_GUIDES[key].record].filter(Boolean) }] }) : ""}</div>
         <div class="grid gap-3 sm:grid-cols-2">${form.fields.filter((f) => !(adrFirst(key) && f.type === "adr")).map((f) => `<div class="${f.type === "text" || f.type === "number" ? "" : "sm:col-span-2"}">${fieldHtml(key, f)}</div>`).join("")}</div>
       </div>`;
     }).join("");
@@ -1320,6 +1322,8 @@ export function createLogForm(root, opts = {}) {
   function updateNaranjoSummary(key) {
     const box = el.drpDet.querySelector(`[data-naranjo-sum="${key}"]`);
     if (box) box.innerHTML = naranjoSummaryHtml(model.drpDetails[key] ?? {});
+    const rest = el.drpDet.querySelector(`[data-naranjo-rest="${key}"]`);
+    if (rest) rest.hidden = !naranjoPartial(model.drpDetails[key]?.naranjo);
     refreshAdrCard();
   }
   el.drpDet.addEventListener("input", (e) => {
@@ -1341,6 +1345,19 @@ export function createLogForm(root, opts = {}) {
       detRec(key).naranjo = [];
       $$(`[data-dk="${key}"][data-nq]`, el.drpDet).forEach((b) => b.setAttribute("aria-pressed", "false"));
       updateNaranjoSummary(key);
+      return;
+    }
+    // ข้อที่ผู้ประเมินตอบเองคงเดิม — เติม "ไม่ทราบ" (0 คะแนน) เฉพาะข้อที่ยังว่าง เมื่อผู้ใช้กดเท่านั้น
+    const rst = e.target.closest("[data-naranjo-rest]");
+    if (rst) {
+      const key = rst.dataset.naranjoRest, rec = detRec(key);
+      rec.naranjo = Array.from({ length: NARANJO_QUESTIONS.length }, (_, i) => arr(rec.naranjo)[i] || "U");
+      $$(`[data-dk="${key}"][data-nq]`, el.drpDet).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.na === rec.naranjo[Number(b.dataset.nq)])));
+      updateNaranjoSummary(key);
+      scheduleAssist();
+      el.drpDet.querySelector(`[data-naranjo-clear="${key}"]`)?.focus({ preventScroll: true });
+      const { score } = naranjoScore(rec.naranjo);
+      toast(`Naranjo ครบ 10 ข้อ = ${score} คะแนน (${naranjoLevel(score).th})`, "success");
       return;
     }
     const nb = e.target.closest("[data-nq]");
@@ -3000,6 +3017,7 @@ export function init(appCtx) {
   on("pending-logs", () => renderPend());
   // ย้ายไปไว้ใต้ <body>: แท็บมีแอนิเมชัน transform ซึ่งทำให้ position: fixed อ้างอิงแท็บแทนหน้าจอ
   document.body.appendChild(document.getElementById("qlCtxBar"));
+  followDrugCard(fields.querySelector('[data-sec="drug"]'));
   const ctxSec = fields.querySelector('[data-sec="ctx"]');
   if (ctxSec) {
     // การ์ดผู้ป่วยพ้นขอบล่างของแถบหัวแอปแล้ว (หรือถูกซ่อนในโหมดทีละขั้น) → แสดงแถบบริบท
@@ -3019,7 +3037,7 @@ export function init(appCtx) {
   document.getElementById("qlCtxBar").addEventListener("click", (e) => {
     const j = e.target.closest("[data-jump]");
     if (j) {
-      const sec = fields.querySelector(`[data-sec="${j.dataset.jump}"]`);
+      const sec = secOf(fields, j.dataset.jump);
       if (!sec) return;
       work.reveal(sec);
       const top = document.getElementById("qlCtxBar").getBoundingClientRect().bottom || 0;
@@ -3087,7 +3105,9 @@ export function init(appCtx) {
   on("master", () => form?.renderMasterOptions());
   on("logs", () => form?.renderFavorites());
   on("profile", () => { form?.renderMasterOptions(); applyDefaults({ onlyEmpty: true }); });
-  ctx.prefillQuickLog = prefillFromLog;
+  ctx.prefillQuickLog = (log) => prefillFromLog({ work: "drp", ...log });
+  ctx.startWork = startWork;
+  ctx.suggestDrug = suggestDrugName;
 }
 
 /* ---------- แถบ "ต้องติดตามวันนี้" (DRP Pending + SOAP ถึงกำหนด ของหอที่มีสิทธิ์) ---------- */
@@ -3191,10 +3211,13 @@ let work = null; // แถบ "วันนี้จะทำอะไร"
 let ctxOut = false;
 let ctxCur = "";
 /** ส่วนของฟอร์มสำหรับแถบกระโดด (ข้ามส่วนที่ซ่อนอยู่ เช่น เทคนิคพิเศษ) */
-const SEC_NAV = [["ctx", "ผู้ป่วย"], ["drug", "ยา"], ["tech", "เทคนิค"], ["drp", "DRP"], ["out", "ผลลัพธ์"]];
+const SEC_NAV = [["ctx", "ผู้ป่วย"], ["soap", "SOAP"], ["drug", "ยา"], ["tech", "เทคนิค"], ["drp", "DRP"], ["out", "ผลลัพธ์"]];
+const secOf = (root, k) => root.querySelector(k === "soap" ? ".soap-entry" : `[data-sec="${k}"]`);
 function secNavItems() {
   const root = document.getElementById("quickLogFields");
-  return SEC_NAV.map(([k, label]) => ({ k, label, sec: root?.querySelector(`[data-sec="${k}"]`) })).filter((x) => x.sec && !x.sec.hidden);
+  // เรียงตามตำแหน่งจริงในหน้า (บางงานย้าย SOAP ไปไว้ท้ายฟอร์ม)
+  return SEC_NAV.map(([k, label]) => ({ k, label, sec: root && secOf(root, k) })).filter((x) => x.sec && !x.sec.hidden)
+    .sort((a, b) => (a.sec.compareDocumentPosition(b.sec) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 }
 /** ส่วนที่กำลังอ่านอยู่ = ส่วนสุดท้ายที่หัวการ์ดเลื่อนพ้นแถบลอยแล้ว */
 function currentSec(items = secNavItems()) {
@@ -3229,6 +3252,20 @@ function updateCtxBar() {
   bar.setAttribute("aria-hidden", String(!show));
   bar.inert = !show;
 }
+/** จอคอม: การ์ดยาเป็นใบสุดท้ายของคอลัมน์ซ้ายและสูงพอดีจอ → ให้ตามจอลงมา (ถ้าสูงเกินจอ ปล่อยเลื่อนตามปกติ จะได้ไม่มีส่วนที่มองไม่เห็น) */
+function followDrugCard(card) {
+  if (!card || !("ResizeObserver" in window)) return;
+  const fit = () => {
+    const top = (document.getElementById("appHeader")?.offsetHeight ?? 0) + 58; // 58 = แถบ AN/ยา ใต้หัวเพจ
+    const last = [...card.parentElement.children].filter((x) => x.offsetHeight).pop() === card;
+    card.style.setProperty("--follow-top", `${top}px`);
+    card.classList.toggle("is-follow", window.innerWidth >= 1024 && last && card.offsetHeight > 0 && card.offsetHeight <= window.innerHeight - top - 92); // 92 = แถบบันทึกด้านล่าง
+  };
+  const ro = new ResizeObserver(fit);
+  ro.observe(card);
+  ro.observe(card.parentElement);
+  window.addEventListener("resize", fit, { passive: true });
+}
 function markCtxCur(bar = document.getElementById("qlCtxBar")) {
   const nav = bar?.querySelector(".ql-secnav");
   if (!nav) return;
@@ -3238,7 +3275,7 @@ function markCtxCur(bar = document.getElementById("qlCtxBar")) {
   nav.querySelectorAll("[data-jump]").forEach((b) => {
     const on = b.dataset.jump === ctxCur;
     b.classList.toggle("is-cur", on);
-    if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+    if (on) { b.setAttribute("aria-current", "true"); if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2; } else b.removeAttribute("aria-current");
   });
 }
 function updateProgress() {
@@ -3639,7 +3676,7 @@ function updateAnKeypad() {
   const known = [...new Set([...state.logs, ...arr(state.pendingLogs)].map((l) => normalizeAn(l.an)).filter(Boolean))];
   const numeric = known.length >= 10 && known.filter((x) => /^\d+$/.test(x)).length / known.length >= 0.95;
   an.inputMode = numeric ? "decimal" : "text";
-  an.placeholder = numeric ? "เช่น 690004948 หรือย่อ 69.4948" : "เช่น 690004948 หรือย่อ 69/4948";
+  an.placeholder = numeric ? "เช่น 69.4948" : "เช่น 69/4948"; // พิมพ์เต็ม 690004948 ก็ได้ — คำใบ้สั้นให้อ่านครบบนมือถือ
 }
 
 export function onShow() {
@@ -3681,8 +3718,22 @@ export async function prefillFromLog(log) {
     toast(`ประเมินเทคนิคซ้ำของ AN ${log.an}`, "info");
     return;
   }
+  // งานที่เลือกมาจากค้นหาด่วน/ประวัติผู้ป่วย · ปุ่ม "DRP" ขณะฟอร์มอยู่ในงานเทคนิค/แพ้ยา → เปลี่ยนเป็นงาน DRP
+  // แตะผู้ป่วยในแถบติดตาม (ไม่ระบุงาน) → อยู่ในงานเดิมที่เลือกไว้
+  const task = log.work === "tech" || log.work === "adr" ? log.work : log.work === "drp" && ["tech", "adr"].includes(work.mode()) ? "drp" : "";
+  if (task) work.set(task);
   setTimeout(() => form.el.drug.focus(), 60);
-  toast(`พร้อมบันทึกปัญหาใหม่ของ AN ${log.an}`, "info");
+  toast(log.work === "tech" ? `พร้อมประเมินเทคนิคการใช้ยาของ AN ${log.an}` : log.work === "adr" ? `พร้อมประเมินแพ้ยาของ AN ${log.an}` : `พร้อมบันทึกปัญหาใหม่ของ AN ${log.an}`, "info");
+}
+/** เริ่มงานจากค้นหาด่วนโดยยังไม่ระบุผู้ป่วย — ข้อมูลที่กรอกค้างไว้คงเดิม */
+function startWork(id) {
+  if (!form) return;
+  ctx.switchTab?.("log");
+  work.set(id);
+  if (stepper.on) goStep(1, { scroll: false });
+  const an = form.el.an, calm = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  document.getElementById("qlWork")?.scrollIntoView({ block: "center", behavior: calm });
+  if (!an.value.trim()) setTimeout(() => an.focus({ preventScroll: true }), 60);
 }
 
 /** ชื่อยาตรงกับยาที่ผู้ป่วยเคยแพ้/เกิด ADR → เน้นแถบเตือน + แจ้งเตือน (ครั้งเดียวต่อยา) */

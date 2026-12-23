@@ -869,7 +869,7 @@ body { text-rendering: optimizeLegibility; }
 }
 .is-done .sec-ico::after { transform: scale(1); }
 /* ขั้นของการบันทึก (1–4) + สรุปสิ่งที่เลือกใต้หัวการ์ด */
-.sec-no { margin-left: auto; flex: none; padding: .12rem .55rem; border-radius: 999px; font-size: .68rem; font-weight: 700; letter-spacing: .02em; color: #64748b; background: #f1f5f9; border: 1px solid #e2e8f0; transition: background-color .25s ease-out, color .25s ease-out, border-color .25s ease-out; }
+.sec-no { margin-left: auto; flex: none; padding: .12rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 700; letter-spacing: .02em; color: #64748b; background: #f1f5f9; border: 1px solid #e2e8f0; transition: background-color .25s ease-out, color .25s ease-out, border-color .25s ease-out; }
 .is-done > .section-title .sec-no { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
 .is-done > .section-title .sec-no::before { content: "✓ "; }
 .sec-sum { margin-top: -.35rem; font-size: .76rem; line-height: 1.45; color: #475569; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; animation: fadeSlideIn .2s ease; }
@@ -1082,7 +1082,7 @@ body { text-rendering: optimizeLegibility; }
 .ql-follow-chip { flex: 0 0 auto; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: .05rem; min-height: 2.75rem; padding: .35rem .65rem; border-radius: .8rem; border: 1px solid #fcd34d; background: #fff; text-align: left; transition: background-color .15s, border-color .15s, transform .1s; }
 .ql-follow-chip:active { transform: scale(0.97); }
 .ql-follow-an { font-size: .85rem; font-weight: 800; color: #1e293b; }
-.ql-follow-meta { font-size: .7rem; color: #475569; white-space: nowrap; }
+.ql-follow-meta { font-size: .75rem; color: #475569; white-space: nowrap; }
 .ql-follow-chip.has-adr { border-color: #fda4af; }
 .ql-follow-chip.is-current { background: var(--c-brand-50); border-color: var(--c-primary); box-shadow: 0 0 0 2px var(--c-brand-200); }
 .ql-follow-more { justify-content: center; font-size: .8rem; font-weight: 700; color: var(--c-primary-2); }
@@ -1835,6 +1835,23 @@ html.lite.theme-anim, html.lite.theme-anim * { transition: none !important; }
 
 /* ---------- 🔎 ตรวจทาน SOAP: คำพิมพ์ผิด / ข้อมูลไม่ตรงกับฟอร์ม ---------- */
 .se-check { margin-top: .5rem; padding: .55rem .65rem; border-radius: .9rem; background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; animation: ckIn .28s var(--ease-snappy) both; }
+/* 🎤 พูดแทนพิมพ์: แถบกำลังฟัง + คำที่ให้ตรวจ */
+.se-voice { display: grid; gap: .35rem; margin-top: .5rem; padding: .55rem .6rem; border-radius: .8rem; background: #f8fafc; border: 1px solid #e2e8f0; font-size: .82rem; line-height: 1.5; }
+.se-voice { scroll-margin: 9rem 0 12rem; }
+.se-voice[hidden] { display: none; }
+.vo-live, .vo-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin: 0; }
+.vo-txt { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; color: #1f2937; }
+.vo-hint { color: #475569; }
+.vo-dot { flex: none; width: .6rem; height: .6rem; border-radius: 999px; background: #dc2626; animation: voDot 1.2s ease-in-out infinite; }
+@keyframes voDot { 50% { opacity: .3; } }
+.vo-row.is-doubt { padding: .35rem .45rem; border-radius: .6rem; background: #fff; border: 1px solid #fde68a; }
+.vo-act { display: flex; flex-wrap: wrap; gap: .3rem; }
+.se-voice .snippet-chip { min-height: 2.25rem; }
+.vo-act .snippet-chip.is-fix { background: #ecfdf5; border-color: #6ee7b7; color: #047857; font-weight: 700; }
+.vo-num { display: inline-block; padding: .05rem .4rem; border-radius: .4rem; background: #e0f2fe; color: #075985; font-weight: 700; }
+.vo-note { margin: 0; color: #92400e; }
+html.lite .vo-dot { animation: none; }
+@media (prefers-reduced-motion: reduce) { .vo-dot { animation: none; } }
 .se-check-head { font-size: .8rem; font-weight: 700; color: #92400e; margin-bottom: .35rem; }
 .se-check-head small { font-weight: 500; color: #b45309; }
 .se-check-list { display: grid; gap: .3rem; }
@@ -1884,7 +1901,7 @@ html.lite .soap-warn { animation: none; }
   left: 0; right: 0; top: 0; height: 4px; border-radius: 1.15rem 1.15rem 0 0; opacity: .55; transform: none;
   background: linear-gradient(90deg, var(--sec), color-mix(in srgb, var(--sec) 35%, #fff), var(--sec)); background-size: 200% 100%;
 }
-.log-form > div > .card[data-sec]:focus-within::before, .log-form > div > .val-sec:focus-within::before { opacity: 1; animation: secFlow 2.4s linear infinite; }
+.log-form > div > .card[data-sec]:focus-within::before, .log-form > div > .val-sec:focus-within::before { opacity: 1; animation: secFlow 1.6s ease-out 1; }
 @keyframes secFlow { to { background-position: -200% 0; } }
 
 /* ชื่อหัวข้อ: ใหญ่ขึ้น สีเข้มของหัวข้อ + ป้ายอังกฤษตัวเล็กด้านบน */
@@ -1921,9 +1938,9 @@ html.lite .soap-warn { animation: none; }
 /* เลื่อนจอถึงการ์ด → ค่อย ๆ ชัดขึ้น (เฉพาะเบราว์เซอร์ที่รองรับ scroll-driven animation) */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    html:not(.lite) .log-form > div > .card { animation: secReveal linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+    html:not(.lite) .log-form > div > .card { animation: secReveal linear both; animation-timeline: view(); animation-range: entry 0px entry 7rem; }
     /* ไม่ใช้ transform: โค้ดกระโดดไปหัวข้อ/ช่องที่ขาดวัดตำแหน่งการ์ดด้วย getBoundingClientRect — การ์ดต้องไม่ขยับ */
-    @keyframes secReveal { from { opacity: .4; filter: saturate(.4); } }
+    @keyframes secReveal { from { opacity: .55; } }
   }
 }
 @media (prefers-reduced-motion: reduce) { .log-form > div > .card::before, .log-form .is-done .sec-ico, .log-form .card.just-done { animation: none !important; } }
@@ -2189,3 +2206,44 @@ html.dark .role-cell::before { background: #17544f; }
 .soap-draft-form .snippet-chip { margin: 0 .75rem .6rem; }
 .soap-draft-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; width: 100%; }
 @media (max-width: 639px) { .soap-draft-foot .btn { flex: 1 1 0; } .soap-draft-foot .btn-primary { order: -1; flex: 1 0 100%; } }
+
+/* ---------- แถบ "วันนี้จะทำอะไร" + ส่วนที่พับตามงาน (work-mode.js) ---------- */
+.wk { margin-bottom: .75rem; }
+.wk-title { font-size: .86rem; font-weight: 700; color: #334155; margin-bottom: .4rem; }
+.wk-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; }
+.wk-btn { min-height: 5rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: .3rem; padding: .6rem .25rem .5rem; border-radius: 1rem; border: 1px solid #d5dee3; background: #fff; color: #1e293b; font-size: .8rem; font-weight: 600; line-height: 1.3; text-align: center; cursor: pointer; transition: background-color .15s, border-color .15s, transform .12s; }
+.th-deleted > summary { cursor: pointer; min-height: 2.5rem; display: flex; align-items: center; font-size: .85rem; font-weight: 600; color: #475569; }
+/* มือถือ: การ์ดติดตามเหลือหัวบรรทัดเดียว · คำอธิบาย 3.1 แสดงเมื่อมีเช็กลิสต์เทคนิค */
+@media (max-width: 639.98px) {
+  .ql-follow-hint, .wk-pre { display: none; }
+  .ql-follow-head { flex-wrap: nowrap; align-items: center; }
+  .ql-follow-title { white-space: nowrap; }
+  .ql-follow-all { white-space: nowrap; min-height: 2.25rem; }
+  .wk-btn { min-height: 4.6rem; }
+}
+.wk-ico { font-size: 1.35rem; line-height: 1.2; }
+.wk-btn:active { transform: scale(.97); }
+.wk-btn[aria-pressed="true"] { background: var(--c-brand-50); border-color: var(--c-primary); color: var(--c-primary-2); box-shadow: inset 0 0 0 1px var(--c-primary); }
+.wk-btn:focus-visible, .wk-head:focus-visible, .wk-ctx:focus-visible { outline: 3px solid var(--c-brand-300); outline-offset: 2px; }
+.wk-hint { margin-top: .45rem; font-size: .82rem; color: #475569; }
+.wk-head { width: 100%; min-height: 2.75rem; display: flex; align-items: center; gap: .6rem; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; color: #0f172a; }
+.wk-head[hidden], .wk-ctx[hidden] { display: none; }
+.wk-head.has-warn small::before { content: "⚠️ มีคำเตือนให้ตรวจ · "; font-weight: 700; color: #92400e; }
+.wk-head-ico { font-size: 1.1rem; }
+.wk-head-txt { flex: 1; min-width: 0; }
+.wk-head-txt b { display: block; font-size: .92rem; }
+.wk-head-txt small { display: block; font-size: .8rem; line-height: 1.45; color: #475569; }
+.wk-head-act { flex: none; font-size: .8rem; font-weight: 600; color: var(--c-primary-2); }
+.log-form .is-folded { padding-top: .6rem; padding-bottom: .6rem; }
+.log-form .is-folded > :not(.wk-head) { display: none !important; }
+.log-form section:not(.is-folded) > .wk-head:not([hidden]) { min-height: 2.25rem; }
+.log-form section:not(.is-folded) > .wk-head .wk-head-ico, .log-form section:not(.is-folded) > .wk-head .wk-head-txt { visibility: hidden; }
+.log-form section.wk-off { display: none; }
+.wk-ctx { display: block; width: 100%; min-height: 2.5rem; padding: .4rem .75rem; border: 1px dashed #cbd5e1; border-radius: .8rem; background: #f8fafc; color: #334155; font-size: .82rem; line-height: 1.45; text-align: left; cursor: pointer; }
+.is-work [data-sec="ctx"]:not(.wk-open) .wk-x { display: none; }
+.is-work [data-sec="ctx"]:not(.wk-open) > .grid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 639px) { .ql-sub { display: none; } }
+@media (min-width: 640px) {
+  .wk-btn { min-height: 3.25rem; flex-direction: row; align-items: center; justify-content: center; gap: .5rem; padding: .5rem .75rem; font-size: .9rem; }
+}
+@media (prefers-reduced-motion: reduce) { .wk-btn { transition: none; } }

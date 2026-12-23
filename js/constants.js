@@ -1314,6 +1314,8 @@ export const SOAP_SNIPPETS = Object.freeze({
 export const HISTORY_QUICK_FILTERS = Object.freeze([
   { id: "all", label: "ทั้งหมด" },
   { id: "pending", label: "⏳ รอติดตามผล (Pending)", withCount: true },
+  { id: "TECH", label: "🫁 ยาเทคนิคพิเศษ", risk: RISK.TECH },
+  { id: "ADR", label: "🩺 ADR", risk: RISK.ADR },
   { id: "highlight", label: "⭐ เคสเด่น" },
   { id: "incomplete", label: "🧹 ข้อมูลไม่ครบ", withCount: true },
   { id: "follow", label: "📌 ต้องตามต่อ", withCount: true },
@@ -1323,10 +1325,8 @@ export const HISTORY_QUICK_FILTERS = Object.freeze([
   { id: "AMS", label: "🦠 AMS", risk: RISK.AMS },
   { id: "WARFARIN", label: "🩸 Warfarin", risk: RISK.WARFARIN },
   { id: "REFER", label: "🚑 ส่งต่อ รพ.แม่ข่าย", risk: RISK.REFER },
-  { id: "ADR", label: "🩺 ADR", risk: RISK.ADR },
   { id: "INSULIN", label: "💉 Insulin", risk: RISK.INSULIN },
   { id: "DISCHARGE", label: "📦 เตรียมจำหน่าย/ส่งต่อ", risk: RISK.DISCHARGE },
-  { id: "TECH", label: "🫁 ยาเทคนิคพิเศษ", risk: RISK.TECH },
 ]);
 
 /** ข้อมูลมาตรฐานเริ่มต้น (Seed) — โรงพยาบาลชุมชน */

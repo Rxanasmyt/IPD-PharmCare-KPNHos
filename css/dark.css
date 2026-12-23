@@ -2691,6 +2691,40 @@ html.dark .se-check {
     border-color: #70622c;
     border-left-color: #eeae44
 }
+html.dark .se-voice {
+    background-image: none;
+    background-color: #151b21;
+    border-color: #343c46
+}
+html.dark .vo-txt {
+    color: #d4dbe3
+}
+html.dark .vo-hint {
+    color: #acb5c1
+}
+html.dark .vo-dot {
+    background-image: none;
+    background-color: #dc2626
+}
+html.dark .vo-row.is-doubt {
+    background-image: none;
+    background-color: #181818;
+    border-color: #70622c
+}
+html.dark .vo-act .snippet-chip.is-fix {
+    background-image: none;
+    background-color: #112c20;
+    border-color: #3c765f;
+    color: #a8f0dc
+}
+html.dark .vo-num {
+    background-image: none;
+    background-color: #112634;
+    color: #9fd1ec
+}
+html.dark .vo-note {
+    color: #e6b495
+}
 html.dark .se-check-head {
     color: #e6b495
 }
@@ -3234,5 +3268,46 @@ html.dark .soap-from {
     background-image: none;
     background-color: #1a2c2a;
     color: #bbeeeb
+}
+html.dark .wk-title {
+    color: #bdc5d2
+}
+html.dark .wk-btn {
+    border-color: #3d4449;
+    background-image: none;
+    background-color: #181818;
+    color: #d2d8e3
+}
+html.dark .th-deleted > summary {
+    color: #acb5c1
+}
+html.dark .wk-btn[aria-pressed="true"] {
+    background-image: none;
+    background-color: #1a2c2a;
+    border-color: #a0efed;
+    color: #aeeceb
+}
+html.dark .wk-hint {
+    color: #acb5c1
+}
+html.dark .wk-head {
+    background-image: none;
+    background-color: transparent;
+    color: #dfe4f0
+}
+html.dark .wk-head.has-warn small::before {
+    color: #e6b495
+}
+html.dark .wk-head-txt small {
+    color: #acb5c1
+}
+html.dark .wk-head-act {
+    color: #aeeceb
+}
+html.dark .wk-ctx {
+    border-color: #3d454e;
+    background-image: none;
+    background-color: #151b21;
+    color: #bdc5d2
 }
 }

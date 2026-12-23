@@ -85,6 +85,10 @@ export const DDI_PAIRS = [
   { a: /dolutegravir|\btld\b/, b: /rifampicin|rifampin|carbamazepine/, level: "Major", effect: "ลดระดับ dolutegravir — ให้ dolutegravir 50 mg วันละ 2 ครั้ง (เพิ่ม 50 mg ห่างจากเม็ดรวม 12 ชม.)", manage: [DOSE] },
   { a: /rifampicin|rifampin/, b: /efavirenz|nevirapine|lopinavir|ritonavir/, level: "Major", effect: "ลดระดับยาต้านไวรัส", manage: [DOSE, STOP] },
   // เพิ่มเติม
+  { a: /warfarin|orfarin/, b: /gemfibrozil|fenofibrate/, level: "Major", effect: "เพิ่ม INR เสี่ยงเลือดออก", manage: [DOSE, MON] },
+  { a: /^(?!.*rifa).*isoniazid/, b: /carbamazepine/, level: "Major", effect: "เพิ่มระดับ carbamazepine (ยับยั้งเอนไซม์) เสี่ยงพิษ และเสี่ยงพิษต่อตับ", manage: [DOSE, MON] },
+  { a: /^(?!.*rifa).*isoniazid/, b: /phenytoin/, level: "Moderate", effect: "เพิ่มระดับ phenytoin (ยับยั้งเอนไซม์) เสี่ยงพิษ", manage: [MON] },
+  { a: /rifampicin|rifampin/, b: /glibenclamide|glipizide|gliclazide|glimepiride/, level: "Moderate", effect: "ลดระดับยากลุ่ม sulfonylurea (เหนี่ยวนำเอนไซม์) น้ำตาลอาจสูงขึ้น", manage: [MON] },
   { a: /ciprofloxacin/, b: /tizanidine/, level: "Contraindicated", effect: "เพิ่มระดับ tizanidine มาก ความดันต่ำ ง่วงซึมรุนแรง", manage: [STOP] },
   { a: /domperidone/, b: /ketoconazole|itraconazole|voriconazole|clarithromycin|erythromycin/, level: "Contraindicated", effect: "เพิ่มระดับ domperidone (ยับยั้ง CYP3A4) เสี่ยง QT prolongation", manage: [STOP] },
   { a: /colchicine/, b: /ketoconazole|itraconazole|voriconazole|verapamil|diltiazem|cyclosporin/, level: "Major", effect: "เพิ่มระดับ colchicine (CYP3A4/P-gp) เสี่ยงพิษ", manage: [DOSE, MON] },

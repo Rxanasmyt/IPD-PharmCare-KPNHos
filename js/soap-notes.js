@@ -10,7 +10,7 @@
 import { SOAP_SNIPPETS } from "./constants.js";
 import { state, on, lock, unlock, getActivePharmacist, getLastWard, isDemo } from "./state.js";
 import {
-  escapeHtml, debounce, normalizeAn, committedAn, normalizeText, normalizeMultiline, formatServiceDate, composeSoapNote, isValidYmd,
+  escapeHtml, debounce, normalizeAn, committedAn, normalizeText, normalizeMultiline, formatServiceDate, composeSoapNote, isValidYmd, anError,
   getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
@@ -19,10 +19,11 @@ import {
   subscribeSoapNotes, loadMoreSoap, setSoapMonth, watchSoapByAn, fetchSoapByAn, createSoapNote, updateSoapNote, deleteSoapNote,
   fetchLogsByAn,
 } from "./data-service.js";
-import { openAuditHistory } from "./audit-view.js";
+import { openAuditHistory, confirmOverwrite } from "./audit-view.js";
 import { loadSoapDraft, saveSoapDraft } from "./prefs.js";
 import { soapTypos, applyTypoFix, applyAllFixes, checkListHtml } from "./soap-check.js";
 import { drugCatalog } from "./formulary.js";
+import { attachVoice } from "./voice.js";
 import { readSoapNote, saidIn } from "./soap-read.js";
 import { detailsFromSoap } from "./soap-autofill.js";
 import { parseSmartEntry, drugMentions } from "./smart-entry.js";
@@ -345,6 +346,8 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       <label class="field-label" for="soProblem">ปัญหา / การวินิจฉัย <span class="font-normal text-slate-400">(ไม่บังคับ)</span></label>
       <input id="soProblem" type="text" class="field" maxlength="200" placeholder="เช่น CAP on Ceftriaxone, AF on Warfarin" />
     </div>
+    <div class="flex items-center gap-2"><button type="button" id="soMic" class="se-mic" aria-pressed="false" aria-label="พูดแทนการพิมพ์ (ลงช่องที่เลือกอยู่)" title="พูดแทนการพิมพ์ — ลงช่อง S/O/A/P ที่เลือกอยู่" hidden>🎤</button></div>
+    <div id="soVoice" class="se-voice" aria-live="polite" hidden></div>
     ${SOAP_FIELDS.map((f) => `
     <div class="soap-field">
       <label class="field-label flex items-center gap-2" for="so-${f.id}"><span class="soap-letter soap-${f.letter.toLowerCase()}">${f.letter}</span>${f.label} <span class="font-normal text-slate-400">— ${f.hint}</span></label>
@@ -361,7 +364,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
         ${[1, 2, 3, 7].map((d) => `<button type="button" class="snippet-chip" data-fu="${d}">+${d} วัน</button>`).join("")}
       </div>
     </div>`;
-  let soInitial = null, soSaving = false;
+  let soInitial = null, soSaving = false, voice = null;
   const m = openModal({
     // แก้ไข SOAP เดิม (ไม่มีฉบับร่าง) → เผลอกด Esc/แตะพื้นหลัง/ยกเลิก หลังแก้แล้ว ถามก่อนทิ้ง
     beforeClose: () => !editing || soSaving || soInitial === null || JSON.stringify(read()) === soInitial || confirmDialog({
@@ -372,6 +375,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
     title: editing ? `✏️ แก้ไข SOAP Note — AN ${note.an}` : "📝 เขียน SOAP Note",
     subtitle: editing ? `บันทึกโดย ${note.pharmacistName} • ${formatServiceDate(note.serviceDate)}` : "S/O/A/P อย่างน้อย 1 ช่อง • ฉบับร่างบันทึกอัตโนมัติในเครื่องนี้",
     size: "wide",
+    onClose: () => voice?.destroy(),
     body,
     footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="soSave">💾 บันทึก SOAP Note</button>`,
   });
@@ -427,6 +431,12 @@ export function openSoapForm({ note = null, preset = null } = {}) {
 
   /* 🔎 ตรวจทาน SOAP: คำ/ชื่อยาที่อาจพิมพ์ผิด ค่าที่เป็นไปไม่ได้ คำซ้ำ — บอกช่อง S/O/A/P · ไม่แก้ข้อความเอง */
   const ck = body.querySelector("#soCheck");
+  let voTarget = f.text.subjective;
+  Object.values(f.text).forEach((t) => t.addEventListener("focus", () => { voTarget = t; }));
+  voice = attachVoice({
+    mic: body.querySelector("#soMic"), panel: body.querySelector("#soVoice"), target: () => voTarget, drugs: () => drugCatalog(),
+    label: (t) => SOAP_FIELDS.find((x) => f.text[x.id] === t)?.letter ?? "", toast,
+  });
   const ckIgnore = new Set();
   let ckList = [], ckRaf = 0;
   const ckRaw = () => Object.fromEntries(SOAP_FIELDS.map((x) => [x.id, f.text[x.id].value]));
@@ -549,7 +559,8 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       const errors = [];
       const badDate = !isValidYmd(v.serviceDate) || v.serviceDate > today() || v.serviceDate < "2000-01-01";
       markInvalid(f.date, badDate); if (badDate) errors.push(v.serviceDate > today() ? "วันที่ (ห้ามเป็นวันในอนาคต — ใช้ปี ค.ศ.)" : "วันที่");
-      markInvalid(f.an, !v.an); if (!v.an) errors.push("AN");
+      const anBad = editing && v.an === note.an ? "" : anError(v.an);
+      markInvalid(f.an, !!anBad); if (anBad) errors.push(anBad);
       markInvalid(f.ward, !v.ward); if (!v.ward) errors.push("หอผู้ป่วย");
       markInvalid(f.pharm, !v.pharmacistName); if (!v.pharmacistName) errors.push("เภสัชกร");
       const noText = !hasSoapText(v);
@@ -576,8 +587,10 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       if (editing) {
         const changes = {};
         for (const [k, val] of Object.entries(v)) if (val !== note[k]) changes[k] = val;
+        const current = state.soapNotes.find((n) => n.id === note.id) ?? state.soapRecent.find((n) => n.id === note.id) ?? note;
+        if (!(await confirmOverwrite(note, current, changes))) return;
         if (!Object.keys(changes).length) { toast("ไม่มีการเปลี่ยนแปลง", "info"); m.close(); return; }
-        res = await updateSoapNote(note.id, changes, note);
+        res = await updateSoapNote(note.id, changes, current);
       } else {
         res = await createSoapNote(v);
         saveDraft(null);

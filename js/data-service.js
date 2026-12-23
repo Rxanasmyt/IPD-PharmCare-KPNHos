@@ -36,7 +36,7 @@ export function normalizeLog(id, data = {}, pending = false) {
     clinicalValues: str(d.clinicalValues),
     clinicalNote: str(d.clinicalNote),
     drpDetails: cleanDrpDetails(d.drpDetails),
-    techChecks: cleanTechChecks(d.techChecks),
+    techChecks: cleanTechChecks([...arr(d.techChecks), ...arr(d.drpDetails?.TECH?.more)]), // more = อุปกรณ์ที่เหลือ (ดู packTech)
     outcomeStatus: str(d.outcomeStatus) || "Pending",
     severityLevel: [1, 2, 3].includes(Number(d.severityLevel)) ? Number(d.severityLevel) : 1,
     isHighlight: bool(d.isHighlight),
@@ -57,6 +57,17 @@ export function normalizeLog(id, data = {}, pending = false) {
     _createdMs: toDateSafe(d.createdAt)?.getTime() ?? Date.now(),
     _resolvedMs: toDateSafe(d.resolvedAt)?.getTime() ?? null,
   };
+}
+/**
+ * Firestore ตรวจกฎได้ไม่เกิน 1,000 นิพจน์ต่อการเขียน — เคสที่ประเมิน 3–4 อุปกรณ์จึงถูกปฏิเสธทั้งที่ข้อมูลถูกต้อง
+ * → เก็บอุปกรณ์แรกใน techChecks ที่เหลือใน drpDetails.TECH.more (normalizeLog รวมกลับให้ ผู้เรียกไม่ต้องรู้)
+ * inline = 0 ตอนกู้คืนข้อมูล (กฎตรวจเอกสารซ้ำ 2 รอบ เพดานจึงถึงเร็วกว่า)
+ */
+function packTech(data, inline = 1) {
+  const all = arr(data.techChecks);
+  if (all.length <= inline) return data;
+  const det = obj(data.drpDetails);
+  return { ...data, techChecks: all.slice(0, inline), drpDetails: { ...det, TECH: { ...obj(det.TECH), more: all.slice(inline) } } };
 }
 /** ฟิลด์เสริมที่ว่าง/null ไม่ต้องส่ง (บันทึกได้แม้ฐานข้อมูลยังใช้ rules รุ่นก่อน) */
 const OPTIONAL_LOG_FIELDS = ["patientAge", "patientWeight", "crcl", "clinicalOutcome", "clinicalOutcomeNote", "costSaving", "costType", "resolvedAt"];
@@ -244,6 +255,12 @@ export function loadMoreLogs() {
   state.logsLimit += HISTORY_PAGE_SIZE;
   subscribeLogs();
 }
+/** โหลดบันทึกย้อนหลังทั้งหมด (ใช้ตอนค้นด้วยชื่อยา/เภสัชกร ซึ่งค้นได้เฉพาะรายการที่โหลดไว้) */
+export const LOGS_ALL_MAX = 5000;
+export function loadAllLogs() {
+  state.logsLimit = LOGS_ALL_MAX;
+  subscribeLogs();
+}
 export function setHistoryMonth(month) {
   const m = /^\d{4}-\d{2}$/.test(str(month)) ? month : "";
   if (m === state.historyMonth) return;
@@ -274,7 +291,8 @@ export function subscribeAdrLogs() {
 
 /* =====================================================================
  * AUDIT TRAIL — ประวัติการแก้ไข (append-only: แก้/ลบไม่ได้ตาม rules)
- * เขียนแยกจากการบันทึกหลักแบบไม่บล็อก — ถ้าเขียนไม่ได้ การบันทึกหลักยังสำเร็จตามปกติ
+ * เขียนพร้อมการบันทึกหลักในคำสั่งเดียว (writeWithAudit) — เคสกับประวัติสำเร็จหรือไม่สำเร็จพร้อมกัน ทั้งออนไลน์และออฟไลน์
+ * ถ้าฐานข้อมูลยังใช้ rules รุ่นก่อนที่ไม่รับประวัติ → บันทึกเคสอย่างเดียว (การบันทึกหลักต้องไม่ล้ม)
  * ===================================================================== */
 const AUDIT_SKIP = new Set(["createdAt", "updatedAt", "updatedByUid", "updatedByName", "recordedByUid", "recordedByEmail", "id", "_pending", "_createdMs"]);
 const plain = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v ?? null)));
@@ -290,19 +308,43 @@ function auditChanges(changes, prev) {
 function auditSnapshot(rec) {
   return Object.fromEntries(Object.entries(rec ?? {}).filter(([k]) => !AUDIT_SKIP.has(k)).map(([k, v]) => [k, plain(v)]));
 }
-function writeAudit(col, targetId, an, action, extra = {}) {
+function auditEntry(col, targetId, an, action, extra = {}) {
   const actor = actorInfo();
-  const entry = { col, targetId: str(targetId), an: str(an).slice(0, 30), action, byUid: actor.uid, byName: str(actor.name).slice(0, 200), ...extra };
-  if (isDemo()) {
-    demoStore.audit.unshift({ ...entry, id: shortId("audit"), at: new Date() });
-    emit("demo:audit-changed");
-    return;
-  }
-  if (!fb.db) return;
+  return { col, targetId: str(targetId), an: str(an).slice(0, 30), action, byUid: actor.uid, byName: str(actor.name).slice(0, 200), ...extra };
+}
+function demoAudit(...args) {
+  demoStore.audit.unshift({ ...auditEntry(...args), id: shortId("audit"), at: new Date() });
+  emit("demo:audit-changed");
+}
+/**
+ * เขียนรายการหลัก + ประวัติ ใน batch เดียว
+ * @param {(w: {set: Function, update: Function, delete: Function}) => any} apply เรียกคำสั่งเขียนรายการหลัก 1 คำสั่ง
+ */
+function writeWithAudit(apply, ...args) {
+  const { writeBatch, doc, collection, serverTimestamp, setDoc, updateDoc, deleteDoc } = F();
+  const alone = () => apply({ set: setDoc, update: updateDoc, delete: deleteDoc });
+  let batch;
   try {
-    const { addDoc, collection, serverTimestamp } = F();
-    addDoc(collection(fb.db, COLLECTIONS.AUDIT), { ...entry, at: serverTimestamp() }).catch((err) => logDiagnostic("audit", err));
-  } catch (err) { logDiagnostic("audit", err); }
+    batch = writeBatch(fb.db);
+    apply(batch);
+    batch.set(doc(collection(fb.db, COLLECTIONS.AUDIT)), { ...auditEntry(...args), at: serverTimestamp() });
+  } catch (err) { logDiagnostic("audit", err); return alone(); }
+  return batch.commit().catch(async (err) => {
+    if (err?.code !== "permission-denied") throw err;
+    await alone(); // ไม่มีสิทธิ์จริง → คำสั่งนี้ถูกปฏิเสธและแจ้งผู้ใช้ตามปกติ
+    logDiagnostic("audit", err);
+  });
+}
+/** รายการของ AN นี้ที่ถูกลบไปแล้ว (จากประวัติ) — ใหม่ → เก่า */
+export async function fetchDeletedByAn(an) {
+  const key = str(an);
+  if (!key) return [];
+  const norm = (list) => list.filter((a) => a.action === "delete").map((a) => ({ ...a, _ms: toDateSafe(a.at)?.getTime() ?? 0 })).sort((a, b) => b._ms - a._ms);
+  if (isDemo()) return norm(demoStore.audit.filter((a) => a.an === key));
+  if (!fb.db) return [];
+  const { query, where, getDocs, limit, collection } = F();
+  const snap = await getDocs(query(collection(fb.db, COLLECTIONS.AUDIT), where("an", "==", key), limit(1000)));
+  return norm(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })));
 }
 /** ประวัติการแก้ไขของรายการ (ใหม่ → เก่า) */
 export async function fetchAudit(targetId) {
@@ -332,19 +374,18 @@ export async function createLog(input) {
   if (!arr(payload.techChecks).length) delete payload.techChecks;
   delete payload.resolvedAt; // เวลาได้ผลตอบรับนับเฉพาะเคสที่เริ่มจาก Pending
   stripEmptyOptional(payload);
-  const audit = (id) => writeAudit("logs", id, payload.an, "create");
   if (isDemo()) {
     const now = new Date();
     const doc = { ...payload, id: shortId("demo"), recordedByUid: actor.uid, recordedByEmail: actor.email, createdAt: now, updatedAt: now, updatedByUid: actor.uid, updatedByName: payload.pharmacistName || actor.name };
     demoStore.logs.unshift(doc);
     emit("demo:logs-changed");
-    audit(doc.id);
+    demoAudit("logs", doc.id, payload.an, "create");
     return { id: doc.id, status: "synced" };
   }
-  const { doc, setDoc, serverTimestamp } = F();
+  const { doc, serverTimestamp } = F();
   const ref = doc(logsCol());
   const data = {
-    ...payload,
+    ...packTech(payload),
     recordedByUid: actor.uid,
     recordedByEmail: actor.email,
     createdAt: serverTimestamp(),
@@ -352,9 +393,7 @@ export async function createLog(input) {
     updatedByUid: actor.uid,
     updatedByName: payload.pharmacistName || actor.name,
   };
-  const res = await trackWrite(setDoc(ref, data), ref.id, "บันทึกเคส");
-  audit(ref.id);
-  return res;
+  return trackWrite(writeWithAudit((w) => w.set(ref, data), "logs", ref.id, payload.an, "create"), ref.id, "บันทึกเคส");
 }
 
 /** แก้ไขบันทึก (changes = ฟิลด์ทางคลินิกที่เปลี่ยน, prev = ค่าเดิมสำหรับประวัติการแก้ไข) */
@@ -369,21 +408,24 @@ export async function updateLog(id, changes, prev = null, action = "update") {
   // ช่องเสริมที่ถูกล้างในการแก้ไข → ลบออกจากเอกสาร (ไม่ต้องแตะถ้าเดิมก็ไม่มี)
   const cleared = OPTIONAL_LOG_FIELDS.filter((k) => k !== "resolvedAt" && k in changes && (changes[k] === null || changes[k] === "") );
   cleared.forEach((k) => { if (before?.[k] === null || before?.[k] === "" || before?.[k] === undefined) delete changes[k]; });
-  const audit = () => writeAudit("logs", id, before?.an ?? changes.an, action, { changes: auditChanges(changes, before) });
+  const audit = ["logs", id, before?.an ?? changes.an, action, { changes: auditChanges(changes, before) }];
   if (isDemo()) {
     const i = demoStore.logs.findIndex((l) => l.id === id);
     if (i < 0) throw Object.assign(new Error("not found"), { code: "not-found" });
     demoStore.logs[i] = { ...demoStore.logs[i], ...changes, ...stamp, updatedAt: new Date(), ...(resolving ? { resolvedAt: new Date() } : {}) };
     emit("demo:logs-changed");
-    audit();
+    demoAudit(...audit);
     return { id, status: "synced" };
   }
-  const { doc, updateDoc, serverTimestamp, deleteField } = F();
-  const fsChanges = { ...changes };
+  const { doc, serverTimestamp, deleteField } = F();
+  let fsChanges = { ...changes };
+  // มีผลประเมินเทคนิค → เขียนสองช่องนี้คู่กันเสมอ (กฎตรวจทั้งเอกสารหลังแก้ และอุปกรณ์ที่เหลืออยู่ใน drpDetails)
+  if (arr(before?.techChecks).length || arr(changes.techChecks).length) {
+    fsChanges = packTech({ ...fsChanges, techChecks: arr(changes.techChecks ?? before?.techChecks), drpDetails: obj(changes.drpDetails ?? before?.drpDetails) });
+  }
   for (const k of Object.keys(fsChanges)) if (OPTIONAL_LOG_FIELDS.includes(k) && (fsChanges[k] === null || fsChanges[k] === "")) fsChanges[k] = deleteField();
-  const res = await trackWrite(updateDoc(doc(fb.db, COLLECTIONS.LOGS, id), { ...fsChanges, ...stamp, updatedAt: serverTimestamp(), ...(resolving ? { resolvedAt: serverTimestamp() } : {}) }), id, "แก้ไขเคส");
-  audit();
-  return res;
+  const data = { ...fsChanges, ...stamp, updatedAt: serverTimestamp(), ...(resolving ? { resolvedAt: serverTimestamp() } : {}) };
+  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.LOGS, id), data), ...audit), id, "แก้ไขเคส");
 }
 /** อัปเดตผลเคส Pending แบบแตะเดียว — reason (ถ้ามี) ต่อท้ายรายละเอียดเดิม (ไม่แก้ข้อความเดิม ตามกฎฐานข้อมูล) */
 export function resolvePending(id, status, prev = null, reason = "") {
@@ -413,17 +455,15 @@ export function resolvePending(id, status, prev = null, reason = "") {
 const RESOLVE_NOTE_MAX = 1500;
 export async function deleteLog(id, prev = null) {
   const before = prev ?? state.logs.find((l) => l.id === id);
-  const audit = () => writeAudit("logs", id, before?.an, "delete", before ? { snapshot: auditSnapshot(before) } : {});
+  const audit = ["logs", id, before?.an, "delete", before ? { snapshot: auditSnapshot(before) } : {}];
   if (isDemo()) {
     demoStore.logs = demoStore.logs.filter((l) => l.id !== id);
     emit("demo:logs-changed");
-    audit();
+    demoAudit(...audit);
     return { id, status: "synced" };
   }
-  const { doc, deleteDoc } = F();
-  const res = await trackWrite(deleteDoc(doc(fb.db, COLLECTIONS.LOGS, id)), id, "ลบเคส");
-  audit();
-  return res;
+  const { doc } = F();
+  return trackWrite(writeWithAudit((w) => w.delete(doc(fb.db, COLLECTIONS.LOGS, id)), ...audit), id, "ลบเคส");
 }
 
 /** รอการยืนยันจากเซิร์ฟเวอร์ไม่เกิน WRITE_ACK_TIMEOUT — ถ้าเกิน แจ้งว่าบันทึกในเครื่อง (รอซิงค์) */
@@ -570,12 +610,12 @@ export async function createSoapNote(payload) {
     const doc = { ...payload, id: shortId("soap"), recordedByUid: actor.uid, recordedByEmail: actor.email, createdAt: now, updatedAt: now, updatedByUid: actor.uid, updatedByName: payload.pharmacistName || actor.name };
     demoStore.soaps.unshift(doc);
     emit("demo:soap-changed");
-    writeAudit("soap", doc.id, payload.an, "create");
+    demoAudit("soap", doc.id, payload.an, "create");
     return { id: doc.id, status: "synced" };
   }
-  const { doc, setDoc, serverTimestamp } = F();
+  const { doc, serverTimestamp } = F();
   const ref = doc(soapCol());
-  const res = await trackWrite(setDoc(ref, {
+  const data = {
     ...payload,
     recordedByUid: actor.uid,
     recordedByEmail: actor.email,
@@ -583,41 +623,37 @@ export async function createSoapNote(payload) {
     updatedAt: serverTimestamp(),
     updatedByUid: actor.uid,
     updatedByName: payload.pharmacistName || actor.name,
-  }), ref.id, "บันทึก SOAP Note");
-  writeAudit("soap", ref.id, payload.an, "create");
-  return res;
+  };
+  return trackWrite(writeWithAudit((w) => w.set(ref, data), "soap", ref.id, payload.an, "create"), ref.id, "บันทึก SOAP Note");
 }
 export async function updateSoapNote(id, changes, prev = null) {
   const actor = actorInfo();
   const stamp = { updatedByUid: actor.uid, updatedByName: actor.name };
   const before = prev ?? state.soapNotes.find((n) => n.id === id);
-  const audit = () => writeAudit("soap", id, before?.an, "update", { changes: auditChanges(changes, before) });
+  const audit = ["soap", id, before?.an ?? changes.an, "update", { changes: auditChanges(changes, before) }];
   if (isDemo()) {
     const i = demoStore.soaps.findIndex((n) => n.id === id);
     if (i < 0) throw Object.assign(new Error("not found"), { code: "not-found" });
     demoStore.soaps[i] = { ...demoStore.soaps[i], ...changes, ...stamp, updatedAt: new Date() };
     emit("demo:soap-changed");
-    audit();
+    demoAudit(...audit);
     return { id, status: "synced" };
   }
-  const { doc, updateDoc, serverTimestamp } = F();
-  const res = await trackWrite(updateDoc(doc(fb.db, COLLECTIONS.SOAP, id), { ...changes, ...stamp, updatedAt: serverTimestamp() }), id, "แก้ไข SOAP Note");
-  audit();
-  return res;
+  const { doc, serverTimestamp } = F();
+  const data = { ...changes, ...stamp, updatedAt: serverTimestamp() };
+  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.SOAP, id), data), ...audit), id, "แก้ไข SOAP Note");
 }
 export async function deleteSoapNote(id, prev = null) {
   const before = prev ?? state.soapNotes.find((n) => n.id === id);
-  const audit = () => writeAudit("soap", id, before?.an, "delete", before ? { snapshot: auditSnapshot(before) } : {});
+  const audit = ["soap", id, before?.an, "delete", before ? { snapshot: auditSnapshot(before) } : {}];
   if (isDemo()) {
     demoStore.soaps = demoStore.soaps.filter((n) => n.id !== id);
     emit("demo:soap-changed");
-    audit();
+    demoAudit(...audit);
     return { id, status: "synced" };
   }
-  const { doc, deleteDoc } = F();
-  const res = await trackWrite(deleteDoc(doc(fb.db, COLLECTIONS.SOAP, id)), id, "ลบ SOAP Note");
-  audit();
-  return res;
+  const { doc } = F();
+  return trackWrite(writeWithAudit((w) => w.delete(doc(fb.db, COLLECTIONS.SOAP, id)), ...audit), id, "ลบ SOAP Note");
 }
 /** ดึง SOAP ทั้งหมดสำหรับ JSON Backup */
 export async function fetchAllSoapNotes() {
@@ -763,7 +799,7 @@ export async function restoreFromBackup(backup, onProgress) {
     const colName = kind === "logs" ? COLLECTIONS.LOGS : COLLECTIONS.SOAP;
     const existing = new Set((await getDocs(collection(fb.db, colName))).docs.map((d) => d.id));
     const todo = recs.filter((x) => (existing.has(x.id) ? (r.exists++, false) : true));
-    const toFs = (x) => ({ ...x.data, createdAt: Timestamp.fromDate(x.data.createdAt), updatedAt: Timestamp.fromDate(x.data.updatedAt), ...(x.data.resolvedAt ? { resolvedAt: Timestamp.fromDate(x.data.resolvedAt) } : {}) });
+    const toFs = (x) => ({ ...(kind === "logs" ? packTech(x.data, 0) : x.data), createdAt: Timestamp.fromDate(x.data.createdAt), updatedAt: Timestamp.fromDate(x.data.updatedAt), ...(x.data.resolvedAt ? { resolvedAt: Timestamp.fromDate(x.data.resolvedAt) } : {}) });
     for (let i = 0; i < todo.length; i += 400) {
       const chunk = todo.slice(i, i + 400);
       const batch = writeBatch(fb.db);

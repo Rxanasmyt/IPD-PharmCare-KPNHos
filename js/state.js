@@ -152,7 +152,12 @@ export const getLastWard = () => lsGet(scoped(LS_KEYS.lastWard), "");
 export const setLastWard = (ward) => lsSet(scoped(LS_KEYS.lastWard), ward || null);
 
 /* ---------- Diagnostics buffer ---------- */
-const MAX_DIAG = 40;
+// เก็บในเครื่องนี้ข้ามการรีเฟรช (ข้อความข้อผิดพลาดของระบบเท่านั้น ไม่มีข้อมูลที่กรอก) เพื่อย้อนหาปัญหาได้
+const MAX_DIAG = 100;
+const DIAG_KEY = "ipd_diagnostics_v1";
+const saveDiag = () => lsSet(DIAG_KEY, state.diagnostics.length ? JSON.stringify(state.diagnostics) : null);
+try { const d = JSON.parse(lsGet(DIAG_KEY, "[]")); if (Array.isArray(d)) state.diagnostics.push(...d.filter((x) => x?.at).slice(0, MAX_DIAG)); } catch { /* ข้อมูลเสีย → เริ่มใหม่ */ }
+export function clearDiagnostics() { state.diagnostics.length = 0; saveDiag(); emit("diagnostics"); }
 export function logDiagnostic(source, err) {
   const message = err?.message ?? (typeof err === "string" ? err : JSON.stringify(err ?? "")).slice(0, 400);
   const entry = {
@@ -164,6 +169,7 @@ export function logDiagnostic(source, err) {
   };
   state.diagnostics.unshift(entry);
   if (state.diagnostics.length > MAX_DIAG) state.diagnostics.length = MAX_DIAG;
+  saveDiag();
   emit("diagnostics");
   return entry;
 }

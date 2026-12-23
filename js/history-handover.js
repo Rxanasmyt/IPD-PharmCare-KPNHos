@@ -21,8 +21,8 @@ import {
 import { formatFirestoreDate } from "./firebase.js";
 import { drugInfo } from "./formulary.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
-import { loadMoreLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
-import { openAuditHistory } from "./audit-view.js";
+import { loadMoreLogs, loadAllLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
+import { openAuditHistory, mountDeleted, confirmOverwrite } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
 import { createLogForm, editSanityWarnings } from "./quick-log.js";
 import { mountSoapThread } from "./soap-notes.js";
@@ -76,6 +76,7 @@ export function init(appCtx) {
       <p id="hCount" class="tabular-nums" aria-live="polite"></p>
       <p id="hSourceNote"></p>
     </div>
+    <button type="button" id="hSearchAll" class="btn btn-soft btn-sm w-full mb-2" hidden></button>
     <div id="hList" class="grid gap-3"></div>
     <div class="mt-4 flex justify-center">
       <button type="button" id="hLoadMore" class="btn btn-ghost" hidden>⬇️ โหลดข้อมูลย้อนหลังเพิ่มเติม (Load More)</button>
@@ -84,7 +85,7 @@ export function init(appCtx) {
   el = {
     scope: $("#hScope"), reset: $("#hResetFilters"), search: $("#hSearch"), searchClear: $("#hSearchClear"),
     pharm: $("#hPharm"), ward: $("#hWard"), month: $("#hMonth"), quick: $("#hQuick"), count: $("#hCount"),
-    sourceNote: $("#hSourceNote"), list: $("#hList"), loadMore: $("#hLoadMore"), exportBtn: $("#hExportCsv"),
+    sourceNote: $("#hSourceNote"), searchAll: $("#hSearchAll"), list: $("#hList"), loadMore: $("#hLoadMore"), exportBtn: $("#hExportCsv"),
   };
 
   renderSegmented(el.scope, [{ value: "all", label: "👥 เคสทั้งหมดในฝ่าย" }, { value: "mine", label: "🙋 เฉพาะเคสของฉัน" }], filters.scope, (v) => { filters.scope = v; resetDisplay(); render(); });
@@ -102,6 +103,7 @@ export function init(appCtx) {
     render();
   });
   el.reset.addEventListener("click", resetFilters);
+  el.searchAll.addEventListener("click", () => { setButtonLoading(el.searchAll, true, "กำลังโหลดข้อมูลย้อนหลัง…"); loadAllLogs(); });
   el.loadMore.addEventListener("click", () => {
     if (displayLimit < lastFiltered.length) { displayLimit += DISPLAY_STEP; render(); return; }
     if (state.logsHasMore) {
@@ -113,7 +115,7 @@ export function init(appCtx) {
   el.exportBtn.addEventListener("click", exportCsv);
   el.list.addEventListener("click", onListClick);
 
-  on("logs", () => { setButtonLoading(el.loadMore, false); if (anRemote.an) fetchAnRemote(true); if (state.activeTab === "history") render(); else markDirty(); });
+  on("logs", () => { setButtonLoading(el.loadMore, false); setButtonLoading(el.searchAll, false); if (anRemote.an) fetchAnRemote(true); if (state.activeTab === "history") render(); else markDirty(); });
   on("pending-logs", () => { if (state.activeTab === "history") render(); else markDirty(); });
   on("master", () => renderFilterOptions());
   on("profile", () => { if (state.activeTab === "history") render(); });
@@ -246,7 +248,7 @@ function render() {
   if (!state.logsLoaded) {
     el.list.innerHTML = skeletonCards(3);
     el.count.textContent = "กำลังโหลดข้อมูล…";
-    el.loadMore.hidden = true;
+    el.loadMore.hidden = true; el.searchAll.hidden = true;
     renderQuickChips([]);
     return;
   }
@@ -258,6 +260,10 @@ function render() {
   el.sourceNote.textContent = (filters.month ? `ข้อมูลทั้งเดือน ${filters.month}` : `${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด`)
     + (!filters.month && filters.quick === "pending" ? " + เคส Pending ทั้งหมด" : "")
     + (anRemote.an && anRemote.an === anQuery() ? ` + ประวัติทั้งหมดของ AN ${anRemote.an}` : "");
+  // ค้นด้วยชื่อยา/เภสัชกร หรือกรอง: ผลมาจากรายการที่โหลดไว้เท่านั้น → บอกให้ชัด และค้นทั้งหมดได้ในแตะเดียว
+  const partial = isFilterActive() && state.logsHasMore && !filters.month && !anQuery() && filters.quick !== "pending";
+  el.searchAll.hidden = !partial;
+  if (partial && !el.searchAll.disabled) el.searchAll.textContent = `🔎 ค้นแค่ ${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด — แตะเพื่อค้นย้อนหลังทั้งหมด`;
   if (!filtered.length) {
     el.list.innerHTML = state.logs.length
       ? emptyState("🔍", "ไม่พบรายการตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วยคำอื่น", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>↺ ล้างตัวกรองทั้งหมด</button>`)
@@ -514,9 +520,12 @@ function openEdit(log) {
       const current = findLog(log.id) ?? log;
       if (current._pending) { toast("รายการนี้มีการเปลี่ยนแปลงที่ยังรอซิงค์ กรุณารอสักครู่", "warn"); return; }
       const changes = {};
+      // ส่งเฉพาะช่องที่ผู้ใช้แก้ในหน้าต่างนี้ — ช่องที่คนอื่นแก้ระหว่างเปิดอยู่ต้องไม่ถูกค่าเก่าทับ
+      const base = JSON.parse(initial);
       for (const [k, v2] of Object.entries(next)) {
-        if (JSON.stringify(v2) !== JSON.stringify(current[k])) changes[k] = v2;
+        if (JSON.stringify(v2) !== JSON.stringify(base[k]) && JSON.stringify(v2) !== JSON.stringify(current[k])) changes[k] = v2;
       }
+      if (!(await confirmOverwrite(log, current, changes))) return;
       if (!Object.keys(changes).length) { toast("ไม่มีการเปลี่ยนแปลง", "info"); m.close(); return; }
       setButtonLoading(btn, true);
       saving = true;
@@ -557,7 +566,8 @@ export function openAnThread(anRaw, opts = {}) {
       <div id="thList" class="timeline space-y-3">${skeletonCards(2)}</div>
     </div>
     <div id="thSoapView" hidden></div>
-    <div id="thOverview" hidden><div class="skeleton h-24 w-full"></div></div>`;
+    <div id="thOverview" hidden><div class="skeleton h-24 w-full"></div></div>
+    <div id="thDeleted" class="mt-3" hidden></div>`;
   const unsubscribeHolder = { fn: null, soap: null };
   let soapNotes = [];
   let soapLoaded = false, logsLoaded = false;
@@ -705,6 +715,7 @@ export function openAnThread(anRaw, opts = {}) {
       </div>`;
     }).join("");
   };
+  mountDeleted(body.querySelector("#thDeleted"), an);
   unsubscribeHolder.fn = watchAnThread(an, renderThread, (err) => {
     const listEl = body.querySelector("#thList");
     if (listEl) listEl.innerHTML = `<p class="text-sm text-rose-700">${escapeHtml(mapFirebaseError(err, "โหลด AN Thread ไม่สำเร็จ"))}</p>`;

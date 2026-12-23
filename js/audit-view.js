@@ -1,9 +1,9 @@
 /* =====================================================================
  * audit-view.js — หน้าต่าง "ประวัติการแก้ไข" ของบันทึก DRP / SOAP Note
  * ===================================================================== */
-import { openModal, toast } from "./ui.js";
-import { escapeHtml, mapFirebaseError, formatTechCheckLines, formatDrpDetailLines } from "./utils.js";
-import { fetchAudit } from "./data-service.js";
+import { openModal, toast, confirmDialog } from "./ui.js";
+import { escapeHtml, mapFirebaseError, formatTechCheckLines, formatDrpDetailLines, formatServiceDate } from "./utils.js";
+import { fetchAudit, fetchDeletedByAn } from "./data-service.js";
 
 const ACTION_LABEL = {
   create: { text: "สร้างรายการ", icon: "🆕", cls: "bg-emerald-50 text-emerald-700" },
@@ -16,6 +16,7 @@ const FIELD_LABEL = {
   detectionSource: "แหล่งที่พบ", drugName: "ยา", riskTags: "กลุ่มยาเสี่ยง", drpCategories: "ประเภท DRP",
   interventions: "Intervention", clinicalValues: "ค่าทางคลินิก", clinicalNote: "บันทึกทางคลินิก",
   drpDetails: "รายละเอียด DRP", techChecks: "ประเมินเทคนิคการใช้ยา", outcomeStatus: "ผลลัพธ์", severityLevel: "ระดับความรุนแรง", isHighlight: "เคสเด่น",
+  patientAge: "อายุ (ปี)", patientWeight: "น้ำหนัก (kg)", crcl: "CrCl", clinicalOutcome: "ผลลัพธ์ทางคลินิก", clinicalOutcomeNote: "หมายเหตุผลลัพธ์", costSaving: "มูลค่าที่ประหยัดได้ (บาท)", costType: "ประเภทมูลค่า", resolvedAt: "เวลาที่ได้ผลตอบรับ", _resolvedMs: "เวลาที่ได้ผลตอบรับ",
   problem: "ปัญหา", subjective: "S", objective: "O", assessment: "A", plan: "P", followUpDate: "วันนัดติดตาม",
 };
 
@@ -33,6 +34,20 @@ function fmtVal(v, key = "") {
 }
 const clip = (s, n = 400) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const fmtTime = (ms) => (ms ? new Date(ms).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "กำลังบันทึก…");
+
+/**
+ * มีคนอื่นแก้ช่องเดียวกันระหว่างที่หน้าต่างแก้ไขเปิดอยู่ → ถามก่อนทับ (คืน false = ไม่บันทึก)
+ * opened = ข้อมูลตอนเปิด, current = ข้อมูลล่าสุด, changes = ช่องที่กำลังจะบันทึก
+ */
+export async function confirmOverwrite(opened, current, changes) {
+  const hit = Object.keys(changes).filter((k) => JSON.stringify(opened?.[k] ?? null) !== JSON.stringify(current?.[k] ?? null));
+  if (!hit.length) return true;
+  return confirmDialog({
+    title: "⚠️ มีผู้แก้ช่องเดียวกันไปแล้ว",
+    message: `${current.updatedByName || "ผู้ใช้อื่น"} แก้รายการนี้ระหว่างที่คุณเปิดหน้าต่างอยู่\n${hit.map((k) => `• ${FIELD_LABEL[k] ?? k} ตอนนี้เป็น: ${clip(fmtVal(current[k], k), 160)}`).join("\n")}\n\nบันทึกของคุณทับ หรือกลับไปตรวจก่อน? (ค่าเดิมดูได้ในประวัติการแก้ไข)`,
+    confirmText: "บันทึกทับ", cancelText: "กลับไปตรวจ", danger: true,
+  });
+}
 
 function entryHtml(a) {
   const meta = ACTION_LABEL[a.action] ?? { text: a.action, icon: "•", cls: "bg-slate-100 text-slate-700" };
@@ -77,4 +92,17 @@ export async function openAuditHistory(rec, kind = "DRP") {
       <p class="text-xs text-slate-500 mt-1">ถ้าเพิ่งอัปเดตแอป ผู้ดูแลต้อง Publish firestore.rules ฉบับล่าสุดก่อน</p>`;
     toast("โหลดประวัติการแก้ไขไม่สำเร็จ", "error");
   }
+}
+
+/** แถบ "รายการที่ถูกลบ" ใน AN Thread — ตามรอยได้ว่าใครลบ เมื่อไร และข้อมูลเดิมคืออะไร (ไม่มี = ไม่แสดง) */
+export async function mountDeleted(box, an) {
+  if (!box) return;
+  let list = [];
+  try { list = await fetchDeletedByAn(an); } catch { return; }
+  if (!list.length || !box.isConnected) return;
+  box.innerHTML = `<details class="th-deleted"><summary>🗑️ รายการที่ถูกลบของ AN นี้ (${list.length})</summary><ol class="audit-list mt-2">${list.map((a) => {
+    const s = a.snapshot ?? {};
+    return entryHtml(a).replace('<details class="mt-1">', `<p class="text-sm font-semibold mt-1">${a.col === "soap" ? "📝 SOAP Note" : `💊 ${escapeHtml(s.drugName || "บันทึก DRP")}`}${s.serviceDate ? ` <span class="font-normal text-slate-500">• ${escapeHtml(formatServiceDate(s.serviceDate))} • ${escapeHtml(s.pharmacistName || "-")}</span>` : ""}</p><details class="mt-1">`);
+  }).join("")}</ol></details>`;
+  box.hidden = false;
 }

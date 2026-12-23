@@ -189,15 +189,16 @@ service cloud.firestore {
       // เภสัชกรที่ active ทุกคนดูบันทึกของทุกคนได้ (ส่งเวร/ความต่อเนื่องในการดูแล)
       allow read: if isActiveUser();
 
-      allow create: if (isActiveUser()
+      // ⚠️ เรียก validLog ครั้งเดียว — Firestore ตรวจได้ไม่เกิน 1,000 นิพจน์ต่อคำขอ (เรียก 2 รอบ การกู้คืนจะถูกปฏิเสธทุกเคส)
+      allow create: if isActiveUser()
         && validLog(request.resource.data)
-        && request.resource.data.recordedByUid == request.auth.uid
-        && request.resource.data.updatedByUid == request.auth.uid
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && wardAllowed(request.resource.data.ward))
-        // กู้คืนจากไฟล์สำรอง (admin เท่านั้น — คงผู้บันทึก/เวลาเดิมไว้)
-        || (isActiveAdmin() && validLog(request.resource.data));
+        && ((request.resource.data.recordedByUid == request.auth.uid
+            && request.resource.data.updatedByUid == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time
+            && wardAllowed(request.resource.data.ward))
+          // กู้คืนจากไฟล์สำรอง (admin เท่านั้น — คงผู้บันทึก/เวลาเดิมไว้)
+          || isActiveAdmin());
 
       allow update: if isActiveUser()
         && validLog(request.resource.data)

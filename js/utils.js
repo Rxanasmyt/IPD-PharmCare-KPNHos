@@ -6,7 +6,7 @@
 import {
   DETECTION_SOURCES, OUTCOMES, SEVERITY_LEVELS, RISK, USERNAME_EMAIL_DOMAIN,
   DRP_CATEGORIES, DRP_DETAIL_FORMS, ACTIVITY_FORMS, NARANJO_QUESTIONS, naranjoScore, naranjoLevel,
-  TECH_DEVICES, MAX_TECH_CHECKS, techScore, CLINICAL_OUTCOMES, COST_TYPES, PATIENT_LIMITS,
+  TECH_DEVICES, MAX_TECH_CHECKS, techScore, techVerdict, CLINICAL_OUTCOMES, COST_TYPES, PATIENT_LIMITS,
 } from "./constants.js";
 import { maskDoses, inrRelevant, infantYears } from "./clinical-parse.js";
 import { cleanAssess, assessParts } from "./adr-assess.js";
@@ -334,7 +334,7 @@ export function cleanDrpDetails(raw, selected = null, activities = null) {
   const act = activities ? new Set(arr(activities)) : null;
   const out = {};
   // DRP ตามลำดับหมวด แล้วตามด้วยแบบฟอร์มกิจกรรม (Med Rec / ให้คำปรึกษาก่อนจำหน่าย)
-  const keys = [...DRP_CATEGORIES.map((d) => ({ key: d.key, value: d.value })), ...Object.keys(ACTIVITY_FORMS).map((k) => ({ key: k, activity: true }))];
+  const keys = [...DRP_CATEGORIES.map((d) => ({ key: d.key, value: d.value })), ...[...Object.keys(ACTIVITY_FORMS), "TECH"].map((k) => ({ key: k, activity: true }))];
   for (const d of keys) {
     const form = DRP_DETAIL_FORMS[d.key];
     const v = src[d.key];
@@ -433,6 +433,8 @@ export function formatTechCheckLines(log) {
     const parts = [`ก่อนสอน ${scoreText(pre)}`, `หลังสอน ${scoreText(post)}`];
     if (wrong.length) parts.push(`ข้อที่ทำไม่ถูก (ก่อนสอน): ${wrong.join(", ")}`);
     if (stillWrong.length) parts.push(`ยังไม่ถูก (หลังสอน): ${stillWrong.join(", ")}`);
+    const v = techVerdict(c);
+    if (v.k !== "none" && v.k !== "partial") parts.push(`แปลผล: ${v.label}${v.crit.length ? ` (ข้อ ${v.crit.join(", ")})` : ""}`);
     return `ประเมินเทคนิค ${dev.label.replace(/\s*\(เช่น[^)]*\)$/, "")}${c.product ? ` (${c.product})` : ""} — ${parts.join(" • ")}`;
   });
 }

@@ -390,7 +390,7 @@ export function detailsFromSoap(soap = {}, r = {}, opt = {}) {
  *               "ทำถูกทุกขั้นตอน" → ✓ ทุกข้อ · ข้อความหลัง "หลังสอน / สาธิตกลับ" = ผลหลังสอน
  *  ไม่เดา: ขั้นที่ไม่ได้เขียนถึงปล่อยว่าง (ยกเว้นเขียนว่าขั้นอื่นถูก/ทุกขั้นถูก)
  * ===================================================================== */
-const TECH_CONTEXT = /เทคนิค|วิธี(?:การ)?(?:ใช้|พ่น|สูด|ฉีด)|สาธิต|teach\s*-?\s*back|technique|สอน(?:การ)?(?:ใช้|พ่น|สูด|ฉีด)|ประเมิน(?:การ)?(?:ใช้|พ่น|สูด|ฉีด)|(?:พ่น|สูด|ฉีด)(?:ยา)?\S{0,6}(?:ไม่)?ถูก|ทำ(?:ได้)?(?:ไม่)?ถูก/i;
+const TECH_CONTEXT = /เทคนิค|วิธี(?:การ)?(?:ใช้|พ่น|สูด|ฉีด|หยอด|ป้าย|อม|เหน็บ|สวน|สอด)|สาธิต|teach\s*-?\s*back|technique|สอน(?:การ)?(?:ใช้|พ่น|สูด|ฉีด|หยอด|ป้าย|อม|เหน็บ|สวน|สอด)|ประเมิน(?:การ)?(?:ใช้|พ่น|สูด|ฉีด)|(?:พ่น|สูด|ฉีด)(?:ยา)?\S{0,6}(?:ไม่)?ถูก|ทำ(?:ได้)?(?:ไม่)?ถูก/i;
 /** อุปกรณ์จากคำในข้อความ (นอกเหนือ TECH_GUESS ของชื่อยา) — ลำดับสำคัญ: เฉพาะเจาะจงก่อน */
 const TECH_TEXT = [
   [/ปากกา(?:อินซูลิน|ฉีด(?:อินซูลิน)?)|อินซูลิน(?:ชนิด)?ปากกา|insulin\s*pen/i, "INSULIN_PEN"],
@@ -398,6 +398,19 @@ const TECH_TEXT = [
   [/ยาพ่น\S*\s*(?:\S+\s*){0,3}?(?:กับ|ร่วมกับ|ผ่าน|ต่อ)?\s*spacer|spacer/i, "PMDI_SPACER"],
   [/ยา(?:พ่น|สูด)(?:ชนิด)?(?:ละออง|สเปรย์)|ยาพ่นแบบกด|\bp?mdi\b/i, "PMDI"],
 ];
+/** รูปแบบยาที่พยาบาลให้ใน รพ. ได้ตามปกติ (พ่นฝอย หยอดตา อมใต้ลิ้น เหน็บ ...) — นับเมื่อคำว่าเทคนิค/สอน/สาธิตอยู่ประโยคเดียวกันเท่านั้น */
+const TECH_NEAR = [
+  [/พ่นฝอย(?:ละออง)?|nebuli[sz]er|\bnebules?\b/gi, "NEBULIZER"],
+  [/หยอดตา|hista-?oph|poly-?oph|lac-?oph|bimatoprost|brimonidine|brinzolamide|timolol|eye\s*drops?/gi, "EYE_DROP"],
+  [/ป้ายตา|maxitrol|eye\s*oint\w*/gi, "EYE_OINT"],
+  [/หยอดหู|ear\s*drops?/gi, "EAR_DROP"],
+  [/อม(?:ยา)?ใต้ลิ้น|\bsublingual\b|\bisdn\b\s*(?:5\s*mg\s*)?sl\b|isordil/gi, "SL_TAB"],
+  [/เหน็บ(?:ยา)?(?:ทวาร|ก้น)|(?:glycerin\s*)?suppositor\w*/gi, "SUPPOSITORY"],
+  [/สวน(?:ทวาร|ก้น|อุจจาระ)|(?:unison\s*)?enema/gi, "ENEMA"],
+  [/(?:เหน็บ|สอด)(?:ยา)?(?:ทาง)?ช่องคลอด|vaginal\s*(?:tab\w*|supp\w*)/gi, "VAGINAL"],
+  [/erythropoietin|\bepo\b|eprex|espogen|hemax/gi, "SC_SYRINGE"],
+];
+const NEAR_ONLY = new Set(TECH_NEAR.map((x) => x[1]));
 /** แนวคิดของแต่ละขั้น: step = คำในข้อความขั้นตอน (ใช้หาว่าขั้นไหนของอุปกรณ์) · bad = วลีบอกว่าทำผิดในขั้นนั้น */
 const TECH_CONCEPTS = [
   { step: /^(?:เปิดฝาครอบ\s*)?เขย่า|ชนิดขุ่น:\s*คลึง/, bad: /(?:ไม่|ลืม|ไม่ได้)\s*(?:เขย่า|คลึง(?!\S*\s*(?:ตำแหน่ง|จุด)ฉีด)|พลิก)|not shak/i },
@@ -419,6 +432,14 @@ const TECH_CONCEPTS = [
   { step: /ไม่ไล่ฟองอากาศ/, bad: /(?<!ไม่)(?<!ไม่ได้)ไล่ฟอง/ },
   { step: /ไม่คลึง\/นวด/, bad: /(?<!ไม่)(?:คลึง|นวด)\S*\s*(?:ตำแหน่ง|จุด)\s*(?:ที่)?ฉีด/ },
   { step: /ล้าง spacer/, bad: /(?:ไม่|ไม่ได้)\s*(?:เคย)?ล้าง\s*spacer/i },
+  { step: /ปลาย(?:ขวด|หลอด)\S*\s*ไม่แตะ|ปลาย(?:ขวด|หลอด)ไม่แตะ/, bad: /ปลาย(?:ขวด|หลอด)\S*\s*(?:แตะ|โดน|สัมผัส|ชน)/ },
+  { step: /กดหัวตา/, bad: /(?:ไม่|ไม่ได้|ลืม)\s*กดหัวตา/ },
+  { step: /เว้นห่างกัน/, bad: /(?:ไม่|ไม่ได้)\s*เว้น(?:ระยะ|ช่วง|ห่าง)|หยอด\S*\s*ติดกัน/ },
+  { step: /หยอด 1 หยด/, bad: /หยอด\S*\s*(?:หลายหยด|[2-9]\s*(?:-\s*[2-9]\s*)?หยด)|หยอด\S*\s*ไม่(?:เข้า|โดน|ลง)\S*ตา/ },
+  { step: /ดึงใบหู/, bad: /(?:ไม่|ไม่ได้|ลืม)\s*ดึงใบหู/ },
+  { step: /ใต้ลิ้น ปล่อยให้ละลาย/, bad: /(?:เคี้ยว|กลืน)ยา(?:อม)?|กลืนทั้งเม็ด/ },
+  { step: /กลั้นไว้ 5/, bad: /(?:ไม่|ไม่ได้)\s*กลั้น(?!\s*หายใจ)|ถ่ายทันที/ },
+  { step: /ถือกระเปาะตั้งตรง/, bad: /พ่น\S*\s*ไม่หมด|กระเปาะเอียง/ },
 ];
 const TECH_AFTER = /หลัง(?:จาก)?(?:การ)?(?:สอน|แนะนำ|ให้คำแนะนำ|ให้ความรู้|ฝึก|สาธิต)|สอน\S*\s*(?:ซ้ำ\s*)?(?:จน|แล้ว)|สาธิตกลับ|teach\s*-?\s*back|after (?:teach|educat|counsel|demonstrat)/i;
 const TECH_ALL_OK = /(?:ทำ|ใช้|พ่น|สูด|ฉีด|สาธิต(?:กลับ)?)\S*\s*(?:ยา\S*\s*)?(?:ได้\s*)?ถูก(?:ต้อง)?\s*(?:ครบ\s*)?ทุก\s*(?:ขั้น(?:ตอน)?|ข้อ)|ถูก(?:ต้อง)?(?:ครบ)?ทุก(?:ขั้น(?:ตอน)?|ข้อ)|ทำได้(?:ถูกต้อง)?ครบ(?:ทุก)?(?:ขั้น(?:ตอน)?|ข้อ)?|all steps? correct/i;
@@ -450,14 +471,20 @@ export function techFromSoap(soap = {}, opt = {}) {
   const notNeb = (t, i, len) => !/^\s*(?:nebul|neb\b|nb\b|พ่นฝอย|syr|tab|เม็ด)/i.test(t.slice(i + len, i + len + 12));
   for (const d of drugs) {
     const k = TECH_GUESS.find(([re]) => re.test(d))?.[1];
-    if (k && !/^INSULIN/.test(k) && notNeb(all, Math.max(0, lower(all).indexOf(lower(d))), d.length)) add(k, d);
+    if (k && !/^INSULIN/.test(k) && !NEAR_ONLY.has(k) && notNeb(all, Math.max(0, lower(all).indexOf(lower(d))), d.length)) add(k, d);
   }
   for (const [re, k] of TECH_GUESS) {
-    if (/^INSULIN/.test(k)) continue; // อินซูลิน: ต้องบอกชนิดอุปกรณ์ (ปากกา/ขวด) ใน TECH_TEXT
-    const m = new RegExp(re.source, "i").exec(all);
-    if (m && notNeb(all, m.index, m[0].length)) add(k, productAt(all, m.index, m[0].length));
+    if (/^INSULIN/.test(k) || NEAR_ONLY.has(k)) continue; // อินซูลิน: ต้องบอกชนิดอุปกรณ์ (ปากกา/ขวด) ใน TECH_TEXT
+    // ชื่อเดียวกันอาจเขียนทั้งแบบพ่นฝอยและแบบกด (Berodual NB ... Berodual MDI) → ดูทุกตำแหน่ง
+    const m = [...all.matchAll(new RegExp(re.source, "gi"))].find((x) => notNeb(all, x.index, x[0].length));
+    if (m) add(k, productAt(all, m.index, m[0].length));
   }
   for (const [re, k] of TECH_TEXT) if (re.test(all)) add(k);
+  for (const [re, k] of TECH_NEAR) for (const m of all.matchAll(re)) {
+    const line = (s, back) => { const x = s.split(/[\n;]/); return back ? x[x.length - 1].slice(-45) : x[0].slice(0, 45); };
+    if (!TECH_CONTEXT.test(`${line(all.slice(0, m.index), true)}${m[0]}${line(all.slice(m.index + m[0].length), false)}`)) continue;
+    add(k, /^[\x00-\x7f]+$/.test(m[0]) && !/^(?:nebul|eye|ear|sublingual|vaginal|enema$|suppositor)/i.test(m[0]) ? m[0].trim() : "");
+  }
   // ระบุ spacer แล้ว → เป็น MDI + spacer (ไม่ใช่ MDI เปล่า)
   if (found.has("PMDI_SPACER") && found.has("PMDI")) { if (!found.get("PMDI_SPACER")) found.set("PMDI_SPACER", found.get("PMDI")); found.delete("PMDI"); }
   if (found.has("INSULIN_PEN") && found.has("INSULIN_VIAL")) found.delete("INSULIN_VIAL");

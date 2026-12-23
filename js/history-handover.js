@@ -295,6 +295,7 @@ function actionButtons(l, { compact = false } = {}) {
   return `
     <button type="button" class="btn btn-ghost btn-sm" data-act="copy-general" data-id="${escapeHtml(l.id)}" title="คัดลอกรูปแบบบันทึกทั่วไป">📋 ทั่วไป</button>
     <button type="button" class="btn btn-ghost btn-sm" data-act="copy-handover" data-id="${escapeHtml(l.id)}" title="คัดลอกรูปแบบสรุปส่งต่อ/ปรึกษาทีม">📨 ส่งต่อ</button>
+    ${l.techChecks?.length || l.drpDetails?.ADR ? `<button type="button" class="btn btn-ghost btn-sm" data-act="print-form" data-id="${escapeHtml(l.id)}" title="พิมพ์ใบประเมิน / ใบแจ้งทีม">🖨️ แบบฟอร์ม</button>` : ""}
     ${compact ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">🧵 AN Thread</button>`}
     ${isActive() && l.outcomeStatus !== "Pending" ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-act="cout" data-id="${escapeHtml(l.id)}" title="บันทึกผลลัพธ์ทางคลินิก (ผู้ป่วยดีขึ้นจริงไหม)">📈 ผลทางคลินิก</button>` : ""}
     ${edit ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-act="edit" data-id="${escapeHtml(l.id)}" title="แก้ไขเคส">✏️ แก้ไข</button>` : ""}
@@ -368,12 +369,21 @@ async function onListClick(e) {
   await handleAction(btn, lastFiltered);
 }
 
+/** แบบฟอร์ม A4 จากบันทึกที่เก็บแล้ว (ADR / เทคนิคการใช้ยา) */
+async function printForm(log) {
+  try {
+    const { formsFromLog, openPrintForms } = await import("./print-form.js");
+    const data = formsFromLog(log, { demo: isDemo() });
+    if (data) openPrintForms(data); else toast("บันทึกนี้ไม่มีแบบฟอร์มให้พิมพ์", "warn");
+  } catch (err) { console.error(err); toast("เปิดแบบฟอร์มไม่สำเร็จ — ตรวจอินเทอร์เน็ตแล้วลองใหม่", "error"); }
+}
 async function handleAction(btn, pool) {
   const act = btn.dataset.act;
   const log = btn.dataset.id ? findLog(btn.dataset.id, pool) : null;
   switch (act) {
     case "copy-general": if (log) copyTextWithFeedback(formatGeneralLogText(log), btn, toast); break;
     case "copy-handover": if (log) copyTextWithFeedback(formatHandoverLogText(log), btn, toast); break;
+    case "print-form": if (log) printForm(log); break;
     case "thread": openAnThread(btn.dataset.an); break;
     case "edit": if (log) openEdit(log); break;
     case "delete": if (log) doDelete(log); break;

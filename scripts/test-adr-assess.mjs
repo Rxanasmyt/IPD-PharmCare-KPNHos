@@ -1,7 +1,7 @@
 // ทดสอบแบบประเมินแพ้ยา (ลำดับเวลา · Naranjo · WHO-UMC · เกณฑ์รุนแรง · ไทม์ไลน์ · เติมจาก SOAP)
 // รัน: npm run test:adr   (ไม่ต้องใช้เบราว์เซอร์หรือ Firebase)
 import { readFileSync } from "node:fs";
-import { parseDT, fmtDT, latency, cleanAssess, autoNaranjo, naranjoAnswers, whoUmc, critAuto, critFlags, preventability, assessIssues, timelineModel, timelineHtml, asciiTimeline, assessParts, datesIn, assessFromSoap, refAdvice } from "../js/adr-assess.js";
+import { parseDT, fmtDT, latency, cleanAssess, autoNaranjo, naranjoAnswers, whoUmc, critAuto, critFlags, preventability, assessIssues, timelineModel, timelineHtml, asciiTimeline, assessParts, datesIn, assessFromSoap, refAdvice, hpvcOf } from "../js/adr-assess.js";
 import { ADVRULES } from "../js/adr-knowledge.js";
 import { drugMentions } from "../js/smart-entry.js";
 import { naranjoScore } from "../js/constants.js";
@@ -132,6 +132,14 @@ for (const [name, soap, want] of [
 {
   const r = from({ S: "เริ่ม omeprazole 10/12/69 ประวัติแพ้ยา: Amoxicillin (ผื่น)", O: "ได้รับ CPM แล้ว" });
   eq("ยาที่ใช้ร่วม (ไม่รวมยาแก้แพ้/ยาที่เคยแพ้)", r.drugs.filter((d) => !d.suspect).map((d) => d.name), ["Omeprazole"]); eq("ประวัติแพ้ยา", r.hx, "Amoxicillin (ผื่น)");
+  const dose = (s) => from(s).drugs.map((d) => d.dose ?? "");
+  eq("ขนาด/วิธีใช้จาก SOAP", dose({ S: "เริ่ม ceftriaxone 2 g IV OD 12/12/69 ใช้ omeprazole 20 mg PO OD ac อยู่" }), ["2 g IV OD", "20 mg PO OD ac"]);
+  eq("ขนาดไม่ดูดวันที่", dose({ S: "เริ่ม ceftriaxone 12/12/69 ผื่นขึ้น 14/12/69" }), [""]);
+  eq("หลายขนาด = ไม่เติม", dose({ S: "ceftriaxone 1 g IV แล้วเพิ่มเป็น ceftriaxone 2 g IV" }), [""]);
+  eq("ขนาดในแผน = ไม่เติม", dose({ S: "เริ่ม ceftriaxone 12/12/69", P: "เสนอ ceftriaxone 1 g IV OD" }), [""]);
+  const cx = cleanAssess({ drugs: [{ name: "A", suspect: true }], events: [], rx: "B1", serious: [2, 2, 9, 0], trig: ["zz"], hpvc: "sent", hpvcDate: "2026-12-14", note: "x".repeat(500) });
+  eq("ชนิด/Serious/HPVC เก็บเฉพาะค่าที่รู้จัก", [cx.rx, cx.serious, cx.trig ?? [], cx.hpvc, cx.note.length], ["B1", [0, 2], [], "sent", 400]);
+  eq("Type B = เสนอรอรายงาน", hpvcOf({ rx: "B1" }).k, "pending"); eq("Type A ไม่ร้ายแรง = ไม่เสนอ", !!hpvcOf({ rx: "A" }).k, false);
   eq("ปฏิเสธแพ้ยา", from({ S: "ปฏิเสธการแพ้ยา" }).hx, "ปฏิเสธการแพ้ยา"); eq("ไม่กล่าวถึงประวัติ", from({ S: "ผื่นคัน" }).hx, "");
 }
 console.log(`\n${fail ? "❌" : "✅"} แบบประเมินแพ้ยา: ผ่าน ${pass}/${pass + fail}`);

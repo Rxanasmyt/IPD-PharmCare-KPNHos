@@ -3099,4 +3099,71 @@ html.dark .drp-detail-view .atl {
     background-image: none;
     background-color: #181818
 }
+html.dark .adrf-tabs {
+    background-image: none;
+    background-color: #181818;
+    border-bottom-color: #343c46
+}
+html.dark .adrf-tabs button {
+    border-color: #3d4449;
+    color: #acb5c1;
+    background-image: none;
+    background-color: #181818
+}
+html.dark .adrf-tabs button[aria-pressed="true"] {
+    background-image: none;
+    background-color: var(--c-brand-600, #0e7c78);
+    border-color: transparent;
+    color: #fff
+}
+html.dark .adrf-miss {
+    background-image: none;
+    background-color: #2e200d;
+    border-color: #654927;
+    color: #e2a48f
+}
+html.dark .adrf-full {
+    background-image: none;
+    background-color: #112c20;
+    color: #b4e5c7
+}
+@media (min-width: 1100px) {
+    html.dark .adrf[data-view] .adrf-paper {
+        border-color: #343c46
+    }
+}
+html.dark .pf-pt p {
+    color: #919ba9
+}
+html.dark .pf-info {
+    color: #acb5c1
+}
+html.dark button.tech-text {
+    background-image: none;
+    background-color: transparent
+}
+html.dark .tech-star {
+    color: #e6aa7d
+}
+html.dark .tech-step:has(.tech-tg[data-tphase="pre"][data-state="N"]) .tech-text {
+    color: #e28ba3
+}
+html.dark .tech-verdict {
+    color: #acb5c1
+}
+html.dark .tv.is-pass {
+    color: #b4e5c7
+}
+html.dark .tv.is-review {
+    color: #e6b495
+}
+html.dark .tv.is-repeat {
+    color: #e28ba3
+}
+html.dark .tv.is-partial {
+    color: #acb5c1
+}
+html.dark .tech-extra {
+    border-top-color: #2a214f
+}
 }

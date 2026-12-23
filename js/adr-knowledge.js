@@ -271,3 +271,26 @@ export const ADVRULES = [
        use:'ปรับสูตรตาม WHO — ไม่มี INH ใช้ 6-9RZE-Lfx · ไม่มี PZA ใช้ 2HRE/7HR · ไม่มี RIF จัดเป็นสูตร RR-TB · ปฏิกิริยาไม่รุนแรงพิจารณา drug rechallenge ตามลำดับในสถานพยาบาล',
        cite:'WHO Consolidated Guidelines on Tuberculosis, Module 4 (2022)'}
 ];
+
+/** สัญญาณที่ใช้ค้นหา ADR เชิงรุก (IHI Global Trigger Tool) */
+export const TRIGGERS = [
+  {id:'vitk', g:'ยาต้านพิษ / แก้ไขฤทธิ์ยา', t:'สั่งใช้ vitamin K1 (phytomenadione)', hint:'warfarin เกินขนาด / เลือดออก'},
+  {id:'nalox', g:'ยาต้านพิษ / แก้ไขฤทธิ์ยา', t:'สั่งใช้ naloxone', hint:'opioid เกินขนาด'},
+  {id:'fluma', g:'ยาต้านพิษ / แก้ไขฤทธิ์ยา', t:'สั่งใช้ flumazenil', hint:'benzodiazepine เกินขนาด'},
+  {id:'protam', g:'ยาต้านพิษ / แก้ไขฤทธิ์ยา', t:'สั่งใช้ protamine sulfate', hint:'heparin เกินขนาด'},
+  {id:'antih', g:'ยารักษาอาการแพ้', t:'สั่งใช้ antihistamine ฉีดหรือ hydrocortisone/dexamethasone ฉีดฉุกเฉิน', hint:'ปฏิกิริยาแพ้ยาเฉียบพลัน'},
+  {id:'adren', g:'ยารักษาอาการแพ้', t:'สั่งใช้ adrenaline (epinephrine)', hint:'anaphylaxis'},
+  {id:'dextr', g:'ยารักษาอาการแพ้', t:'สั่งใช้ 50% glucose / dextrose ฉีด', hint:'hypoglycemia จาก insulin หรือ sulfonylurea'},
+  {id:'antidiar', g:'ยารักษาอาการแพ้', t:'สั่งใช้ยาแก้ท้องเสียหรือส่งตรวจ C. difficile', hint:'ท้องเสียจากยาปฏิชีวนะ'},
+  {id:'inr', g:'ผลตรวจทางห้องปฏิบัติการ', t:'INR มากกว่า 5', hint:'warfarin'},
+  {id:'glu', g:'ผลตรวจทางห้องปฏิบัติการ', t:'น้ำตาลในเลือดน้อยกว่า 50 มก./ดล.', hint:'ยาลดน้ำตาล'},
+  {id:'k', g:'ผลตรวจทางห้องปฏิบัติการ', t:'โพแทสเซียมสูงกว่า 6 หรือต่ำกว่า 3 mmol/L', hint:'ACEI/ARB, spironolactone, ยาขับปัสสาวะ'},
+  {id:'cr', g:'ผลตรวจทางห้องปฏิบัติการ', t:'creatinine เพิ่มขึ้นมากกว่า 2 เท่าของค่าเดิม', hint:'NSAIDs, aminoglycoside, vancomycin'},
+  {id:'lft', g:'ผลตรวจทางห้องปฏิบัติการ', t:'AST/ALT สูงกว่า 3 เท่าของค่าปกติ', hint:'ยาวัณโรค, paracetamol, statin'},
+  {id:'plt', g:'ผลตรวจทางห้องปฏิบัติการ', t:'เกล็ดเลือดต่ำกว่า 50,000 หรือ WBC ต่ำกว่า 3,000', hint:'heparin, co-trimoxazole, PTU/methimazole'},
+  {id:'stop', g:'เหตุการณ์ทางคลินิก', t:'หยุดยาทันทีหรือลดขนาดยาฉับพลัน', hint:'สงสัยอาการไม่พึงประสงค์'},
+  {id:'rash', g:'เหตุการณ์ทางคลินิก', t:'มีผื่นใหม่ระหว่างใช้ยา', hint:'ผื่นแพ้ยา'},
+  {id:'fall', g:'เหตุการณ์ทางคลินิก', t:'ผู้ป่วยหกล้ม ซึม หรือสับสนเฉียบพลัน', hint:'ยานอนหลับ ยาลดความดัน opioid'},
+  {id:'bleed', g:'เหตุการณ์ทางคลินิก', t:'เลือดออกผิดปกติหรือได้รับเลือด', hint:'anticoagulant, antiplatelet'},
+  {id:'admit', g:'เหตุการณ์ทางคลินิก', t:'กลับมานอนโรงพยาบาลซ้ำภายใน 30 วันหรือย้าย ICU', hint:'ทบทวนยาที่ได้รับก่อนหน้า'}
+];

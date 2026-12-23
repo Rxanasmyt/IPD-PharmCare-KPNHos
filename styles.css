@@ -2705,3 +2705,6 @@ html.dark .lg-i:focus-visible { background: #21383c; }
 @media (max-width: 639px) { .mini-row { grid-template-columns: minmax(7rem, 46%) 1fr 2.8rem; } }
 @media (pointer: coarse) { .an-link { min-height: 36px; } }
 @media (forced-colors: active) { .d-nav button[aria-current] { color: Highlight; text-decoration: underline; } .lg-i > i, .mini-bar > span { forced-color-adjust: none; } }
+/* ข้อความสถานะใต้ชื่อแอป: พื้นที่ไม่พอให้ย่อด้วย “…” ไม่ใช่ถูกตัดกลางตัวอักษร */
+#syncStatus { max-width: 100%; min-width: 0; }
+#syncText { min-width: 0; }

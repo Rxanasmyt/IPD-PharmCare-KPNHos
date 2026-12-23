@@ -15,6 +15,8 @@
     คู่มือการใช้งาน (ไฟล์นี้ไฟล์เดียว)
     - เนื้อหาแต่ละหัวข้อ = <section class="m-sec" id="..."> → สารบัญสร้างอัตโนมัติจาก <h2>/<h3>
     - "มีอะไรใหม่" + เลขเวอร์ชัน ดึงจาก changelog.json ที่สร้างอัตโนมัติตอน deploy (scripts/build-changelog.mjs)
+    - ภาพประกอบ (บล็อก fig:… ถึง /fig) สร้างจากแอปจริงใน Demo Mode ด้วย scripts/manual-shots.mjs — อย่าแก้บล็อกนั้นด้วยมือ
+      แก้คำอธิบาย/จุดชี้ที่ scripts/manual-figures.mjs แล้วสั่ง node scripts/manual-shots.mjs [รหัสภาพ …]
     - เมื่อเพิ่ม/แก้ฟังก์ชันของแอป ให้แก้เนื้อหาหัวข้อที่เกี่ยวข้องในไฟล์นี้ใน PR เดียวกัน (ดู CLAUDE.md)
   -->
   <style>
@@ -103,6 +105,64 @@
     details.faq summary { cursor: pointer; font-weight: 700; }
     details.faq[open] summary { color: var(--brand-2); margin-bottom: 4px; }
 
+    /* ภาพประกอบ: ภาพหน้าจอ + กรอบหมายเลข คู่กับคำอธิบายหมายเลขเดียวกัน */
+    .fig { display: grid; grid-template-columns: minmax(0, var(--fw, 300px)) minmax(0, 1fr); gap: 22px; align-items: center; margin: 14px 0 20px; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(135deg, #f3faf8, #fff8f4); break-inside: avoid; }
+    .fig-w { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .fig-shot { position: relative; display: block; width: 100%; max-width: var(--fw); margin: 0 auto; padding: 0; border: 0; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(15,23,42,.1), 0 18px 34px -20px rgba(15,23,42,.45); cursor: zoom-in; font: inherit; }
+    .fig-w .fig-shot { max-width: 100%; }
+    .fig-shot:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+    .fig-shot img { display: block; width: 100%; height: auto; border-radius: 14px; }
+    .fig-shot i { position: absolute; border: 2px solid #EA580C; border-radius: 9px; box-shadow: 0 0 0 2px rgba(255,255,255,.75); pointer-events: none; }
+    .fig-shot i b, .fig-l > li::before { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #C2410C; color: #fff; font: 800 12px/1 var(--font); }
+    .fig-shot i b { position: absolute; left: -11px; top: -11px; box-shadow: 0 0 0 2px #fff; }
+    .fig figcaption { min-width: 0; }
+    .fig .fig-t { margin: 0 0 6px; font-weight: 700; line-height: 1.5; }
+    .fig-no { display: inline-block; margin-right: 6px; padding: 1px 9px; border-radius: 999px; background: var(--brand-50); color: var(--brand-2); font-size: 12.5px; }
+    .fig .fig-l { list-style: none; counter-reset: f; margin: 0; padding: 0; font-size: 14.5px; line-height: 1.65; }
+    .fig .fig-l > li { counter-increment: f; position: relative; margin: 0; padding: 5px 0 5px 32px; }
+    .fig .fig-l > li::before { content: counter(f); position: absolute; left: 0; top: 7px; }
+    .fig-w .fig-l { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0 18px; }
+    .fig-n { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
+    .fig-key { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #C2410C; color: #fff; font: 800 11px/1 var(--font); vertical-align: 1px; }
+
+    /* สรุปสั้น (เห็นเสมอ) + รายละเอียดเชิงลึก (พับไว้) */
+    .m-sec ul.brief { list-style: none; margin: 10px 0 12px; padding: 4px 0; }
+    .brief > li { position: relative; margin: 0; padding: 5px 0 5px 30px; }
+    .brief > li::before { content: ""; position: absolute; left: 4px; top: 13px; width: 13px; height: 7px; border: solid var(--brand); border-width: 0 0 2.5px 2.5px; border-radius: 1px; transform: rotate(-45deg); }
+    details.more { margin: 8px 0 22px; border: 1px solid var(--line); border-radius: 14px; background: #fbfdfd; }
+    details.more > summary { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 8px 16px; cursor: pointer; font-weight: 700; color: var(--brand-2); list-style: none; border-radius: 14px; }
+    details.more > summary::-webkit-details-marker { display: none; }
+    details.more > summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0 auto; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); transition: transform .2s; }
+    details.more[open] > summary::after { transform: rotate(-135deg) translate(-3px, -3px); }
+    details.more > summary:hover { background: var(--brand-50); }
+    details.more > summary:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+    details.more[open] > summary { border-bottom: 1px solid var(--line); border-radius: 14px 14px 0 0; }
+    details.more > :not(summary) { margin-left: 16px; margin-right: 16px; }
+
+    /* แตะภาพเพื่อขยาย */
+    #figZoom { width: min(1180px, calc(100vw - 20px)); max-width: none; max-height: calc(100dvh - 20px); padding: 0; border: 0; border-radius: 20px; background: #fff; color: var(--ink); overflow: auto; overscroll-behavior: contain; }
+    #figZoom::backdrop { background: rgba(11,18,32,.7); }
+    .fz-top { position: sticky; top: 0; left: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 18px; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--line); }
+    .fz-top p { margin: 0; font-weight: 700; }
+    #figZoom .fig { margin: 0; border: 0; border-radius: 0; align-items: start; }
+    #figZoom .fig-shot { cursor: default; }
+    #figZoom .fig figcaption { position: sticky; top: 80px; }
+    #figZoom .fig-t { display: none; }
+
+    /* เริ่มใช้งานใน 6 ขั้น */
+    .q-steps { list-style: none; margin: 16px 0 8px !important; padding: 0 !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; counter-reset: q; }
+    .q-steps > li { counter-increment: q; margin: 0; }
+    .q-steps a { position: relative; display: block; height: 100%; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: #fff; color: var(--ink); text-decoration: none; transition: transform .2s, box-shadow .2s, border-color .2s; }
+    .q-steps a:hover { transform: translateY(-3px); border-color: var(--brand-200); box-shadow: 0 18px 30px -20px rgba(14,124,120,.55); }
+    .q-steps a:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+    .q-steps a::before { content: counter(q); position: absolute; left: 12px; top: 12px; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--brand); color: #fff; font: 800 16px/1 var(--font-display); box-shadow: 0 0 0 3px #fff; }
+    .q-pic { display: block; height: 190px; padding: 14px 14px 0; background: linear-gradient(135deg, var(--brand-50), #fff1ea); overflow: hidden; }
+    .q-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 12px 12px 0 0; box-shadow: 0 0 0 1px rgba(15,23,42,.08); }
+    .q-pic.is-bar { padding: 14px 14px 14px; } .q-pic.is-bar img { object-fit: contain; object-position: center; border-radius: 0; box-shadow: none; }
+    .q-txt { display: block; padding: 12px 16px 16px; font-size: 14.5px; line-height: 1.6; color: var(--muted); }
+    .q-txt b { color: var(--ink); } .q-txt > b:first-child { display: block; font-size: 16px; }
+    .q-txt em { display: block; margin-top: 6px; font-style: normal; font-weight: 700; font-size: 13.5px; color: var(--brand-2); }
+
     /* changelog */
     .cl-item { position: relative; padding: 4px 0 14px 26px; border-left: 2px solid var(--brand-100); margin-left: 8px; }
     .cl-item::before { content: ""; position: absolute; left: -7px; top: 10px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--brand); }
@@ -126,6 +186,14 @@
       .m-top { padding: 10px 12px; flex-wrap: wrap; }
       .m-search { order: 3; max-width: none; flex-basis: 100%; }
       .m-hide-sm { display: none; }
+      .fig { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px 14px; }
+      .fig-shot { max-width: min(100%, calc(var(--fw) * 1.2)); }
+      .q-steps { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+      .q-pic { height: 130px; padding: 10px 10px 0; } .q-txt { padding: 10px 12px 14px; font-size: 13.5px; } .q-txt > b:first-child { font-size: 15px; }
+      .q-steps a::before { width: 28px; height: 28px; left: 8px; top: 8px; font-size: 14px; }
+      #figZoom .fig figcaption { position: static; }
+      #figZoom .fig-w .fig-shot { width: max(100%, 760px); max-width: none; }
+      #figZoom .fig-w { overflow-x: auto; } #figZoom .fig-w figcaption { position: sticky; left: 0; max-width: calc(100vw - 52px); }
       .m-top .m-btn-primary { margin-left: auto; }
       html { scroll-padding-top: 132px; }
     }
@@ -138,9 +206,16 @@
       .m-wrap { display: block; padding: 0; }
       .m-sec { box-shadow: none; break-inside: auto; border: 0; border-top: 1px solid #ccc; border-radius: 0; padding: 14px 0; }
       details.faq { break-inside: avoid; }
+      h2, h3 { break-after: avoid; } .fig { break-before: avoid; }
+      details.more { border: 0; background: none; margin: 4px 0; } details.more > summary { display: none; } details.more > :not(summary) { margin-left: 0; margin-right: 0; }
+      .fig { grid-template-columns: minmax(0, calc(var(--fw) * .62)) minmax(0, 1fr); gap: 14px; padding: 8px 14px; background: none; }
+      .fig-w { grid-template-columns: minmax(0, 1fr); } .fig-w .fig-shot { max-width: 520px; }
+      .fig-shot { box-shadow: 0 0 0 1px #cbd5e1; } .fig .fig-l { font-size: 12px; }
+      .fig-shot i, .fig-shot i b, .fig-l > li::before, .fig-key, .q-steps a::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .q-steps { grid-template-columns: repeat(3, 1fr); } .q-steps > li { break-inside: avoid; }
       details.faq > *:not(summary) { display: block; }
     }
-    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .q-steps a, .q-steps a:hover { transition: none; transform: none; } }
   </style>
 </head>
 <body>
@@ -149,7 +224,7 @@
     <a href="./" title="กลับไปที่แอป"><img class="m-logo" src="./icons/favicon.svg" alt="WardRx" /></a>
     <div class="m-brand">คู่มือ WardRx<small>รพ.กรงปินัง</small></div>
     <label class="m-search" aria-label="ค้นหาในคู่มือ"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="mSearch" type="search" placeholder="ค้นหาในคู่มือ เช่น Pending, Preset, ออฟไลน์" autocomplete="off" /></label>
-    <button type="button" class="m-btn m-hide-sm" onclick="window.print()"><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> พิมพ์</button>
+    <button type="button" class="m-btn m-hide-sm" id="mPrint"><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> พิมพ์</button>
     <a class="m-btn m-btn-primary" href="./">← กลับเข้าแอป</a>
   </header>
 
@@ -160,6 +235,7 @@
       <div class="m-meta">
         <span class="m-chip"><svg class="ico" aria-hidden="true"><use href="#i-box"/></svg> เวอร์ชันแอป <b id="mVersion">-</b></span>
         <span class="m-chip"><svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg> อัปเดตคู่มือล่าสุด <b id="mUpdated">-</b></span>
+        <a class="m-chip" href="#quick" style="color:#fff;text-decoration:none"><svg class="ico" aria-hidden="true"><use href="#i-steps"/></svg> เริ่มใช้งานใน 6 ขั้น</a>
         <a class="m-chip" href="#whats-new" style="color:#fff;text-decoration:none"><svg class="ico" aria-hidden="true"><use href="#i-sparkles"/></svg> มีอะไรใหม่</a>
       </div>
     </div>
@@ -170,6 +246,23 @@
 
     <main id="mMain">
       <div class="m-toc-mobile no-print"><select id="mTocSelect" aria-label="ไปยังหัวข้อ"><option value=""><svg class="ico" aria-hidden="true"><use href="#i-file"/></svg> ไปยังหัวข้อ…</option></select></div>
+
+      <!-- ============================================================ -->
+      <section class="m-sec" id="quick">
+        <h2><svg class="ico" aria-hidden="true"><use href="#i-steps"/></svg> เริ่มใช้งานใน 6 ขั้น</h2>
+        <p class="lead">ทำตามภาพทีละขั้นก็บันทึกเคสแรกได้ แตะภาพเพื่อไปอ่านรายละเอียดของขั้นนั้น</p>
+        <ol class="q-steps">
+          <li><a href="#login"><span class="q-pic"><img src="./icons/manual/login.webp" alt="" loading="lazy" decoding="async" /></span><span class="q-txt"><b>เข้าสู่ระบบ</b>พิมพ์ชื่อผู้ใช้และรหัสผ่าน ครั้งแรกให้สมัครบัญชีก่อน<em>วิธีสมัครและเข้าสู่ระบบ →</em></span></a></li>
+          <li><a href="#log-work"><span class="q-pic is-bar"><img src="./icons/manual/work.webp" alt="" loading="lazy" decoding="async" /></span><span class="q-txt"><b>เลือกงานที่จะทำ</b>เทคนิคพิเศษ · แพ้ยา · ทบทวนยา / DRP หรือบันทึกแบบเต็ม<em>งานแต่ละแบบต่างกันอย่างไร →</em></span></a></li>
+          <li><a href="#log-steps"><span class="q-pic"><img src="./icons/manual/patient.webp" alt="" loading="lazy" decoding="async" /></span><span class="q-txt"><b>ระบุผู้ป่วย</b>พิมพ์ AN แล้วเลือกหอผู้ป่วย ระบบเตือนประวัติแพ้ยาและเคสค้างให้<em>ขั้นตอนบันทึก 1 เคส →</em></span></a></li>
+          <li><a href="#log-smart"><span class="q-pic"><img src="./icons/manual/soap.webp" alt="" loading="lazy" decoding="async" /></span><span class="q-txt"><b>เล่าเคส</b>พิมพ์หรือพูด SOAP ระบบเติมฟอร์มให้ หรือแตะเลือกยา ปัญหา และการจัดการเอง<em>วิธีใช้ SOAP →</em></span></a></li>
+          <li><a href="#log-save"><span class="q-pic is-bar"><img src="./icons/manual/save-bar.webp" alt="" loading="lazy" decoding="async" /></span><span class="q-txt"><b>บันทึก</b>แตะป้ายสีแดงเพื่อเติมช่องที่ขาด ครบแล้วแตะ <b>บันทึกเคส</b><em>การบันทึกและคีย์ลัด →</em></span></a></li>
+          <li><a href="#log-hosxp"><span class="q-pic"><img src="./icons/manual/hosxp.webp" alt="" loading="lazy" decoding="async" /></span><span class="q-txt"><b>คัดลอกลง HOSxP</b>ตรวจข้อความ แตะ <b>คัดลอกข้อความ</b> แล้วไปวางใน HOSxP<em>รูปแบบข้อความ →</em></span></a></li>
+        </ol>
+        <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg> วันถัดไป</b>เปิดแท็บ <a href="#today">งานวันนี้</a> ดูเคสที่รอผล เมื่อแพทย์ตอบแล้วแตะ <b>Accepted / Modified / Rejected</b> ได้เลย ไม่ต้องบันทึกใหม่</div>
+        <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> วิธีอ่านภาพ</b>กรอบสีส้มที่มีหมายเลข <span class="fig-key">1</span> คือจุดที่ให้ดูหรือแตะ ตรงกับคำอธิบายหมายเลขเดียวกัน · แตะภาพเพื่อขยาย · ทุกภาพใช้<b>ข้อมูลตัวอย่าง</b> ไม่ใช่ผู้ป่วยจริง</div>
+        <p>อยากลองก่อนใช้จริง ใช้ <a href="#demo">Demo Mode</a> ได้ ไม่กระทบข้อมูลของโรงพยาบาล</p>
+      </section>
 
       <!-- ============================================================ -->
       <section class="m-sec" id="whats-new">
@@ -219,6 +312,15 @@
       <section class="m-sec" id="account">
         <h2><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> บัญชีผู้ใช้ & การเข้าสู่ระบบ</h2>
         <h3 id="signup">สมัครบัญชีเภสัชกร (ครั้งแรก)</h3>
+        <!-- fig:signup -->
+        <figure class="fig" id="fig-signup" style="--fw:390px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: แบบฟอร์มสมัครบัญชี"><img src="./icons/manual/signup.webp" width="390" height="611" alt="ภาพหน้าจอ: แบบฟอร์มสมัครบัญชี" loading="lazy" decoding="async" /><i style="left:4.51%;top:15.35%;width:90.98%;height:70.09%"><b>1</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 1</span> แบบฟอร์มสมัครบัญชี</p>
+            <ol class="fig-l"><li>กรอก<b>ชื่อ-สกุล ชื่อผู้ใช้ และรหัสผ่าน</b> แล้วส่งคำขอ จากนั้นรอผู้ดูแลระบบอนุมัติ</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ol class="m-steps">
           <li>หน้าเข้าสู่ระบบ กด <b><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg> ยังไม่มีบัญชี? สมัครบัญชีเภสัชกร</b></li>
           <li>กรอก <b>ชื่อผู้ใช้ (Username)</b> ใช้ได้เฉพาะ <code>a-z 0-9 . _ -</code> ยาว 2–40 ตัว ขึ้นต้นด้วยตัวอักษร เช่น <code>somchai</code></li>
@@ -228,6 +330,15 @@
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg></b>ขณะรออนุมัติยังเปิดดูข้อมูลไม่ได้ ให้แจ้งผู้ดูแลระบบ (Admin) เปิดใช้งานบัญชี แล้วเข้าสู่ระบบใหม่</div>
 
         <h3 id="login">เข้าสู่ระบบ</h3>
+        <!-- fig:login -->
+        <figure class="fig" id="fig-login" style="--fw:359px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้าเข้าสู่ระบบ"><img src="./icons/manual/login.webp" width="382" height="744" alt="ภาพหน้าจอ: หน้าเข้าสู่ระบบ" loading="lazy" decoding="async" /><i style="left:9.16%;top:20.59%;width:81.68%;height:6.72%"><b>1</b></i><i style="left:9.16%;top:32.91%;width:81.68%;height:6.72%"><b>2</b></i><i style="left:9.16%;top:41.78%;width:49.99%;height:5.91%"><b>3</b></i><i style="left:9.16%;top:61.55%;width:81.68%;height:6.99%"><b>4</b></i><i style="left:9.16%;top:69.88%;width:81.68%;height:6.18%"><b>5</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 2</span> หน้าเข้าสู่ระบบ</p>
+            <ol class="fig-l"><li>พิมพ์<b>ชื่อผู้ใช้</b>ที่สมัครไว้ (ไม่ต้องพิมพ์ @…)</li><li>พิมพ์<b>รหัสผ่าน</b></li><li>ติ๊ก<b>จดจำ</b>เฉพาะเครื่องส่วนตัว — เครื่องส่วนกลางของวอร์ด<b>ไม่ต้องติ๊ก</b></li><li>แตะ<b>เข้าสู่ระบบ</b></li><li>ยังไม่มีบัญชี ให้แตะที่นี่เพื่อ<b>สมัคร</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li>พิมพ์ <b>ชื่อผู้ใช้</b> (ไม่ต้องพิมพ์ @…) และรหัสผ่าน แล้วกด <b>เข้าสู่ระบบ</b> ผู้ที่มีอีเมลจริงพิมพ์อีเมลเต็มได้</li>
           <li>กด <svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg> เพื่อดูรหัสผ่านที่พิมพ์</li>
@@ -251,10 +362,29 @@
       <!-- ============================================================ -->
       <section class="m-sec" id="screen">
         <h2><svg class="ico" aria-hidden="true"><use href="#i-compass"/></svg> ส่วนประกอบหน้าจอหลัก</h2>
+        <!-- fig:screen -->
+        <figure class="fig" id="fig-screen" style="--fw:323px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้าจอบนมือถือ"><img src="./icons/manual/screen.webp" width="390" height="844" alt="ภาพหน้าจอ: หน้าจอบนมือถือ" loading="lazy" decoding="async" /><i style="left:14.35%;top:3.79%;width:36.62%;height:2.84%"><b>1</b></i><i style="left:52.21%;top:1.42%;width:10.26%;height:4.74%"><b>2</b></i><i style="left:63.69%;top:1.42%;width:10.26%;height:4.74%"><b>3</b></i><i style="left:86.67%;top:1.42%;width:10.26%;height:4.74%"><b>4</b></i><i style="left:2.05%;top:81.94%;width:95.9%;height:8.3%"><b>5</b></i><i style="left:2.46%;top:90.85%;width:95.08%;height:8.01%"><b>6</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 3</span> หน้าจอบนมือถือ</p>
+            <ol class="fig-l"><li><b>สถานะการเชื่อมต่อ</b> — บอกว่าข้อมูลขึ้นระบบแล้ว หรือยังรอซิงค์</li><li><b>ค้นหาด่วน</b> — หาผู้ป่วยหรือเริ่มงานได้จากทุกหน้า</li><li><b>รีเฟรช</b> — ใช้เมื่อข้อมูลดูไม่อัปเดต</li><li><b>บัญชีของฉัน</b> — โปรไฟล์ ธีมมืด/สว่าง ออกจากระบบ</li><li><b>แถบบันทึก</b> — บอกช่องที่ยังขาด แตะชื่อช่องเพื่อไปกรอก แล้วแตะ <b>บันทึกเคส</b></li><li><b>เมนูหลัก</b> — ตัวเลขสีเหลืองคือจำนวนงานที่รอติดตาม</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <!-- fig:screen-wide -->
+        <figure class="fig fig-w" id="fig-screen-wide" style="--fw:1280px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้าจอบนคอมพิวเตอร์"><img src="./icons/manual/screen-wide.webp" width="1280" height="720" alt="ภาพหน้าจอ: หน้าจอบนคอมพิวเตอร์" loading="lazy" decoding="async" /><i style="left:6.56%;top:8.89%;width:86.88%;height:7.55%"><b>1</b></i><i style="left:46.7%;top:1.67%;width:15.33%;height:5.56%"><b>2</b></i><i style="left:62.65%;top:1.39%;width:14.81%;height:6.11%"><b>3</b></i><i style="left:6.25%;top:89.5%;width:87.5%;height:8.83%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 4</span> หน้าจอบนคอมพิวเตอร์</p>
+            <ol class="fig-l"><li><b>เมนูหลัก</b> อยู่ใต้ชื่อแอป</li><li><b>ชื่อเภสัชกร</b>ที่กำลังใช้เครื่องนี้ ระบบเติมในแบบบันทึกให้</li><li><b>ค้นหาด่วน</b> หรือกด <kbd>Ctrl</kbd> + <kbd>K</kbd></li><li><b>แถบบันทึก</b> อยู่ล่างจอเสมอ กด <kbd>Ctrl</kbd> + <kbd>Enter</kbd> เพื่อบันทึกได้</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <div class="tbl"><table>
           <tr><th>ส่วน</th><th>ความหมาย</th></tr>
           <tr><td>จุดสถานะใต้ชื่อแอป</td><td><b>ซิงค์แล้ว</b> / <b>กำลังซิงค์ n รายการ</b> / <b>ออฟไลน์ • รอซิงค์ n รายการ</b> — แตะเพื่อดูรายละเอียดการเชื่อมต่อ</td></tr>
           <tr><td>ช่อง <b>เภสัชกร</b> (จอใหญ่)</td><td>ชื่อเภสัชกรที่ใช้งานบนเครื่องนี้ ใช้เติมช่อง “เภสัชกรผู้บันทึก” อัตโนมัติ (เปลี่ยนได้ที่เมนูบัญชีด้วย)</td></tr>
+          <tr><td>แว่นขยาย (<a href="#quick-find">ค้นหาด่วน</a>)</td><td>หาผู้ป่วย ยา หรือเมนู แล้วเริ่มงานได้จากทุกหน้า (คีย์ลัด <kbd>Ctrl</kbd> + <kbd>K</kbd>)</td></tr>
           <tr><td>ลูกศรวน (รีเฟรช)</td><td>รีเฟรชและเชื่อมต่อฐานข้อมูลใหม่ ใช้เมื่อข้อมูลดูไม่อัปเดต</td></tr>
           <tr><td>ลูกศรชี้ลง (ติดตั้ง)</td><td>ติดตั้งแอปลงเครื่อง (แสดงเมื่อเบราว์เซอร์รองรับและยังไม่ได้ติดตั้ง)</td></tr>
           <tr><td>วงกลมชื่อย่อ</td><td>เมนูบัญชี: ข้อมูลบัญชี เปลี่ยนเภสัชกรที่ใช้งาน <b><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg> โปรไฟล์ & การแจ้งเตือน</b> (แก้ชื่อที่แสดง · เปิดแจ้งเตือนเคสค้าง) เปลี่ยนรหัสผ่าน วิธีติดตั้ง คู่มือ และออกจากระบบ</td></tr>
@@ -264,6 +394,25 @@
           <tr><td>ปุ่มวงกลม <b>↑</b> มุมขวาล่าง</td><td><b>กลับขึ้นด้านบน</b> — แสดงเมื่อเลื่อนลงไปไกลในรายการยาว ๆ (เช่น ประวัติ, SOAP, งานวันนี้, Dashboard) แตะครั้งเดียวกลับไปที่ตัวกรอง/หัวหน้าทันที</td></tr>
           <tr><td>ปุ่ม/ท่าปัด <b>ย้อนกลับ</b> ของมือถือ</td><td>ขณะเปิดหน้าต่างใด ๆ (เช่น แก้ไข, ประวัติผู้ป่วย, SOAP) หรือรายงานพร้อมพิมพ์ กดย้อนกลับ = <b>ปิดหน้าต่างนั้น</b> โดยไม่หลุดออกจากแอป (ถ้ามีการแก้ไขที่ยังไม่บันทึก ระบบจะถาม <b>ทิ้งการแก้ไข?</b> ก่อน)</td></tr>
         </table></div>
+
+        <h3 id="quick-find"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> ค้นหาด่วน — หาผู้ป่วยและเริ่มงานจากทุกหน้า</h3>
+        <!-- fig:quick-find -->
+        <figure class="fig" id="fig-quick-find" style="--fw:383px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ค้นหาด่วน: พิมพ์ AN หรือชื่อยา"><img src="./icons/manual/quick-find.webp" width="383" height="422" alt="ภาพหน้าจอ: ค้นหาด่วน: พิมพ์ AN หรือชื่อยา" loading="lazy" decoding="async" /><i style="left:6.16%;top:17.72%;width:87.67%;height:12.32%"><b>1</b></i><i style="left:6.42%;top:40.66%;width:87.15%;height:18.09%"><b>2</b></i><i style="left:6.42%;top:58.75%;width:87.15%;height:15.73%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 5</span> ค้นหาด่วน: พิมพ์ AN หรือชื่อยา</p>
+            <ol class="fig-l"><li>พิมพ์ <b>AN</b> · <b>เลขท้าย AN</b> · <b>ชื่อยา</b> หรือชื่อเมนู</li><li>แตะ<b>ผู้ป่วย</b> เพื่อเปิดปุ่มงาน</li><li>เลือก<b>งาน</b>ที่จะทำกับผู้ป่วยรายนี้ ระบบเติม AN และหอผู้ป่วยให้</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul>
+          <li>แตะปุ่มแว่นขยายที่หัวแอป หรือกด <kbd>Ctrl</kbd> + <kbd>K</kbd> บนคอมพิวเตอร์ (Mac: <kbd>⌘</kbd> + <kbd>K</kbd>)</li>
+          <li>พิมพ์ได้ทั้ง AN เต็ม แบบย่อ <code>69/4948</code> <b>เลขท้าย AN</b> ชื่อยา หรือหอผู้ป่วย — ยังไม่พิมพ์อะไรจะเห็นผู้ป่วยล่าสุด</li>
+          <li>แตะผู้ป่วย แล้วเลือก <b>ดูประวัติ · DRP · เทคนิคยา · แพ้ยา · SOAP</b> ระบบเติม AN และหอผู้ป่วยให้ · ถ้ามีแบบบันทึกของ AN อื่นกรอกค้างอยู่ ระบบถามก่อนล้างเสมอ</li>
+          <li>AN ที่ไม่อยู่ในรายการล่าสุด พิมพ์ให้ครบแล้วเริ่มบันทึกรายใหม่ หรือดูประวัติจากฐานข้อมูลได้</li>
+          <li>แตะปุ่มใต้ “เริ่มบันทึก” หรือ “ไปที่หน้า” เพื่อไปที่งานหรือเมนูนั้นทันที</li>
+          <li>ใช้คีย์บอร์ดล้วนได้: <kbd>↑</kbd> <kbd>↓</kbd> เลื่อนรายการ · <kbd>Enter</kbd> เลือก · <kbd>Esc</kbd> ปิด</li>
+        </ul>
       </section>
 
       <!-- ============================================================ -->
@@ -272,6 +421,15 @@
         <p class="lead">ออกแบบให้บันทึก 1 เคสเสร็จในราว 1 นาที โดยแตะชิปเป็นหลัก</p>
 
         <h3 id="log-work"><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg> วันนี้จะทำอะไร — เลือกงานก่อนบันทึก</h3>
+        <!-- fig:work -->
+        <figure class="fig" id="fig-work" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: เลือกงานที่จะทำ"><img src="./icons/manual/work.webp" width="382" height="138" alt="ภาพหน้าจอ: เลือกงานที่จะทำ" loading="lazy" decoding="async" /><i style="left:2.09%;top:25.34%;width:22.54%;height:68.88%"><b>1</b></i><i style="left:26.52%;top:25.34%;width:22.54%;height:68.88%"><b>2</b></i><i style="left:50.94%;top:25.34%;width:22.54%;height:68.88%"><b>3</b></i><i style="left:75.36%;top:25.34%;width:22.54%;height:68.88%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 6</span> เลือกงานที่จะทำ</p>
+            <ol class="fig-l"><li><b>เทคนิคพิเศษ</b> — ประเมินการใช้ยาพ่น อินซูลิน ฯลฯ</li><li><b>ประเมินแพ้ยา</b> — แบบประเมิน ADR และ Naranjo</li><li><b>ทบทวนยา / DRP</b> — พบปัญหาจากการใช้ยา</li><li><b>บันทึกแบบเต็ม</b> — เห็นทุกส่วน เริ่มจาก SOAP ได้</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>แถบบนสุดของแท็บบันทึกมี 4 ปุ่ม เลือกงานที่จะทำ ฟอร์มจะเหลือเฉพาะส่วนที่งานนั้นใช้ ไม่ต้องเลื่อนหา</p>
         <ul>
           <li><b>ประเมินเทคนิคยาพิเศษ</b>: เช็กลิสต์อยู่ต่อจากชื่อยาทันที เมื่อชื่อยาบอกอุปกรณ์ได้ จะเหลืออุปกรณ์นั้นให้แตะ (กด <b>＋ อุปกรณ์อื่น</b> เพื่อดูครบ) · DRP และการจัดการระบบเลือกให้จากผลเช็กลิสต์</li>
@@ -285,6 +443,15 @@
         </ul>
 
         <h3 id="log-follow">แถบ “ต้องติดตามวันนี้”</h3>
+        <!-- fig:follow -->
+        <figure class="fig" id="fig-follow" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: แถบผู้ป่วยที่ต้องติดตามวันนี้"><img src="./icons/manual/follow.webp" width="382" height="133" alt="ภาพหน้าจอ: แถบผู้ป่วยที่ต้องติดตามวันนี้" loading="lazy" decoding="async" /><i style="left:5.28%;top:45.34%;width:33.95%;height:39.45%"><b>1</b></i><i style="left:75.9%;top:13.41%;width:18.82%;height:27.12%"><b>2</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 7</span> แถบผู้ป่วยที่ต้องติดตามวันนี้</p>
+            <ol class="fig-l"><li>แตะ <b>AN</b> เพื่อเริ่มบันทึกรายนั้น (ปัดซ้าย–ขวาดูรายอื่น)</li><li>แตะ <b>ดูทั้งหมด</b> เพื่อไปหน้างานวันนี้</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li>ด้านบนของแท็บบันทึก แสดงผู้ป่วย (AN) ที่มีงานค้างในหอผู้ป่วยที่คุณมีสิทธิ์ — เคส DRP ที่<b>รอติดตามผล</b> และ SOAP ที่<b>ถึงกำหนดนัด</b> (ข้อมูลเดียวกับ <a href="#today">งานวันนี้</a>)</li>
           <li>แต่ละ AN แสดงหอผู้ป่วย และสัญลักษณ์ <b><svg class="ico" aria-hidden="true"><use href="#i-hourglass"/></svg>N</b> = จำนวนรายการรอผล · <b><svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg></b> = SOAP ถึงนัด · <b><svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg></b> = งานตามต่อ (ประเมินเทคนิคซ้ำ / รอรายงาน HPVC) · <b><svg class="ico" aria-hidden="true"><use href="#i-ban"/></svg></b> = มีประวัติแพ้ยา/ADR (กดค้าง/ชี้เมาส์เพื่อดูรายละเอียด) · หอผู้ป่วยที่เลือกอยู่ขึ้นก่อน ตามด้วยรายการที่ค้างนานที่สุด</li>
@@ -294,6 +461,15 @@
         </ul>
 
         <h3 id="log-smart"><svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> SOAP Note — เติมฟอร์มอัตโนมัติ</h3>
+        <!-- fig:soap -->
+        <figure class="fig" id="fig-soap" style="--fw:220px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: พิมพ์ SOAP แล้วระบบเติมฟอร์มให้"><img src="./icons/manual/soap.webp" width="382" height="1213" alt="ภาพหน้าจอ: พิมพ์ SOAP แล้วระบบเติมฟอร์มให้" loading="lazy" decoding="async" /><i style="left:6.54%;top:9.05%;width:86.91%;height:31.32%"><b>1</b></i><i style="left:6.54%;top:45.55%;width:86.91%;height:7.39%"><b>2</b></i><i style="left:6.54%;top:53.66%;width:11.52%;height:3.63%"><b>3</b></i><i style="left:20.16%;top:53.59%;width:35.6%;height:3.76%"><b>4</b></i><i style="left:57.85%;top:53.59%;width:35.6%;height:3.76%"><b>5</b></i><i style="left:6.54%;top:58.01%;width:86.91%;height:22.7%"><b>6</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 8</span> พิมพ์ SOAP แล้วระบบเติมฟอร์มให้</p>
+            <ol class="fig-l"><li>พิมพ์หรือวาง <b>S · O · A · P</b> ตามที่เขียนปกติ</li><li>ตั้ง<b>วันนัดติดตาม</b> แตะ +1 ถึง +7 วันได้</li><li>แตะ<b>ไมค์</b>เพื่อพูดแทนการพิมพ์</li><li><b>คัดลอก SOAP</b> ไปวางใน HOSxP</li><li><b>บันทึกเฉพาะ SOAP</b> เมื่อไม่พบปัญหาจากยา</li><li><b>สิ่งที่ระบบอ่านได้</b> ถูกเติมลงฟอร์มแล้ว แตะชิปเพื่อดูที่มา ถ้าอ่านผิดกด <b>เอาออก</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>อยู่ต่อจากการ์ด <b>ผู้ป่วย & บริบท</b> (ระบุผู้ป่วยก่อน แล้วจึงเขียน SOAP) มี 4 ช่อง <b>S</b>ubjective · <b>O</b>bjective · <b>A</b>ssessment · <b>P</b>lan — พิมพ์หรือพูดตามที่เขียน SOAP ปกติ ระบบจะ<b>อ่านแล้วเติมช่องต่าง ๆ ของฟอร์มให้อัตโนมัติ</b> (หยุดพิมพ์ครู่หนึ่งหรือออกจากช่อง) แล้วตรวจ/แก้ก่อนกด <svg class="ico" aria-hidden="true"><use href="#i-save"/></svg> บันทึกเคส เช่น</p>
         <ul>
           <li><b>S</b>: <code>69/4948 อายุรกรรมชาย ผู้ป่วยมีเลือดออกตามไรฟัน</code></li>
@@ -301,6 +477,8 @@
           <li><b>A</b>: <code>ขนาดสูงเกิน เสี่ยงเลือดออก</code></li>
           <li><b>P</b>: <code>เสนอลดขนาด งดยา 1 วัน แพทย์ยอมรับ ระดับ 2</code></li>
         </ul>
+        <ul class="brief"><li>พิมพ์หรือพูด <b>S · O · A · P</b> ตามปกติ หยุดพิมพ์ครู่หนึ่ง ระบบเติมฟอร์มให้</li><li>แตะ<b>ชิปใต้กล่อง</b>เพื่อดูว่าอ่านมาจากคำไหน อ่านผิดกด <b>เอาออก (อ่านผิด)</b> แล้วจะไม่ถูกเติมกลับ</li><li>ระบบบอก<b>ช่องที่ยังไม่เติม คำที่น่าจะพิมพ์ผิด และข้อมูลที่ขัดกัน</b> แตะเพื่อไปแก้</li><li><b>ตรวจทานทุกครั้งก่อนบันทึก</b> — ระบบช่วยอ่านสิ่งที่พิมพ์ ไม่คิดขนาดยาเพิ่มเอง</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <ul>
           <li><b>เติมอะไรจากช่องไหน:</b> AN · หอผู้ป่วย · วันที่ · ค่าแล็บ · แท็กความเสี่ยง อ่านจากทุกช่อง · <b>ชื่อยา</b> อ่านจาก A และ P ก่อน (ถ้าไม่มีจึงใช้ S/O) · <b>ปัญหา DRP</b> อ่านจาก <b>A</b> · <b>การจัดการ</b>และ<b>ผลการตอบรับ</b> อ่านจาก <b>P</b> · ช่องรายละเอียดเติมจากข้อความ A + P · <b>ยาที่เสนอให้ใช้แทน</b> (“เปลี่ยนเป็น clindamycin”) ไม่นับเป็นยาของเคส แต่เข้าช่อง “ยาที่แนะนำ” ในรายละเอียด</li>
           <li><b>ระบบอ่านได้:</b> AN (ย่อ 69/4948 หรือ 69.4948, 9 หลัก หรือ “AN …”) · ชื่อหอผู้ป่วย · ชื่อยา (จากบัญชียา รพ. ถ้าเป็นยา HAD เติมแท็ก <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> HAD ให้ · พิมพ์ขนาดต่อท้ายที่ตรงกับความแรงที่มีใน รพ. เช่น “warfarin 3 mg” จะเติมเป็น Warfarin 3 mg tab) · ค่าแล็บ/สัญญาณชีพ INR, CrCl, eGFR, SCr, BUN, K, Na, Ca, PO4, Mg, DTX, HbA1c, Vanco trough, Digoxin/Phenytoin level, Hb, Plt, WBC, ANC, ALT, AST, TB, Alb, CK, BP, HR, RR, BT, SpO2, น้ำหนัก, อายุ, เพศ (“ผู้ป่วยหญิง”, “ชาย 70 ปี”) · อายุ ≥ 60 ปี เติมแท็กผู้สูงอายุ · CrCl/eGFR &lt; 60 เติมแท็ก Renal Dose · <b>กลุ่มยา</b> (Warfarin/ยาต้านการแข็งตัว · Insulin · ยาปฏิชีวนะ · ยา NTI) เติมแท็กความเสี่ยงให้ · คำบอกปัญหา เช่น “ขนาดสูงเกิน”, “ตีกัน/DDI”, “แพ้ยา/ผื่น” (ประโยคปฏิเสธ เช่น “ปฏิเสธแพ้ยา”, “ไม่มีประวัติแพ้ยา”, “NKDA” ไม่นับเป็น ADR) · สิ่งที่เสนอ เช่น “ลดขนาด”, “หยุดยา”, “IV to PO”, “ส่งแล็บ”, “แจ้งแพทย์” · ผล “ยอมรับ / บางส่วน / ไม่ยอมรับ / รอแพทย์” · “ระดับ 1–3” · “เมื่อวาน” · “consult”</li>
@@ -386,8 +564,45 @@
           <li>ข้อความ SOAP อยู่ใน<b>ฉบับร่างอัตโนมัติ</b>ของฟอร์มด้วย เผลอปิดแอปแล้วเปิดใหม่กู้คืนได้</li>
         </ul>
         <div class="tip">ระบบอ่านจากคำสำคัญ จึงควรตรวจชิปที่เติมทุกครั้ง โดยเฉพาะ<b>ประเภท DRP</b>และ<b>ผลการตอบรับ</b> — ถ้าไม่ได้พิมพ์ผล ระบบคงค่าเดิมของฟอร์ม (ยอมรับทันที)</div>
+        </details>
 
         <h3 id="log-steps">ขั้นตอนบันทึก 1 เคส</h3>
+        <!-- fig:patient -->
+        <figure class="fig" id="fig-patient" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ขั้นที่ 1: ระบุผู้ป่วย"><img src="./icons/manual/patient.webp" width="382" height="575" alt="ภาพหน้าจอ: ขั้นที่ 1: ระบุผู้ป่วย" loading="lazy" decoding="async" /><i style="left:6.54%;top:21.98%;width:41.88%;height:8.21%"><b>1</b></i><i style="left:51.57%;top:21.98%;width:41.88%;height:7.86%"><b>2</b></i><i style="left:6.54%;top:41.55%;width:86.91%;height:7.86%"><b>3</b></i><i style="left:6.54%;top:55.9%;width:86.91%;height:7.86%"><b>4</b></i><i style="left:6.54%;top:70.25%;width:86.91%;height:25.4%"><b>5</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 9</span> ขั้นที่ 1: ระบุผู้ป่วย</p>
+            <ol class="fig-l"><li><b>วันที่ให้บริการ</b> ระบบใส่วันนี้ให้ แก้ย้อนหลังได้</li><li>พิมพ์ <b>AN</b> แบบย่อ <code>69/4948</code> ได้ ระบบเติมเป็น 690004948</li><li>เลือก<b>หอผู้ป่วย</b></li><li><b>เภสัชกรผู้บันทึก</b> ระบบเติมชื่อผู้ใช้ให้</li><li><b>พบปัญหาจากทางไหน</b>: ทบทวนเอง · มีผู้ปรึกษา · จาก Med Rec</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <!-- fig:drug-card -->
+        <figure class="fig" id="fig-drug-card" style="--fw:312px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ขั้นที่ 2: ชื่อยาและแท็กความเสี่ยง"><img src="./icons/manual/drug-card.webp" width="382" height="856" alt="ภาพหน้าจอ: ขั้นที่ 2: ชื่อยาและแท็กความเสี่ยง" loading="lazy" decoding="async" /><i style="left:6.54%;top:15.18%;width:86.91%;height:5.28%"><b>1</b></i><i style="left:19.4%;top:11.8%;width:18.24%;height:2.73%"><b>2</b></i><i style="left:6.54%;top:37.09%;width:45.39%;height:4.67%"><b>3</b></i><i style="left:6.54%;top:42.7%;width:87.43%;height:5.37%"><b>4</b></i><i style="left:6.54%;top:58.03%;width:86.91%;height:33.91%"><b>5</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 10</span> ขั้นที่ 2: ชื่อยาและแท็กความเสี่ยง</p>
+            <ol class="fig-l"><li>พิมพ์<b>ชื่อยา</b>บางส่วน แล้วเลือกจากรายการ</li><li>ป้าย <b>HAD</b> ขึ้นเองเมื่อเป็นยาเสี่ยงสูง</li><li>ปัญหาเดียวกันมี<b>ยาหลายตัว</b> แตะเพิ่มที่นี่</li><li><b>ยาที่ใช้บ่อย</b> แตะครั้งเดียวไม่ต้องพิมพ์</li><li>แตะ<b>แท็กความเสี่ยง</b>ของผู้ป่วย เลือกได้หลายข้อ ✦ คือข้อที่ระบบแนะนำ</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <!-- fig:drp-card -->
+        <figure class="fig" id="fig-drp-card" style="--fw:272px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ขั้นที่ 3: ปัญหาและการจัดการ"><img src="./icons/manual/drp-card.webp" width="348" height="897" alt="ภาพหน้าจอ: ขั้นที่ 3: ปัญหาและการจัดการ" loading="lazy" decoding="async" /><i style="left:2.3%;top:0.89%;width:95.4%;height:40.45%"><b>1</b></i><i style="left:2.3%;top:48.65%;width:95.4%;height:50.46%"><b>2</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 11</span> ขั้นที่ 3: ปัญหาและการจัดการ</p>
+            <ol class="fig-l"><li>แตะ<b>ประเภทปัญหา (DRP)</b> ที่พบ เลือกได้มากกว่า 1</li><li>แตะ<b>สิ่งที่เภสัชกรทำ</b> เลือกได้หลายข้อ</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <!-- fig:stepper -->
+        <figure class="fig" id="fig-stepper" style="--fw:220px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: โหมด “ทีละขั้น” สำหรับผู้เริ่มใช้"><img src="./icons/manual/stepper.webp" width="382" height="1853" alt="ภาพหน้าจอ: โหมด “ทีละขั้น” สำหรับผู้เริ่มใช้" loading="lazy" decoding="async" /><i style="left:2.09%;top:0.43%;width:95.81%;height:4.92%"><b>1</b></i><i style="left:51.05%;top:97.19%;width:46.86%;height:2.37%"><b>2</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 12</span> โหมด “ทีละขั้น” สำหรับผู้เริ่มใช้</p>
+            <ol class="fig-l"><li><b>4 ขั้น</b>: ผู้ป่วย → ยา → ปัญหาและการจัดการ → ผลลัพธ์ แตะเลขเพื่อย้อนไปแก้ได้</li><li>กรอกขั้นนี้เสร็จ แตะ <b>ถัดไป</b> (<b>ย้อนกลับ</b> อยู่ด้านซ้าย)</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ol class="m-steps">
           <li><b>ผู้ป่วย & บริบท</b>: ตรวจวันที่ให้บริการ (ค่าเริ่มต้น = วันนี้ — ถ้าเปิดแอปค้างข้ามเที่ยงคืน เคสถัดไปจะใช้วันใหม่ให้เอง ส่วนวันที่ที่<b>เลือกย้อนหลังเอง</b>จะคงไว้สำหรับเคสถัดไป; <b>เลือกวันในอนาคตไม่ได้</b> — ถ้าพิมพ์เองให้ใช้ปี ค.ศ. ไม่ใช่ พ.ศ.) กรอก <b>AN</b> (9 หลัก — <b>พิมพ์ย่อได้</b>เป็น <b>ปี/ลำดับ</b> เช่น <kbd>69/4948</kbd> ระบบเติมเป็น <b>690004948</b> ให้เมื่อออกจากช่อง (กด Enter หรือแตะช่องถัดไป) — ระหว่างพิมพ์ใต้ช่องจะแสดง <b>↳ AN เต็มที่จะได้</b> และระบบจะ<b>ยังไม่ค้นประวัติ</b>จนกว่าจะพิมพ์เสร็จ (กันแสดงประวัติ/ประวัติแพ้ยาของผู้ป่วยคนอื่นระหว่างพิมพ์) · ใช้ <kbd>.</kbd> หรือ <kbd>-</kbd> แทน <kbd>/</kbd> ได้ · บนมือถือ ถ้า AN ในระบบเป็นตัวเลขล้วน แตะช่อง AN จะขึ้น<b>แป้นตัวเลข</b>ให้ (พิมพ์ย่อด้วยจุด เช่น <kbd>69.4948</kbd> — เครื่องที่แป้นทศนิยมเป็นจุลภาค พิมพ์ <kbd>69,4948</kbd> ได้) · ใช้ได้ทั้งฟอร์มบันทึก ฟอร์ม SOAP และช่องค้นหา) เลือก <b>หอผู้ป่วย</b> และ <b>ที่มาของการพบปัญหา</b> (Proactive / Consult / Med Rec) — เลือก <b>Consult</b> แล้วจะมีช่อง <b>ผู้ปรึกษา</b> (แพทย์ / พยาบาล / ทีมสหวิชาชีพอื่น) และ <b>เรื่องที่ปรึกษา</b> ให้กรอก (ไม่บังคับ) ใช้แยกผลงานรับปรึกษาใน Dashboard · ถ้าเขียนใน SOAP ว่า “แพทย์ขอปรึกษา…” หรือ “พยาบาลโทรถาม…” ระบบเลือกให้เอง</li>
           <li><b>ยา & ความเสี่ยง</b>: พิมพ์ชื่อยา (มีรายการให้เลือก) และแตะ <b>แท็กความเสี่ยง</b> ที่เกี่ยวข้อง (เลือกได้หลายข้อ)</li>
@@ -398,11 +613,25 @@
           <li>กด <b><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg> บันทึกเคส</b></li>
         </ol>
         <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg> ช่องบังคับ 7 ช่อง</b>: วันที่ · AN · Ward · เภสัชกร · ชื่อยา · DRP · การจัดการ (DRP <b>ไม่บังคับ</b>ถ้าบันทึกเป็นการประเมินเทคนิคการใช้ยาอย่างเดียวและผู้ป่วยทำถูกทุกข้อตั้งแต่ก่อนสอน) — <b>แถบความคืบหน้า</b>เหนือปุ่มบันทึกบอกว่าครบกี่ช่อง และแสดง<b>ป้ายสีแดงของช่องที่ยังขาด</b> (เช่น <b>AN</b> · <b>ชื่อยา</b>) <b>แตะป้าย</b>เพื่อกระโดดไปช่องนั้นทันที (ช่องจะกะพริบกรอบให้เห็น) · เมื่อครบทุกช่อง ปุ่ม <b><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg> บันทึกเคส</b> จะมีวงแหวนสีเขียวบอกว่าพร้อมบันทึก</div>
-        <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg> แถบบริบทลอย</b>: เมื่อเลื่อนลงไปกรอกส่วน DRP/ผลลัพธ์ ด้านบนจอจะมีแถบเล็ก ๆ แสดง <b>AN · Ward · ชื่อยา</b> ที่กำลังบันทึกอยู่ตลอด ช่วยกันบันทึกผิดเคส · <b>แตะแถบ</b>เพื่อเลื่อนกลับไปดู/แก้ข้อมูลผู้ป่วย · ใต้แถบมี<b>ปุ่มกระโดดไปแต่ละส่วน</b> (ผู้ป่วย · ยา · เทคนิค · DRP · ผลลัพธ์) — ✓ = ส่วนนั้นกรอกครบแล้ว · ปุ่มสีเข้ม = ส่วนที่กำลังดูอยู่ · แตะเพื่อเลื่อนไปส่วนนั้นทันที (โหมดทีละขั้นใช้จุดขั้นตอนแทน)</div>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
+        <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg> แถบบริบทลอย</b>: เมื่อเลื่อนลงไปกรอกส่วน DRP/ผลลัพธ์ ด้านบนจอจะมีแถบเล็ก ๆ แสดง <b>AN · Ward · ชื่อยา</b> ที่กำลังบันทึกอยู่ตลอด ช่วยกันบันทึกผิดเคส · <b>แตะแถบ</b>เพื่อเลื่อนกลับไปดู/แก้ข้อมูลผู้ป่วย · ใต้แถบมี<b>ปุ่มกระโดดไปแต่ละส่วน</b> (ผู้ป่วย · SOAP · ยา · เทคนิค · DRP · ผลลัพธ์) — ✓ = ส่วนนั้นกรอกครบแล้ว · ปุ่มสีเข้ม = ส่วนที่กำลังดูอยู่ · แตะเพื่อเลื่อนไปส่วนนั้นทันที (โหมดทีละขั้นใช้จุดขั้นตอนแทน)</div>
+        <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg> บนคอมพิวเตอร์</b>การ์ด <b>ยา & ความเสี่ยง</b> จะเลื่อนตามลงมาข้าง ๆ ขณะกรอกปัญหาและการจัดการ (เมื่อการ์ดสั้นพอดีจอ) จึงเห็นชื่อยาและแท็กที่เลือกไว้ตลอด</div>
         <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-steps"/></svg> โหมดทีละขั้น</b>: กดปุ่ม <b><svg class="ico" aria-hidden="true"><use href="#i-steps"/></svg> ทีละขั้น</b> มุมขวาบนของแท็บ ฟอร์มจะแสดงทีละส่วน 4 ขั้น — <b>1 ผู้ป่วย</b> (รวม Preset ด่วน) → <b>2 ยา</b> (รวมเช็กลิสต์เทคนิคการใช้ยา) → <b>3 ปัญหา & การจัดการ</b> (รวมค่าทางคลินิก/รายละเอียด) → <b>4 ผลลัพธ์</b> · แถบขั้นตอนด้านบนบอกว่าอยู่ขั้นไหน (วงกลมสีเขียว = ขั้นที่กรอกครบแล้ว) แตะเพื่อข้ามไปขั้นใดก็ได้ · ปุ่ม <b>ถัดไป →</b> จะเตือนถ้าขั้นนั้นยังขาดช่องบังคับ · ระบบจำการตั้งค่าไว้ในเครื่อง กดปุ่มเดิมอีกครั้งเพื่อกลับเป็นแบบแสดงทุกส่วนในหน้าเดียว</div>
         <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg> กรอกเร็ว</b>: ไอคอนหัวการ์ดแต่ละส่วนจะมีเครื่องหมาย <b>✓ สีเขียว</b>เมื่อกรอกส่วนนั้นครบ · หัวการ์ดมีป้าย <b>ขั้น 1–4</b> (ผู้ป่วย → ยา → ปัญหา DRP & การจัดการ → ผลลัพธ์) ที่เปลี่ยนเป็น <b>✓ ขั้น N</b> สีเขียว และการ์ดเรืองแสงสั้น ๆ เมื่อขั้นนั้นครบ · ใต้หัวการ์ดมี<b>บรรทัดสรุปสิ่งที่เลือกแล้ว</b> (เช่น “AN 6910636 · อายุรกรรมชาย”, “Warfarin · แท็ก 2: …”, “Overdose → ปรึกษาแพทย์, ปรับขนาด”, “ยอมรับทันที · ระดับ 2”) ตรวจทานได้โดยไม่ต้องเลื่อนกลับ · <b>แต่ละส่วนมีสีและไอคอนประจำ</b> แยกกันชัด — ผู้ป่วย & บริบท (ฟ้า) · ยา & ความเสี่ยง (อำพัน) · ปัญหา DRP & การจัดการ (แดงกุหลาบ มีหัวข้อย่อย <b>3.1 ประเภทปัญหา</b> / <b>3.2 การจัดการของเภสัชกร</b>) · ค่าทางคลินิก & รายละเอียด (คราม) · ผลลัพธ์ & ความรุนแรง (เขียว) · ประเมินเทคนิคการใช้ยา (ม่วง) — หัวการ์ดมีแถบสี ป้ายภาษาอังกฤษตัวเล็ก (เช่น PATIENT · CONTEXT) และการ์ดค่อย ๆ ชัดขึ้นเมื่อเลื่อนจอถึง (ปิดเองในโหมดลื่นหรือเมื่อเครื่องตั้งลดการเคลื่อนไหว) · <b id="log-bars">บนมือถือ</b>: เลื่อนลงแล้วมีแผ่นใต้หัวแอปแสดง <b>AN · หอผู้ป่วย · ยา</b> พร้อมปุ่มกระโดดไปแต่ละส่วน ส่วนแถบล่างรวม<b>ช่องที่ยังขาด</b> (แตะเพื่อไปเติม) กับปุ่ม <b><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg> บันทึกเคส</b> ไว้แถวเดียว เส้นสีบนขอบแถบ = ความคืบหน้า · การ์ดที่กำลังกรอกแถบสีบนสุดจะเข้มขึ้นและเรืองแสงตามสีของส่วน · กด <kbd>Enter</kbd> ในช่อง AN / ชื่อยา / ค่าทางคลินิก เพื่อ<b>ไปช่องถัดไปที่ยังว่าง</b> (การบันทึกใช้ <kbd>Ctrl</kbd> + <kbd>Enter</kbd>) · ช่องรายละเอียดขยายสูงตามข้อความอัตโนมัติ</div>
+        </details>
 
         <h3 id="log-an">ตรวจประวัติ AN อัตโนมัติ</h3>
+        <!-- fig:an-history -->
+        <figure class="fig" id="fig-an-history" style="--fw:348px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: พิมพ์ AN แล้วเห็นประวัติเดิมทันที"><img src="./icons/manual/an-history.webp" width="348" height="584" alt="ภาพหน้าจอ: พิมพ์ AN แล้วเห็นประวัติเดิมทันที" loading="lazy" decoding="async" /><i style="left:51.72%;top:1.37%;width:45.98%;height:7.73%"><b>1</b></i><i style="left:4.89%;top:45.87%;width:90.23%;height:8.35%"><b>2</b></i><i style="left:2.3%;top:58.5%;width:95.4%;height:40.13%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 13</span> พิมพ์ AN แล้วเห็นประวัติเดิมทันที</p>
+            <ol class="fig-l"><li>พิมพ์ <b>AN</b></li><li>ดู<b>ประวัติทั้งหมด</b> เขียน SOAP หรือ<b>ใช้ข้อมูลเดิม</b>ได้เลย</li><li><b>เคสที่ยังรอผล</b>ของผู้ป่วยรายนี้ แตะเพื่ออัปเดตผลได้จากตรงนี้</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li>ผู้ป่วยเคยมีบันทึก — เห็น<b>จำนวนรายการ เคสที่รอผล และรายการล่าสุด</b>ทันที</li><li>ช่องหอผู้ป่วยยังว่าง — ระบบเติม<b>หอล่าสุด</b>ให้ (ย้ายหอแล้วเปลี่ยนได้)</li><li>AN น่าจะพิมพ์ผิด — ระบบเตือน และเสนอ AN ที่ใกล้เคียงให้แตะแก้</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <ul>
           <li>เมื่อกรอก AN ระบบตรวจทันทีว่าเคยมีบันทึกหรือไม่ — ถ้ายังไม่มีจะขึ้น “<svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg> ยังไม่มีประวัติการบริบาลของ AN นี้”</li>
           <li><b>กัน AN พิมพ์ผิด</b> (AN ผิดทำให้ประวัติแยกเป็นผู้ป่วยใหม่ หาประวัติแพ้ยา/เคสรอติดตามไม่เจอ): เมื่อ AN ยังไม่มีประวัติ ระบบตรวจเพิ่ม 2 อย่าง
@@ -422,8 +651,18 @@
             </ul>
           </li>
         </ul>
+        </details>
 
         <h3 id="log-allergy">เตือนประวัติแพ้ยา / ADR</h3>
+        <!-- fig:allergy -->
+        <figure class="fig" id="fig-allergy" style="--fw:348px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: เตือนประวัติแพ้ยา"><img src="./icons/manual/allergy.webp" width="348" height="183" alt="ภาพหน้าจอ: เตือนประวัติแพ้ยา" loading="lazy" decoding="async" /><i style="left:2.3%;top:36.76%;width:95.4%;height:58.86%"><b>1</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 14</span> เตือนประวัติแพ้ยา</p>
+            <ol class="fig-l"><li>กล่องแดงบอก<b>ยาที่เคยแพ้และอาการ</b> ตรวจทุกครั้งก่อนแนะนำยา</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li>ถ้า AN ที่กรอกเคยถูกบันทึก DRP ประเภท <b>ADR</b> (หรือมีแบบฟอร์ม Naranjo) ระบบแสดงกล่องสีแดง <b><svg class="ico" aria-hidden="true"><use href="#i-ban"/></svg> ประวัติแพ้ยา/ADR</b> ใต้ช่อง AN พร้อมชื่อยา อาการ และคะแนน Naranjo</li>
           <li>เมื่อพิมพ์/เลือก<b>ยาตัวเดียวกับที่เคยแพ้</b> ระบบเน้นรายการนั้นและขึ้นข้อความเตือน — ตรวจสอบก่อนบันทึกหรือแนะนำยาทุกครั้ง (ตรวจเจอแม้พิมพ์ชื่อไม่ครบทั้งชื่อ เช่น <code>Amoxicillin</code> ↔ <code>Amoxicillin/Clavulanate</code> แต่ยาคนละชื่อในกลุ่มเดียวกันจะไม่ถูกเตือน)</li>
@@ -432,6 +671,17 @@
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg></b>ข้อมูลแพ้ยามาจากบันทึกใน WardRx เท่านั้น (ไม่เชื่อม HOSxP) จึงใช้เป็นตัวช่วยเตือน ไม่ใช่แหล่งข้อมูลแพ้ยาหลัก</div>
 
         <h3 id="log-drug">ชื่อยา, ยาที่ใช้บ่อย และ HAD</h3>
+        <!-- fig:drug-list -->
+        <figure class="fig" id="fig-drug-list" style="--fw:360px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: พิมพ์ชื่อยาผิด ระบบถามให้"><img src="./icons/manual/drug-list.webp" width="360" height="136" alt="ภาพหน้าจอ: พิมพ์ชื่อยาผิด ระบบถามให้" loading="lazy" decoding="async" /><i style="left:3.89%;top:10.3%;width:92.22%;height:33.24%"><b>1</b></i><i style="left:3.89%;top:48.24%;width:92.22%;height:41.47%"><b>2</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 15</span> พิมพ์ชื่อยาผิด ระบบถามให้</p>
+            <ol class="fig-l"><li>พิมพ์ชื่อยา 2–4 ตัวอักษร จะมีรายการให้เลือก</li><li>ถ้าสะกดผิด ระบบถามว่า <b>หมายถึงยาใด</b> แตะชื่อที่ถูกเพื่อแก้</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li>พิมพ์ชื่อยาบางส่วน เลือกจากรายการ แล้วแตะ<b>ความแรงที่มีใน รพ.</b></li><li>ยาเสี่ยงสูงขึ้นป้าย <b>HAD</b> ให้เอง</li><li>ปัญหาเดียวกันหลายยา แตะ <b>＋ เพิ่มยาอื่น (ปัญหาเดียวกัน)</b> ระบบแยกบันทึกให้ยาละ 1 รายการ</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <ul>
           <li>พิมพ์บางส่วนของชื่อยาเพื่อค้นหา (เช่น <code>amlo</code>, <code>warf</code>, <code>ฟ้าทะลาย</code>) จาก<b>บัญชียา รพ.กรงปินัง</b> ที่ฝังในระบบ (ยาแผนปัจจุบัน สารน้ำ วัคซีน และยาสมุนไพร รวม 429 ชื่อสามัญ) ร่วมกับรายการยาในตั้งค่า หรือพิมพ์ชื่อยาที่ไม่มีในรายการได้</li>
           <li>รายการแนะนำบอกข้อมูลของแต่ละยา: <b><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> HAD</b> · <b>นอกบัญชี รพ.</b> · <b>ความแรง/รูปแบบที่มีใน รพ.</b> (เช่น Warfarin — 5 mg tab, 3 mg tab, 2 mg tab) และมีตัวเลือก <b>ชื่อยา + ความแรง</b> แยกแต่ละขนาด (เช่น <code>Warfarin 3 mg tab</code>) ให้เลือกขนาดได้ทันที</li>
@@ -442,8 +692,20 @@
           <li>ยาที่ตั้งเป็น <b><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> HAD</b> (High Alert Drug) จะมีป้ายเตือน</li>
           <li><b>หลายยา ปัญหาเดียวกัน</b>: พิมพ์ชื่อยาตัวแรก แล้วกด <b>＋ เพิ่มยาอื่น (ปัญหาเดียวกัน)</b> ยาจะย้ายไปเป็นป้ายใต้ช่อง และช่องว่างให้พิมพ์ยาตัวถัดไป (แตะป้ายยาเพื่อนำออก) — เมื่อบันทึก ระบบสร้าง<b>บันทึกแยกยาละ 1 รายการ</b>ด้วย DRP การจัดการ ผลลัพธ์ และรายละเอียดเดียวกัน (สถิติและประวัติยังนับตามรายยา) และข้อความสำหรับ HOSxP จะรวมเป็นปัญหาเดียว เช่น “ปัญหา: Gentamicin, Vancomycin” · การเตือนแพ้ยาและเตือนบันทึกซ้ำตรวจทุกยาในรายการ</li>
         </ul>
+        </details>
 
         <h3 id="log-preset">Preset ด่วน & Preset ของฉัน</h3>
+        <!-- fig:preset -->
+        <figure class="fig" id="fig-preset" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: Preset ด่วน"><img src="./icons/manual/preset.webp" width="382" height="271" alt="ภาพหน้าจอ: Preset ด่วน" loading="lazy" decoding="async" /><i style="left:2.36%;top:23.99%;width:95.29%;height:38.37%"><b>1</b></i><i style="left:6.54%;top:76.01%;width:54.91%;height:14.76%"><b>2</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 16</span> Preset ด่วน</p>
+            <ol class="fig-l"><li>แตะ 1 ครั้ง ระบบเติม<b>แท็ก ปัญหา และการจัดการ</b>ของงานที่พบบ่อยให้</li><li>บันทึกชุดที่คุณเลือกบ่อยเป็น <b>Preset ของฉัน</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li>แตะ Preset ที่ตรงกับงาน แล้วกรอก AN และชื่อยาให้ครบ</li><li>ค่าที่เติมให้<b>แก้ได้ทุกช่อง</b>ก่อนบันทึก</li><li>ชุดที่ใช้บ่อย แตะ <b>＋ บันทึกการเลือกตอนนี้เป็น Preset</b> เก็บไว้ใช้เอง</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <p><b><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg> Preset ด่วน</b> (บนมือถือแสดงเป็นแถบ 2 แถว <b>ปัดซ้าย–ขวา</b>เพื่อดูทั้งหมด) แตะครั้งเดียวเติมแท็ก DRP การจัดการ ผลลัพธ์ ความรุนแรง และข้อความแม่แบบให้ เช่น</p>
         <div class="tbl"><table>
           <tr><th>Preset</th><th>เติมให้</th></tr>
@@ -467,8 +729,29 @@
         <p>แท็กแบบ <b>เส้นประ + ป้าย “แนะนำ”</b> คือแท็กที่ระบบแนะนำจากข้อมูลที่กรอก (ระบบ<b>ไม่ได้เลือกให้</b> — แตะเพื่อเลือกถ้าเกี่ยวข้อง): อายุ ≥ 60 ปี → ผู้สูงอายุ · อายุ &lt; 15 ปี → เด็ก · CrCl &lt; 60 → Renal Dose · ยาต้านการแข็งตัวของเลือด (Warfarin, Enoxaparin, Heparin …) → Warfarin · ยาปฏิชีวนะ → AMS · ยาดัชนีการรักษาแคบ (Digoxin, Phenytoin, Vancomycin, Gentamicin …) → NTI · Insulin → Insulin/ยาฉีด · ยา HAD ยังคงเลือกแท็ก HAD ให้อัตโนมัติเหมือนเดิม</p>
         <p><b><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> Preset ของฉัน</b> — เลือกชิปที่ใช้บ่อยแล้วกด <b>＋ บันทึกการเลือกตอนนี้เป็น Preset</b> ตั้งชื่อ (เลือกได้ว่าจะรวมชื่อยา/ข้อความรายละเอียดด้วย) เก็บได้สูงสุด 12 รายการ จัดการ/ลบได้ที่ <b><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg> จัดการ</b></p>
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg></b>Preset ของฉัน และ “ยาที่ใช้บ่อย” เก็บใน<b>เครื่องนี้</b>เท่านั้น ไม่รวมค่าทางคลินิกของผู้ป่วย</div>
+        </details>
 
         <h3 id="log-drp-form">แบบฟอร์มตามประเภท DRP & Naranjo</h3>
+        <!-- fig:drp-form -->
+        <figure class="fig" id="fig-drp-form" style="--fw:284px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: แบบฟอร์มสั้นของแต่ละ DRP"><img src="./icons/manual/drp-form.webp" width="348" height="859" alt="ภาพหน้าจอ: แบบฟอร์มสั้นของแต่ละ DRP" loading="lazy" decoding="async" /><i style="left:6.49%;top:6.27%;width:29.47%;height:4.66%"><b>1</b></i><i style="left:36.71%;top:16.53%;width:29.91%;height:4.66%"><b>2</b></i><i style="left:6.49%;top:44.79%;width:87.02%;height:5.26%"><b>3</b></i><i style="left:6.49%;top:54.4%;width:87.02%;height:5.26%"><b>4</b></i><i style="left:6.49%;top:73.61%;width:54.27%;height:4.19%"><b>5</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 17</span> แบบฟอร์มสั้นของแต่ละ DRP</p>
+            <ol class="fig-l"><li><b>ถามทีละขั้น</b> — ตอบ 2–4 ข้อ ระบบเติมรายละเอียดให้</li><li><b>ปัญหาที่พบบ่อย</b> แตะเพื่อเติมทั้งชุด</li><li><b>ขนาดที่แพทย์สั่ง</b></li><li><b>ขนาดที่แนะนำ</b> เภสัชกรกรอกเอง ระบบไม่เดาขนาดยาให้</li><li>แตะ<b>สาเหตุ</b>ที่พบ</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <!-- fig:naranjo -->
+        <figure class="fig" id="fig-naranjo" style="--fw:220px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: Naranjo แบบตอบเร็ว"><img src="./icons/manual/naranjo.webp" width="319" height="1429" alt="ภาพหน้าจอ: Naranjo แบบตอบเร็ว" loading="lazy" decoding="async" /><i style="left:6.84%;top:3.88%;width:80.04%;height:5.22%"><b>1</b></i><i style="left:6.84%;top:10.21%;width:86.33%;height:83.39%"><b>2</b></i><i style="left:6.84%;top:95.84%;width:45.48%;height:2.8%"><b>3</b></i><i style="left:54.2%;top:95.84%;width:32.05%;height:2.8%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 18</span> Naranjo แบบตอบเร็ว</p>
+            <ol class="fig-l"><li><b>คะแนนและการแปลผล</b> คิดให้ทันทีที่ตอบ</li><li>แตะตอบ <b>ใช่ / ไม่ใช่ / ไม่ทราบ</b> ทีละข้อ</li><li>ตอบข้อที่รู้แล้ว แตะ <b>ข้อที่เหลือ = ไม่ทราบ</b> เพื่อให้ครบ 10 ข้อ (ข้อที่ตอบไว้ไม่ถูกแก้)</li><li><b>ล้างคำตอบ</b>เพื่อเริ่มใหม่</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li>แตะ DRP แล้วแบบฟอร์มสั้นจะเปิดใต้ชิป <b>ทุกช่องไม่บังคับ</b></li><li>ไม่แน่ใจว่าจะกรอกอะไร แตะ <b>ถามทีละขั้น</b> หรือเปิด <b>แนวทางการประเมิน</b></li><li><b>ขนาดยาที่แนะนำ</b>ให้เภสัชกรกรอกเอง</li><li>แปลผล Naranjo: ≥ 9 ใช่แน่นอน · 5–8 น่าจะใช่ · 1–4 อาจจะใช่ · ≤ 0 ไม่น่าใช่</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <p>เมื่อแตะชิป DRP จะมีแบบฟอร์มสั้น ๆ ของประเภทนั้นขึ้นมาใต้ชิป ช่วยให้ทั้งฝ่ายบันทึกข้อมูลเป็นรูปแบบเดียวกัน <b>ทุกช่องไม่บังคับ</b> และแตะตัวเลือกซ้ำเพื่อยกเลิกได้ — <b>DRP ทั้ง 11 ประเภทมีแบบฟอร์ม</b></p>
         <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg> แนวทางการประเมิน</b>: ทุกแบบฟอร์ม DRP มีกล่อง <b><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg> แนวทางการประเมิน</b> (แตะเพื่อเปิด/ปิด) บอก <b>นิยาม</b> ของปัญหา, <b>ประเมินอย่างไร</b> (สิ่งที่ควรตรวจ เช่น คำนวณ CrCl, ตรวจคู่ยาในฐานข้อมูล, Med reconciliation, เกณฑ์ IV → PO, เวลาเจาะ TDM, ระดับ NCC MERP) และ <b>ควรบันทึก</b>อะไร — เป็นข้อความช่วยจำ ไม่ถูกบันทึกลงข้อมูลเคส</div>
         <div class="tbl"><table>
@@ -485,8 +768,21 @@
           <tr><td><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg> ความคลาดเคลื่อนทางยา (Medication error)</td><td>ขั้นตอนที่เกิด (สั่งใช้ / คัดลอกคำสั่ง / จ่ายยา / บริหารยา) · ลักษณะความคลาดเคลื่อน (ผิดผู้ป่วย, ผิดชนิดยา, ผิดขนาด, ผิดวิถีทาง, ผิดเวลา, ให้ซ้ำ/ไม่ได้ให้, ให้ยาที่ผู้ป่วยแพ้ ฯลฯ) · <b>ระดับความรุนแรง NCC MERP A–I</b> · เหตุการณ์ที่พบ · การแก้ไข/ป้องกัน</td></tr>
         </table></div>
         <p>ประเภท DRP ทั้ง 11 ประเภทครอบคลุมการจัดประเภทของ <b>Cipolle/Strand</b> ครบ 7 กลุ่ม (ไม่มีข้อบ่งใช้, ต้องได้ยาเพิ่ม, ยาไม่ได้ผล, ขนาดต่ำ, ADR, ขนาดสูง, ไม่ใช้ยาตามสั่ง) และหัวข้อหลักของ PCNE สำหรับผู้ป่วยใน (เช่น วิถี/รูปแบบ/ระยะเวลา และการติดตามผล/TDM)</p>
-        <p><b>Naranjo</b>: ตอบ 10 ข้อด้วยปุ่ม <b>ใช่ / ไม่ใช่ / ไม่ทราบ</b> (แต่ละปุ่มแสดงคะแนนกำกับ) ระบบรวมคะแนนและแปลผลให้ทันที — ≥9 <b>ใช่แน่นอน</b> (Definite) · 5–8 <b>น่าจะใช่</b> (Probable) · 1–4 <b>อาจจะใช่</b> (Possible) · ≤0 <b>ไม่น่าใช่</b> (Doubtful) ข้อที่ยังไม่ตอบนับเป็น 0 · <b>คะแนนจะไปอยู่ใน SOAP และข้อความ HOSxP เฉพาะเมื่อตอบครบ 10 ข้อ</b> (ข้อที่ไม่มีข้อมูลให้ตอบ “ไม่ทราบ”) หรือเมื่อพิมพ์คะแนนเองใน SOAP เช่น “Naranjo 6” — ถ้ายังไม่ครบ ระบบเก็บคำตอบไว้ในบันทึกแต่ไม่ใส่คะแนน เมื่อเริ่มตอบ ระบบจะเลือกการจัดการ “ประเมิน ADR / Naranjo Algorithm” ให้อัตโนมัติ</p>
+        <p><b>Naranjo</b>: ตอบ 10 ข้อด้วยปุ่ม <b>ใช่ / ไม่ใช่ / ไม่ทราบ</b> (แต่ละปุ่มแสดงคะแนนกำกับ) ระบบรวมคะแนนและแปลผลให้ทันที — ≥9 <b>ใช่แน่นอน</b> (Definite) · 5–8 <b>น่าจะใช่</b> (Probable) · 1–4 <b>อาจจะใช่</b> (Possible) · ≤0 <b>ไม่น่าใช่</b> (Doubtful) ข้อที่ยังไม่ตอบนับเป็น 0 · ตอบข้อที่รู้แล้วแตะ <b>ข้อที่เหลือ = ไม่ทราบ</b> เพื่อให้ครบ 10 ข้อในแตะเดียว (ข้อที่ตอบไว้แล้วไม่ถูกแก้) · <b>คะแนนจะไปอยู่ใน SOAP และข้อความ HOSxP เฉพาะเมื่อตอบครบ 10 ข้อ</b> (ข้อที่ไม่มีข้อมูลให้ตอบ “ไม่ทราบ”) หรือเมื่อพิมพ์คะแนนเองใน SOAP เช่น “Naranjo 6” — ถ้ายังไม่ครบ ระบบเก็บคำตอบไว้ในบันทึกแต่ไม่ใส่คะแนน เมื่อเริ่มตอบ ระบบจะเลือกการจัดการ “ประเมิน ADR / Naranjo Algorithm” ให้อัตโนมัติ</p>
+        </details>
+
         <h3 id="log-adr-form"><svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg> แบบประเมินแพ้ยา และไทม์ไลน์การได้รับยา</h3>
+        <!-- fig:adr-form -->
+        <figure class="fig" id="fig-adr-form" style="--fw:220px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: แบบประเมินแพ้ยา"><img src="./icons/manual/adr-form.webp" width="390" height="1748" alt="ภาพหน้าจอ: แบบประเมินแพ้ยา" loading="lazy" decoding="async" /><i style="left:0%;top:4.45%;width:100%;height:3.44%"><b>1</b></i><i style="left:4.51%;top:8.63%;width:90.98%;height:12.39%"><b>2</b></i><i style="left:8.25%;top:29.15%;width:83.49%;height:23.08%"><b>3</b></i><i style="left:8.25%;top:59.67%;width:83.49%;height:23.4%"><b>4</b></i><i style="left:8.25%;top:90.5%;width:83.49%;height:1.17%"><b>5</b></i><i style="left:4.51%;top:92.83%;width:90.98%;height:6.26%"><b>6</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 19</span> แบบประเมินแพ้ยา</p>
+            <ol class="fig-l"><li>สลับ <b>กรอกข้อมูล</b> กับ<b>ใบประเมิน A4</b> ที่จะพิมพ์</li><li>บอก<b>ช่องที่ยังขาด</b> แตะเพื่อไปกรอก</li><li><b>ยาที่สงสัย</b> พร้อมวันที่เริ่มและหยุดยา</li><li><b>อาการที่เกิด</b>และวันที่เริ่มมีอาการ</li><li><b>ไทม์ไลน์</b>วาดให้เองจากวันที่ที่กรอก</li><li><b>คะแนนสรุป</b> · คัดลอก HOSxP · พิมพ์ · <b>ใช้ผลประเมิน</b> เพื่อนำกลับไปที่แบบบันทึก</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li>เลือก DRP <b>ADR / แพ้ยา</b> แล้วแตะ <b>เปิดแบบประเมิน</b></li><li>ตรวจ<b>ช่องสีฟ้า</b>ที่ระบบเติมให้ แล้วเติมวันที่และอาการที่ยังขาด</li><li>ตอบ Naranjo ข้อที่ขึ้น “รอคำตอบ” และเลือก<b>สาเหตุอื่น</b>เอง</li><li>แตะ <b>✓ ใช้ผลประเมิน</b> แล้ว<b>กดบันทึกเคสอีกครั้ง</b> ข้อมูลจึงเก็บลงประวัติ</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <p>เลือก DRP <b>ADR / แพ้ยา</b> (หรือเขียนใน SOAP ว่าแพ้ยา) แล้วกด <b>เปิดแบบประเมิน</b> ในแบบฟอร์ม ADR — ระบบเติมให้ก่อน เภสัชกรตรวจและแก้ได้ทุกช่อง</p>
         <ol>
           <li><b>เติมอัตโนมัติ</b> (ช่องสีฟ้า): ยาที่สงสัยจากช่องชื่อยา · ขนาด/วิธีใช้ วันเริ่ม/หยุดยา วันที่เกิดอาการ/ดีขึ้น ยาที่ใช้ร่วม และประวัติแพ้ยาจาก SOAP · ผลแล็บจากค่าทางคลินิกและบันทึกเดิมของ AN นี้
@@ -509,6 +805,7 @@
           <li>ถ้าเปลี่ยนชื่อยาในฟอร์มภายหลัง จะมีคำเตือนว่ายาไม่ตรงกับแบบประเมิน</li>
         </ul>
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></b>ผลทั้งหมดเป็นตัวช่วยประเมิน ไม่ใช่การวินิจฉัย — ยืนยันกับผู้ป่วยและเวชระเบียนทุกครั้ง ถ้าเริ่มยากับเกิดอาการในวันเดียวกันแต่ไม่ทราบเวลา ระบบจะไม่สรุปลำดับเวลาให้ ควรใส่เวลา</div>
+        </details>
 
         <h3 id="log-prefill">เติมรายละเอียดจากข้อมูลที่กรอกไว้ (ไม่ต้องมี SOAP)</h3>
         <p>เมื่อเลือก DRP แบบฟอร์มรายละเอียดจะ<b>ถูกเติมจากข้อมูลที่กรอกไว้แล้วในส่วนอื่น</b>ให้ทันที (เฉพาะบันทึกใหม่ · ช่องที่เติมให้มีแถบสีฟ้าด้านซ้าย):</p>
@@ -531,18 +828,45 @@
         </ul>
         <p>ปุ่มที่ใช้แล้วมีเครื่องหมาย ✓ · แตะได้หลายปุ่ม · ช่อง “...” ที่ยังไม่ได้กรอกจะถูกเตือนตอนตรวจสอบก่อนบันทึก</p>
         <h3 id="log-wizard"><svg class="ico" aria-hidden="true"><use href="#i-compass"/></svg> ถามทีละขั้น (ตัวช่วยกรอกรายละเอียด DRP)</h3>
+        <!-- fig:wizard -->
+        <figure class="fig" id="fig-wizard" style="--fw:390px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ตัวช่วยถามทีละขั้น"><img src="./icons/manual/wizard.webp" width="390" height="403" alt="ภาพหน้าจอ: ตัวช่วยถามทีละขั้น" loading="lazy" decoding="async" /><i style="left:0%;top:22.79%;width:100%;height:59.08%"><b>1</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 20</span> ตัวช่วยถามทีละขั้น</p>
+            <ol class="fig-l"><li>ตอบคำถามโดยแตะตัวเลือก หรือ<b>ข้าม</b>ข้อที่ไม่ทราบ ระบบเติมลงแบบฟอร์มให้ตอนจบ</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>ในแบบฟอร์มรายละเอียดของ DRP มีปุ่ม <b><svg class="ico" aria-hidden="true"><use href="#i-compass"/></svg> ถามทีละขั้น</b> — ระบบถามคำถามสั้น ๆ 2–4 ข้อตามหลักการประเมิน DRP นั้น (เช่น ขนาดยาสูง: “สูงเกินเพราะอะไร” → “เสนอแพทย์อย่างไร” → “การจัดการ”) ข้อที่เลือกได้คำตอบเดียวจะไปข้อถัดไปเอง · ข้อที่เลือกได้หลายคำตอบกด <b>ถัดไป</b> · กด <b>ข้าม</b> ได้ทุกข้อ · <b>ย้อนกลับ</b> แก้คำตอบได้</p>
         <ul>
           <li>หน้าสุดท้ายแสดง <b>สรุป</b> คำตอบ การจัดการ และข้อความรายละเอียดสั้น ๆ ที่ระบบเรียบเรียงให้ — กด <b>✓ เติมลงฟอร์ม</b></li>
           <li>ระบบเพิ่มตัวเลือกในแบบฟอร์มรายละเอียด (ชิปเพิ่มเข้าไป · ช่องตัวเลือกเดียวเติมเฉพาะที่ยังว่าง) เพิ่มการจัดการที่เกี่ยวข้อง และต่อท้ายข้อความในช่องรายละเอียด (ใส่ชื่อยาให้ เว้น “...” ให้กรอกค่า เช่น ขนาดยา)</li>
         </ul>
         <h3 id="log-similar"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg> เคสคล้ายกันของทีม & ปัญหาที่ทีมเคยพบกับยานี้</h3>
+        <!-- fig:similar -->
+        <figure class="fig" id="fig-similar" style="--fw:348px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ทีมเคยพบอะไรกับยานี้"><img src="./icons/manual/similar.webp" width="348" height="101" alt="ภาพหน้าจอ: ทีมเคยพบอะไรกับยานี้" loading="lazy" decoding="async" /><i style="left:2.3%;top:7.94%;width:95.4%;height:84.13%"><b>1</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 21</span> ทีมเคยพบอะไรกับยานี้</p>
+            <ol class="fig-l"><li>ปัญหาที่ทีมเคยบันทึกกับยานี้ พร้อมจำนวนครั้ง <b>แตะเพื่อเลือก DRP นั้น</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li>พิมพ์ชื่อยา → ใต้ช่องชื่อยามีแถว <b><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg> ทีมเคยพบกับยานี้:</b> แสดงประเภท DRP ที่ทีมบันทึกกับยาตัวนี้บ่อยที่สุด พร้อมจำนวนครั้ง (เช่น Overdose ×3) — แตะเพื่อเลือก/ยกเลิก DRP นั้น (นับจากบันทึกของทีมที่โหลดอยู่ในเครื่อง ไม่สนความแรงของยา)</li>
           <li>เมื่อเลือก DRP ในแบบฟอร์มรายละเอียดจะมีหัวข้อพับ <b><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg> เคสคล้ายกันของทีม (N)</b> — เคสที่ใช้<b>ยาเดียวกันและ DRP เดียวกัน</b> สูงสุด 3 เคส เรียงจากเคสที่แพทย์ยอมรับและผู้ป่วยดีขึ้น มีรายละเอียดครบ และล่าสุด (ไม่นับเคสรอผล และเคสที่ไม่มีการจัดการ) แสดงวันที่ · หอผู้ป่วย · ผลการตอบรับ · ผลทางคลินิก · การจัดการ · รายละเอียด</li>
           <li>กด <b>ใช้แนวทางนี้</b> → ระบบเพิ่ม<b>การจัดการ</b>และ<b>ตัวเลือก</b>ในแบบฟอร์มรายละเอียดของเคสนั้น — <b>ไม่คัดลอกขนาดยาหรือข้อความ</b> (ผู้ป่วยแต่ละรายต่างกัน ต้องประเมินและกรอกเอง)</li>
         </ul>
         <h3 id="log-activity">แบบบันทึก Med Rec & ให้คำปรึกษาก่อนจำหน่าย</h3>
+        <!-- fig:medrec -->
+        <figure class="fig" id="fig-medrec" style="--fw:273px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: แบบบันทึก Med Rec"><img src="./icons/manual/medrec.webp" width="348" height="892" alt="ภาพหน้าจอ: แบบบันทึก Med Rec" loading="lazy" decoding="async" /><i style="left:2.3%;top:0.9%;width:95.4%;height:98.21%"><b>1</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 22</span> แบบบันทึก Med Rec</p>
+            <ol class="fig-l"><li>เปิดให้เองเมื่อเลือก<b>ที่มา = พบต่อเนื่องจาก Med Rec</b> กรอกจำนวนยาเดิม จุดที่ไม่ตรง และสาเหตุ</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>นอกจากแบบฟอร์มตาม DRP ยังมี<b>แบบบันทึกกิจกรรม</b> 2 แบบ (กรอบสีม่วงอ่อน ทุกช่องไม่บังคับ) ที่ขึ้นเองตามบริบท:</p>
         <div class="tbl"><table>
           <tr><th>แบบบันทึก</th><th>แสดงเมื่อ</th><th>ช่องในแบบบันทึก</th></tr>
@@ -552,6 +876,17 @@
         <p>ตัวเลขจากแบบบันทึกทั้งสองไปรวมในการ์ด <b><svg class="ico" aria-hidden="true"><use href="#i-clip"/></svg> Med Rec & ให้คำปรึกษาก่อนจำหน่าย</b> ของ Dashboard และรายงานพร้อมพิมพ์ (เช่น % เคสที่พบความคลาดเคลื่อน, % Teach-back ถูกต้อง)</p>
         <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg></b>รายละเอียดจากแบบฟอร์ม (รวมคะแนน Naranjo) แสดงบนการ์ดในแท็บประวัติ · AN Thread · ข้อความคัดลอกทั้ง 2 รูปแบบ และคอลัมน์ “รายละเอียด DRP” ใน Export CSV (ถ้าตอบ Naranjo ไม่ครบจะบอกจำนวนข้อ เช่น “ตอบ 4/10 ข้อ” ส่วนข้อความ HOSxP ไม่ใส่คะแนนจนกว่าจะครบ) · ถ้ายกเลิกชิป DRP แบบฟอร์มของประเภทนั้นจะไม่ถูกบันทึก</div>
         <h3 id="log-tech">เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
+        <!-- fig:tech -->
+        <figure class="fig" id="fig-tech" style="--fw:223px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: เช็กลิสต์เทคนิคการใช้ยา"><img src="./icons/manual/tech.webp" width="382" height="1200" alt="ภาพหน้าจอ: เช็กลิสต์เทคนิคการใช้ยา" loading="lazy" decoding="async" /><i style="left:6.54%;top:12.34%;width:86.91%;height:8.77%"><b>1</b></i><i style="left:6.54%;top:22.12%;width:86.91%;height:77.88%"><b>2</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 23</span> เช็กลิสต์เทคนิคการใช้ยา</p>
+            <ol class="fig-l"><li>ระบบ<b>เลือกอุปกรณ์จากชื่อยา</b>ให้ ถ้าไม่ตรงแตะ ＋ อุปกรณ์อื่น</li><li>ให้ผู้ป่วยสาธิต แล้วแตะช่อง<b>ก่อนสอน</b>และ<b>หลังสอน</b> วนจาก ว่าง → ✓ → ✗</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li><b>ก่อนสอน</b>: ให้ผู้ป่วยสาธิตเองก่อน แล้วบันทึกช่อง “ก่อน”</li><li><b>สอน</b>เฉพาะขั้นที่ทำผิด (★ = ขั้นสำคัญ)</li><li><b>หลังสอน</b>: ให้สาธิตกลับ แล้วบันทึกช่อง “หลัง”</li><li>เร็วที่สุด: แตะข้อความของขั้นที่ทำผิด แล้วกด <b>ก่อนสอน: ที่เหลือถูก</b> และ <b>หลังสอน: ที่เหลือถูก</b></li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <p>ใช้ประเมินว่าผู้ป่วยใช้ยาเทคนิคพิเศษถูกต้องหรือไม่ (ยาสูดพ่น/พ่นฝอย · ยาฉีดด้วยตนเอง · ยาตา/ยาหู · ยาอมใต้ลิ้น/เหน็บ/สวน/สอด รวม 19 ชนิด) <b>ก่อนสอน</b> และ <b>หลังสอน (ให้สาธิตกลับ)</b> ทีละขั้นตอน</p>
         <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg> แนวทางการประเมินเทคนิคการใช้ยา</b> (กล่องบนสุดของการ์ด แตะเพื่อเปิด): <b>ขั้นตอนการประเมิน</b> — ให้ผู้ป่วยสาธิตก่อนโดยยังไม่สอน → บันทึก “ก่อนสอน” ทีละขั้น → สอนเฉพาะขั้นที่ผิด → ให้สาธิตกลับ (teach-back) → บันทึก “หลังสอน” และ <b>การแปลผล</b> — เช่น หลังสอนยังผิดขั้นสำคัญให้นัดประเมินซ้ำ/ให้ญาติเรียนด้วย/พิจารณาเปลี่ยนอุปกรณ์, ยาสูดผง (DPI) ต้องสูดเร็วและแรง, MDI ที่กดพร้อมหายใจเข้าไม่ได้ให้ใช้ spacer · ในแต่ละอุปกรณ์มีกล่อง <b><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg> จุดสำคัญ & ข้อผิดพลาดที่พบบ่อย</b> ของอุปกรณ์นั้นด้วย</div>
         <div class="tip" id="log-tech-soap"><b><svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> เติมจาก SOAP อัตโนมัติ</b> (เหมือน Naranjo): ถ้าเขียน SOAP ถึงการประเมิน/สอนเทคนิค พร้อมชื่อยาหรืออุปกรณ์ (เช่น Seretide Evohaler, Symbicort, Spiriva Respimat, spacer, ปากกาอินซูลิน, Enoxaparin) ระบบจะเลือกแท็ก <svg class="ico" aria-hidden="true"><use href="#i-lungs"/></svg> ยาเทคนิคพิเศษ เปิดเช็กลิสต์ของอุปกรณ์นั้น และใส่ชื่อยาให้
@@ -600,8 +935,18 @@
           <li>ระบบแนะนำอุปกรณ์จากชื่อยาที่เป็นยาเทคนิคพิเศษเท่านั้น — ยาน้ำและยาเม็ดทั่วไปจะไม่ขึ้นปุ่มแนะนำ</li>
           <li>ผลประเมินแสดงบนการ์ดประวัติ · AN Thread · ข้อความคัดลอก · คอลัมน์ “ประเมินเทคนิคการใช้ยา” ใน Export CSV และการ์ด <b><svg class="ico" aria-hidden="true"><use href="#i-lungs"/></svg> ประเมินเทคนิคการใช้ยา</b> ใน Dashboard</li>
         </ul>
+        </details>
 
         <h3 id="log-print-form"><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> พิมพ์แบบฟอร์ม (ADR และเทคนิคการใช้ยา)</h3>
+        <!-- fig:print-form -->
+        <figure class="fig fig-w" id="fig-print-form" style="--fw:952px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ตัวอย่างแบบฟอร์มก่อนพิมพ์"><img src="./icons/manual/print-form.webp" width="952" height="1380" alt="ภาพหน้าจอ: ตัวอย่างแบบฟอร์มก่อนพิมพ์" loading="lazy" decoding="async" /><i style="left:1.85%;top:6.59%;width:96.3%;height:2.61%"><b>1</b></i><i style="left:1.85%;top:10.13%;width:96.3%;height:7.08%"><b>2</b></i><i style="left:8.3%;top:18.13%;width:83.4%;height:81.3%"><b>3</b></i><i style="left:80.1%;top:95.65%;width:18.05%;height:3.19%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 24</span> ตัวอย่างแบบฟอร์มก่อนพิมพ์</p>
+            <ol class="fig-l"><li>เลือก<b>แบบฟอร์ม</b> มีทั้งใบที่กรอกแล้วและ<b>ฟอร์มเปล่า</b></li><li>ใส่<b>ชื่อ-สกุล / HN</b> เฉพาะบนกระดาษ ไม่ถูกบันทึกในระบบ</li><li><b>ตัวอย่างกระดาษ A4</b> ตรวจให้ถูกต้องก่อนพิมพ์</li><li>กด <b>พิมพ์ / บันทึก PDF</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>เปิดได้จาก 3 ที่: ปุ่ม <b><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> พิมพ์</b> ในแบบประเมินแพ้ยา · ปุ่ม <b><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> พิมพ์ใบประเมิน…</b> ท้ายเช็กลิสต์เทคนิค · ปุ่ม <b><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> แบบฟอร์ม</b> บนการ์ดในแท็บประวัติ (เคสที่บันทึกแล้ว)</p>
         <div class="tbl"><table>
           <tr><th>แบบฟอร์ม</th><th>ใช้เมื่อ</th></tr>
@@ -617,6 +962,8 @@
         </ul>
 
         <h3 id="log-chips">ชิปแนะนำ & ข้อความด่วน</h3>
+        <ul class="brief"><li>ชิป<b>เส้นประ</b> คือข้อที่มักใช้คู่กับสิ่งที่เลือกไว้ แตะเพื่อเลือก</li><li>ชิป<b>สีม่วง</b>ใต้ช่องค่าอ้างอิง คือค่าแล็บที่ควรดูของยานี้ แตะแล้วพิมพ์ตัวเลข ระบบเติมหน่วยให้</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <p><b>การจัดการของเภสัชกร</b> มีให้เลือก 16 แบบ เพื่อให้รู้ว่าแก้ DRP ด้วยวิธีใด: ปรึกษาแพทย์ปรับคำสั่งยา · คำนวณปรับขนาดตามไต/ตับ · ประสานพยาบาล · ประเมิน ADR/Naranjo · ให้คำปรึกษาผู้ป่วย · เสนอหยุดยา · เสนอเริ่ม/เพิ่มยา · เสนอเปลี่ยนยา · เสนอปรับขนาด/ความถี่ · IV → PO · แนะนำส่งตรวจแล็บ/TDM · ทบทวนยาเดิม (Med Rec) · ให้ข้อมูลยาแก่แพทย์/พยาบาล · <svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg> ประเมิน/สอนเทคนิคการใช้ยาพิเศษ + ให้สาธิตกลับ · <svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg> รายงานความคลาดเคลื่อนทางยา/ความเสี่ยง · <svg class="ico" aria-hidden="true"><use href="#i-badge"/></svg> ติดตามผล/ประเมินซ้ำ</p>
         <ul>
           <li>ชิปการจัดการแบบ <b>เส้นประ + ป้าย “แนะนำ”</b> คือการจัดการที่มักใช้คู่กับแท็ก/DRP ที่เลือก — แตะเพื่อเลือก</li>
@@ -631,8 +978,18 @@
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-calc"/></svg> คำนวณ CrCl</b> (ชิปท้ายแป้นค่าแล็บ): กรอกอายุ น้ำหนัก SCr (mg/dL) และเลือกเพศ ระบบคำนวณด้วยสูตร Cockcroft–Gault ทันที แล้วกด <b>ใส่ค่าในฟอร์ม</b> จะได้ข้อความเช่น <code>CrCl 30 ml/min (CG: อายุ 70 ปี, BW 50 kg, SCr 1.4 mg/dL, หญิง)</code> (แทนที่ <code>CrCl ... ml/min</code> ที่ยังไม่ได้กรอกให้ด้วย) · ถ้าในช่องมี <code>อายุ … ปี</code> / <code>น้ำหนัก … kg</code> / <code>SCr …</code> อยู่แล้วจะเติมให้อัตโนมัติ · ไม่คำนวณในผู้ป่วยอายุ &lt; 18 ปี (ใช้ Bedside Schwartz) และเตือนถ้า SCr ดูเหมือนหน่วย µmol/L</li>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> แม่แบบตาม DRP</b>: เมื่อเลือกประเภท DRP จะมีปุ่มแม่แบบเหนือช่อง “รายละเอียดสั้น ๆ” เช่น Overdose → <code>Vancomycin ขนาดยาที่ได้รับ ... สูงเกินไปเมื่อเทียบกับ ... เสนอลดขนาดเป็น ...</code> — ระบบเติมชื่อยาให้ และเลือก “...” แรกให้พิมพ์ทับได้ทันที (โครงข้อความ ปัญหา → เหตุผล → ข้อเสนอ ทำให้สรุป HOSxP อ่านเข้าใจตรงกันทั้งทีม)</li>
         </ul>
+        </details>
 
         <h3 id="log-patient">อายุ / น้ำหนัก / CrCl ของผู้ป่วย</h3>
+        <!-- fig:values -->
+        <figure class="fig" id="fig-values" style="--fw:297px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ค่าแล็บ อายุ น้ำหนัก และ CrCl"><img src="./icons/manual/values.webp" width="382" height="900" alt="ภาพหน้าจอ: ค่าแล็บ อายุ น้ำหนัก และ CrCl" loading="lazy" decoding="async" /><i style="left:6.54%;top:39.75%;width:86.91%;height:5.02%"><b>1</b></i><i style="left:6.54%;top:10.75%;width:27.57%;height:5.02%"><b>2</b></i><i style="left:36.21%;top:10.75%;width:27.57%;height:5.02%"><b>3</b></i><i style="left:65.88%;top:10.75%;width:27.58%;height:5.02%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 25</span> ค่าแล็บ อายุ น้ำหนัก และ CrCl</p>
+            <ol class="fig-l"><li><b>ค่าที่ใช้ประเมิน</b> เช่น INR, SCr, K</li><li><b>อายุ</b></li><li><b>น้ำหนัก</b></li><li><b>CrCl</b> กรอกเอง หรือให้ระบบคำนวณจากอายุ น้ำหนัก และ SCr</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>ในการ์ด <b><svg class="ico" aria-hidden="true"><use href="#i-scope"/></svg> ค่าทางคลินิก & รายละเอียด</b> มีช่อง <b>อายุ (ปี) · น้ำหนัก (kg) · CrCl (mL/min)</b> แยกเป็นตัวเลข (ไม่บังคับ) เพื่อให้ Dashboard คำนวณสถิติตามกลุ่มอายุและจำนวนผู้ป่วยไตบกพร่องได้</p>
         <ul>
           <li><b>เติมให้อัตโนมัติ</b> เมื่อพิมพ์ค่าในช่องค่าอ้างอิง (เช่น “อายุ 72 ปี BW 55 kg CrCl 28”), จากประโยคใน <svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg> บันทึกด่วน และจากเครื่อง <svg class="ico" aria-hidden="true"><use href="#i-calc"/></svg> คำนวณ CrCl</li>
@@ -646,12 +1003,32 @@
           <li>ถ้ากรอกค่านอกช่วงที่เป็นไปได้ (อายุ 0–130, น้ำหนัก 0.3–400, CrCl 0–300) ระบบจะไม่ให้บันทึกจนกว่าจะแก้</li>
         </ul>
         <h3 id="log-trend"><svg class="ico" aria-hidden="true"><use href="#i-up"/></svg> แนวโน้มค่าแล็บของ AN เดียวกัน</h3>
+        <!-- fig:trend -->
+        <figure class="fig" id="fig-trend" style="--fw:348px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ค่าแล็บเดิมของ AN นี้"><img src="./icons/manual/trend.webp" width="348" height="100" alt="ภาพหน้าจอ: ค่าแล็บเดิมของ AN นี้" loading="lazy" decoding="async" /><i style="left:2.3%;top:8.01%;width:95.4%;height:83.98%"><b>1</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 26</span> ค่าแล็บเดิมของ AN นี้</p>
+            <ol class="fig-l"><li>ค่าที่ทีมเคยบันทึกไว้ เรียงตามวันที่ ช่วยดูว่า<b>ขึ้นหรือลง</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>พิมพ์ AN ที่เคยบันทึกไว้ → ใต้ช่องค่าอ้างอิงจะมีกล่อง <b><svg class="ico" aria-hidden="true"><use href="#i-up"/></svg> ค่าแล็บเดิมของ AN นี้</b> แสดงค่าจากบันทึกก่อน ๆ (สูงสุด 4 ครั้งล่าสุดต่อค่า พร้อมวันที่) เช่น SCr · CrCl · eGFR · K · INR · Vanco trough · DTX ฯลฯ — เมื่อพิมพ์ค่าใหม่ในช่องค่าอ้างอิงหรือช่อง CrCl จะต่อท้ายเป็น <b>“ตอนนี้”</b> พร้อมลูกศร ↑ ↓ → (ค่า CrCl ที่ระบบเติมจากบันทึกเดิมไม่นับเป็นค่า “ตอนนี้”)</p>
         <ul>
           <li><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> เตือนเมื่อ: <b>SCr เพิ่ม ≥ 0.3 mg/dL ใน 48 ชม. หรือ ≥ 1.5 เท่าใน 7 วัน</b> (เข้าเกณฑ์ AKI ของ KDIGO; ถ้าเพิ่มเท่านี้แต่ห่างกันนานกว่า จะแนะนำให้ตรวจซ้ำก่อนสรุป) · <b>CrCl ลดลง ≥ 25%</b> · <b>INR &gt; 3</b> · <b>K ≥ 5.5 หรือ &lt; 3.0</b> — ค่าที่มีคำเตือนขึ้นก่อน</li>
           <li>อ่านจากช่องค่าอ้างอิงและช่อง CrCl ของบันทึกเดิม (Cr กับ SCr ถือเป็นค่าเดียวกัน) · แสดงเฉพาะตอนบันทึกใหม่</li>
         </ul>
         <h3 id="log-kb"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg> ข้อมูลยาที่เกี่ยวข้องกับผู้ป่วยนี้ (ฐานความรู้ยา)</h3>
+        <!-- fig:kb -->
+        <figure class="fig" id="fig-kb" style="--fw:348px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ข้อมูลยาที่เกี่ยวกับผู้ป่วยรายนี้"><img src="./icons/manual/kb.webp" width="348" height="435" alt="ภาพหน้าจอ: ข้อมูลยาที่เกี่ยวกับผู้ป่วยรายนี้" loading="lazy" decoding="async" /><i style="left:2.3%;top:13.5%;width:95.4%;height:17.64%"><b>1</b></i><i style="left:2.3%;top:32.97%;width:95.4%;height:31.64%"><b>2</b></i><i style="left:2.3%;top:66.45%;width:95.4%;height:31.71%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 27</span> ข้อมูลยาที่เกี่ยวกับผู้ป่วยรายนี้</p>
+            <ol class="fig-l"><li><b>ความแรงที่มีใน รพ.</b> แตะเพื่อเลือก</li><li><b>ขนาดยาตามการทำงานของไต</b> ขึ้นเมื่อกรอก CrCl หรือเลือกแท็ก Renal Dose</li><li><b>ข้อควรระวัง</b>ในผู้สูงอายุ โรคตับ ตั้งครรภ์ หรือสายให้อาหาร — ใช้ประกอบการตัดสินใจเท่านั้น</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li>ขึ้นเองเมื่อยาที่กรอกมีข้อควรระวังกับผู้ป่วยรายนี้ (ตับ · ตั้งครรภ์/ให้นม · ผู้สูงอายุ · เด็ก ฯลฯ)</li><li>เป็น<b>ข้อมูลอ้างอิงเบื้องต้น</b> ตรวจสอบกับแหล่งอ้างอิงและแนวทางของ รพ. ก่อนใช้</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <p>ใต้ช่องชื่อยาจะแสดงกล่อง <b><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg> ข้อมูลยาที่เกี่ยวข้องกับผู้ป่วยนี้</b> เมื่อยาที่กรอก (ยาหลัก + ยาอื่น) ตรงกับบริบทของผู้ป่วย:</p>
         <ul>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-ward"/></svg> ข้อมูลยาของ รพ.</b> — ข้อความที่ผู้ดูแลระบบตั้งไว้กับยาในรายการยา (ดู <a href="#admin-master">ข้อมูลมาตรฐาน</a>) แสดงเสมอ</li>
@@ -664,7 +1041,20 @@
         </ul>
         <p>ฐานความรู้ยายังเพิ่ม<b>ตารางขนาดยาตามไต</b> (เช่น cefepime, apixaban, amoxicillin, cephalexin, metoclopramide, NSAIDs, tenofovir/TLD, empagliflozin) และ<b>คู่ยาที่เกิดปฏิกิริยา</b> (เช่น ciprofloxacin + tizanidine, opioid + benzodiazepine, ACEI + ARB, vancomycin + aminoglycoside, DOAC + rifampicin/ยาต้านเชื้อรา, ergotamine + clarithromycin, febuxostat + azathioprine) — เป็นข้อมูลอ้างอิงช่วยตรวจ <b>เภสัชกรประเมินเองทุกครั้ง</b> ระบบไม่เติมขนาดยาให้ และไม่ห้ามบันทึก</p>
         <p>ถ้ากรอกน้ำหนักไว้ กล่องขนาดยาตามไตจะช่วยคำนวณขนาดแบบ mg/kg ให้ดูด้วย เช่น “<svg class="ico" aria-hidden="true"><use href="#i-calc"/></svg> นน. 60 kg: 1 mg/kg ≈ 60 mg” · ยาใช้ภายนอกที่ชื่อระบุรูปแบบไว้ (ยาหยอดตา ครีม เจล) จะไม่ถูกตรวจด้วยกฎของยาที่ดูดซึมเข้าร่างกาย</p>
+        </details>
+
         <h3 id="log-rules"><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg> ตรวจกฎทางคลินิก</h3>
+        <!-- fig:rules -->
+        <figure class="fig" id="fig-rules" style="--fw:348px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: กล่องตรวจกฎทางคลินิก"><img src="./icons/manual/rules.webp" width="348" height="297" alt="ภาพหน้าจอ: กล่องตรวจกฎทางคลินิก" loading="lazy" decoding="async" /><i style="left:9.48%;top:18.07%;width:81.91%;height:5.65%"><b>1</b></i><i style="left:9.48%;top:23.72%;width:81.91%;height:38.46%"><b>2</b></i><i style="left:9.48%;top:64.06%;width:81.91%;height:13.46%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 28</span> กล่องตรวจกฎทางคลินิก</p>
+            <ol class="fig-l"><li>ระดับ: <b>ควรแก้ไข</b> หรือ <b>ควรทบทวน</b></li><li><b>สิ่งที่พบ</b>และสิ่งที่ควรทำ</li><li>แตะ <b>ทบทวนแล้ว</b> เพื่อเก็บข้อนั้น — เป็นคำเตือน ไม่ห้ามบันทึก</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li>ขึ้นเองเมื่อยา ค่าแล็บ อายุ หรือ CrCl เข้าเกณฑ์ที่ต้องระวัง</li><li>แต่ละข้อบอก<b>สิ่งที่พบ</b>และ<b>สิ่งที่ควรทำ</b> ทบทวนแล้วแตะ <b>ทบทวนแล้ว</b></li><li>เป็นคำเตือน <b>ไม่ห้ามบันทึก</b> เภสัชกรเป็นผู้ตัดสินใจ</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <p>ระหว่างกรอก ใต้ส่วนประเภท DRP จะมีกล่อง <b><svg class="ico" aria-hidden="true"><use href="#i-shield"/></svg> ตรวจกฎทางคลินิก (N ข้อ)</b> เมื่อข้อมูลที่กรอก (ยา ค่าแล็บในช่องค่าอ้างอิง อายุ CrCl แท็ก ขนาดยา) เข้าเกณฑ์ — <svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg> = ควรแก้ไข · <svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> = ควรทบทวน:</p>
         <ul>
           <li>ยาที่<b>ห้ามใช้/หลีกเลี่ยง</b>ที่ CrCl/eGFR นั้น (เช่น metformin ที่ eGFR &lt; 30)</li>
@@ -680,7 +1070,18 @@
         </ul>
         <p>แสดง 3 ข้อแรก (ข้อ <svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg> แสดงครบเสมอ) แตะ <b>ดูอีก N ข้อ</b> เพื่อดูทั้งหมด · แตะ <b>✓ ทบทวนแล้ว</b> เมื่อประเมินแล้วว่าไม่ต้องแก้ ข้อนั้นจะพับเก็บและไม่ถามซ้ำก่อนบันทึก (ถ้ายา ค่าแล็บ หรือขนาดในข้อนั้นเปลี่ยน จะเตือนใหม่ และเริ่มใหม่ทุกเคส)</p>
         <p>แตะ <b>＋ DRP: …</b> เพื่อเลือก DRP ที่แนะนำทันที · ข้อที่เลือก DRP หรือการจัดการที่เกี่ยวข้องแล้ว (เช่น เลือก “เลือกยาไม่เหมาะสม” หรือ “เสนอปรับขนาดยา”) จะหายไปเอง · กฎเหล่านี้แสดงใน<a href="#log-check">ตรวจสอบก่อนบันทึก</a>ด้วย (ข้อ <svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg> ขึ้นบนสุด) — เป็นการเตือน ไม่บังคับ</p>
+        </details>
+
         <h3 id="log-outcome">ผลลัพธ์ & ระดับความรุนแรง</h3>
+        <!-- fig:outcome -->
+        <figure class="fig" id="fig-outcome" style="--fw:286px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ขั้นที่ 4: ผลลัพธ์และความรุนแรง"><img src="./icons/manual/outcome.webp" width="382" height="934" alt="ภาพหน้าจอ: ขั้นที่ 4: ผลลัพธ์และความรุนแรง" loading="lazy" decoding="async" /><i style="left:6.54%;top:13.52%;width:86.91%;height:12.08%"><b>1</b></i><i style="left:6.54%;top:29.59%;width:86.91%;height:15.63%"><b>2</b></i><i style="left:10.16%;top:58.14%;width:79.69%;height:10.71%"><b>3</b></i><i style="left:10.16%;top:81.66%;width:79.69%;height:4.84%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 29</span> ขั้นที่ 4: ผลลัพธ์และความรุนแรง</p>
+            <ol class="fig-l"><li><b>แพทย์ตอบรับอย่างไร</b> — ยังไม่รู้ผลให้เลือก <b>รอติดตามผล</b> แล้วกลับมาอัปเดตได้</li><li><b>ระดับความรุนแรง</b>ที่ป้องกันได้</li><li>ผู้ป่วย<b>ดีขึ้นจริงไหม</b> (กรอกภายหลังได้)</li><li><b>มูลค่าที่ประหยัด</b> ถ้ามี</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <div class="tbl"><table>
           <tr><th>ผลการตอบรับ</th><th>ใช้เมื่อ</th></tr>
           <tr><td><span class="badge b-ok">Accepted</span> ยอมรับทันที</td><td>แพทย์/ทีมยอมรับข้อเสนอทั้งหมด</td></tr>
@@ -704,6 +1105,17 @@
         </ul>
 
         <h3 id="log-save">บันทึก, คีย์ลัด และหลังบันทึก</h3>
+        <!-- fig:save-bar -->
+        <figure class="fig" id="fig-save-bar" style="--fw:386px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: แถบบันทึกบอกช่องที่ยังขาด"><img src="./icons/manual/save-bar.webp" width="386" height="82" alt="ภาพหน้าจอ: แถบบันทึกบอกช่องที่ยังขาด" loading="lazy" decoding="async" /><i style="left:5.13%;top:20.23%;width:56.12%;height:61.49%"><b>1</b></i><i style="left:63.73%;top:21.71%;width:31.97%;height:58.51%"><b>2</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 30</span> แถบบันทึกบอกช่องที่ยังขาด</p>
+            <ol class="fig-l"><li><b>ความครบถ้วน</b> และช่องที่ยังขาด แตะชื่อช่องเพื่อไปกรอก</li><li>แตะ<b>บันทึกเคส</b>เมื่อครบ</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li>คอมพิวเตอร์กด <kbd>Ctrl</kbd> + <kbd>Enter</kbd> เพื่อบันทึกได้</li><li>บันทึกผิด กด <b>↶ เลิกทำ</b> ในหน้าต่างสรุปได้ภายใน <b>10 วินาที</b></li><li>หลังบันทึก ฟอร์มล้างให้เริ่มเคสใหม่ โดยคงวันที่ หอผู้ป่วย และเภสัชกรไว้</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <ul>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg> บันทึกเคส</b> — บันทึกแล้วล้างฟอร์มเพื่อเริ่มเคสใหม่ (คงวันที่ Ward และเภสัชกรไว้ให้)</li>
           <li>กดบันทึกทั้งที่ยังขาดช่องบังคับ → ปุ่มส่ายสั้น ๆ (มือถือ Android สั่น) แจ้งช่องที่ขาด และพาไปที่ช่องแรก</li>
@@ -716,8 +1128,18 @@
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg> ดูข้อความสำหรับ HOSxP ก่อนบันทึก</b> (ใต้ปุ่มบันทึก) — แตะเพื่อดูข้อความที่จะได้ ใช้ตรวจความถูกต้องก่อนกดบันทึก</li>
           <li><b>↺ ล้างฟอร์ม</b> มุมขวาบนของแท็บ ใช้เริ่มใหม่ทั้งหมด</li>
         </ul>
+        </details>
 
         <h3 id="log-hosxp">สรุปเพื่อนำไปบันทึกใน HOSxP</h3>
+        <!-- fig:hosxp -->
+        <figure class="fig" id="fig-hosxp" style="--fw:352px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หลังบันทึก: คัดลอกไปวางใน HOSxP"><img src="./icons/manual/hosxp.webp" width="390" height="776" alt="ภาพหน้าจอ: หลังบันทึก: คัดลอกไปวางใน HOSxP" loading="lazy" decoding="async" /><i style="left:4.51%;top:17.75%;width:90.98%;height:11.85%"><b>1</b></i><i style="left:4.51%;top:36.81%;width:90.98%;height:50%"><b>2</b></i><i style="left:4.51%;top:85.58%;width:30.69%;height:5.67%"><b>3</b></i><i style="left:5.71%;top:92.27%;width:47.45%;height:5.67%"><b>4</b></i><i style="left:55.21%;top:92.27%;width:40.28%;height:5.67%"><b>5</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 31</span> หลังบันทึก: คัดลอกไปวางใน HOSxP</p>
+            <ol class="fig-l"><li>เลือก<b>รูปแบบข้อความ</b></li><li>ตรวจข้อความก่อนนำไปใช้</li><li>บันทึกผิด แตะ<b>เลิกทำ</b>ได้ภายในไม่กี่วินาที</li><li>ผู้ป่วยรายเดิม<b>มีปัญหาอื่นอีก</b></li><li><b>คัดลอก</b> แล้วไปวางใน HOSxP</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>ข้อความ <b><svg class="ico" aria-hidden="true"><use href="#i-ward"/></svg> สำหรับ HOSxP</b> เป็นบันทึกเภสัชกร (Pharmacist note) ของผู้ป่วย 1 ราย ใช้สื่อสารกับแพทย์ พยาบาล และทีมสหวิชาชีพ — คัดลอกแล้ววางในช่องบันทึกของ HOSxP ได้ทันที</p>
         <ul>
           <li>เป็น<b>ตัวอักษรล้วน</b>: ระบบตัดอีโมจิและแปลงสัญลักษณ์พิเศษ (เช่น → เป็น -&gt;, ≥ เป็น &gt;=, μg เป็น ug, ½ เป็น 1/2, ↑ เป็น “เพิ่ม”) ให้อัตโนมัติ โดย<b>ไม่ตัดตัวเลขหรือหน่วย</b> เพราะ HOSxP เก็บภาษาไทยแบบ TIS-620 ซึ่งจะแสดงสัญลักษณ์เหล่านี้เป็น “?”</li>
@@ -727,6 +1149,17 @@
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg></b>WardRx ไม่ได้ส่งข้อมูลเข้า HOSxP เอง — ผู้ใช้คัดลอกข้อความไปวางด้วยตนเอง ตรวจทานข้อความก่อนบันทึกในเวชระเบียนทุกครั้ง</div>
 
         <h3 id="log-check">ตรวจสอบก่อนบันทึก</h3>
+        <!-- fig:check -->
+        <figure class="fig" id="fig-check" style="--fw:390px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ตรวจสอบก่อนบันทึก"><img src="./icons/manual/check.webp" width="390" height="323" alt="ภาพหน้าจอ: ตรวจสอบก่อนบันทึก" loading="lazy" decoding="async" /><i style="left:4.51%;top:29.06%;width:90.98%;height:32.59%"><b>1</b></i><i style="left:38.08%;top:81.41%;width:27.89%;height:13.63%"><b>2</b></i><i style="left:68.02%;top:81.41%;width:27.47%;height:13.63%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 32</span> ตรวจสอบก่อนบันทึก</p>
+            <ol class="fig-l"><li><b>จุดที่ควรดู</b> แตะเพื่อไปแก้ช่องนั้น</li><li><b>กลับไปแก้ไข</b></li><li>ถูกต้องแล้ว แตะ<b>บันทึกตามนี้</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul class="brief"><li>แตะข้อที่เตือนเพื่อไปแก้ช่องนั้นทันที</li><li>ยาที่ผู้ป่วย<b>เคยแพ้</b>แสดงเป็นข้อแรกเสมอ</li><li>ตรวจแล้วถูกต้อง กด <b>บันทึกตามนี้</b> ได้ (เป็นการเตือน ไม่บังคับ)</li></ul>
+        <details class="more"><summary>อ่านรายละเอียดทั้งหมด</summary>
         <p>ก่อนบันทึก ระบบตรวจข้อมูลที่มักตกหล่น แล้วแสดงหน้าต่าง <b><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg> ตรวจสอบก่อนบันทึก</b> — <b>แตะข้อที่เตือน (ไปแก้ →)</b> เพื่อไปยังช่องของข้อนั้นทันทีพร้อมกรอบกะพริบ · กด <b>กลับไปแก้ไข</b> = ไปที่ช่องของข้อแรก หรือ <b>บันทึกตามนี้</b> ได้เลย (เป็นการเตือน ไม่บังคับ)</p>
         <ul>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> ยาที่ผู้ป่วยเคยแพ้/เกิด ADR</b> (จากประวัติ AN นี้ใน WardRx) — แสดงเป็นข้อแรกเสมอ ให้ยืนยันว่าตั้งใจบันทึกยานี้ (ยกเว้นบันทึกเป็น DRP ADR อยู่แล้ว)</li>
@@ -758,6 +1191,7 @@
           <li>ชื่อเภสัชกรไม่ตรงกับรายชื่อในระบบ (สถิติรายบุคคลจะแยกเป็นชื่อใหม่)</li>
         </ul>
         <p>หน้าต่าง <b>แก้ไขเคส</b> (จากประวัติ/AN Thread) ใช้การตรวจชุดเดียวกันก่อนบันทึกการแก้ไข ยกเว้นข้อที่อ้างอิงประวัติ AN วันที่ย้อนหลัง และชื่อเภสัชกร (เคสเก่าแก้ไขได้ตามจริง)</p>
+        </details>
 
         <h3 id="log-dup">เตือนบันทึกซ้ำ</h3>
         <p>ถ้ามีบันทึก <b>AN + ชื่อยา + วันเดียวกัน</b> อยู่แล้ว (ชื่อยาที่มีขนาดต่อท้ายถือเป็นยาเดียวกัน เช่น “Meropenem” กับ “Meropenem 1 g”) ระบบจะแสดงรายการเดิมให้ดูก่อน — ถ้าเป็นปัญหาคนละเรื่อง กด <b>บันทึกเพิ่ม</b> ถ้าซ้ำจริง กด <b>ยกเลิก (ไม่บันทึก)</b></p>
@@ -773,6 +1207,15 @@
       <section class="m-sec" id="today">
         <h2><svg class="ico" aria-hidden="true"><use href="#i-rounds"/></svg> งานวันนี้</h2>
         <p class="lead">รวมงานที่ต้องตามของทั้งฝ่ายไว้หน้าเดียว ใช้ตอนเดินวอร์ดและส่งเวร — อัปเดตแบบ realtime</p>
+        <!-- fig:today -->
+        <figure class="fig" id="fig-today" style="--fw:223px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้างานวันนี้"><img src="./icons/manual/today.webp" width="366" height="1150" alt="ภาพหน้าจอ: หน้างานวันนี้" loading="lazy" decoding="async" /><i style="left:0%;top:4.56%;width:45.45%;height:3.48%"><b>1</b></i><i style="left:4.64%;top:15.18%;width:90.71%;height:15.32%"><b>2</b></i><i style="left:3.55%;top:37.18%;width:25.73%;height:3.13%"><b>3</b></i><i style="left:84.43%;top:36.83%;width:12.02%;height:3.83%"><b>4</b></i><i style="left:6.61%;top:47.4%;width:86.78%;height:3.48%"><b>5</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 33</span> หน้างานวันนี้</p>
+            <ol class="fig-l"><li><b>คัดลอกรายการส่งเวร</b> ไปวางใน LINE หรือเอกสาร</li><li><b>จำนวนงาน</b>แต่ละแบบของวันนี้ (เลือกหอผู้ป่วยด้านบนเพื่อดูเฉพาะหอ)</li><li>แตะ <b>AN</b> เพื่อดูประวัติผู้ป่วย</li><li>ปุ่ม <b>＋</b> เปิดเมนูงานอื่นของผู้ป่วยรายนี้</li><li>รู้ผลแล้ว แตะ <b>Accepted / Modified / Rejected</b> ได้เลย</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li>แสดง <b><svg class="ico" aria-hidden="true"><use href="#i-hourglass"/></svg> DRP รอติดตาม</b> (Pending ทั้งหมด) และ <b><svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg> SOAP ถึงกำหนด</b> (ถึงวันนัดติดตามแล้วแต่ยังไม่มี SOAP ใหม่) จัดกลุ่มตาม <b>หอผู้ป่วย → AN</b></li>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-lungs"/></svg> ประเมินเทคนิคซ้ำ</b> — ผู้ป่วยที่ประเมินครั้งล่าสุดใน 7 วันนี้ยังผิดขั้นตอนสำคัญ (★) หรือวางแผน “ประเมินซ้ำก่อนจำหน่าย” ไว้ กด <b><svg class="ico" aria-hidden="true"><use href="#i-lungs"/></svg> ประเมินซ้ำ</b> เพื่อเปิดเช็กลิสต์อุปกรณ์เดิม เมื่อประเมินผ่านแล้วรายการจะหายเอง</li>
@@ -782,6 +1225,7 @@
           <li>ถ้าแบบบันทึกการบริบาลมีข้อมูลที่ยังไม่บันทึกของ AN อื่น การกด <b><svg class="ico" aria-hidden="true"><use href="#i-pill"/></svg> DRP</b> จะถามก่อนล้างแบบบันทึกเสมอ</li>
           <li>ในการ์ดแต่ละ AN: อัปเดตผล DRP แตะเดียว (<span class="badge b-ok">✓ Accepted</span> <span class="badge b-info">≈ Modified</span> <span class="badge b-bad"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg> Rejected</span>) · <b><svg class="ico" aria-hidden="true"><use href="#i-soap"/></svg> เขียน SOAP ติดตาม</b> · <b><svg class="ico" aria-hidden="true"><use href="#i-pill"/></svg> DRP</b> (บันทึกปัญหาเพิ่มของ AN) · <b><svg class="ico" aria-hidden="true"><use href="#i-soap"/></svg> SOAP</b> (เขียน SOAP ของ AN) · กดเลข AN เพื่อเปิด AN Thread</li>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg> คัดลอกรายการส่งเวร</b> — ข้อความสรุปงานค้างทุก AN พร้อมวางใน LINE · <b><svg class="ico" aria-hidden="true"><use href="#i-printer"/></svg> พิมพ์</b> — พิมพ์เป็นใบงานเดินวอร์ด</li>
+          <li>ปุ่ม <b>＋</b> ข้าง AN — เปิดเมนูงานของผู้ป่วยรายนี้ (ดูประวัติ · DRP · เทคนิคยา · แพ้ยา · SOAP) เลือกแล้วระบบเติม AN และหอผู้ป่วยให้</li>
         </ul>
       </section>
 
@@ -790,6 +1234,15 @@
         <h2><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg> ประวัติ & ติดตามผล</h2>
         <p class="lead">รวมบันทึกจากเภสัชกรทุกคนในฝ่าย ใช้ส่งเวรและติดตามผลต่อเนื่อง</p>
         <h3 id="history-filter">ค้นหาและตัวกรอง</h3>
+        <!-- fig:hist-filter -->
+        <figure class="fig" id="fig-hist-filter" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ค้นหาและกรองประวัติ"><img src="./icons/manual/hist-filter.webp" width="382" height="265" alt="ภาพหน้าจอ: ค้นหาและกรองประวัติ" loading="lazy" decoding="async" /><i style="left:5.71%;top:8.23%;width:88.59%;height:18.89%"><b>1</b></i><i style="left:5.71%;top:31.65%;width:88.59%;height:17.07%"><b>2</b></i><i style="left:35.93%;top:51.74%;width:28.13%;height:17.36%"><b>3</b></i><i style="left:66.16%;top:51.74%;width:28.13%;height:17.36%"><b>4</b></i><i style="left:5.71%;top:73.64%;width:88.59%;height:18.13%"><b>5</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 34</span> ค้นหาและกรองประวัติ</p>
+            <ol class="fig-l"><li>ดู<b>ทั้งฝ่าย</b> หรือ<b>เฉพาะของฉัน</b></li><li>ค้นด้วย <b>AN ชื่อยา หรือชื่อเภสัชกร</b></li><li>กรอง<b>หอผู้ป่วย</b></li><li>เลือก<b>เดือนย้อนหลัง</b></li><li><b>ปุ่มกรองด่วน</b> เช่น รอติดตามผล · ข้อมูลไม่ครบ</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li>สลับ <b><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg> เคสทั้งหมดในฝ่าย</b> / <b><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg> เฉพาะเคสของฉัน</b></li>
           <li>ช่อง <b>ค้นหา</b> AN / ยา / เภสัชกร · กรองตาม <b>เภสัชกร</b>, <b>หอผู้ป่วย</b>, <b>เดือน/ปี</b> (เว้นว่างซึ่งช่องจะแสดง “<svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg> ทุกเดือน (ล่าสุด)” = ดูรายการล่าสุด)</li>
@@ -803,6 +1256,15 @@
         <h3 id="history-realtime">ข้อมูลอัปเดตแบบ realtime</h3>
         <p>เมื่อเภสัชกรคนอื่นบันทึก แก้ไข อัปเดตผล หรือลบรายการ หน้าประวัติ ตัวเลข Pending บนแท็บ และ Dashboard ของทุกเครื่องที่ออนไลน์จะอัปเดตเองภายในไม่กี่วินาที ไม่ต้องรีเฟรช</p>
         <h3 id="history-pending">อัปเดตผลเคส Pending (แตะเดียว)</h3>
+        <!-- fig:resolve -->
+        <figure class="fig" id="fig-resolve" style="--fw:390px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: อัปเดตผลเคสที่รอแพทย์ตอบ"><img src="./icons/manual/resolve.webp" width="390" height="582" alt="ภาพหน้าจอ: อัปเดตผลเคสที่รอแพทย์ตอบ" loading="lazy" decoding="async" /><i style="left:4.51%;top:26.43%;width:43.85%;height:7.56%"><b>1</b></i><i style="left:4.51%;top:61.14%;width:90.98%;height:16.01%"><b>2</b></i><i style="left:0%;top:87.46%;width:100%;height:12.54%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 35</span> อัปเดตผลเคสที่รอแพทย์ตอบ</p>
+            <ol class="fig-l"><li>แตะ<b>เหตุผล</b>ที่แพทย์ไม่ยอมรับ</li><li>หรือ<b>พิมพ์เพิ่ม</b></li><li>บันทึกผล (ข้ามเหตุผลได้)</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>การ์ดที่เป็น Pending มีแถบ <b><svg class="ico" aria-hidden="true"><use href="#i-hourglass"/></svg> อัปเดตผล</b> กด <span class="badge b-ok">✓ Accepted</span> <span class="badge b-info">≈ Modified</span> หรือ <span class="badge b-bad"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg> Rejected</span> ได้ทันที — <b>เภสัชกรทุกคน</b>อัปเดตเคส Pending ของเพื่อนได้ เพื่อให้ส่งเวรต่อได้ไม่สะดุด</p>
         <p>กด <b>≈ Modified / ≈ บางส่วน</b> หรือ <b><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg> Rejected / <svg class="ico" aria-hidden="true"><use href="#i-x"/></svg> ไม่ยอมรับ</b> (ทั้งในหน้าประวัติ หน้าวันนี้ และกล่องเคสค้างในฟอร์มบันทึก) ระบบจะเปิดหน้าต่างเล็ก ๆ ให้<b>กรอกเหตุผล</b>ทันที:</p>
         <ul>
@@ -820,6 +1282,24 @@
           <li>บนมือถือ ปุ่มคำสั่งเรียงเป็นแถบไอคอนพร้อมชื่อใต้การ์ด — ปุ่มครบเท่ากับบนคอมพิวเตอร์</li>
         </ul>
         <h3 id="history-card">ปุ่มบนการ์ดแต่ละรายการ</h3>
+        <!-- fig:hist-card -->
+        <figure class="fig" id="fig-hist-card" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: การ์ดประวัติ 1 รายการ"><img src="./icons/manual/hist-card.webp" width="382" height="572" alt="ภาพหน้าจอ: การ์ดประวัติ 1 รายการ" loading="lazy" decoding="async" /><i style="left:6.96%;top:3.95%;width:27.05%;height:6.29%"><b>1</b></i><i style="left:57.3%;top:5.23%;width:36.78%;height:3.73%"><b>2</b></i><i style="left:6.96%;top:21.77%;width:87.12%;height:9.37%"><b>3</b></i><i style="left:6.96%;top:85.83%;width:87.12%;height:11.06%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 36</span> การ์ดประวัติ 1 รายการ</p>
+            <ol class="fig-l"><li>แตะ <b>AN</b> ดูประวัติทั้งหมดของผู้ป่วย</li><li><b>ความรุนแรง</b>และ<b>ผลการตอบรับ</b></li><li>ความเสี่ยง ปัญหา และสิ่งที่ทำ</li><li>คัดลอก แก้ไข เพิ่มผลลัพธ์ หรือดูประวัติการแก้ไข</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <!-- fig:thread -->
+        <figure class="fig" id="fig-thread" style="--fw:237px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ภาพรวมผู้ป่วย 1 ราย (AN Thread)"><img src="./icons/manual/thread.webp" width="390" height="1150" alt="ภาพหน้าจอ: ภาพรวมผู้ป่วย 1 ราย (AN Thread)" loading="lazy" decoding="async" /><i style="left:4.51%;top:9.37%;width:90.98%;height:4.35%"><b>1</b></i><i style="left:4.51%;top:14.76%;width:90.98%;height:6.98%"><b>2</b></i><i style="left:4.51%;top:64.49%;width:90.98%;height:35.51%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 37</span> ภาพรวมผู้ป่วย 1 ราย (AN Thread)</p>
+            <ol class="fig-l"><li>สลับดู <b>ภาพรวม · บันทึก DRP · SOAP</b></li><li><b>เริ่มงานใหม่</b>กับผู้ป่วยรายนี้ได้ทันที</li><li><b>ไทม์ไลน์</b>จากเก่าไปใหม่ ของเภสัชกรทุกคน</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <div class="tbl"><table>
           <tr><th>ปุ่ม</th><th>ทำอะไร</th></tr>
           <tr><td><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg> ทั่วไป</td><td>คัดลอกข้อความรูปแบบบันทึกทั่วไป</td></tr>
@@ -831,6 +1311,7 @@
           <tr><td><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg> แก้ไข</td><td>แก้ไขบันทึก (ระบบเก็บว่าแก้ไขล่าสุดโดยใคร เมื่อไร และเก็บประวัติทุกครั้งใน <svg class="ico" aria-hidden="true"><use href="#i-history"/></svg> ประวัติ) · ถ้าแก้ไขไปแล้วเผลอแตะนอกหน้าต่าง กด Esc หรือ <b>ยกเลิก</b> ระบบจะถาม <b>ทิ้งการแก้ไข?</b> ก่อนปิด (ไม่ให้การแก้ไขหายโดยไม่ตั้งใจ)</td></tr>
           <tr><td><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></td><td>ลบรายการ (มีหน้าต่างยืนยัน — ข้อมูลก่อนลบถูกเก็บไว้ในประวัติการแก้ไข)</td></tr>
         </table></div>
+        <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg> เริ่มงานกับ AN นี้</b>ในหน้า AN Thread มีปุ่ม <b>DRP · เทคนิคยา · แพ้ยา · SOAP</b> อยู่ด้านบน แตะแล้วไปหน้าบันทึกโดยเติม AN และหอผู้ป่วยให้ ไม่ต้องพิมพ์ใหม่</div>
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg> ประวัติการแก้ไข</b> เก็บตั้งแต่เวอร์ชันที่มีฟังก์ชันนี้เป็นต้นไป · ไม่มีใครแก้หรือลบประวัติได้ · บันทึกไปพร้อมกับตัวเคสในคำสั่งเดียว จึงไม่มีเคสที่ขาดประวัติ · <b>เคสที่ถูกลบ</b>ดูได้ใน AN Thread ด้านล่างสุด “<svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg> รายการที่ถูกลบของ AN นี้” (ใครลบ เมื่อไร ข้อมูลเดิมคืออะไร) · ถ้า<b>สองคนแก้ช่องเดียวกันพร้อมกัน</b> ระบบถามก่อนทับ พร้อมแสดงค่าล่าสุด (แก้คนละช่องจะเก็บของทั้งคู่) · ใน AN Thread มีกล่องเตือน <b><svg class="ico" aria-hidden="true"><use href="#i-ban"/></svg> ประวัติแพ้ยา/ADR</b> ของผู้ป่วยด้านบนด้วย</div>
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg> สิทธิ์แก้ไข/ลบ</b> เภสัชกรแก้ไข/ลบได้เฉพาะบันทึกของตัวเอง ยกเว้นได้รับสิทธิ์พิเศษจาก Admin · รายการที่ขึ้น <b><svg class="ico" aria-hidden="true"><use href="#i-hourglass"/></svg> รอซิงค์ขึ้นระบบ</b> ยังแก้ไข/ลบไม่ได้จนกว่าจะซิงค์เสร็จ</div>
         <h3 id="history-export">Export CSV</h3>
@@ -849,6 +1330,15 @@
           <li>แท็บ SOAP ใช้<b>ดูรายการ ค้นหา ติดตาม และแก้ไข</b> SOAP เดิม (<svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg> แก้ไข เปิดหน้าต่างแก้ S/O/A/P · ปัญหา · วันนัดติดตาม)</li>
         </ol>
         <h3 id="soap-list">ดูย้อนหลัง ค้นหา และติดตาม</h3>
+        <!-- fig:soap-list -->
+        <figure class="fig" id="fig-soap-list" style="--fw:291px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้ารวม SOAP Note"><img src="./icons/manual/soap-list.webp" width="366" height="880" alt="ภาพหน้าจอ: หน้ารวม SOAP Note" loading="lazy" decoding="async" /><i style="left:35.01%;top:3.69%;width:40.68%;height:4.55%"><b>1</b></i><i style="left:3.77%;top:17.75%;width:36.3%;height:5%"><b>2</b></i><i style="left:3.77%;top:24.12%;width:58.03%;height:5.13%"><b>3</b></i><i style="left:63.99%;top:24.12%;width:32.24%;height:5.36%"><b>4</b></i><i style="left:0%;top:35.14%;width:100%;height:53.77%"><b>5</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 38</span> หน้ารวม SOAP Note</p>
+            <ol class="fig-l"><li><b>เขียน SOAP ใหม่</b></li><li>ดูเฉพาะรายที่<b>ถึงกำหนดติดตาม</b></li><li>ค้นด้วย <b>AN ปัญหา หรือข้อความ</b></li><li>เลือก<b>เดือนย้อนหลัง</b></li><li>แตะ <b>แสดงทั้งหมด</b> เพื่ออ่านเต็ม · <b>ติดตามต่อ</b> เพื่อเขียน SOAP ครั้งถัดไป</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li>รายการเรียงตามวันที่ใหม่ → เก่า · เลือก <b><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg> ทั้งหมดในฝ่าย</b> / <b><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg> เฉพาะของฉัน</b> · เลือก <b>เดือน/ปี</b> เพื่อดูทั้งเดือน</li>
           <li><b>ค้นหา</b> AN / ปัญหา / เภสัชกร / ข้อความใน S-O-A-P — ค้นด้วย AN จะดึง SOAP <b>ทั้งหมดของ AN นั้น</b>แม้จะเก่ากว่ารายการล่าสุด</li>
@@ -874,13 +1364,32 @@
       <section class="m-sec" id="dashboard">
         <h2><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg> Dashboard</h2>
         <h3 id="dash-filter">เลือกช่วงเวลาและตัวกรอง</h3>
+        <!-- fig:dash-top -->
+        <figure class="fig" id="fig-dash-top" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: Dashboard: เลือกช่วงเวลาและไปยังส่วนที่ต้องการ"><img src="./icons/manual/dash-top.webp" width="382" height="346" alt="ภาพหน้าจอ: Dashboard: เลือกช่วงเวลาและไปยังส่วนที่ต้องการ" loading="lazy" decoding="async" /><i style="left:2.09%;top:2.31%;width:95.81%;height:19.3%"><b>1</b></i><i style="left:6.54%;top:29.99%;width:86.91%;height:14.45%"><b>2</b></i><i style="left:2.09%;top:83.81%;width:95.81%;height:13.87%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 39</span> Dashboard: เลือกช่วงเวลาและไปยังส่วนที่ต้องการ</p>
+            <ol class="fig-l"><li>คัดลอกสรุป · รายงาน PDF · โหมดนำเสนอ · พิมพ์</li><li>เลือก <b>เดือน · ไตรมาส · ปีงบฯ · ปีปฏิทิน</b></li><li><b>แถบทางลัด</b> ตามจอลงมา แตะเพื่อไปส่วนนั้นทันที</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>เลือก <b>เดือน / ไตรมาส / ปีงบฯ / ปีปฏิทิน</b> แล้วเลือกช่วงที่ต้องการ และกรองตาม <b>หอผู้ป่วย</b> / <b>เภสัชกร</b> ได้ (ปีแสดงเป็น พ.ศ.)</p>
         <ul>
           <li><b>ปีงบฯ</b> = ปีงบประมาณ <b>1 ต.ค. – 30 ก.ย.</b> เช่น ปีงบประมาณ 2570 = ต.ค. 2569 – ก.ย. 2570</li>
           <li><b>ไตรมาส</b> นับตามปีงบประมาณ: ไตรมาส 1 = ต.ค.–ธ.ค. · 2 = ม.ค.–มี.ค. · 3 = เม.ย.–มิ.ย. · 4 = ก.ค.–ก.ย. (รายการแสดงเดือนกำกับไว้)</li>
           <li><b>ปีปฏิทิน</b> = ม.ค. – ธ.ค.</li>
+          <li><b>แถบทางลัด</b> (ผลงาน · ภาพรวม · คุณภาพ · กราฟ · ความปลอดภัย · ทีม & ยา · เคสเด่น) ตามจอลงมาเสมอ แตะเพื่อไปส่วนนั้น ปุ่มสีเข้มคือส่วนที่กำลังดูอยู่</li>
         </ul>
         <h3 id="dash-roles"><svg class="ico" aria-hidden="true"><use href="#i-compass"/></svg> ผลงานตามบทบาทเภสัชกรบริบาล</h3>
+        <!-- fig:dash-roles -->
+        <figure class="fig fig-w" id="fig-dash-roles" style="--fw:1076px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ผลงานตามบทบาท"><img src="./icons/manual/dash-roles.webp" width="1076" height="689" alt="ภาพหน้าจอ: ผลงานตามบทบาท" loading="lazy" decoding="async" /><i style="left:2.7%;top:11.58%;width:30.79%;height:32.6%"><b>1</b></i><i style="left:2.7%;top:45.92%;width:30.79%;height:32.6%"><b>2</b></i><i style="left:2.7%;top:80.61%;width:94.61%;height:5.23%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 40</span> ผลงานตามบทบาท</p>
+            <ol class="fig-l"><li><b>งานเชิงรุก</b>: เทคนิคพิเศษ แพ้ยา และตรวจ DRP</li><li><b>งานรับปรึกษา</b>จากทีม</li><li>ดูแยก<b>รายเดือน · รายหอ · รายเภสัชกร</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <p>อยู่บนสุดของ Dashboard แสดงงาน 4 บทบาท: เชิงรุก 3 งาน และรับ Consult</p>
         <div class="tbl"><table>
           <tr><th>บทบาท</th><th>นับจาก</th></tr>
@@ -897,6 +1406,24 @@
           <li>ข้อมูลชุดเดียวกันอยู่ในรายงานพร้อมพิมพ์ (หัวข้อ 2) และข้อความ “คัดลอกสรุปตัวเลขรายงาน”</li>
         </ul>
         <h3 id="dash-kpi">ความหมายของตัวชี้วัด</h3>
+        <!-- fig:dash-kpi -->
+        <figure class="fig" id="fig-dash-kpi" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ตัวชี้วัดหลัก"><img src="./icons/manual/dash-kpi.webp" width="382" height="340" alt="ภาพหน้าจอ: ตัวชี้วัดหลัก" loading="lazy" decoding="async" /><i style="left:2.09%;top:2.35%;width:46.34%;height:45.59%"><b>1</b></i><i style="left:51.57%;top:2.35%;width:46.34%;height:45.59%"><b>2</b></i><i style="left:2.09%;top:51.47%;width:46.34%;height:46.18%"><b>3</b></i><i style="left:51.57%;top:51.47%;width:46.34%;height:46.18%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 41</span> ตัวชี้วัดหลัก</p>
+            <ol class="fig-l"><li>จำนวน<b>การบริบาลทั้งหมด</b>ในช่วงที่เลือก</li><li><b>อัตราที่แพทย์ยอมรับ</b> (ไม่นับเคสรอผล)</li><li><b>ยาเสี่ยงสูง</b> / <b>ปรับขนาดตามไต</b></li><li><b>อันตรายรุนแรงที่ป้องกันได้</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <!-- fig:dash-charts -->
+        <figure class="fig fig-w" id="fig-dash-charts" style="--fw:1076px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: กราฟพร้อมตัวเลขกำกับ"><img src="./icons/manual/dash-charts.webp" width="1076" height="1012" alt="ภาพหน้าจอ: กราฟพร้อมตัวเลขกำกับ" loading="lazy" decoding="async" /><i style="left:0.74%;top:0.79%;width:48.7%;height:42.43%"><b>1</b></i><i style="left:74.01%;top:5.91%;width:23.29%;height:35.24%"><b>2</b></i><i style="left:0.74%;top:44.4%;width:48.7%;height:54.8%"><b>3</b></i><i style="left:50.56%;top:44.4%;width:48.7%;height:54.8%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 42</span> กราฟพร้อมตัวเลขกำกับ</p>
+            <ol class="fig-l"><li>เปรียบเทียบ<b>รายหอผู้ป่วย</b></li><li>จำนวนและร้อยละของ<b>แต่ละประเภทปัญหา</b> แตะแถวเพื่อเน้นในกราฟ</li><li><b>สิ่งที่เภสัชกรทำ</b> มีตัวเลขที่ปลายแท่ง</li><li><b>ภาระงานและผลตอบรับ</b>รายเภสัชกร</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <div class="tbl"><table>
           <tr><th>ตัวชี้วัด</th><th>คำนวณจาก</th></tr>
           <tr><td>Total Interventions</td><td>จำนวนบันทึกทั้งหมดในช่วง (พร้อมจำนวน AN และจำนวนเภสัชกร)</td></tr>
@@ -904,6 +1431,7 @@
           <tr><td>HAD & Renal Dosing</td><td>จำนวนเคสที่มีแท็ก HAD / Renal Dose</td></tr>
           <tr><td>Severe Harm Prevented</td><td>จำนวนเคสระดับความรุนแรง 3 และสัดส่วนจากทั้งหมด</td></tr>
         </table></div>
+        <p>กราฟทุกแบบมี<b>ตัวเลขกำกับ</b>ที่ปลายแท่งหรือในรายการข้างกราฟ (จำนวนและร้อยละ) จึงอ่านได้โดยไม่ต้องชี้ที่กราฟ</p>
         <h3 id="dash-quality"><svg class="ico" aria-hidden="true"><use href="#i-target"/></svg> ตัวชี้วัดคุณภาพการบริบาล</h3>
         <div class="tbl"><table>
           <tr><th>ตัวชี้วัด</th><th>คำนวณจาก</th></tr>
@@ -926,6 +1454,15 @@
         </ul>
         <p>รวมถึงกราฟ DRP & Intervention ตามหอผู้ป่วย, สัดส่วนประเภท DRP, ประเภทการจัดการ, Workload รายเภสัชกร, ตารางสรุปรายเภสัชกร, Top 5 ยา, สรุป AMS และ <b><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg> เคสผลงานเด่น — แนะนำนำเสนอ</b>: ระบบคัดเลือกอัตโนมัติ (ดู<a href="#log-highlight">เกณฑ์คะแนน</a>) เรียงคะแนนสูงสุดก่อน — 3 อันดับแรกมีป้ายอันดับสีทอง เงิน และทองแดง · แถบคะแนน · ชิปเหตุผลที่เป็นเคสเด่น · ปุ่ม <svg class="ico" aria-hidden="true"><use href="#i-send"/></svg> คัดลอกไปนำเสนอ</p>
         <h3 id="dash-actions">ปุ่มเครื่องมือ</h3>
+        <!-- fig:report -->
+        <figure class="fig fig-w" id="fig-report" style="--fw:1240px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: รายงานพร้อมพิมพ์"><img src="./icons/manual/report.webp" width="1240" height="900" alt="ภาพหน้าจอ: รายงานพร้อมพิมพ์" loading="lazy" decoding="async" /><i style="left:69.59%;top:1.07%;width:10.82%;height:4%"><b>1</b></i><i style="left:81.05%;top:1.07%;width:11.87%;height:4%"><b>2</b></i><i style="left:93.57%;top:1.07%;width:5.14%;height:4%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 43</span> รายงานพร้อมพิมพ์</p>
+            <ol class="fig-l"><li><b>คัดลอกข้อความ</b>ไปวางในเอกสารอื่น</li><li><b>พิมพ์</b> หรือเลือกปลายทางเป็น <b>PDF</b></li><li><b>ปิด</b>รายงาน</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg> คัดลอกสรุปตัวเลขรายงาน</b> — ข้อความสรุปพร้อมวางในรายงาน/LINE</li>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg> โหมดนำเสนอ</b> — เต็มจอสำหรับประชุม กด <kbd>Esc</kbd> หรือปุ่ม <b><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg> ออกจากโหมดนำเสนอ</b> เพื่อออก</li>
@@ -938,6 +1475,24 @@
       <!-- ============================================================ -->
       <section class="m-sec" id="settings">
         <h2><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg> ตั้งค่า & บัญชี</h2>
+        <!-- fig:account -->
+        <figure class="fig" id="fig-account" style="--fw:352px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: เมนูบัญชีของฉัน"><img src="./icons/manual/account.webp" width="390" height="776" alt="ภาพหน้าจอ: เมนูบัญชีของฉัน" loading="lazy" decoding="async" /><i style="left:4.51%;top:25.81%;width:90.98%;height:5.82%"><b>1</b></i><i style="left:7.84%;top:41.9%;width:84.31%;height:9.39%"><b>2</b></i><i style="left:7.84%;top:67%;width:84.31%;height:14.55%"><b>3</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 44</span> เมนูบัญชีของฉัน</p>
+            <ol class="fig-l"><li><b>เภสัชกรที่ใช้เครื่องนี้</b></li><li>แก้<b>ชื่อที่แสดง</b></li><li>เปิด<b>แจ้งเตือน</b>เคสค้างติดตาม</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <!-- fig:dark -->
+        <figure class="fig" id="fig-dark" style="--fw:323px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ธีมมืด สบายตาตอนเวรดึก"><img src="./icons/manual/dark.webp" width="390" height="844" alt="ภาพหน้าจอ: ธีมมืด สบายตาตอนเวรดึก" loading="lazy" decoding="async" /><i style="left:86.67%;top:1.42%;width:10.26%;height:4.74%"><b>1</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 45</span> ธีมมืด สบายตาตอนเวรดึก</p>
+            <ol class="fig-l"><li>เปลี่ยนธีมได้ที่<b>เมนูบัญชี</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg> เฉพาะผู้ดูแลระบบ (Admin)</b> — แท็บนี้แสดงและเปิดได้เฉพาะบัญชี Admin (ผู้ใช้ทั่วไปจะไม่เห็นแท็บ และเปิดผ่านลิงก์ <code>#settings</code> ก็จะกลับไปหน้าบันทึก) · ผู้ใช้ทั่วไปยังเปลี่ยนเภสัชกรที่ใช้งาน <b>แก้ชื่อที่แสดง · ดูโปรไฟล์ · เปิด <svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg> แจ้งเตือนเคสค้างติดตาม</b> เปลี่ยนรหัสผ่าน ดูวิธีติดตั้งแอป และออกจากระบบได้ที่<b>ปุ่มบัญชี (วงกลมชื่อย่อ) มุมขวาบน</b></div>
         <ul>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg> ข้อมูลมาตรฐาน</b> — รายการหอผู้ป่วย / เภสัชกร / ยา (และสถานะ HAD) ที่ใช้ร่วมกันทั้งฝ่าย ผู้ใช้ทั่วไปดูได้อย่างเดียว</li>
@@ -965,6 +1520,15 @@
           <tr><td>วอร์ดที่บันทึกได้</td><td>ไม่เลือก = ทุกวอร์ด (ดูประวัติได้ทุกวอร์ดเสมอ)</td></tr>
         </table></div>
         <h3 id="admin-users">เพิ่มผู้ใช้ / อนุมัติ / ระงับ</h3>
+        <!-- fig:admin-users -->
+        <figure class="fig" id="fig-admin-users" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: จัดการผู้ใช้ (เฉพาะ Admin)"><img src="./icons/manual/admin-users.webp" width="382" height="620" alt="ภาพหน้าจอ: จัดการผู้ใช้ (เฉพาะ Admin)" loading="lazy" decoding="async" /><i style="left:6.54%;top:17.39%;width:86.91%;height:25.54%"><b>1</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 46</span> จัดการผู้ใช้ (เฉพาะ Admin)</p>
+            <ol class="fig-l"><li>แต่ละกล่องคือ<b>ผู้ใช้ 1 คน</b> บอกบทบาทและสถานะ ปุ่มด้านในใช้อนุมัติ แก้สิทธิ์ หรือระงับ</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li><b>ผู้ใช้สมัครเอง</b>: จะขึ้นในรายการด้วยสถานะ <span class="badge b-warn">pending</span> — ตรวจชื่อแล้วกด <b>✓ เปิดใช้งาน</b></li>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> เพิ่มผู้ใช้</b> (สร้างคำเชิญล่วงหน้า): ใส่ชื่อผู้ใช้ ชื่อ-สกุล บทบาท สิทธิ์ย่อย และวอร์ด — เมื่อเภสัชกรสมัครด้วยชื่อผู้ใช้นี้ จะใช้งานได้ทันทีพร้อมสิทธิ์ที่กำหนด (ป้าย <b><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg> รอผูก uid</b> หายเมื่อผู้ใช้เข้าสู่ระบบครั้งแรก)</li>
@@ -979,6 +1543,15 @@
           <li>กลับมาที่แอป กด <b><svg class="ico" aria-hidden="true"><use href="#i-swap"/></svg> ผูกบัญชีใหม่</b> แล้วแจ้งผู้ใช้ให้เข้าสู่ระบบด้วยรหัสใหม่ และเปลี่ยนรหัสเองภายหลัง</li>
         </ol>
         <h3 id="admin-master">ข้อมูลมาตรฐาน</h3>
+        <!-- fig:admin-master -->
+        <figure class="fig" id="fig-admin-master" style="--fw:382px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: ข้อมูลมาตรฐาน (เฉพาะ Admin)"><img src="./icons/manual/admin-master.webp" width="382" height="620" alt="ภาพหน้าจอ: ข้อมูลมาตรฐาน (เฉพาะ Admin)" loading="lazy" decoding="async" /><i style="left:6.54%;top:17.39%;width:86.91%;height:14.84%"><b>1</b></i><i style="left:6.54%;top:34.16%;width:86.91%;height:7.29%"><b>2</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 47</span> ข้อมูลมาตรฐาน (เฉพาะ Admin)</p>
+            <ol class="fig-l"><li>เลือก<b>หอผู้ป่วย · เภสัชกร · ยา · ยอดผู้ป่วยรับใหม่</b></li><li>พิมพ์แล้วกด<b>เพิ่ม</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
         <ul>
           <li>เพิ่ม/ลบ หอผู้ป่วย, เภสัชกร และยา · สลับสถานะ <b><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> HAD</b> ของยาได้ · ค้นหายาในรายการได้</li>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> หมายเหตุข้อมูลยา</b> — ปุ่ม <svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> ในแต่ละยาของรายการยา ใส่ข้อความของโรงพยาบาลได้ไม่เกิน 300 ตัวอักษร (เช่น ขนาดที่ รพ.ใช้ · ยาขาด ใช้ยาอื่นแทน · ต้องขออนุมัติ) แสดงใน<a href="#log-kb"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg> ข้อมูลยาที่เกี่ยวข้อง</a>ตอนบันทึก · ลบข้อความทั้งหมดแล้วบันทึก = ลบหมายเหตุ</li>
@@ -1059,6 +1632,7 @@
 
   <footer class="m-foot">จัดทำโดย ภก.อนัส มะยีแต · ฝ่ายเภสัชกรรมและคุ้มครองผู้บริโภค · โรงพยาบาลกรงปินัง</footer>
 
+  <dialog id="figZoom" class="no-print" aria-label="ภาพขยาย"><div class="fz-top"><p></p><button type="button" class="m-btn fz-close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg> ปิด</button></div><div class="fz-body"></div></dialog>
   <script type="module" src="./js/icon-sprite.js"></script>
   <script>
   (function () {
@@ -1164,8 +1738,42 @@
       if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
     }).catch(function () { /* ออฟไลน์/ยังไม่ deploy */ });
 
-    // เปิดจาก #hash ที่เป็น FAQ → เปิด details ให้
-    if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t && t.tagName === "DETAILS") t.open = true; }
+    // ---------- แตะภาพเพื่อขยาย (ฟังที่ main เพราะการค้นหาวาดเนื้อหาใหม่) ----------
+    var zoom = $("#figZoom");
+    $("#mMain").addEventListener("click", function (e) {
+      var shot = e.target.closest(".fig-shot"); if (!shot || !zoom.showModal) return;
+      var fig = shot.closest(".fig").cloneNode(true), btn = $(".fig-shot", fig), box = document.createElement("div"), img = $("img", btn);
+      fig.removeAttribute("id");
+      box.className = "fig-shot"; box.style.setProperty("--fw", img.getAttribute("width") + "px");
+      fig.style.setProperty("--fw", img.getAttribute("width") + "px");
+      img.loading = "eager";
+      while (btn.firstChild) box.appendChild(btn.firstChild);
+      btn.replaceWith(box);
+      $(".fz-top p", zoom).textContent = $(".fig-t", fig).textContent;
+      $(".fz-body", zoom).replaceChildren(fig);
+      zoom.showModal(); zoom.scrollTop = 0;
+    });
+    zoom.addEventListener("click", function (e) { if (e.target === zoom || e.target.closest(".fz-close")) zoom.close(); });
+
+    // ---------- พิมพ์: รอภาพทั้งหมดโหลดก่อน (ปกติโหลดเมื่อเลื่อนถึง) ----------
+    function loadAll() { return $$(".fig img, .q-pic img").map(function (im) { im.loading = "eager"; return im.complete ? null : new Promise(function (ok) { im.onload = im.onerror = ok; }); }); }
+    var shut = [];
+    window.addEventListener("beforeprint", function () { loadAll(); shut = $$("details:not([open])"); shut.forEach(function (d) { d.open = true; }); });
+    window.addEventListener("afterprint", function () { shut.forEach(function (d) { d.open = false; }); shut = []; });
+    $("#mPrint").addEventListener("click", function () {
+      var b = this; b.disabled = true;
+      Promise.race([Promise.all(loadAll()), new Promise(function (ok) { setTimeout(ok, 8000); })]).then(function () { b.disabled = false; window.print(); });
+    });
+
+    // ไปยัง #hash ที่อยู่ในส่วนที่พับไว้ (FAQ / รายละเอียดทั้งหมด) → เปิดให้ แล้วเลื่อนไปหา
+    function reveal() {
+      var t = location.hash && document.getElementById(location.hash.slice(1)), d = t && t.closest("details");
+      if (d && !d.open) { d.open = true; t.scrollIntoView(); }
+    }
+    window.addEventListener("hashchange", reveal);
+    // แตะลิงก์เดิมซ้ำหลังพับไปแล้ว: hash ไม่เปลี่ยน จึงไม่มี hashchange
+    document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest('a[href^="#"]'); if (a && a.getAttribute("href") === location.hash) reveal(); });
+    reveal();
   })();
   </script>
 </body>

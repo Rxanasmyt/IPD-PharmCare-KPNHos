@@ -605,7 +605,7 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
     [{O:'phenytoin level 6',A:'ระดับยา phenytoin ต่ำกว่าช่วงรักษา ผู้ป่วยลืมกินยา',P:'เน้นย้ำการกินยาสม่ำเสมอ'},'Phenytoin|SUBDOSE,ADHERENCE|COUNSEL||0'],
     [{S:'ผื่นแดงทั้งตัว',A:'สงสัยแพ้ co-trimoxazole',P:'แจ้งแพทย์หยุดยา ให้ CPM ออกบัตรแพ้ยา แพทย์เห็นชอบ ระดับความรุนแรง 3'},'Co-trimoxazole|ADR|STOP,CONSULT_MD|Accepted|3'],
     [{A:'nifedipine SR ถูกบดให้ทาง NG tube',P:'แจ้งพยาบาลห้ามบดยา เสนอเปลี่ยนเป็น amlodipine แพทย์เปลี่ยนให้'},'Nifedipine|ROUTE|NURSE,SWITCH|Accepted|0'],
-    [{A:'ใช้ omeprazole IV มา 5 วัน กินได้แล้ว',P:'เสนอเปลี่ยนเป็นยากิน แพทย์เห็นด้วย'},'Omeprazole|ROUTE|SWITCH|Accepted|0'],
+    [{A:'ใช้ omeprazole IV มา 5 วัน กินได้แล้ว',P:'เสนอเปลี่ยนเป็นยากิน แพทย์เห็นด้วย'},'Omeprazole|ROUTE|IVPO|Accepted|0'],
     [{A:'Duplicate therapy: ibuprofen and diclofenac',P:'Recommend stop diclofenac. Accepted.'},'Ibuprofen|OMISSION|STOP|Accepted|0'],
     [{A:'ยา furosemide ที่กินประจำไม่ได้ถูกสั่งตอนนอน รพ.',P:'แจ้งแพทย์สั่งต่อ แพทย์สั่งให้แล้ว'},'Furosemide|OMISSION|START,CONSULT_MD|Accepted|0'],
     [{A:'ใช้ gentamicin มา 7 วัน ยังไม่มีผล SCr',P:'แนะนำส่ง SCr พรุ่งนี้เช้า แพทย์รับทราบ'},'Gentamicin|MONITOR|LAB,CONSULT_MD||0'],
@@ -703,6 +703,15 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
     const bad = ["Salbutamol", "Salbutamol nebule", "Omeprazole", "Metformin", "Amoxicillin", "Aspirin"].filter((x) => parseSmartEntry(`${x.toLowerCase()} ขนาดสูงเกินไป`, { drugs: list }).drugs.join() !== x);
     check("ชื่อยาตรงทั้งคำ ไม่ขึ้นกับลำดับรายการยา", !bad.length, bad.join(", "));
   }
+  // โน้ตกับดัก (ปฏิเสธ/อดีต/เงื่อนไข/หลายยา): [A, P, "ยา|DRP|ผล|ระดับ", O?] · "*" = ไม่ตรวจ · ว่าง = ต้องไม่เติม
+  for (const [a, p, want, o = ""] of JSON.parse(rd("./soap-trap-cases.json"))) for (const list of [drugs, appDrugs]) {
+    const g = readSoapNote({ subjective: "", objective: o, assessment: a, plan: p }, { drugs: list, wards }), [d, k, out, sv] = want.split("|"), n = (g.drugs[0] ?? "").toLowerCase();
+    const ok = (d === "*" || (d ? n.startsWith(d.toLowerCase()) : !n)) && (k === "*" || g.drpKeys.join() === k) && (out === "*" || g.outcomeStatus === out) && (g.severityLevel || 0) === Number(sv);
+    check(`กับดัก: ${a} / ${p}`, ok, `${g.drugs}|${g.drpKeys}|${g.outcomeStatus}|${g.severityLevel || 0} ≠ ${want}`);
+  }
+  // ชื่อการค้า/สะกดแบบอื่น → ยาในบัญชี และตัวตรวจคำผิดต้องไม่ทัก
+  for (const [t, d] of Object.entries({ cotrimoxazole: "Co-trimoxazole", rocephin: "Ceftriaxone", fortum: "Ceftazidime", meronem: "Meropenem", plavix: "Clopidogrel", orfarin: "Warfarin", losec: "Omeprazole", dilantin: "Phenytoin", depakine: "Sodium valproate", tegretol: "Carbamazepine", haldol: "Haloperidol", plasil: "Metoclopramide", glucophage: "Metformin", norvasc: "Amlodipine", lanoxin: "Digoxin", brufen: "Ibuprofen", voltaren: "Diclofenac", dexa: "Dexamethasone", cloxa: "Cloxacillin", cefalexin: "Cephalexin" }))
+    for (const list of [drugs, appDrugs]) { const g = parseSmartEntry(`ได้ ${t} ขนาดสูงเกินไป`, { drugs: list }).drugs.join(), w = soapTypos({ assessment: `ได้ ${t}` }, { drugs: list }); check(`ชื่อเรียกยา: ${t}`, g === d && !w.length, `${g} · เตือน ${w.length}`); }
   // ชื่อที่เป็นได้หลายยา: ไม่เดา แต่บอกตัวเลือก · มีคำบอกชัดแล้วเลือกให้
   for (const list of [drugs, appDrugs]) for (const [t, d, warn] of [
     ["ถูกงูกัด ได้ antivenom ขนาดสูงเกินไป", "", "antivenom"], ["antivenom cobra ขนาดสูงเกินไป", "Antivenom Cobra (งูเห่า)", ""], ["ได้ penicillin ขนาดต่ำเกินไป", "", "penicillin"],

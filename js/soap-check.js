@@ -14,7 +14,7 @@
  */
 import { DRP_CATEGORIES, INTERVENTIONS, OUTCOMES } from "./constants.js";
 import { implausibleValues, escapeHtml, patientInfoFromText, naranjoInText } from "./utils.js";
-import { drugMentions, thaiDrugNames } from "./smart-entry.js";
+import { drugMentions, thaiDrugNames, drugWordsOf } from "./smart-entry.js";
 import { amountMg, perDay, dailyMg, labText } from "./clinical-parse.js";
 import { LABS } from "./lab-pad.js";
 
@@ -100,6 +100,7 @@ function drugTokens(drugs) {
     if (!name) continue;
     const words = String(name).toLowerCase().match(/[a-z][a-z-]*/g) ?? [];
     words.forEach((w) => all.add(w));
+    drugWordsOf(name).forEach((w) => all.add(w));
     const first = String(name).trim().split(/[\s(]/)[0];
     if (first && /^[a-z][a-z-]{3,}$/i.test(first)) main.set(first.toLowerCase(), first);
   }

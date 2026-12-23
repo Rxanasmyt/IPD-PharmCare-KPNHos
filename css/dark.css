@@ -3227,4 +3227,7 @@ html.dark.dark .role-cell::before {
 html.dark .role-cell.is-zero {
     color: #94a3b8
 }
+html.dark .soap-draft {
+    color: #acb5c1
+}
 }

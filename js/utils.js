@@ -370,8 +370,8 @@ export function cleanDrpDetails(raw, selected = null, activities = null) {
 /** ตอบ Naranjo ยังไม่ครบ 10 ข้อ → บอกจำนวนที่ตอบ (คะแนนยังไม่ใช่ผลสรุป) */
 const njPart = (ans) => { const n = naranjoScore(ans).answered; return n && n < NARANJO_QUESTIONS.length ? ` - ตอบ ${n}/${NARANJO_QUESTIONS.length} ข้อ` : ""; };
 
-/** ข้อความสรุปรายละเอียด DRP (1 บรรทัดต่อประเภท) */
-export function formatDrpDetailLines(log) {
+/** รายละเอียด DRP แยกเป็นหัวข้อย่อย → [{ key, name, parts: [{ id, text }] }] */
+export function drpDetailParts(log) {
   const details = cleanDrpDetails(log?.drpDetails);
   const lines = [];
   for (const [key, rec] of Object.entries(details)) {
@@ -381,17 +381,30 @@ export function formatDrpDetailLines(log) {
       if (f.type === "naranjo") {
         if (rec.naranjo) {
           const lv = naranjoLevel(rec.naranjoScore);
-          parts.push(`Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})${njPart(rec.naranjo)}`);
+          parts.push({ id: f.id, text: `Naranjo ${rec.naranjoScore} คะแนน = ${lv.th} (${lv.en})${njPart(rec.naranjo)}` });
         }
       } else if (f.type === "adr") {
-        parts.push(...assessParts(rec[f.id], rec.naranjo));
+        parts.push(...assessParts(rec[f.id], rec.naranjo).map((text) => ({ id: f.id, text })));
       } else if (rec[f.id] !== undefined) {
-        parts.push(`${f.label}: ${Array.isArray(rec[f.id]) ? rec[f.id].join(", ") : rec[f.id]}${f.unit ? ` ${f.unit}` : ""}`);
+        parts.push({ id: f.id, text: `${f.label}: ${Array.isArray(rec[f.id]) ? rec[f.id].join(", ") : rec[f.id]}${f.unit ? ` ${f.unit}` : ""}` });
       }
     }
-    if (parts.length) lines.push(`${DRP_BY_KEY[key]?.short ?? form.short ?? key} — ${parts.join(" • ")}`);
+    if (parts.length) lines.push({ key, name: DRP_BY_KEY[key]?.short ?? form.short ?? key, parts });
   }
   return lines;
+}
+/** ข้อความสรุปรายละเอียด DRP (1 บรรทัดต่อประเภท) */
+export const formatDrpDetailLines = (log) => drpDetailParts(log).map((g) => `${g.name} — ${g.parts.map((x) => x.text).join(" • ")}`);
+/** "แพทย์ปรึกษา: ขอขนาดยาตามไต" จากรายละเอียดการรับปรึกษา */
+export function consultLine(l) {
+  const c = cleanDrpDetails(l?.drpDetails).CONSULT;
+  return c?.ask ? `${c.from || "ทีม"}ปรึกษา: ${c.ask}` : c?.from ? `ผู้ปรึกษา: ${c.from}` : "";
+}
+/** ข้อมูลผู้ป่วย (อายุ น้ำหนัก CrCl) และค่าทางคลินิกที่ไม่ซ้ำกับข้อมูลผู้ป่วย */
+export function clinicalLines(l) {
+  const pt = [l.patientAge != null && `อายุ ${ageYearsText(l.patientAge)} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
+  const inPt = (v) => (l.patientAge != null && /^อายุ\s/.test(v) && infantYears(v) === null) || (l.patientWeight != null && /^น้ำหนัก\s/.test(v)) || (l.crcl != null && /^crcl\s/i.test(v));
+  return { pt, vals: str(l.clinicalValues).split(/\s*[,;]\s*/).map((v) => v.trim()).filter((v) => v && !inPt(v)) };
 }
 
 /* ---------- เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ ---------- */
@@ -629,8 +642,11 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
     HOSXP_RULE,
     `AN ${dash(head.an)} Ward ${dash(head.ward)}${str(head.pharm).trim() ? ` | เภสัชกร ${str(head.pharm).trim()}` : ""}`,
   ];
-  const pt = [l.patientAge != null && `อายุ ${ageYearsText(l.patientAge)} ปี`, l.patientWeight != null && `น้ำหนัก ${l.patientWeight} kg`, l.crcl != null && `CrCl ${l.crcl} mL/min`].filter(Boolean);
-  if (pt.length) lines.push(`ข้อมูลผู้ป่วย: ${pt.join(", ")}`);
+  // ข้อความที่มีใน S/O/A/P แล้ว (เช่น ร่างจากแบบบันทึก) ไม่ใส่ซ้ำ — เทียบทั้งบรรทัด/ทั้งหัวข้อเท่านั้น
+  const written = new Set(["subjective", "objective", "assessment", "plan"].flatMap((k) => str(x[k]).split("\n")).flatMap((t) => [t, ...t.split(" • ")]).map((t) => t.replace(/\s+/g, " ").replace(/^\s*-\s/, "").trim()));
+  const fresh = (...forms) => !forms.some((t) => written.has(t.replace(/\s+/g, " ").trim()));
+  const { pt, vals: clin } = clinicalLines(l);
+  if (pt.length && fresh(pt.join(", "))) lines.push(`ข้อมูลผู้ป่วย: ${pt.join(", ")}`);
   // คะแนน Naranjo ที่พิมพ์ใน SOAP เป็นหลัก — ไม่ให้คะแนนจากแบบประเมินที่ยังตอบไม่ครบมาขัดกัน
   const typedNj = naranjoInText(x), formNj = cleanDrpDetails(l.drpDetails).ADR?.naranjoScore;
   const njDiffers = typedNj !== null && formNj !== undefined && typedNj !== formNj;
@@ -648,30 +664,30 @@ export function composeSoapNote(soap, logs = [], opts = {}) {
   };
   lines.push(HOSXP_RULE);
   const secAt = lines.length;
-  sec("S", x.subjective);
+  const consult = consultLine(l);
+  sec("S", x.subjective, [fresh(consult) && consult]);
   // O: ค่าทางคลินิกที่ยังไม่ได้เขียนไว้ใน O
   const oLow = str(x.objective).toLowerCase();
-  const inPt = (v) => (l.patientAge != null && /^อายุ\s/.test(v) && infantYears(v) === null) || (l.patientWeight != null && /^น้ำหนัก\s/.test(v)) || (l.crcl != null && /^crcl\s/i.test(v));
-  const vals = str(l.clinicalValues).split(/\s*[,;]\s*/).map((v) => v.trim()).filter((v) => v && !inPt(v) && !oLow.includes(v.split(/\s+/)[0].toLowerCase()));
+  const vals = clin.filter((v) => !oLow.includes(v.split(/\s+/)[0].toLowerCase()));
   sec("O", x.objective, [vals.length && `ค่าทางคลินิก: ${vals.join(", ")}`]);
   const drugs = [...new Set(list.flatMap((g) => [g.drugName, ...arr(g.extraDrugs)]).map((d) => str(d).trim()).filter(Boolean))];
   const drp = arr(l.drpCategories);
   const tech = list.length ? formatTechCheckLines(l) : [];
+  const problem = `${drugs.join(", ") || "-"} — ${drp.length ? drp.join(", ") : tech.length ? "ประเมินเทคนิคการใช้ยา" : "-"}`;
   sec("A", x.assessment, list.length ? [
-    `ปัญหา: ${drugs.join(", ") || "-"} — ${drp.length ? drp.join(", ") : tech.length ? "ประเมินเทคนิคการใช้ยา" : "-"}`,
+    fresh(problem) && `ปัญหา: ${problem}`,
     // รายละเอียดแต่ละแบบฟอร์ม: 1 หัวข้อต่อบรรทัด (อ่านง่ายกว่าต่อกันยาว)
-    ...formatDrpDetailLines(l).flatMap((t, _i, all) => {
-      const [name, rest = ""] = t.split(" — ");
-      return rest.split(" • ").filter((part) => !(njDiffers && /^Naranjo \d|^Naranjo -\d/.test(part))).map((part) => (all.length > 1 ? `${name}: ${part}` : part));
-    }),
-    ...tech,
+    ...drpDetailParts(l).filter((g) => g.key !== "CONSULT").flatMap((g, _i, all) => g.parts.map((v) => v.text)
+      .filter((part) => !(njDiffers && /^Naranjo \d|^Naranjo -\d/.test(part)) && fresh(part, `${g.name}: ${part}`))
+      .map((part) => (all.length > 1 ? `${g.name}: ${part}` : part))),
+    ...tech.filter((t) => fresh(t)),
     // ความรุนแรงของอันตรายที่ป้องกันได้ (ระดับที่เลือกในแบบบันทึก)
     l.severityLevel && !opts.omit?.severity && `ความรุนแรง: ${SEVERITY_LEVELS.find((v) => v.value === Number(l.severityLevel))?.label ?? `ระดับ ${l.severityLevel}`}`,
   ] : []);
   const om = list.length ? outcomeMeta(l.outcomeStatus) : null;
   sec("P", x.plan, [
-    list.length && arr(l.interventions).length && `การจัดการ: ${arr(l.interventions).join(", ")}`,
-    om && !opts.omit?.outcome && `ผลการตอบรับ: ${om.th ?? om.label}`,
+    list.length && arr(l.interventions).length && fresh(`การจัดการ: ${arr(l.interventions).join(", ")}`) && `การจัดการ: ${arr(l.interventions).join(", ")}`,
+    om && !opts.omit?.outcome && fresh(`ผลการตอบรับ: ${om.th ?? om.label}`) && `ผลการตอบรับ: ${om.th ?? om.label}`,
     x.followUpDate && `นัดติดตาม: ${hosxpDate(x.followUpDate)}`,
   ]);
   if (lines[secAt] === "") lines.splice(secAt, 1); // หัวข้อแรกชิดเส้นคั่น

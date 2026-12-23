@@ -56,7 +56,7 @@ export function init(appCtx) {
         <div id="hScope" class="seg"></div>
         <button type="button" id="hResetFilters" class="btn btn-danger btn-sm" hidden>✕ ล้างตัวกรองทั้งหมด (Reset Filters)</button>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+      <div class="filter-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
         <div class="input-clear-wrap sm:col-span-2 lg:col-span-1">
           <label for="hSearch" class="sr-only">ค้นหา</label>
           <input id="hSearch" type="search" class="field" placeholder="🔎 ค้นหา AN / ยา / เภสัชกร" autocomplete="off" enterkeyhint="search" />

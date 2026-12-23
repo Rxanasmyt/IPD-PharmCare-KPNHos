@@ -705,8 +705,10 @@ function renderTheme(root = el.me, pre = "s") {
   box.addEventListener("click", (e) => {
     const b = e.target.closest("[data-theme]");
     if (!b) return;
-    setThemePref(b.dataset.theme);
+    const r = b.getBoundingClientRect();
+    setThemePref(b.dataset.theme, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
     toast(isDark() ? "ใช้ธีมมืดแล้ว" : "ใช้ธีมสว่างแล้ว", "success");
+    document.querySelectorAll(".theme-box [data-theme]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.theme === b.dataset.theme))); // โปรไฟล์กับหน้าตั้งค่าแสดงตรงกัน
     box.remove();
     renderTheme(root, pre);
     root.querySelector(`[data-theme="${b.dataset.theme}"]`)?.focus({ preventScroll: true });

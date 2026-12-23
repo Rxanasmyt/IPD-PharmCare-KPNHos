@@ -5,23 +5,24 @@
  * ===================================================================== */
 import { RISK, DRP, INT } from "./constants.js";
 import { escapeHtml } from "./utils.js";
+import { ico } from "./icons.js";
 
 /** fold = ส่วนที่พับไว้ · add = ชิปที่แปลตรงตัวจากงานที่เลือก (เอาออกให้เมื่อเปลี่ยนงานโดยยังไม่ได้กรอก) · few = แสดงเฉพาะตัวเลือกของงานนั้นก่อน · off = ปุ่มลัดของงานอื่น */
 export const WORK_MODES = Object.freeze([
-  { id: "tech", icon: "🫁", pre: "ประเมิน", label: "เทคนิคยาพิเศษ", hint: "ระบุผู้ป่วย → ยา → เลือกอุปกรณ์ → เช็กลิสต์ก่อน/หลังสอน", fold: ["drp", "out", "soap"], off: ["preset"], go: "tech", few: "tech",
+  { id: "tech", icon: "lungs", pre: "ประเมิน", label: "เทคนิคยาพิเศษ", hint: "ระบุผู้ป่วย → ยา → เลือกอุปกรณ์ → เช็กลิสต์ก่อน/หลังสอน", fold: ["drp", "out", "soap"], off: ["preset"], go: "tech", few: "tech",
     add: { risk: [RISK.TECH], drp: [], int: [] } },
-  { id: "adr", icon: "🩺", label: "ประเมินแพ้ยา", hint: "ระบุผู้ป่วย → ยาที่สงสัย → แบบประเมินและไทม์ไลน์", fold: ["soap"], off: ["preset"], go: "drug", few: "adr",
+  { id: "adr", icon: "allergy", label: "ประเมินแพ้ยา", hint: "ระบุผู้ป่วย → ยาที่สงสัย → แบบประเมินและไทม์ไลน์", fold: ["soap"], off: ["preset"], go: "drug", few: "adr",
     add: { risk: [RISK.ADR], drp: [DRP.ADR], int: [INT.NARANJO] } },
-  { id: "drp", icon: "🔎", label: "ทบทวนยา / DRP", hint: "ระบุผู้ป่วย → ยา → ปัญหา → การจัดการ", fold: ["preset", "soap"], off: [], go: "drug", few: "",
+  { id: "drp", icon: "review", label: "ทบทวนยา / DRP", hint: "ระบุผู้ป่วย → ยา → ปัญหา → การจัดการ", fold: ["preset", "soap"], off: [], go: "drug", few: "",
     add: { risk: [], drp: [], int: [] } },
-  { id: "full", icon: "📝", label: "บันทึกแบบเต็ม", hint: "แสดงทุกส่วนของฟอร์ม เริ่มจาก SOAP ได้", fold: [], off: [], go: "", few: "", add: { risk: [], drp: [], int: [] } },
+  { id: "full", icon: "form", label: "บันทึกแบบเต็ม", hint: "แสดงทุกส่วนของฟอร์ม เริ่มจาก SOAP ได้", fold: [], off: [], go: "", few: "", add: { risk: [], drp: [], int: [] } },
 ]);
 const FULL = WORK_MODES.at(-1);
 const KEYS = { risk: "riskTags", drp: "drpCategories", int: "interventions" };
 
 export const workBarHtml = () => `<section id="qlWork" class="wk" aria-labelledby="qlWorkTitle">
   <p id="qlWorkTitle" class="wk-title">วันนี้จะทำอะไร</p>
-  <div class="wk-row" role="group" aria-labelledby="qlWorkTitle">${WORK_MODES.map((m) => `<button type="button" class="wk-btn" data-work="${m.id}" aria-label="${escapeHtml((m.pre ?? "") + m.label)}" aria-pressed="${m === FULL}"><span class="wk-ico" aria-hidden="true">${m.icon}</span><span>${m.pre ? `<span class="wk-pre">${escapeHtml(m.pre)}</span>` : ""}${escapeHtml(m.label)}</span></button>`).join("")}</div>
+  <div class="wk-row" role="group" aria-labelledby="qlWorkTitle">${WORK_MODES.map((m) => `<button type="button" class="wk-btn" data-work="${m.id}" aria-label="${escapeHtml((m.pre ?? "") + m.label)}" aria-pressed="${m === FULL}"><span class="wk-ico" aria-hidden="true">${ico(m.icon)}</span><span>${m.pre ? `<span class="wk-pre">${escapeHtml(m.pre)}</span>` : ""}${escapeHtml(m.label)}</span></button>`).join("")}</div>
   <p class="wk-hint" aria-live="polite" hidden></p>
 </section>`;
 
@@ -37,11 +38,11 @@ export function createWorkMode(form, bar, { onSet = () => {} } = {}) {
   let midCase = false; // มีเคสอื่นกรอกค้างอยู่ก่อนเลือกงานนี้
 
   /* ---------- หัวของส่วนที่พับ ---------- */
-  const NAMES = { preset: ["⚡", "Preset ด่วน"], drp: ["🧩", "ปัญหา DRP & การจัดการ"], out: ["✅", "ผลลัพธ์ & ความรุนแรง"], soap: ["📝", "SOAP Note"] };
-  for (const [k, [ico, name]] of Object.entries(NAMES)) {
+  const NAMES = { preset: ["bolt", "Preset ด่วน"], drp: ["alert", "ปัญหา DRP & การจัดการ"], out: ["check", "ผลลัพธ์ & ความรุนแรง"], soap: ["note", "SOAP Note"] };
+  for (const [k, [icon, name]] of Object.entries(NAMES)) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "wk-head"; b.dataset.wkHead = k; b.hidden = true;
-    b.innerHTML = `<span class="wk-head-ico" aria-hidden="true">${ico}</span><span class="wk-head-txt"><b>${name}</b><small></small></span><span class="wk-head-act"></span>`;
+    b.innerHTML = `<span class="wk-head-ico" aria-hidden="true">${ico(icon)}</span><span class="wk-head-txt"><b>${name}</b><small></small></span><span class="wk-head-act"></span>`;
     secs[k].prepend(b);
     b.addEventListener("click", () => { setFold(k, !secs[k].classList.contains("is-folded")); if (!secs[k].classList.contains("is-folded")) secs[k].scrollIntoView({ block: "nearest" }); });
   }

@@ -38,11 +38,15 @@ function hslToRgb(h, s, l) {
 /** kind: bg | fg | border → [r,g,b] ใหม่ หรือ null = คงเดิม */
 function mapRgb([r, g, b], kind) {
   const [h, s, l] = rgbToHsl(r, g, b);
+  // ขาว/เทา (รวมเทาอมฟ้า slate) → โทนน้ำทะเลเข้มชุดเดียวกันทั้งแอป · ห้ามรวมแดง/อำพัน/ฟ้าอ่อน เพราะเป็นสีคำเตือนทางคลินิก
+  const neutral = Math.max(r, g, b) - Math.min(r, g, b) < 6 || (h > 0.47 && h < 0.67 && s < 0.45);
   if (kind === "bg") {
     if (l <= 0.6) return null; // ปุ่ม/แถบสีเข้มอิ่มตัว คงเดิม
+    if (neutral) return hslToRgb(190 / 360, 0.28, 0.105 + (1 - l) * 0.62);
     return hslToRgb(h, s * 0.55, 0.095 + (1 - l) * 0.62);
   }
   if (kind === "border") {
+    if (l > 0.6 && neutral) return hslToRgb(190 / 360, 0.2, 0.2 + (1 - l) * 0.45);
     if (l > 0.6) return hslToRgb(h, s * 0.45, 0.2 + (1 - l) * 0.45);
     return hslToRgb(h, s * 0.9, clamp(1 - l * 0.8, 0.55, 0.9));
   }
@@ -56,7 +60,9 @@ const HAS_COLOR = new RegExp(COLOR_RE.source);
 /** ตัวแปรสีใน :root (เช่น --c-primary-2) → ค่าสีจริง ใช้แปลง var(--x) ตามบริบทที่ใช้ (ตัวอักษร/พื้น/เส้น) */
 const ROOT_VARS = new Map();
 /** แทนที่สีทุกตัวในค่า CSS → [ค่าใหม่, เปลี่ยนหรือไม่] */
+let keep = false; // กฎปัจจุบันคงสีเดิม ไม่แปลง
 function mapValue(value, kind) {
+  if (keep) return [value, false];
   let changed = false;
   const src = value.replace(/var\((--[\w-]+)\)/g, (m, name) => (ROOT_VARS.has(name) ? ROOT_VARS.get(name) : m));
   const out0 = src.replace(COLOR_RE, (m, hex, r, g, b, alpha, named) => {
@@ -118,6 +124,8 @@ for (const file of SOURCES) {
   const root = postcss.parse(css, { from: file });
   root.walkRules((rule) => {
     if (rule.parent?.type === "atrule" && /keyframes$/i.test(rule.parent.name)) return;
+    // คงสีตามที่เขียน: หน้าเข้าสู่ระบบ (พื้นเข้มอยู่แล้ว แปลงซ้ำแล้วชื่อโรงพยาบาลอ่านไม่ออก) และส่วนที่ปรับมือด้วย html.dark
+    keep = /\.lx-|^html\.dark\b/.test(rule.selector);
     if (/^@?(page)|print/.test(rule.parent?.params ?? "")) return; // หน้าพิมพ์ = สว่างเสมอ
     // ส่งออก "ทุก" การประกาศสีของกฎนี้ (ทั้งที่แปลงและไม่แปลง) ตามลำดับเดิม → ลำดับการทับกันของกฎยังเหมือนต้นฉบับ
     const nd = [];
@@ -182,7 +190,7 @@ for (const file of SOURCES) {
 }
 const head = `/* โหมดมืด — สร้างอัตโนมัติด้วย scripts/build-dark-css.mjs จาก ${SOURCES.join(" + ")} ห้ามแก้ไฟล์นี้ด้วยมือ (แก้ที่ต้นฉบับแล้วรัน npm run build:dark)
  * ปรับเฉพาะจุดที่การแปลงอัตโนมัติไม่พอ: ส่วน "ปรับมือ" ใน styles.css (ค้นคำว่า html.dark) */
-@media screen { html.dark { color-scheme: dark; background: #0b1220; } }
+@media screen { html.dark { color-scheme: dark; background: #0a1214; } }
 `;
 // ทั้งไฟล์อยู่ใน @media screen → พิมพ์รายงานเป็นพื้นขาวเสมอ แม้เปิดโหมดมืด
 fs.writeFileSync(new URL(OUT, ROOT), head + "@media screen {\n" + out.toResult().css.replace(/\n{3,}/g, "\n\n") + "\n}\n");

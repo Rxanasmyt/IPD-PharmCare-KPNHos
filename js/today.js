@@ -36,7 +36,7 @@ export function init(appCtx) {
     <div class="card card-pad mb-3 flex flex-wrap items-center gap-2 no-print">
       <label class="sr-only" for="tdWard">หอผู้ป่วย</label>
       <select id="tdWard" class="field sm:max-w-xs"></select>
-      <div id="tdStats" class="flex flex-wrap gap-1.5"></div>
+      <div id="tdStats" class="td-stats"></div>
     </div>
     <div id="tdBody" class="grid gap-4"></div>`;
   el = { date: $("#tdDate"), copy: $("#tdCopy"), print: $("#tdPrint"), ward: $("#tdWard"), stats: $("#tdStats"), body: $("#tdBody") };
@@ -142,13 +142,9 @@ function render() {
   const dueN = items.filter((x) => x.soap).length;
   const adrN = items.filter((x) => x.alerts.length).length;
   const taskN = (k) => items.reduce((s, x) => s + x.tasks.filter((t) => t.type === k).length, 0);
-  el.stats.innerHTML = `
-    <span class="stat-chip">👥 ผู้ป่วย <b class="tabular-nums">${items.length}</b></span>
-    <span class="stat-chip">⏳ DRP รอติดตาม <b class="tabular-nums">${pendingN}</b></span>
-    <span class="stat-chip">📅 SOAP ถึงกำหนด <b class="tabular-nums">${dueN}</b></span>
-    <span class="stat-chip">🫁 ประเมินเทคนิคซ้ำ <b class="tabular-nums">${taskN("tech")}</b></span>
-    <span class="stat-chip">🩺 รอรายงาน HPVC <b class="tabular-nums">${taskN("hpvc")}</b></span>
-    <span class="stat-chip ${adrN ? "is-alert" : ""}">🚫 มีประวัติแพ้ยา <b class="tabular-nums">${adrN}</b></span>`;
+  const stat = (icon, label, n, cls = "") => `<span class="stat-chip td-stat ${n ? cls : "is-zero"}"><span class="td-stat-label"><span aria-hidden="true">${icon}</span> ${label}</span> <b class="tabular-nums">${n}</b></span>`;
+  el.stats.innerHTML = stat("👥", "ผู้ป่วย", items.length) + stat("⏳", "DRP รอติดตาม", pendingN) + stat("📅", "SOAP ถึงกำหนด", dueN)
+    + stat("🫁", "ประเมินเทคนิคซ้ำ", taskN("tech")) + stat("🩺", "รอรายงาน HPVC", taskN("hpvc")) + stat("🚫", "มีประวัติแพ้ยา", adrN, "is-alert");
   if (!items.length) {
     el.body.innerHTML = emptyState("🎉", "ไม่มีงานค้างวันนี้", "ไม่มีเคส DRP รอติดตามผล SOAP ที่ถึงกำหนด หรืองานที่ต้องตามต่อ" + (filters.ward ? ` ใน${filters.ward}` : ""));
     return;

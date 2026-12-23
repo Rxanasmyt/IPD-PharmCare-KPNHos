@@ -10,6 +10,7 @@
  *    ปุ่ม "ใช้ข้อมูลเดิม" จากรายการล่าสุดของ AN
  * ===================================================================== */
 
+import { ico } from "./icons.js";
 import {
   DETECTION_SOURCES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, SEVERITY_LEVELS,
   SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, NOTE_SNIPPETS, RISK, INT,
@@ -240,7 +241,7 @@ export function createLogForm(root, opts = {}) {
     <div class="space-y-3 lg:space-y-4${opts.smart ? " ctx-top" : ""}">
       <!-- ข้อมูลผู้ป่วย & บริบท -->
       <section class="card card-pad space-y-3" data-sec="ctx" data-step="1" aria-labelledby="${p}-ctx-title">
-        <h3 id="${p}-ctx-title" class="section-title"><span class="sec-ico" aria-hidden="true">🏥</span>ผู้ป่วย & บริบท<span class="sec-no" aria-hidden="true">ขั้น 1</span></h3>
+        <h3 id="${p}-ctx-title" class="section-title"><span class="sec-ico" aria-hidden="true">${ico("patient")}</span>ผู้ป่วย & บริบท<span class="sec-no" aria-hidden="true">ขั้น 1</span></h3>
         <p class="sec-sum" data-sum="ctx" aria-live="polite" hidden></p>
         <div class="ctx-pair grid grid-cols-2 gap-3">
           <div>
@@ -278,7 +279,7 @@ export function createLogForm(root, opts = {}) {
       ${presets ? `
       <section class="card card-pad space-y-2" data-step="1" aria-labelledby="${p}-preset-title">
         <div class="flex items-center justify-between gap-2">
-          <h3 id="${p}-preset-title" class="section-title"><span class="sec-ico" aria-hidden="true">⚡</span>Preset ด่วน</h3>
+          <h3 id="${p}-preset-title" class="section-title"><span class="sec-ico" aria-hidden="true">${ico("bolt")}</span>Preset ด่วน</h3>
           <span class="section-hint"><span class="hidden sm:inline">แตะเพื่อเติมชิป/ผลลัพธ์อัตโนมัติ</span><span class="sm:hidden">ปัดซ้าย–ขวาดูเพิ่ม →</span></span>
         </div>
         <div id="${p}-presets" class="flex flex-wrap gap-2"></div>
@@ -292,7 +293,7 @@ export function createLogForm(root, opts = {}) {
 
       <!-- ยา & ความเสี่ยง -->
       <section class="card card-pad space-y-3" data-sec="drug" data-step="2" aria-labelledby="${p}-drug-title">
-        <h3 id="${p}-drug-title" class="section-title"><span class="sec-ico" aria-hidden="true">💊</span>ยา & ความเสี่ยง<span class="sec-no" aria-hidden="true">ขั้น 2</span></h3>
+        <h3 id="${p}-drug-title" class="section-title"><span class="sec-ico" aria-hidden="true">${ico("pill")}</span>ยา & ความเสี่ยง<span class="sec-no" aria-hidden="true">ขั้น 2</span></h3>
         <p class="sec-sum" data-sum="drug" aria-live="polite" hidden></p>
         <div>
           <label class="field-label flex items-center gap-2" for="${p}-drug"><span>ชื่อยา<span class="req">*</span></span><span id="${p}-had" class="badge badge-had" hidden>⚠️ HAD</span></label>
@@ -322,7 +323,7 @@ export function createLogForm(root, opts = {}) {
       <!-- ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ (แสดงเมื่อเลือกแท็ก "ยาเทคนิคพิเศษ") -->
       <section id="${p}-tech" class="card card-pad space-y-3 tech-card" data-sec="tech" data-step="2" aria-labelledby="${p}-tech-title" hidden>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="${p}-tech-title" class="section-title"><span class="sec-ico" aria-hidden="true">🫁</span>ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
+          <h3 id="${p}-tech-title" class="section-title"><span class="sec-ico" aria-hidden="true">${ico("lungs")}</span>ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ</h3>
           <span class="section-hint">เลือกอุปกรณ์ แล้วแตะ ก่อน/หลังสอน: <span class="whitespace-nowrap">ว่าง → ✓ → ✗</span></span>
         </div>
         ${guideHtml("แนวทางการประเมินเทคนิคการใช้ยา", { sections: [{ head: "ขั้นตอนการประเมิน", items: TECH_GUIDE.steps, ordered: true }, { head: "แปลผลและการจัดการ", items: TECH_GUIDE.interpret }] }, "guide-tech")}
@@ -334,7 +335,7 @@ export function createLogForm(root, opts = {}) {
     <div class="space-y-3 lg:space-y-4">
       <!-- DRP & Intervention -->
       <section class="card card-pad space-y-3" data-sec="drp" data-step="3" aria-labelledby="${p}-drp-title">
-        <h3 id="${p}-drp-title" class="section-title"><span class="sec-ico" aria-hidden="true">🧩</span>ปัญหา DRP & การจัดการ<span class="sec-no" aria-hidden="true">ขั้น 3</span></h3>
+        <h3 id="${p}-drp-title" class="section-title"><span class="sec-ico" aria-hidden="true">${ico("alert")}</span>ปัญหา DRP & การจัดการ<span class="sec-no" aria-hidden="true">ขั้น 3</span></h3>
         <p class="sec-sum" data-sum="drp" aria-live="polite" hidden></p>
         <div id="${p}-rules" class="rule-box" aria-live="polite" hidden></div>
         <div>
@@ -351,7 +352,7 @@ export function createLogForm(root, opts = {}) {
       <!-- ค่าทางคลินิก -->
       <section id="${p}-val-sec" class="card card-pad space-y-3 val-sec" data-step="3" aria-labelledby="${p}-val-title">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="${p}-val-title" class="section-title"><span class="sec-ico" aria-hidden="true">🔬</span>ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
+          <h3 id="${p}-val-title" class="section-title"><span class="sec-ico" aria-hidden="true">${ico("pulse")}</span>ค่าทางคลินิก & รายละเอียด <span class="text-xs font-normal text-slate-400">(ไม่บังคับ)</span></h3>
           <button type="button" id="${p}-val-add" class="btn btn-soft btn-sm val-add" aria-controls="${p}-val-body" aria-expanded="false" hidden>➕ เติมค่าแล็บ / รายละเอียด<span class="val-need"></span></button>
         </div>
         <div id="${p}-val-body" class="val-body space-y-3">
@@ -390,7 +391,7 @@ export function createLogForm(root, opts = {}) {
 
       <!-- ผลลัพธ์ -->
       <section class="card card-pad space-y-3" data-sec="out" data-step="4" aria-labelledby="${p}-out-title">
-        <h3 id="${p}-out-title" class="section-title"><span class="sec-ico" aria-hidden="true">✅</span>ผลลัพธ์ & ความรุนแรง<span class="sec-no" aria-hidden="true">ขั้น 4</span></h3>
+        <h3 id="${p}-out-title" class="section-title"><span class="sec-ico" aria-hidden="true">${ico("check")}</span>ผลลัพธ์ & ความรุนแรง<span class="sec-no" aria-hidden="true">ขั้น 4</span></h3>
         <p class="sec-sum" data-sum="out" aria-live="polite" hidden></p>
         <div>
           <span class="field-label">ผลการตอบรับ<span class="req">*</span></span>
@@ -2127,7 +2128,7 @@ export function createLogForm(root, opts = {}) {
     root.querySelector(".ctx-top").insertAdjacentHTML("afterend", `
     <section class="smart-entry soap-entry card card-pad" aria-labelledby="${p}-se-title" aria-describedby="${p}-se-help">
       <div class="flex items-center justify-between gap-2">
-        <h3 id="${p}-se-title" class="section-title"><span class="sec-ico se-ico" aria-hidden="true">📝</span>SOAP Note</h3>
+        <h3 id="${p}-se-title" class="section-title"><span class="sec-ico se-ico" aria-hidden="true">${ico("note")}</span>SOAP Note</h3>
         <span class="section-hint">🔗 เชื่อมกับฟอร์ม</span>
       </div>
       <p id="${p}-se-help" class="se-help">พิมพ์หรือพูดใน S · O · A · P — ระบบอ่านแล้วเติม<span class="sm:hidden">ฟอร์มให้ และกรอกฟอร์มก็เติมกลับมาที่ SOAP</span><span class="hidden sm:inline"> <b>AN · ยา · ค่าแล็บ · แท็กความเสี่ยง · DRP (จาก A) · การจัดการ/ผลตอบรับ (จาก P)</b> ให้เอง และ<b>กรอกในฟอร์มก็เติมกลับมาที่ SOAP</b> · ตรวจ/แก้ก่อนบันทึก · กดบันทึกเคสแล้วได้ทั้งบันทึก DRP และ SOAP Note</span></p>

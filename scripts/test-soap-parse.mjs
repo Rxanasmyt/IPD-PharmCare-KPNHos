@@ -540,7 +540,12 @@ check("ขนาดยาตามไต CrCl ปกติ = ว่าง", rena
   const b = one({ assessment: "ประเมินการใช้ Symbicort Turbuhaler ทำถูกต้องทุกขั้นตอน" }, ["Symbicort"]);
   check("tech: all-correct before teaching", b[0]?.device === "TURBUHALER" && b[0].pre.every((v) => v === "Y") && b[0].post.every((v) => !v));
   check("tech: med list only → nothing", !one({ objective: "On Berodual MDI, Symbicort", plan: "continue" }, ["Berodual", "Symbicort"]).length);
-  check("tech: nebule is not a device", !one({ plan: "Ventolin nebule q6h สอนเทคนิค" }, ["Ventolin"]).length);
+  check("tech: nebule ไม่ใช่ MDI — เป็นอุปกรณ์พ่นฝอยเมื่อสอนเทคนิค", one({ plan: "Ventolin nebule q6h สอนเทคนิค" }, ["Ventolin"]).map((x) => x.device).join() === "NEBULIZER");
+  check("tech: ยาที่พยาบาลให้ตามปกติไม่เปิดเช็กลิสต์", one({ objective: "Berodual NB q4h, ISDN 5 mg SL prn, Poly-Oph eye drop", plan: "สอนเทคนิค Seretide evohaler" }).map((x) => x.device).join() === "PMDI");
+  {
+    const [e] = one({ objective: "หยอดตาไม่ถูกวิธี ปลายขวดแตะตา ไม่กดหัวตา", plan: "สอนวิธีหยอดตา หลังสอนทำได้ถูกต้องทุกขั้นตอน" });
+    check("tech: ยาหยอดตา อ่านข้อที่ผิดและผลหลังสอน", e?.device === "EYE_DROP" && e.pre[4] === "N" && e.pre[7] === "N" && e.pre.filter(Boolean).length === 2 && e.post.every((v) => v === "Y"));
+  }
   const c = one({ assessment: "สอนใช้ปากกาอินซูลิน ผู้ป่วยไม่ค้างเข็ม ฉีดตำแหน่งเดิม ขั้นตอนอื่นทำได้ถูก" });
   check("tech: insulin pen errors + rest OK", c[0]?.device === "INSULIN_PEN" && c[0].pre[5] === "N" && c[0].pre[8] === "N" && c[0].pre.filter((v) => v === "Y").length === 10, JSON.stringify(c));
   check("tech: plain insulin needs device word", !one({ assessment: "สอนการฉีด insulin" }, ["Insulin"]).length);

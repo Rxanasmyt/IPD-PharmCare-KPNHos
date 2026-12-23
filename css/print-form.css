@@ -1,0 +1,102 @@
+/* แบบฟอร์ม A4 (js/print-form.js) — แยกจาก styles.css เพราะกระดาษต้องขาวเสมอ ไม่ตามโหมดมืด
+ * ขนาดทุกอย่างเป็น em ตาม --fs เพื่อย่อให้จบหน้าเดียวได้ */
+.sheet { --fs: 12.5px; --ink: #16211f; --mut: #55645f; --line: #c9d1ce; --pri: #0f5d57; box-sizing: border-box; width: 794px; min-height: 1122px; padding: 45px; background: #fff; color: var(--ink); font: 400 var(--fs)/1.5 "IBM Plex Sans Thai", "Sarabun", "Noto Sans Thai", Tahoma, sans-serif; text-align: left; }
+.sheet * { box-sizing: border-box; }
+.sheet p, .sheet h2, .sheet h3 { margin: 0; }
+.sh-head { display: flex; align-items: flex-start; gap: 1em; padding-bottom: .7em; border-bottom: 2px solid var(--ink); }
+.sh-head img { width: 4.4em; height: auto; flex: none; }
+.sh-org { flex: 1; min-width: 0; line-height: 1.4; }
+.sh-dept, .sh-sub { color: var(--mut); font-size: .9em; }
+.sh-org h2 { font-size: 1.22em; font-weight: 700; line-height: 1.35; margin-top: .15em; }
+.sh-no { text-align: right; font-size: .88em; color: var(--mut); white-space: nowrap; }
+.sh-no b { color: var(--ink); }
+.sh-pt { display: flex; flex-wrap: wrap; gap: .3em 1.1em; padding: .5em 0; border-bottom: 1px solid var(--line); }
+.sh-fill { display: inline-block; border-bottom: 1px dotted #7b8783; height: 1.1em; vertical-align: baseline; }
+.sh-sec { margin-top: .7em; break-inside: avoid; }
+.sheet[data-sheet="adr"] { line-height: 1.4; }
+.sheet[data-sheet="adr"] .sh-line { margin-top: .16em !important; }
+.sheet[data-sheet="adr"] .sh-signline { height: 2.1em; }
+.sh-sec h3 { font-size: 1.02em; font-weight: 700; color: var(--pri); margin-bottom: .3em; break-after: avoid; }
+.sheet table { width: calc(100% - 1px); border-collapse: collapse; table-layout: fixed; }
+.sheet thead { display: table-header-group; }
+.sheet th, .sheet td { border: 1px solid var(--line); padding: .22em .5em; vertical-align: top; overflow-wrap: anywhere; }
+.sheet th { background: #e4efec; font-weight: 600; text-align: left; }
+.sheet tr { break-inside: avoid; }
+.sheet .c { text-align: center; }
+.sheet .is-blank td { height: 2em; }
+.sh-nj td, .sh-nj th { padding-top: .08em; padding-bottom: .08em; line-height: 1.42; }
+.sheet td.sh-tick { white-space: nowrap; padding-left: 0; padding-right: 0; }
+.sh-line { margin-top: .3em !important; }
+.sh-line.is-alert { border-left: 3px solid #b3261e; background: #fbeae8; padding: .35em .6em; }
+.sh-total { display: flex; justify-content: space-between; background: #e4efec; font-weight: 700; padding: .35em .7em; margin-top: .35em !important; }
+.sh-duo { display: grid; grid-template-columns: 1fr 1fr; gap: .7em; margin-top: .4em; break-inside: avoid; }
+.sh-duo > div { border: 1px solid var(--line); border-radius: .4em; padding: .4em .7em; }
+.sh-duo small { display: block; color: var(--mut); }
+.sh-box { display: inline-flex; align-items: center; gap: .35em; margin-right: .7em; }
+.sh-box i { width: 1.05em; height: 1.05em; border: 1px solid #55645f; display: inline-grid; place-items: center; font-style: normal; font-weight: 700; font-size: .92em; line-height: 1; }
+.sh-lines p { border-bottom: 1px dotted #7b8783; height: 1.9em; }
+.sh-draw { border: 1px solid var(--line); height: 6.5em; padding: .3em .6em; color: var(--mut); font-size: .88em; }
+.sh-crit { display: grid; grid-template-columns: repeat(3, 1fr); gap: .8em; font-size: .88em; line-height: 1.4; }
+.sh-alert { border: 2px solid #b3261e; border-radius: .5em; background: #fdf3f2; padding: .7em 1em; margin-top: .9em; break-inside: avoid; }
+.sh-alert-k { color: #8f1d17; font-weight: 600; }
+.sh-alert-v { font-size: 1.7em; font-weight: 700; line-height: 1.3; color: #8f1d17; }
+.sh-dev h3 { display: flex; align-items: center; flex-wrap: wrap; gap: .3em .9em; }
+.sh-dev h3 .sh-drug { color: var(--ink); font-weight: 400; }
+.sh-verdict { font-style: normal; font-weight: 600; font-size: .94em; border: 1px solid currentColor; border-radius: 99px; padding: .05em .7em; color: var(--mut); display: inline-block; }
+.sh-dev h3 .sh-verdict { margin-left: auto; }
+.sh-verdict.is-ok { color: #1f6b48; } .sh-verdict.is-warn { color: #8a5600; } .sh-verdict.is-bad { color: #b3261e; }
+.sheet .ok { color: #1f6b48; } .sheet .bad { color: #b3261e; }
+.sheet .is-key td:nth-child(2) { font-weight: 600; }
+.sheet .is-sum td { background: #f4f7f6; font-weight: 600; }
+.sh-key { font-size: .88em; color: var(--mut); margin-top: .5em !important; }
+.sh-sign { display: flex; gap: 2.2em; margin-top: 1em; break-inside: avoid; }
+.sh-sign > div { flex: 1; text-align: center; line-height: 1.6; }
+.sh-signline { border-bottom: 1px dotted #55645f; height: 2.6em; display: flex; align-items: flex-end; justify-content: center; }
+.sh-foot { display: flex; justify-content: space-between; gap: 1em; margin-top: .9em; padding-top: .4em; border-top: 1px solid var(--line); font-size: .82em; color: var(--mut); }
+.sh-teach { list-style: none; margin: .8em 0 0; padding: 0; display: grid; gap: .45em; }
+.sheet[data-sheet="tech-patient"] .sh-teach { font-size: 1.32em; line-height: 1.45; }
+.sh-teach li { display: flex; gap: .7em; padding: .4em .6em; border: 1px solid transparent; border-radius: .4em; break-inside: avoid; }
+.sh-teach li > span { flex: none; width: 1.75em; height: 1.75em; border-radius: 50%; background: var(--pri); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .9em; }
+.sh-teach .is-miss { border-color: #b3261e; background: #fdf3f2; }
+.sh-teach .is-miss b { display: block; color: #b3261e; font-size: .85em; }
+
+/* ไทม์ไลน์บนกระดาษ (โครงเดียวกับ .atl) */
+.ptl { margin: 0; break-inside: avoid; }
+.ptl-legend { display: flex; flex-wrap: wrap; gap: .2em 1em; font-size: .86em; color: var(--mut); }
+.ptl-key { display: inline-block; width: 1.3em; height: .55em; margin-right: .35em; border-radius: 3px; }
+.ptl-plot { position: relative; padding-bottom: 1.5em; }
+.ptl-rows { list-style: none; margin: 0; padding: 0; }
+.ptl-row { margin-top: .3em; }
+.ptl-lab { font-size: .9em; line-height: 1.4; }
+.ptl-lab span { color: var(--mut); } .ptl-lab em { font-style: normal; font-weight: 600; color: #b3261e; }
+.ptl-track { position: relative; height: .75em; background: #f1f4f3; }
+.ptl-track s { position: absolute; top: 0; bottom: 0; width: 1px; background: #dbe2df; }
+.ptl-track s.is-onset { background: #b3261e; } .ptl-track s.is-better { background: #1f6b48; }
+.ptl-bar { position: absolute; top: 0; height: 100%; border-radius: 3px; }
+.ptl-row.is-suspect .ptl-bar, .ptl-key.is-suspect { background: #0f5d57; }
+.ptl-row.is-other .ptl-bar, .ptl-key.is-other { background: #9aa7a3; }
+.ptl-row.is-event .ptl-bar, .ptl-key.is-event { background: #e08a84; }
+.ptl-key.is-better { background: #1f6b48; } .ptl-key.is-lab { background: #7a5ab5; }
+.ptl-dot { position: absolute; top: 50%; width: .7em; height: .7em; margin: -.35em 0 0 -.35em; border-radius: 50%; background: #b3261e; }
+.ptl-dot.is-better { background: #1f6b48; } .ptl-dot.is-lab { background: #7a5ab5; }
+.ptl-axis { position: relative; font-size: .8em; color: var(--mut); }
+.ptl-axis span { position: absolute; top: .2em; transform: translateX(-50%); white-space: nowrap; text-align: center; }
+.ptl-axis small { display: block; line-height: 1; }
+
+/* ตัวอย่างบนจอ */
+.sheet-stage { width: 794px; transform-origin: 0 0; display: grid; gap: 18px; }
+.sheet-stage .sheet { box-shadow: 0 1px 3px rgba(22, 33, 31, .18), 0 10px 28px -14px rgba(22, 33, 31, .4); }
+#printRoot { display: none; }
+@media print {
+  html.print-form, html.print-form body { background: #fff !important; height: auto !important; overflow: visible !important; }
+  html.print-form body > * { display: none !important; }
+  html.print-form body > #printRoot { display: block !important; }
+  html.print-form .sheet { width: auto; min-height: 0; padding: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html.print-form .sheet + .sheet { break-before: page; }
+}
+/* กระดาษไม่ตามโหมดมืด (dark.css ตั้งสีเส้นขอบให้ทุกชิ้น) */
+html.dark .sh-pt, html.dark .sheet th, html.dark .sheet td, html.dark .sh-duo > div, html.dark .sh-draw, html.dark .sh-foot { border-color: var(--line); }
+html.dark .sh-head { border-color: var(--ink); }
+html.dark .sh-verdict { border-color: currentColor; }
+html.dark .sh-box i, html.dark .sh-fill, html.dark .sh-lines p, html.dark .sh-signline { border-color: #55645f; }
+html.dark .sh-alert, html.dark .sh-line.is-alert { border-color: #b3261e; }

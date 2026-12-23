@@ -12,6 +12,15 @@ const esc = (s) => str(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;
 const clip = (s, n) => str(s).replace(/\s+/g, " ").trim().slice(0, n);
 const H = 36e5, DAY = 864e5;
 
+/** ชนิดปฏิกิริยา (Rawlins–Thompson A/B และ Gell–Coombs I–IV) */
+export const ADR_RX = [
+  { k: "A", label: "Type A: จากฤทธิ์ยา คาดการณ์ได้" }, { k: "B", label: "Type B: ไม่เกี่ยวกับฤทธิ์ยา" },
+  { k: "B1", label: "Type B · I (IgE-mediated)" }, { k: "B2", label: "Type B · II (cytotoxic)" }, { k: "B3", label: "Type B · III (immune complex)" }, { k: "B4", label: "Type B · IV (T-cell, delayed)" },
+];
+/** เกณฑ์ Serious ADR */
+export const SERIOUS = ["เสียชีวิต", "อันตรายถึงชีวิต", "ต้องนอนโรงพยาบาลหรือนอนนานขึ้น", "พิการหรือไร้ความสามารถถาวร", "ความผิดปกติแต่กำเนิด", "ต้องรักษาเพื่อป้องกันความเสียหายถาวร"];
+export const HPVC = [{ k: "sent", label: "รายงานแล้ว" }, { k: "pending", label: "รอรายงาน" }, { k: "notreq", label: "ไม่ต้องรายงาน" }];
+const TRIG_IDS = ["vitk", "nalox", "fluma", "protam", "antih", "adren", "dextr", "antidiar", "inr", "glu", "k", "cr", "lft", "plt", "stop", "rash", "fall", "bleed", "admit"];
 export const ADR_SEV = ["ไม่รุนแรง", "ปานกลาง", "รุนแรง (Serious)"];
 const PREV_N = 7, ALT_IDS = ["infect", "disease", "otherdrug", "food", "contrast", "organ", "none"];
 const CRIT_N = { sjs: 6, dress: 6, ana: 5 };
@@ -81,6 +90,15 @@ export function cleanAssess(raw) {
   if (Object.keys(crit).length) out.crit = crit;
   const prev = Array.from({ length: PREV_N }, (_, i) => (["Y", "N"].includes(arr(raw.prev)[i]) ? raw.prev[i] : ""));
   if (prev.some(Boolean)) out.prev = prev;
+  if (ADR_RX.some((x) => x.k === raw.rx)) out.rx = raw.rx;
+  const serious = [...new Set(arr(raw.serious).map(Number))].filter((i) => Number.isInteger(i) && i >= 0 && i < SERIOUS.length).sort((x, y) => x - y);
+  if (serious.length) out.serious = serious;
+  const trig = TRIG_IDS.filter((id) => arr(raw.trig).includes(id));
+  if (trig.length) out.trig = trig;
+  if (HPVC.some((x) => x.k === raw.hpvc)) out.hpvc = raw.hpvc;
+  if (out.hpvc === "sent" && dateOr(raw.hpvcDate)) out.hpvcDate = dateOr(raw.hpvcDate);
+  const note = clip(raw.note, 400);
+  if (note) out.note = note;
   return Object.keys(out).length ? out : null;
 }
 
@@ -219,6 +237,17 @@ export function critFlags(crit) {
 }
 
 /* ---------- การป้องกันได้ (Schumock–Thornton) ---------- */
+/** เกณฑ์ Serious ที่เสนอจากเกณฑ์คัดกรองที่เข้า → { ข้อ: เหตุผล } */
+export function seriousAuto(crit) {
+  const met = critFlags(crit).filter((f) => f.met).map((f) => f.name);
+  return met.length ? { 1: `เข้าเกณฑ์ ${met.join(", ")}` } : {};
+}
+/** สถานะรายงาน HPVC: เลือกเองมาก่อน · Type B หรือ Serious ที่ยังไม่เลือก = "รอรายงาน" */
+export function hpvcOf(a) {
+  if (a?.hpvc) return { k: a.hpvc, auto: false };
+  return str(a?.rx).startsWith("B") || arr(a?.serious).length ? { k: "pending", auto: true } : { k: "", auto: false };
+}
+export const rxLabel = (a) => ADR_RX.find((x) => x.k === a?.rx)?.label ?? "";
 export function preventability(prev, auto = {}) {
   const ans = Array.from({ length: PREV_N }, (_, i) => arr(prev)[i] || auto[i + 1] || "");
   const yes = ans.filter((x) => x === "Y").length, n = ans.filter(Boolean).length;
@@ -331,6 +360,11 @@ export function assessParts(a, naranjo) {
   if (met.length) out.push(`เข้าเกณฑ์คัดกรอง ${met.map((f) => f.name).join(", ")}`);
   const pv = preventability(x.prev);
   if (pv.k !== "pending") out.push(`การป้องกันได้: ${pv.th}`);
+  if (x.rx) out.push(rxLabel(x));
+  if (arr(x.serious).length) out.push(`Serious ADR: ${x.serious.map((i) => SERIOUS[i]).join(", ")}`);
+  const hv = hpvcOf(x);
+  if (hv.k) out.push(`HPVC: ${HPVC.find((h) => h.k === hv.k).label}${x.hpvcDate ? ` ${fmtDT(x.hpvcDate)}` : ""}`);
+  if (x.note) out.push(`สรุป: ${x.note}`);
   return out;
 }
 
@@ -392,6 +426,7 @@ const FOR_LONG = /(?:มา|ครบ|นาน|ได้)\s*(?:แล้ว)?\s
 const AFTER_N = /หลัง(?:จาก)?\s*(?:ได้รับ|ได้|เริ่ม|ให้|กิน|ฉีด)(?:ยา)?[^\d]{0,24}\d{1,3}\s*(?:วัน|ชม|ชั่วโมง|นาที|min|hr)/i;
 /** "ผื่นลมพิษขึ้นวันที่" → "ผื่นลมพิษ" */
 const sxText = (t) => { const m = SX.exec(t); return m ? clip(m[0].replace(/(?<=\S{3})(?:ยุบ|จางลง|ดีขึ้น|วันที่|แล้ว|เมื่อ).*$/, "").replace(/(?<=\S{3})ขึ้น(?=$|ทั้ง|ที่|ตาม)/, ""), 160) : ""; };
+const DOSE_TXT = /^\s*(\d[\d.,]*\s*(?:mg|mcg|µg|g|iu|units?|ml|meq|กรัม|มก\.?)(?![a-z])(?:\/(?:kg|day|dose|ml|hr?|วัน)(?![a-z]))*(?:\s*(?:iv|im|sc|po|od|bid|tid|qid|hs|ac|pc|prn|stat|drip|infusion|push|q\s*\d{1,2}\s*(?:hr?s?|ชม\.?))(?![a-z]))*)/i;
 const lastHit = (re, t) => { let k = -1; for (const m of t.matchAll(re)) k = m.index; return k; };
 const strip = (t) => t.replace(/ให้ประวัติ/g, (x) => " ".repeat(x.length)).replace(/(?:ไม่มี|ไม่พบ|ปฏิเสธ|ไม่)\s*(?:อาการ)?\s*(?:ผื่น\S*|คัน\S*|ลมพิษ|บวม\S*|\S*บวม|หายใจลำบาก|ดีขึ้น|หาย|ยุบ|ได้หยุด|หยุด|แพ้ยา)/g, (x) => " ".repeat(x.length));
 
@@ -480,6 +515,18 @@ export function assessFromSoap({ S = "", O = "", A = "", P = "" } = {}, { date, 
     if (RESCUE.test(h.name) || drugs.some((d) => same(d.name, h.name)) || /แพ้\s*(?:ยา)?\s*$/.test(so.slice(Math.max(0, h.start - 12), h.start)) || (HX && h.start >= HX.index && h.start < HX.index + HX[0].length)) continue;
     drugs.push({ name: h.name, suspect: false });
   }
+  // ขนาด/วิธีใช้ = คัดตามที่เขียนต่อท้ายชื่อยาใน S/O เท่านั้น · เขียนไว้หลายขนาด = ไม่เติม
+  const doses = new Map();
+  for (const h of mentions(so)) {
+    if (HX && h.start >= HX.index && h.start < HX.index + HX[0].length) continue;
+    // mentions คืนชื่อละ 1 ตำแหน่ง → หาคำเดียวกันที่เขียนซ้ำด้วย
+    const word = so.slice(h.start, h.end), low = so.toLowerCase(), k = key5(h.name);
+    for (let i = word ? low.indexOf(word.toLowerCase()) : -1; i >= 0; i = low.indexOf(word.toLowerCase(), i + word.length)) {
+      const m = DOSE_TXT.exec(so.slice(i + word.length));
+      if (m) doses.set(k, [...(doses.get(k) ?? []), m[1].trim().replace(/\s+/g, " ")]);
+    }
+  }
+  for (const d of drugs) { const l = doses.get(key5(d.name)); if (l && new Set(l.map((x) => x.toLowerCase().replace(/\s/g, ""))).size === 1) d.dose = l[0]; }
   const pos = HX?.[1]?.trim() ?? "";
   const neg = /ปฏิเสธ(?:ประวัติ)?(?:การ)?แพ้ยา|ไม่(?:มีประวัติ|เคย)(?:การ)?แพ้ยา|\bnkda\b|\bnka\b|no known (?:drug )?allerg/i.test(so) || /^(?:ไม่มี|ปฏิเสธ|-|no\b|none\b)/i.test(pos);
   const hx = neg ? "ปฏิเสธการแพ้ยา" : pos;

@@ -15,7 +15,7 @@ import {
   SUGGESTED_INTERVENTIONS, CLINICAL_PRESETS, NOTE_SNIPPETS, RISK, INT,
   DRP_DETAIL_FORMS, NARANJO_QUESTIONS, NARANJO_ANSWERS, naranjoScore, naranjoLevel, DRP,
   TECH_DEVICES, TECH_DEVICE_GROUPS, MAX_TECH_CHECKS, techScore, guessTechDevice, DRP_NOTE_TEMPLATES, DRP_COMMON_CASES,
-  DRP_GUIDES, TECH_GUIDE, TECH_DEVICE_TIPS, ACTIVITY_FORMS, CLINICAL_OUTCOMES, COST_TYPES, COST_MAX, PATIENT_LIMITS,
+  DRP_GUIDES, TECH_GUIDE, TECH_DEVICE_TIPS, TECH_BARRIERS, TECH_CRITICAL, techVerdict, ACTIVITY_FORMS, CLINICAL_OUTCOMES, COST_TYPES, COST_MAX, PATIENT_LIMITS,
   DRP_WIZARD, SOAP_TEMPLATES,
 } from "./constants.js";
 import {
@@ -29,6 +29,7 @@ import {
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, createSoapNote, deleteLog, deleteSoapNote, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns } from "./today.js";
+import { TASK_ICON } from "./roles.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
 import { parseSmartEntry, drugMentions, sameDrug } from "./smart-entry.js";
 import { assessFromSoap, cleanAssess, timelineHtml, whoUmc } from "./adr-assess.js";
@@ -228,7 +229,7 @@ export function createLogForm(root, opts = {}) {
 
   root.innerHTML = `
   <div class="log-form grid gap-3 lg:gap-4 lg:grid-cols-2 items-start">
-    <div class="space-y-3 lg:space-y-4">
+    <div class="space-y-3 lg:space-y-4${opts.smart ? " ctx-top" : ""}">
       <!-- ข้อมูลผู้ป่วย & บริบท -->
       <section class="card card-pad space-y-3" data-sec="ctx" data-step="1" aria-labelledby="${p}-ctx-title">
         <h3 id="${p}-ctx-title" class="section-title"><span class="sec-ico" aria-hidden="true">🏥</span>ผู้ป่วย & บริบท<span class="sec-no" aria-hidden="true">ขั้น 1</span></h3>
@@ -262,9 +263,10 @@ export function createLogForm(root, opts = {}) {
         <div>
           <span class="field-label">ที่มาของการพบปัญหา<span class="req">*</span></span>
           <div id="${p}-source" class="seg seg-wrap seg-source w-full grid grid-cols-1 sm:grid-cols-3"></div>
+          <div id="${p}-consult" class="consult-box" hidden></div>
         </div>
       </section>
-
+      ${opts.smart ? `</div><div class="space-y-3 lg:space-y-4">` : ""}
       ${presets ? `
       <section class="card card-pad space-y-2" data-step="1" aria-labelledby="${p}-preset-title">
         <div class="flex items-center justify-between gap-2">
@@ -1121,6 +1123,8 @@ export function createLogForm(root, opts = {}) {
     auto.labs = labs.filter((l, i) => labs.findIndex((x) => x.name.toLowerCase() === l.name.toLowerCase() && x.value === l.value && x.date === l.date) === i).slice(-12);
     return auto;
   }
+  /** ข้อมูลหัวกระดาษของแบบฟอร์มพิมพ์ — ยังไม่บันทึกจึงไม่มีเลขที่เอกสาร */
+  const paperPt = () => ({ an: el.an.value.trim(), ward: el.ward.value, age: ptVal("age"), wt: ptVal("wt"), crcl: ptVal("crcl"), date: el.date.value || getTodayLocalDateString(), demo: isDemo() });
   let adrOpening = false;
   async function openAdr() {
     if (adrOpening) return;
@@ -1131,11 +1135,17 @@ export function createLogForm(root, opts = {}) {
       const rec = detRec("ADR"), an = el.an.value.trim();
       openAdrForm({
         saved: rec.assess, auto: adrAuto(), naranjo: arr(rec.naranjo), date: el.date.value || getTodayLocalDateString(), an, reviewer: str(getActivePharmacist?.() ?? ""), listId: `${p}-drug-list`,
+        extra: { actions: rec.actions, alternative: rec.alternative, outcome: rec.adrOutcome }, pt: paperPt(),
         onApply: (r) => {
           const now = detRec("ADR"), own = (k) => preUser.add(`ADR.${k}`);
           now.assess = r.assess;
           now.naranjo = r.naranjo;
           for (const k of ["reaction", "onset", "seriousness"]) if (r[k]) { now[k] = r[k]; own(k); }
+          for (const [k, v] of [["actions", r.extra.actions], ["alternative", r.extra.alternative], ["adrOutcome", r.extra.outcome]]) {
+            if (JSON.stringify(v?.length ? v : "") === JSON.stringify(now[k]?.length ? now[k] : "")) continue;
+            if (v?.length) now[k] = v; else delete now[k];
+            own(k);
+          }
           if (r.stopped && !arr(now.actions).includes("หยุดยาที่สงสัย")) { now.actions = ["หยุดยาที่สงสัย", ...arr(now.actions)]; own("actions"); }
           if (r.better && !now.adrOutcome) { now.adrOutcome = "ดีขึ้น"; own("adrOutcome"); }
           addInts(["NARANJO"]);
@@ -1383,6 +1393,19 @@ export function createLogForm(root, opts = {}) {
     return `${ring("ก่อนสอน", c.pre, "pre")}<span class="tech-arrow" aria-hidden="true">→</span>${ring("หลังสอน", c.post, "post")}`;
   }
   const tgLabel = (phase, v) => (v === "Y" ? "✓" : v === "N" ? "✗" : phase === "pre" ? "ก่อน" : "หลัง");
+  function techVerdictHtml(c) {
+    const v = techVerdict(c), n = (l) => `ข้อ ${l.join(", ")}`;
+    if (v.k === "none") return '<span class="tv">แตะข้อความของขั้นที่ทำผิด แล้วกด “ที่เหลือถูก”</span>';
+    return `<b class="tv is-${v.k}">${escapeHtml(v.label)}</b>${v.crit.length ? ` <span>★ ${n(v.crit)}</span>` : ""}${v.other.length ? ` <span>${n(v.other)}</span>` : ""}`;
+  }
+  /** รายละเอียดเพิ่ม (ผู้รับการสอน · ข้อจำกัด · แผน) — ชุดเดียวต่อบันทึก เก็บใน drpDetails.TECH */
+  function techExtraHtml() {
+    const rec = model.drpDetails.TECH ?? {}, groups = new Set(model.techChecks.map((c) => TECH_BY_KEY[c.device].group));
+    const hide = (o) => { const b = TECH_BARRIERS.find((x) => x.v === o); return b?.g && !groups.has(b.g) && !arr(rec.barriers).includes(o); };
+    return DRP_DETAIL_FORMS.TECH.fields.map((f) => f.type === "text"
+      ? `<label class="field-label">${escapeHtml(f.label)}<input type="text" class="field" data-tx="${f.id}" maxlength="${f.max}" autocomplete="off" placeholder="${escapeHtml(f.placeholder)}" value="${escapeHtml(rec[f.id] ?? "")}" /></label>`
+      : `<div><span class="field-label">${escapeHtml(f.label)}</span><div class="flex flex-wrap gap-1.5" role="group" aria-label="${escapeHtml(f.label)}">${f.options.filter((o) => !hide(o)).map((o) => `<button type="button" class="chip chip-sm" data-tx="${f.id}" data-txt="${f.type}" data-opt="${escapeHtml(o)}" aria-pressed="${[].concat(rec[f.id] ?? []).includes(o)}">${escapeHtml(o)}</button>`).join("")}</div></div>`).join("");
+  }
   function techPanelHtml(c) {
     const dev = TECH_BY_KEY[c.device];
     const id = `${p}-tp-${dev.key}`;
@@ -1399,14 +1422,15 @@ export function createLogForm(root, opts = {}) {
       </div>
       ${TECH_DEVICE_TIPS[dev.key] ? guideHtml(`จุดสำคัญ & ข้อผิดพลาดที่พบบ่อย — ${dev.label}`, { sections: [{ items: TECH_DEVICE_TIPS[dev.key] }] }, "guide-device") : ""}
       <div class="tech-bulk">
-        <button type="button" class="snippet-chip" data-tall="pre" data-tdev="${dev.key}">✓ ก่อนสอน ถูกทุกข้อ</button>
-        <button type="button" class="snippet-chip" data-tall="post" data-tdev="${dev.key}">✓ หลังสอน ถูกทุกข้อ</button>
+        <button type="button" class="snippet-chip" data-tall="pre" data-tdev="${dev.key}" title="เติม ✓ เฉพาะข้อที่ยังว่าง">✓ ก่อนสอน: ที่เหลือถูก</button>
+        <button type="button" class="snippet-chip" data-tall="post" data-tdev="${dev.key}" title="เติม ✓ เฉพาะข้อที่ยังว่าง">✓ หลังสอน: ที่เหลือถูก</button>
         <button type="button" class="snippet-chip" data-tclear="${dev.key}">↺ ล้าง</button>
       </div>
+      <p class="tech-verdict" data-tverdict="${dev.key}" aria-live="polite">${techVerdictHtml(c)}</p>
       <ol class="tech-steps" aria-label="ขั้นตอน ${escapeHtml(dev.label)}">
         <li class="tech-steps-head" aria-hidden="true"><span></span><span>ขั้นตอน</span><span class="tech-col">ก่อนสอน</span><span class="tech-col">หลังสอน</span></li>
         ${dev.steps.map((st, i) => `<li class="tech-step" data-tstep="${i}">
-          <span class="tech-no tabular-nums">${i + 1}</span><span class="tech-text">${escapeHtml(st)}</span>
+          <span class="tech-no tabular-nums">${i + 1}</span><button type="button" class="tech-text" data-tmiss="${i}" data-tdev="${dev.key}" title="แตะข้อความ = ก่อนสอนทำไม่ถูก (แตะซ้ำเพื่อยกเลิก)">${arr(TECH_CRITICAL[dev.key]).includes(i) ? '<b class="tech-star" title="ขั้นตอนสำคัญ">★</b><span class="sr-only">ขั้นตอนสำคัญ </span>' : ""}${escapeHtml(st)}</button>
           ${["pre", "post"].map((ph) => { const v = arr(c[ph])[i] ?? ""; return `<button type="button" class="tech-tg" data-tdev="${dev.key}" data-tphase="${ph}" data-ti="${i}" data-state="${v}" aria-label="ข้อ ${i + 1} ${ph === "pre" ? "ก่อนสอน" : "หลังสอน"}: ${v === "Y" ? "ทำถูก" : v === "N" ? "ทำไม่ถูก" : "ยังไม่ประเมิน"}">${tgLabel(ph, v)}</button>`; }).join("")}
         </li>`).join("")}
       </ol>
@@ -1431,7 +1455,7 @@ export function createLogForm(root, opts = {}) {
     // คงสถานะเปิด/ปิดของกล่องแนวทางรายอุปกรณ์ไว้หลังวาดใหม่
     const openTips = new Set([...el.techList.querySelectorAll("[data-tpanel] > .guide-device[open]")].map((d) => d.parentElement.dataset.tpanel));
     el.techList.innerHTML = model.techChecks.length
-      ? model.techChecks.map(techPanelHtml).join("")
+      ? `${model.techChecks.map(techPanelHtml).join("")}<div class="tech-extra">${techExtraHtml()}<button type="button" class="btn btn-ghost btn-sm" data-tprint>🖨️ พิมพ์ใบประเมิน / ใบแจ้งทีม / ใบสอนผู้ป่วย</button></div>`
       : `<p class="text-sm text-slate-500 px-1">เลือกอุปกรณ์ด้านบนเพื่อเปิดเช็กลิสต์ (สูงสุด ${MAX_TECH_CHECKS} อุปกรณ์ต่อบันทึก)</p>`;
     openTips.forEach((k) => { const d = el.techList.querySelector(`[data-tpanel="${k}"] > .guide-device`); if (d) d.open = true; });
     if (wasHidden) el.tech.classList.add("anim-in");
@@ -1461,6 +1485,7 @@ export function createLogForm(root, opts = {}) {
     const panel = el.techList.querySelector(`[data-tpanel="${key}"]`);
     if (!c || !panel) return;
     panel.querySelector(`[data-tsum="${key}"]`).innerHTML = techSummaryHtml(c);
+    panel.querySelector(`[data-tverdict="${key}"]`).innerHTML = techVerdictHtml(c);
     $$(".tech-tg", panel).forEach((b) => {
       const v = arr(c[b.dataset.tphase])[Number(b.dataset.ti)] ?? "";
       b.dataset.state = v;
@@ -1507,6 +1532,8 @@ export function createLogForm(root, opts = {}) {
     const t = e.target.closest("[data-tproduct]");
     const c = t && techRec(t.dataset.tproduct);
     if (c) c.product = t.value;
+    const x = e.target.closest("input[data-tx]");
+    if (x) detRec("TECH")[x.dataset.tx] = x.value;
   });
   el.techList.addEventListener("click", (e) => {
     const rm = e.target.closest("[data-tremove]");
@@ -1517,10 +1544,20 @@ export function createLogForm(root, opts = {}) {
       renderTech();
       return;
     }
+    if (e.target.closest("[data-tprint]")) { printTech(); return; }
+    const tx = e.target.closest("button[data-tx]");
+    if (tx) {
+      const rec = detRec("TECH"), { tx: id, opt } = tx.dataset;
+      if (tx.dataset.txt === "seg") rec[id] = rec[id] === opt ? "" : opt;
+      else rec[id] = arr(rec[id]).includes(opt) ? rec[id].filter((o) => o !== opt) : [...arr(rec[id]), opt];
+      $$(`button[data-tx="${id}"]`, el.techList).forEach((b) => b.setAttribute("aria-pressed", String([].concat(rec[id]).includes(b.dataset.opt))));
+      return;
+    }
     const tg = e.target.closest(".tech-tg");
+    const miss = e.target.closest("[data-tmiss]");
     const all = e.target.closest("[data-tall]");
     const clr = e.target.closest("[data-tclear]");
-    const key = tg?.dataset.tdev ?? all?.dataset.tdev ?? clr?.dataset.tclear;
+    const key = tg?.dataset.tdev ?? miss?.dataset.tdev ?? all?.dataset.tdev ?? clr?.dataset.tclear;
     const c = key && techRec(key);
     if (!c) return;
     const n = TECH_BY_KEY[key].steps.length;
@@ -1531,8 +1568,12 @@ export function createLogForm(root, opts = {}) {
       list[i] = list[i] === "" ? "Y" : list[i] === "Y" ? "N" : "";
       c[ph] = list;
       tg.classList.remove("is-bump"); void tg.offsetWidth; tg.classList.add("is-bump");
+    } else if (miss) {
+      const i = Number(miss.dataset.tmiss), list = fill(c.pre);
+      list[i] = list[i] === "N" ? "" : "N";
+      c.pre = list;
     } else if (all) {
-      c[all.dataset.tall] = fill([]).map(() => "Y");
+      c[all.dataset.tall] = fill(c[all.dataset.tall]).map((v) => v || "Y"); // ไม่ทับข้อที่ตอบไว้แล้ว
     } else {
       c.pre = []; c.post = [];
     }
@@ -1540,11 +1581,46 @@ export function createLogForm(root, opts = {}) {
     techAuto();
   });
 
+  let techPrinting = false;
+  async function printTech() {
+    if (techPrinting) return;
+    techPrinting = true;
+    try {
+      const { openPrintForms } = await import("./print-form.js");
+      openPrintForms({ tech: { checks: JSON.parse(JSON.stringify(model.techChecks)), extra: cleanDrpDetails(model.drpDetails).TECH ?? {} }, pt: paperPt(), reviewer: str(getActivePharmacist?.() ?? "") });
+    } catch (err) { console.error(err); toast("เปิดแบบฟอร์มไม่สำเร็จ — ตรวจอินเทอร์เน็ตแล้วลองใหม่", "error"); } finally { techPrinting = false; }
+  }
+
   function renderInt() {
     renderChipGroup(el.int, INTERVENTIONS.map((t) => ({ value: t.value })), model.interventions, { variant: "int", suggested: suggestedSet(), sortSuggestedFirst: true, onChange: () => clearInvalid(el.int) });
     markFold("int");
   }
-  const renderSource = () => renderSegmented(el.source, DETECTION_SOURCES.map((s) => ({ value: s.value, label: s.label })), model.detectionSource, (v) => { model.detectionSource = v; renderDetails(); });
+  const renderSource = () => {
+    renderSegmented(el.source, DETECTION_SOURCES.map((s) => ({ value: s.value, label: s.label })), model.detectionSource, (v) => { model.detectionSource = v; renderDetails(); renderConsult(); });
+    renderConsult();
+  };
+  /** ใครปรึกษา / เรื่องอะไร (ไม่บังคับ) — แสดงเมื่อที่มา = Consult */
+  function renderConsult() {
+    const box = $(`#${p}-consult`, root), on = model.detectionSource === "Consult", rec = model.drpDetails.CONSULT ?? {};
+    box.hidden = !on;
+    if (!on) return;
+    const [from, ask] = DRP_DETAIL_FORMS.CONSULT.fields;
+    if (!box.firstChild) {
+      box.innerHTML = `<div class="flex flex-wrap gap-1.5" role="group" aria-label="${from.label}">${from.options.map((o) => `<button type="button" class="chip chip-sm" data-cfrom="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join("")}</div>
+        <input type="text" class="field" data-cask maxlength="${ask.max}" autocomplete="off" enterkeyhint="next" aria-label="${ask.label}" placeholder="${escapeHtml(`${ask.label} ${ask.placeholder}`)}" />`;
+      box.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-cfrom]");
+        if (!b) return;
+        const r = detRec("CONSULT");
+        r.from = r.from === b.dataset.cfrom ? "" : b.dataset.cfrom;
+        renderConsult();
+      });
+      box.addEventListener("input", (e) => { if (e.target.matches("[data-cask]")) detRec("CONSULT").ask = e.target.value; });
+    }
+    $$("[data-cfrom]", box).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cfrom === rec.from)));
+    const inp = $("[data-cask]", box);
+    if (inp !== document.activeElement) inp.value = rec.ask ?? "";
+  }
   /** ผลตอบรับ/ความรุนแรงที่ผู้ใช้เลือกเอง หรืออ่านได้จาก SOAP (ไม่ใช่แค่ค่าเริ่มต้นของฟอร์ม) */
   const picked = { outcome: false, severity: false };
   const renderOutcome = () => renderSegmented(el.outcome, OUTCOMES.map((o) => ({ value: o.value, label: o.label })), model.outcomeStatus, (v) => { model.outcomeStatus = v; picked.outcome = true; updateSections(); });
@@ -1883,7 +1959,7 @@ export function createLogForm(root, opts = {}) {
       interventions: ordered(model.interventions, INTERVENTIONS),
       clinicalValues: normalizeText(el.values.value, 300),
       clinicalNote: normalizeMultiline(el.note.value, 1500),
-      drpDetails: cleanDrpDetails(model.drpDetails, ordered(model.drpCategories, DRP_CATEGORIES), activeActivities()),
+      drpDetails: cleanDrpDetails(model.drpDetails, ordered(model.drpCategories, DRP_CATEGORIES), [...activeActivities(), ...(cleanTechChecks(model.techChecks).length ? ["TECH"] : []), ...(model.detectionSource === "Consult" ? ["CONSULT"] : [])]),
       techChecks: cleanTechChecks(model.techChecks),
       outcomeStatus: model.outcomeStatus,
       severityLevel: model.severityLevel,
@@ -2027,8 +2103,9 @@ export function createLogForm(root, opts = {}) {
   ];
   const soapEl = {};
   if (opts.smart) {
-    root.insertAdjacentHTML("afterbegin", `
-    <section class="smart-entry soap-entry card card-pad mb-3" aria-labelledby="${p}-se-title" aria-describedby="${p}-se-help">
+    // ระบุผู้ป่วยก่อน แล้วจึงเขียน SOAP → วางต่อจากการ์ด "ผู้ป่วย & บริบท"
+    root.querySelector(".ctx-top").insertAdjacentHTML("afterend", `
+    <section class="smart-entry soap-entry card card-pad" aria-labelledby="${p}-se-title" aria-describedby="${p}-se-help">
       <div class="flex items-center justify-between gap-2">
         <h3 id="${p}-se-title" class="section-title"><span class="sec-ico se-ico" aria-hidden="true">📝</span>SOAP Note</h3>
         <span class="section-hint">เติมฟอร์มอัตโนมัติ</span>
@@ -2496,6 +2573,7 @@ export function createLogForm(root, opts = {}) {
         auto[key] = val; apply(val); if (node) filled.push(node);
       };
       setOne("src", r.detectionSource, model.detectionSource, (v) => { model.detectionSource = v; });
+      if (model.detectionSource === "Consult" && r.consultFrom && !model.drpDetails.CONSULT?.from) detRec("CONSULT").from = r.consultFrom;
       if (r.outcomeStatus && soapLearnBlocked("out", learnPhrase(r.src?.out))) (auto.blocked ??= new Set()).add("out");
       else setOne("outcome", r.outcomeStatus, model.outcomeStatus, (v) => { (auto.addSrc ??= {}).out = learnPhrase(r.src?.out); model.outcomeStatus = v; }, el.outcome);
       setOne("sev", r.severityLevel, model.severityLevel, (v) => { model.severityLevel = v; }, el.sev);
@@ -2664,6 +2742,14 @@ export function createLogForm(root, opts = {}) {
   if (opts.initial) setValues(opts.initial);
 
   return { flushSoap: () => flushSoap(), unstated: () => unstated(), el, model, read, validate, reset, setValues, patch, fillPatient, renderMasterOptions, renderFavorites, renderMyPresets, editingId, anLookup, drugList, ruleIssues, isRuleAcked: (m) => rulesAck.has(m), isDateManual: () => dateManual, refreshDetails: () => { renderDetails(); syncVal(); },
+    /** เปิดเช็กลิสต์อุปกรณ์เดิมแบบว่าง (ประเมินซ้ำ) */
+    openTech: (checks, drug) => {
+      el.drug.value = drug ?? "";
+      ["input", "change"].forEach((t) => el.drug.dispatchEvent(new Event(t, { bubbles: true })));
+      checks.forEach((c) => { addTechDevice(c.device); const r = techRec(c.device); if (r && c.product) r.product = c.product; });
+      renderTech();
+      setTimeout(() => el.tech.scrollIntoView({ block: "start" }), 80);
+    },
     readSoap: () => readSoap(), setSoap: (v) => setSoap(v), soapFeedback: () => soapFeedback(), soapIssues: () => soapIssues(), hasSoap: () => ["subjective", "objective", "assessment", "plan"].some((k) => readSoap()[k]) };
 }
 
@@ -2846,7 +2932,7 @@ export function init(appCtx) {
     if (normalizeAn(form.el.an.value) === b.dataset.fan) { form.el.drug.focus(); return; } // AN เดิม — ไม่ล้างสิ่งที่กรอกไว้
     prefillFromLog({ an: b.dataset.fan, ward: b.dataset.fward });
   });
-  ["pending-logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, scheduleFollow));
+  ["pending-logs", "logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, scheduleFollow));
   on("master", () => form?.renderMasterOptions());
   on("logs", () => form?.renderFavorites());
   on("profile", () => { form?.renderMasterOptions(); applyDefaults({ onlyEmpty: true }); });
@@ -2868,19 +2954,20 @@ function renderFollow() {
     const tip = [
       `AN ${g.an} • ${g.ward || "-"}`,
       ...g.pending.map((l) => `รอติดตาม: ${l.drugName} — ${l.drpCategories.join(", ") || "-"} (${formatServiceDate(l.serviceDate)})`),
+      ...g.tasks.map((t) => `${TASK_ICON[t.type]} ${t.text}`),
       g.soap ? `SOAP นัดติดตาม ${formatServiceDate(g.soap.followUpDate)}${g.soap.problem ? ` — ${g.soap.problem}` : ""}` : "",
       g.alerts.length ? `แพ้/ADR: ${g.alerts.map((a) => a.drug).join(", ")}` : "",
     ].filter(Boolean).join("\n");
     return `<button type="button" class="ql-follow-chip${g.an === cur ? " is-current" : ""}${g.alerts.length ? " has-adr" : ""}" data-fan="${escapeHtml(g.an)}" data-fward="${escapeHtml(g.ward || "")}" title="${escapeHtml(tip)}" aria-pressed="${g.an === cur}">
       <span class="ql-follow-an tabular-nums">AN ${escapeHtml(g.an)}</span>
-      <span class="ql-follow-meta">${escapeHtml(g.ward || "-")}${g.pending.length ? ` • ⏳${g.pending.length}` : ""}${g.soap ? " • 📅" : ""}${g.alerts.length ? " • 🚫" : ""}</span>
+      <span class="ql-follow-meta">${escapeHtml(g.ward || "-")}${g.pending.length ? ` • ⏳${g.pending.length}` : ""}${g.soap ? " • 📅" : ""}${g.tasks.length ? " • 📌" : ""}${g.alerts.length ? " • 🚫" : ""}</span>
     </button>`;
   };
   box.hidden = false;
   box.innerHTML = `
     <div class="ql-follow-head">
       <span class="ql-follow-title">📋 ต้องติดตามวันนี้ <b class="tabular-nums">${list.length}</b> ราย</span>
-      <span class="ql-follow-hint">แตะ AN เพื่อเริ่มบันทึก • ⏳ รอผล 📅 SOAP ถึงนัด 🚫 แพ้ยา</span>
+      <span class="ql-follow-hint">แตะ AN เพื่อเริ่มบันทึก • ⏳ รอผล 📅 SOAP ถึงนัด 📌 งานตามต่อ 🚫 แพ้ยา</span>
       <button type="button" class="ql-follow-all" data-fact="today">ดูทั้งหมด →</button>
     </div>
     <div class="ql-follow-list">${list.slice(0, FOLLOW_MAX).map(chip).join("")}${list.length > FOLLOW_MAX ? `<button type="button" class="ql-follow-chip ql-follow-more" data-fact="today">+${list.length - FOLLOW_MAX} ราย</button>` : ""}</div>`;
@@ -3334,13 +3421,28 @@ function watchKeyboard(fields) {
   fields.addEventListener("focusin", () => setTimeout(update, 250));
   // ช่องที่กำลังกรอกต้องไม่ถูกแถบบันทึก/เมนูล่าง/หัวแอปบัง (รอแป้นพิมพ์เปิดเสร็จก่อน)
   fields.addEventListener("focusin", (e) => keepInViewSoon(e.target, 320));
+  for (const k of ["pointerdown", "wheel", "touchmove"]) document.addEventListener(k, releaseView, { capture: true, passive: true });
   fields.addEventListener("focusout", () => setTimeout(update, 120));
 }
 /** เหมือน keepInView แต่รอให้จอหยุดเลื่อนก่อน (ไม่ขัดการเลื่อนนุ่ม ๆ ที่กำลังทำอยู่ เช่น พาไปช่องที่ขาด) */
+let keepSeq = 0, keepUntil = 0; // ลำดับงานที่รอเลื่อน · เวลาที่การเลื่อนของ keepInView น่าจะจบ
+/** ผู้ใช้แตะ/เลื่อนไปที่อื่นเองแล้ว → เลิกพาจอกลับไปช่องเดิม (ไม่งั้นปุ่มเลื่อนหนีจากใต้นิ้ว แตะแล้วไม่ติด) */
+function releaseView(e) {
+  if (e.type === "pointerdown" && document.activeElement !== document.body && document.activeElement?.contains(e.target)) return; // แตะซ้ำในช่องเดิม
+  keepSeq++;
+  if (performance.now() < keepUntil) { keepUntil = 0; window.scrollTo({ top: window.scrollY, behavior: "instant" }); }
+}
 function keepInViewSoon(node, delay = 0) {
   let last = NaN, tries = 0;
+  const seq = ++keepSeq, h = window.innerHeight; // ความสูงก่อนแป้นพิมพ์ขึ้น (บางเครื่องจอหดเมื่อแป้นพิมพ์เปิด)
+  const onScreen = () => { const r = node.getBoundingClientRect(); return r.bottom > 0 && r.top < h; };
+  let seen = onScreen();
   const tick = () => {
-    if (document.activeElement !== node) return;
+    if (seq !== keepSeq || document.activeElement !== node) return;
+    // เคยเห็นช่องแล้ว แต่จอถูกเลื่อนไปจนไม่เห็น = ตั้งใจไปดูที่อื่น
+    const now = onScreen();
+    if (seen && !now) return;
+    seen ||= now;
     if (window.scrollY !== last && tries++ < 12) { last = window.scrollY; setTimeout(tick, 110); return; }
     keepInView(node);
   };
@@ -3370,6 +3472,7 @@ function keepInView(node) {
   let dy = 0;
   if (r.bottom > bottom - pad) dy = r.bottom - bottom + pad;
   if (r.top - dy < top + pad) dy = r.top - top - pad;
+  if (Math.abs(dy) > 2 && smooth) keepUntil = performance.now() + 700;
   if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: smooth ? "smooth" : "auto" });
 }
 /** AN ของ รพ. เป็นตัวเลขล้วน (≥ 95% จากบันทึกที่มี อย่างน้อย 10 ราย) → แป้นตัวเลข (พิมพ์ย่อด้วยจุดได้ เช่น 69.4948) */
@@ -3415,6 +3518,11 @@ export async function prefillFromLog(log) {
   ctx.switchTab?.("log");
   updateProgress();
   goStep(2, { scroll: false });
+  if (log.retech) { // ประเมินเทคนิคซ้ำ: เปิดเช็กลิสต์อุปกรณ์เดิม (คำตอบว่าง)
+    form.openTech(arr(log.retech.techChecks).map((c) => ({ device: c.device, product: c.product })), log.retech.drugName);
+    toast(`ประเมินเทคนิคซ้ำของ AN ${log.an}`, "info");
+    return;
+  }
   setTimeout(() => form.el.drug.focus(), 60);
   toast(`พร้อมบันทึกปัญหาใหม่ของ AN ${log.an}`, "info");
 }

@@ -6,6 +6,7 @@
  *  - Top 5 ยา + สรุป AMS, ⭐ Highlight Cases, โหมดนำเสนอ, พิมพ์, JSON Backup
  * ===================================================================== */
 
+import { ROLES, TASK_ICON, roleStats, roleMatrix, roleLines } from "./roles.js";
 import { drugInfo } from "./formulary.js";
 import { RISK, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore, DETECTION_SOURCES, CLINICAL_OUTCOMES, COST_TYPES, AGE_GROUPS, PENDING_OVERDUE_HOURS, SEVERITY_LEVELS } from "./constants.js";
 import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
@@ -259,6 +260,41 @@ function techInsights(list) {
     if (post.assessed) { postN++; r.postN++; postSum += post.correct / post.assessed; if (post.correct === c.steps) { postAll++; r.postAll++; } }
   }));
   return { n, patients: ans.size, preAll, postAll, preN, postN, preAvg: preN ? preSum / preN : 0, postAvg: postN ? postSum / postN : 0, rows: [...byDev.values()].filter((r) => r.n) };
+}
+/* ---------- ผลงานตามบทบาท (เชิงรุก 3 งาน + รับ Consult) ---------- */
+let roleBy = "month";
+const ROLE_BY = [["month", "รายเดือน"], ["ward", "รายหอผู้ป่วย"], ["pharm", "รายเภสัชกร"]];
+const monthTh = (k) => `${TH_MONTH_SHORT[Number(k.slice(5, 7)) - 1]} ${String(Number(k.slice(0, 4)) + 543).slice(-2)}`;
+export function roleRows(s, r, by) {
+  if (by === "month") return roleMatrix(s.list, (l) => l.serviceDate.slice(0, 7), monthsInRange(r.start, r.end)).map(([k, v]) => [monthTh(k), v]);
+  return roleMatrix(s.list, (l) => (by === "ward" ? l.ward : l.pharmacistName)).sort((a, b) => sumRole(b[1]) - sumRole(a[1]));
+}
+const sumRole = (v) => ROLES.reduce((a, x) => a + v[x.k], 0);
+function roleTableHtml(s, r) {
+  const rows = roleRows(s, r, roleBy), max = Math.max(1, ...rows.flatMap(([, v]) => ROLES.map((x) => v[x.k])));
+  return `<table class="role-table"><thead><tr><th scope="col">${ROLE_BY.find(([k]) => k === roleBy)[1].slice(3)}</th>${ROLES.map((x) => `<th scope="col">${escapeHtml(x.short)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(([k, v]) => `<tr><th scope="row">${escapeHtml(k)}</th>${ROLES.map((x) => `<td><span class="role-cell${v[x.k] ? "" : " is-zero"}" style="--w:${((v[x.k] / max) * 100).toFixed(1)}%">${fmtInt(v[x.k])}</span></td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+function roleHtml(s, r) {
+  const x = s.roles, pc = (a, b) => (b ? formatPercent(a, b) : "–");
+  const from = Object.entries(x.consult.from), noFrom = x.consult.n - from.reduce((a, [, n]) => a + n, 0);
+  const rows = {
+    tech: [["ทำถูกครบทุกขั้น ก่อน → หลังสอน", `${pc(x.tech.preOk, x.tech.preN)} → ${pc(x.tech.postOk, x.tech.postN)}`], ["จำนวนอุปกรณ์ที่ประเมิน", fmtInt(x.tech.checks)], ["ต้องประเมินซ้ำ", fmtInt(x.tasks.filter((t) => t.type === "tech").length)]],
+    adr: [["Naranjo น่าจะใช่ขึ้นไป", `${fmtInt(x.adr.probable)} / ${fmtInt(x.adr.naranjo)}`], ["Serious ADR · ออกบัตรแพ้ยา", `${fmtInt(x.adr.serious)} · ${fmtInt(x.adr.card)}`], ["รายงาน HPVC · รอรายงาน", `${fmtInt(x.adr.sent)} · ${fmtInt(x.adr.wait)}`]],
+    drp: [["DRP ที่พบ", fmtInt(x.drp.drps)], ["ยอมรับคำแนะนำ", pc(x.drp.accepted, x.drp.responded)], ["ความรุนแรงที่ป้องกัน ระดับ 2–3", fmtInt(x.drp.harm)]],
+    consult: [[from.map(([k]) => k.replace("ทีมสหวิชาชีพอื่น", "ทีมอื่น")).join(" · ") + (noFrom ? " · ไม่ระบุ" : ""), [...from.map(([, n]) => fmtInt(n)), ...(noFrom ? [fmtInt(noFrom)] : [])].join(" · ")], ["ยอมรับคำแนะนำ", pc(x.consult.accepted, x.consult.responded)], ["รอผลตอบรับ", fmtInt(x.consult.pending)]],
+  };
+  return `<section class="card card-pad mb-3 role-board" id="dRoles" aria-labelledby="dRolesT">
+    <h3 id="dRolesT" class="section-title">🧭 ผลงานตามบทบาทเภสัชกรบริบาล</h3>
+    <p class="text-xs text-slate-500 mb-3">บันทึกหนึ่งรายการนับได้มากกว่า 1 บทบาท เช่น แพทย์ปรึกษาเรื่องแพ้ยา${s.roleSoapOnly ? ` • ผู้ป่วยที่ทบทวนด้วย SOAP โดยไม่มีบันทึก DRP อีก ${fmtInt(s.roleSoapOnly)} AN` : ""}</p>
+    <div class="role-grid">${ROLES.map((o) => `<article class="role-card" data-role="${o.k}" style="--role:${o.color}">
+      <p class="role-kind">${o.kind}</p><h4>${o.icon} ${escapeHtml(o.label)}</h4>
+      <p class="role-num"><b data-count="${x[o.k].n}">${fmtInt(x[o.k].n)}</b> ครั้ง <span>${fmtInt(x[o.k].an)} AN</span></p>
+      <dl>${rows[o.k].map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${v}</dd></div>`).join("")}</dl></article>`).join("")}</div>
+    ${x.tasks.length ? `<details class="role-tasks"><summary>📌 งานที่ต้องตามต่อ ${fmtInt(x.tasks.length)} รายการ</summary><ul>${x.tasks.slice(0, 30).map((t) => `<li><button type="button" class="an-link tabular-nums" data-an="${escapeHtml(t.log.an)}">AN ${escapeHtml(t.log.an)}</button> <span>${TASK_ICON[t.type]} ${escapeHtml(t.text)}</span> <small>${escapeHtml(formatServiceDate(t.log.serviceDate))} • ${escapeHtml(t.log.ward)}</small></li>`).join("")}</ul>${x.tasks.length > 30 ? `<p class="text-xs text-slate-500">แสดง 30 จาก ${fmtInt(x.tasks.length)} รายการ</p>` : ""}</details>` : ""}
+    <div class="role-by no-print" role="group" aria-label="แยกตาม">${ROLE_BY.map(([k, t]) => `<button type="button" class="chip chip-sm" data-roleby="${k}" aria-pressed="${k === roleBy}">${t}</button>`).join("")}</div>
+    <div id="dRoleTable" class="overflow-x-auto">${roleTableHtml(s, r)}</div>
+  </section>`;
 }
 function miniBars(rows) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
@@ -548,6 +584,8 @@ function kpiSummaryText(s) {
     `• ADR/แพ้ยา: ${s.insights.adr} เคส (Naranjo: Definite ${s.insights.levels.Definite}, Probable ${s.insights.levels.Probable}, Possible ${s.insights.levels.Possible}, Doubtful ${s.insights.levels.Doubtful}) | ออกบัตรแพ้ยา ${s.insights.actions.get("ออกบัตรแพ้ยา") ?? 0} | รายงาน HPVC ${s.insights.actions.get("รายงาน ADR (HPVC)") ?? 0}`,
     `• DDI: ${s.insights.ddi} เคส (${[...s.insights.ddiLevels.entries()].map(([k, v]) => `${k} ${v}`).join(", ")})`,
     `• SOAP Note: ${s.insights.soap} ครั้ง (ผู้ป่วย ${s.insights.soapAn} AN)`,
+    `ผลงานตามบทบาท`,
+    ...roleLines(s.roles),
     ...indicatorSummaryLines(s.ind),
   ].join("\n");
 }
@@ -585,6 +623,8 @@ function renderBody() {
   s.insights = computeInsights(list, soaps);
   s.ind = computeIndicators(list, r, { wardFiltered: !!filters.ward, pharmFiltered: !!filters.pharmacist });
   s.list = list;
+  s.roles = roleStats(list);
+  s.roleSoapOnly = new Set(soaps.map((n) => n.an).filter((an) => !list.some((l) => l.an === an))).size;
   lastStats = s;
   destroyAllCharts();
   if (!s.total) {
@@ -593,6 +633,9 @@ function renderBody() {
   }
   const acceptTxt = s.acceptRate === null ? "–" : `${s.acceptRate.toFixed(1)}%`;
   el.body.innerHTML = `
+    <!-- ผลงานตามบทบาท -->
+    ${roleHtml(s, r)}
+
     <!-- KPI -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
       <div class="card card-pad anim-in kpi-card" style="--kpi:#0E7C78">
@@ -721,6 +764,14 @@ function renderBody() {
         </article>`;
       }).join("")}</div>` : `<p class="text-sm text-slate-500">ยังไม่มีเคสที่เข้าเกณฑ์เคสผลงานเด่นในช่วงนี้ — เคสที่ป้องกันอันตรายรุนแรง แพทย์ยอมรับ และบันทึกผลลัพธ์/รายละเอียดครบ จะขึ้นที่นี่อัตโนมัติ</p>`}
     </div>`;
+  el.body.querySelector("#dRoles").addEventListener("click", (e) => {
+    const an = e.target.closest("[data-an]"), by = e.target.closest("[data-roleby]");
+    if (an) ctx.openAnThread?.(an.dataset.an);
+    if (!by) return;
+    roleBy = by.dataset.roleby;
+    el.body.querySelectorAll("[data-roleby]").forEach((b) => b.setAttribute("aria-pressed", String(b === by)));
+    el.body.querySelector("#dRoleTable").innerHTML = roleTableHtml(s, r);
+  });
   el.body.querySelector("#dHighlights")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-copy-hl]");
     if (!b) return;

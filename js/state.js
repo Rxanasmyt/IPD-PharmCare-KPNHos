@@ -312,6 +312,7 @@ export function buildDemoDataset() {
       if (l.clinicalOutcome === "Improved" && /INR/.test(l.clinicalValues)) l.clinicalOutcomeNote = "INR 2.4 เข้าเป้าหมาย";
       if (rnd2() < 0.3) { l.costSaving = [150, 320, 480, 900, 1500, 2400, 4800][Math.floor(rnd2() * 7)]; l.costType = rnd2() < 0.55 ? "Direct" : "Avoidance"; }
     }
+    if (l.detectionSource === "Consult") l.drpDetails = { ...(l.drpDetails ?? {}), CONSULT: { from: ["แพทย์", "แพทย์", "พยาบาล", "ทีมสหวิชาชีพอื่น"][Number(l.an) % 4], ask: "ขอคำแนะนำเรื่องยา " + l.drugName } };
     if (l.detectionSource === "MedRec") l.drpDetails = { ...(l.drpDetails ?? {}), MEDREC: { stage: "แรกรับ (Admission)", sources: ["สัมภาษณ์ผู้ป่วย", "ยาที่นำมาด้วย"], homeMeds: 3 + Math.floor(rnd2() * 7), discrepancies: Math.floor(rnd2() * 3), intent: "ไม่ตั้งใจ (Unintentional)" } };
     if (l.riskTags.includes(RISK.DISCHARGE)) l.drpDetails = { ...(l.drpDetails ?? {}), DISCHARGE: { recipient: ["ผู้ป่วย", "ญาติ/ผู้ดูแล"], dischargeMeds: 2 + Math.floor(rnd2() * 6), topics: ["วิธีใช้/เวลาให้ยา", "อาการไม่พึงประสงค์ที่ต้องสังเกต"], teachBack: rnd2() < 0.8 ? "อธิบายกลับได้ถูกต้อง" : "ถูกบางส่วน (สอนซ้ำแล้ว)" } };
   });

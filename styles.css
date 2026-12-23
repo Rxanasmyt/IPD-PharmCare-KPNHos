@@ -2455,7 +2455,7 @@ input:is([type="date"], [type="month"]).field::-webkit-calendar-picker-indicator
   .rec-resolve > .btn, .td-acts > .btn { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: .3rem; gap: .25rem; font-size: .84rem; }
   .card-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.3rem, 1fr)); gap: .1rem; width: 100%; margin: .1rem 0 0; }
   .card-actions:has(> :nth-child(7)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .card-actions > .btn { flex-direction: column; justify-content: center; gap: .18rem; min-height: 3.1rem; padding: .3rem 0; font-size: .72rem; line-height: 1.25; font-weight: 600; text-align: center; white-space: nowrap; }
+  .card-actions > .btn { flex-direction: column; justify-content: center; gap: .18rem; min-height: 3.1rem; padding: .3rem 0; font-size: .72rem; line-height: 1.25; font-weight: 600; text-align: center; white-space: normal; min-width: 0; }
   .card-actions > .btn .ico { width: 1.25rem; height: 1.25rem; }
 }
 .td-acts { display: flex; flex-wrap: wrap; gap: .3rem; }

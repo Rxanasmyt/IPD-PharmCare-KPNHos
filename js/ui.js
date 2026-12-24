@@ -93,7 +93,8 @@ let backGuard = false;
 let ignorePop = null; // hash ที่ต้องคงไว้ตอนถอยประวัติกันเอง
 let unguardTimer = 0;
 function guardHistory() {
-  if (backGuard) return;
+  // กำลังถอยประวัติของเราเองอยู่ → รอ popstate ก่อน (เพิ่มตอนนี้จะถูกถอยทิ้ง แล้วครั้งต่อไปจะถอยหลุดออกจากแอป)
+  if (backGuard || ignorePop !== null) return;
   try { history.pushState({ wrxBack: 1 }, ""); backGuard = true; } catch { /* ignore */ }
 }
 /** ลงทะเบียนชั้นที่ปิดได้ด้วยปุ่มย้อนกลับ — คืนฟังก์ชันถอนออก (เรียกตอนชั้นนั้นปิด) */
@@ -111,6 +112,7 @@ export function pushBackLayer(onBack) {
     unguardTimer = setTimeout(() => {
       if (backLayers.length || !backGuard) return;
       backGuard = false;
+      if (!history.state?.wrxBack) return; // ไม่ได้อยู่บนชั้นที่เราเพิ่มไว้ → ห้ามถอย
       ignorePop = location.hash;
       try { history.back(); } catch { ignorePop = null; }
     }, 300);

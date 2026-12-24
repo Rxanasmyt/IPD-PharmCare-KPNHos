@@ -325,7 +325,7 @@ async function markHpvcSent(log) {
 
 /** แจ้งผลหลังแตะ Accepted / Modified / Rejected พร้อมปุ่มเลิกทำ (เฉพาะผู้มีสิทธิ์แก้ไขรายการนี้ และซิงค์แล้ว) */
 export function toastResolved(before, status, res) {
-  const msg = `อัปเดต ${before.drugName ? `${before.drugName} ` : ""}AN ${before.an} เป็น ${outcomeMeta(status).label}`;
+  const msg = `อัปเดตผล ${before.drugName ? `${before.drugName} ` : ""}AN ${before.an} เป็น ${outcomeMeta(status).label}`;
   if (res.status === "local") { toast(`${msg} (รอซิงค์)`, "warn"); return; }
   toast(msg, "success", canEditLog(before) ? { duration: 8000, action: { label: "เลิกทำ", run: async () => {
     const key = `resolve:${before.id}`;

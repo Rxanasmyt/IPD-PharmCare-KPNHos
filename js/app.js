@@ -625,7 +625,7 @@ export function switchTab(tab, { focus = true } = {}) {
     if (panel) panel.hidden = !active;
   }
   document.body.classList.toggle("has-actionbar", tab === "log");
-  if (location.hash.replace("#", "") !== tab) history.replaceState(null, "", `#${tab}`);
+  if (location.hash.replace("#", "") !== tab) history.replaceState(history.state, "", `#${tab}`); // คงเครื่องหมายชั้นกันปุ่มย้อนกลับไว้
   try { modules[tab].onShow?.(); } catch (err) { reportGlobalError(`show:${tab}`, err); }
   if (focus && prev !== tab) window.scrollTo({ top: 0, behavior: "auto" });
   toTopUpdate?.();

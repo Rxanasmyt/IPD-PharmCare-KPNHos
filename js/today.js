@@ -10,7 +10,7 @@ import { state, on, lock, unlock, lsGet, lsSet } from "./state.js";
 import { escapeHtml, cleanDrpDetails, formatServiceDate, getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, adrAlerts, adrAlertText, outcomeMeta, str } from "./utils.js";
 import { $, toast, emptyState, resolveReasonDialog } from "./ui.js";
 import { swapList, stamp } from "./ui-motion.js";
-import { subscribeSoapRecent, subscribeAdrLogs, resolvePending, undoResolve, updateLog, latestOf } from "./data-service.js";
+import { subscribeSoapRecent, subscribeAdrLogs, subscribeWorkLogs, resolvePending, undoResolve, updateLog, latestOf } from "./data-service.js";
 import { canQuickResolve, canEditLog, isActive } from "./auth-rbac.js";
 import { isDue, moveFollowUp } from "./soap-notes.js";
 import { hpvcOf } from "./adr-assess.js";
@@ -96,12 +96,13 @@ export function init(appCtx) {
   const newDay = () => {
     if (document.visibilityState !== "visible" || !shownDay || shownDay === getTodayLocalDateString()) return;
     purgeRounds();
+    subscribeWorkLogs();
     if (state.activeTab === "today") render(); else { shownDay = getTodayLocalDateString(); updateBadge(); }
   };
   document.addEventListener("visibilitychange", newDay);
   setInterval(newDay, 60000);
   const rerender = () => { updateBadge(); if (state.activeTab === "today") render(); };
-  ["pending-logs", "logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, rerender));
+  ["pending-logs", "work-logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, rerender));
 }
 
 export function onSessionStart() {
@@ -110,8 +111,9 @@ export function onSessionStart() {
   purgeRounds();
   subscribeSoapRecent();
   subscribeAdrLogs();
+  subscribeWorkLogs();
 }
-export function onResync() { subscribeSoapRecent(); subscribeAdrLogs(); }
+export function onResync() { subscribeSoapRecent(); subscribeAdrLogs(); subscribeWorkLogs(); }
 export function onSessionEnd() {
   if (el.body) el.body.innerHTML = "";
   const b = document.getElementById("tabTodayCount");
@@ -133,21 +135,38 @@ function dueSoaps() {
 /** งานตามบทบาทที่ยังไม่จบ: เทคนิคยาที่ต้องประเมินซ้ำ (7 วันล่าสุด — ช่วงที่ผู้ป่วยน่าจะยังนอนอยู่) · ADR รอรายงาน HPVC (90 วัน) */
 const TASK_DAYS = { tech: 7, hpvc: 90 };
 function roleTasks() {
-  const pool = new Map([...state.adrLogs, ...state.logs].map((l) => [l.id, l]));
+  const pool = new Map([...state.adrLogs, ...state.workLogs].map((l) => [l.id, l]));
   return openTasks([...pool.values()]).filter((t) => daysAgo(t.log.serviceDate) <= TASK_DAYS[t.type]);
+}
+/** หอปัจจุบันของแต่ละ AN = หอในบันทึก/SOAP ที่วันที่ให้บริการใหม่ที่สุด — ผู้ป่วยย้ายหอ งานค้างต้องตามไปหอใหม่ */
+let wardMemo = {};
+function wardNow() {
+  const src = [state.workLogs, state.pendingLogs, state.soapRecent];
+  if (wardMemo.src?.every((x, i) => x === src[i])) return wardMemo.map;
+  const map = new Map();
+  for (const x of src.flat()) {
+    if (!x.ward) continue;
+    const p = map.get(x.an);
+    if (!p || x.serviceDate > p.d || (x.serviceDate === p.d && (x._createdMs ?? 0) > p.c)) map.set(x.an, { ward: x.ward, d: x.serviceDate, c: x._createdMs ?? 0 });
+  }
+  wardMemo = { src, map };
+  return map;
 }
 /** รายการ AN ที่มีงานค้าง (DRP Pending / SOAP ถึงกำหนด / งานตามต่อ) — ใช้ทั้งแท็บนี้และแถบ "ต้องติดตามวันนี้" ในหน้าบันทึก */
 export function followUpAns(ward = "") {
-  const pend = state.pendingLogs.filter((l) => !ward || l.ward === ward);
-  const due = dueSoaps().filter((n) => !ward || n.ward === ward);
+  const now = wardNow(), at = (an, w) => now.get(an)?.ward || w;
+  const pend = state.pendingLogs.filter((l) => !ward || at(l.an, l.ward) === ward);
+  const due = dueSoaps().filter((n) => !ward || at(n.an, n.ward) === ward);
   const byAn = new Map();
   const get = (an, ward) => {
-    if (!byAn.has(an)) byAn.set(an, { an, ward, pending: [], soap: null, tasks: [] });
-    return byAn.get(an);
+    if (!byAn.has(an)) byAn.set(an, { an, ward: at(an, ward), from: "", pending: [], soap: null, tasks: [] });
+    const g = byAn.get(an);
+    if (ward && ward !== g.ward) g.from = ward;
+    return g;
   };
   pend.forEach((l) => get(l.an, l.ward).pending.push(l));
-  due.forEach((n) => { const g = get(n.an, n.ward); g.soap = n; g.ward = g.ward || n.ward; });
-  roleTasks().filter((t) => !ward || t.log.ward === ward).forEach((t) => get(t.log.an, t.log.ward).tasks.push(t));
+  due.forEach((n) => { const g = get(n.an, n.ward); g.soap = n; });
+  roleTasks().filter((t) => !ward || at(t.log.an, t.log.ward) === ward).forEach((t) => get(t.log.an, t.log.ward).tasks.push(t));
   const adrByAn = new Map();
   state.adrLogs.forEach((l) => { if (!adrByAn.has(l.an)) adrByAn.set(l.an, []); adrByAn.get(l.an).push(l); });
   for (const g of byAn.values()) {
@@ -186,7 +205,7 @@ function updateBadge() {
 function myToday() {
   const d = getTodayLocalDateString(), uid = state.user?.uid;
   const mine = (lists) => [...new Map(lists.flat().filter((x) => uid && x.recordedByUid === uid && x.serviceDate === d).map((x) => [x.id, x])).values()].sort((a, b) => (a._createdMs ?? 0) - (b._createdMs ?? 0));
-  return { logs: mine([state.logs, state.pendingLogs]), soaps: mine([state.soapNotes, state.soapRecent]) };
+  return { logs: mine([state.workLogs, state.pendingLogs]), soaps: mine([state.soapNotes, state.soapRecent]) };
 }
 function renderMine() {
   const { logs, soaps } = myToday(), ans = new Set([...logs, ...soaps].map((x) => x.an)).size;
@@ -290,6 +309,7 @@ function anCard(g, seen = false) {
     <div class="td-card-head flex flex-wrap items-center gap-2">
       <button type="button" class="td-seen no-print" data-tact="seen" data-an="${escapeHtml(g.an)}" aria-pressed="${seen}" aria-label="เยี่ยม AN ${escapeHtml(g.an)} แล้ว" title="${seen ? "แตะเพื่อยกเลิก" : "ทำเครื่องหมายว่าเยี่ยมแล้ว"}"><span aria-hidden="true">${ico("tick")}</span></button>
       <button type="button" class="an-link text-base tabular-nums" data-tact="thread" data-an="${escapeHtml(g.an)}">AN ${escapeHtml(g.an)}</button>
+      ${g.from ? `<span class="td-moved" title="งานค้างบันทึกไว้ที่ ${escapeHtml(g.from)} · บันทึกล่าสุดอยู่ที่ ${escapeHtml(g.ward)}">${ico("ward")} ย้ายจาก ${escapeHtml(g.from)}</span>` : ""}
       ${g.alerts.length ? `<span class="badge badge-sev3" title="${escapeHtml(g.alerts.map(adrAlertText).join("\n"))}">${ico("ban")} แพ้/ADR: ${escapeHtml(g.alerts.map((a) => a.drug).join(", "))}</span>` : ""}
       ${seen ? `<span class="td-left no-print">งานค้าง ${jobIds(g).length}</span>` : ""}
       <span class="td-go ml-auto flex gap-1 no-print">
@@ -324,7 +344,7 @@ async function onClick(e) {
   if (act === "retech" || act === "hpvc") {
     const t = roleTasks().find((x) => x.type === (act === "hpvc" ? "hpvc" : "tech") && x.log.id === btn.dataset.id);
     if (!t) return;
-    if (act === "retech") ctx.prefillQuickLog?.({ an: t.log.an, ward: t.log.ward, retech: t.log });
+    if (act === "retech") ctx.prefillQuickLog?.({ an: t.log.an, ward: wardNow().get(t.log.an)?.ward || t.log.ward, retech: t.log });
     else await markHpvcSent(t.log);
     return;
   }
@@ -335,7 +355,7 @@ async function onClick(e) {
   if (act === "soap") {
     const prev = state.soapRecent.find((n) => n.an === btn.dataset.an);
     const log = state.pendingLogs.find((l) => l.an === btn.dataset.an);
-    ctx.openSoapForm?.({ preset: { an: btn.dataset.an, ward: prev?.ward || log?.ward, problem: prev?.problem } });
+    ctx.openSoapForm?.({ preset: { an: btn.dataset.an, ward: wardNow().get(btn.dataset.an)?.ward || prev?.ward || log?.ward, problem: prev?.problem } });
     return;
   }
   if (act === "resolve") {
@@ -406,7 +426,7 @@ function handoverText(g) {
   for (const w of g) {
     lines.push("", `🏥 ${w.ward} (${w.items.length} ราย)`);
     for (const x of w.items) {
-      lines.push(`• AN ${x.an}${x.alerts.length ? ` 🚫 แพ้/ADR: ${x.alerts.map(adrAlertText).join("; ")}` : ""}`);
+      lines.push(`• AN ${x.an}${x.from ? ` (ย้ายจาก ${x.from})` : ""}${x.alerts.length ? ` 🚫 แพ้/ADR: ${x.alerts.map(adrAlertText).join("; ")}` : ""}`);
       if (x.soap) lines.push(`   📅 นัดติดตาม ${formatServiceDate(x.soap.followUpDate)}${x.soap.problem ? ` — ${x.soap.problem}` : ""}${x.soap.plan ? ` | P: ${str(x.soap.plan).replace(/\s*\n\s*/g, " ")}` : ""}`);
       x.tasks.forEach((t) => lines.push(`   ${TASK_EMOJI[t.type]} ${t.text}`));
       x.pending.forEach((l) => lines.push(`   ⏳ ${l.drugName}: ${l.drpCategories.join(", ") || "-"} (${formatServiceDate(l.serviceDate)}, ${l.pharmacistName})${l.clinicalNote ? ` — ${l.clinicalNote.replace(/\s*\n\s*/g, " ")}` : ""}`));

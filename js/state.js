@@ -27,6 +27,7 @@ export const state = {
   logsLoaded: false,
   historyMonth: "",        // ถ้ามีค่า (YYYY-MM) → ประวัติจะดึงตามเดือนแทน "ล่าสุด"
   pendingLogs: [],         // เคส Pending ทั้งหมด (ไม่จำกัดช่วง "ล่าสุด") — ใช้นับ/ติดตามเคสค้าง
+  workLogs: [],            // บันทึกตามวันที่ให้บริการ 14 วันล่าสุด — ไม่เปลี่ยนตามตัวกรองเดือนของหน้าประวัติ (งานวันนี้ใช้ชุดนี้)
   soapNotes: [],           // SOAP Note ล่าสุด (หรือทั้งเดือนเมื่อ soapMonth มีค่า)
   soapLimit: HISTORY_PAGE_SIZE,
   soapHasMore: false,
@@ -100,6 +101,7 @@ export function resetSessionState() {
   state.logsLoaded = false;
   state.historyMonth = "";
   state.pendingLogs = [];
+  state.workLogs = [];
   state.soapNotes = [];
   state.soapLimit = HISTORY_PAGE_SIZE;
   state.soapHasMore = false;

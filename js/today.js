@@ -12,7 +12,7 @@ import { $, toast, emptyState, resolveReasonDialog } from "./ui.js";
 import { swapList, stamp } from "./ui-motion.js";
 import { subscribeSoapRecent, subscribeAdrLogs, resolvePending, undoResolve, updateLog, latestOf } from "./data-service.js";
 import { canQuickResolve, canEditLog, isActive } from "./auth-rbac.js";
-import { isDue } from "./soap-notes.js";
+import { isDue, moveFollowUp } from "./soap-notes.js";
 import { hpvcOf } from "./adr-assess.js";
 import { openTasks, TASK_ICON, TASK_EMOJI } from "./roles.js";
 import { ico, emo } from "./icons.js";
@@ -283,7 +283,7 @@ function anCard(g, seen = false) {
         <p class="text-sm"><b>${ico("cal")} นัดติดตาม ${escapeHtml(formatServiceDate(n.followUpDate))}</b>${daysAgo(n.followUpDate) > 0 ? ` <span class="badge badge-pending">เลยนัด ${daysAgo(n.followUpDate)} วัน</span>` : ""}${n.problem ? ` — ${escapeHtml(n.problem)}` : ""}</p>
         <p class="text-xs text-slate-500">จาก SOAP ${escapeHtml(formatServiceDate(n.serviceDate))} โดย ${escapeHtml(n.pharmacistName)}${n.plan ? ` • P: ${escapeHtml(n.plan.slice(0, 100))}` : ""}</p>
       </div>
-      ${isActive() ? `<div class="no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="soap" data-an="${escapeHtml(g.an)}">${ico("soap")} เขียน SOAP ติดตาม</button></div>` : ""}
+      ${isActive() ? `<div class="td-acts no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="soap" data-an="${escapeHtml(g.an)}">${ico("soap")} เขียน SOAP ติดตาม</button>${canEditLog(n) ? `<button type="button" class="btn btn-sm btn-ghost" data-tact="resched" data-id="${escapeHtml(n.id)}">${ico("cal")} เลื่อนนัด</button>` : ""}</div>` : ""}
     </li>` : "";
   return `
   <article data-id="an:${escapeHtml(g.an)}" class="card p-3 space-y-2 today-card ${g.alerts.length ? "has-adr" : ""}${seen ? " is-seen" : ""}">
@@ -328,6 +328,7 @@ async function onClick(e) {
     else await markHpvcSent(t.log);
     return;
   }
+  if (act === "resched") { const n = state.soapRecent.find((x) => x.id === btn.dataset.id); if (n) moveFollowUp(n); return; }
   if (act === "seen") { toggleSeen(btn); return; }
   if (act === "more") { ctx.openQuickFind?.({ an: btn.dataset.an }); return; }
   if (act === "drp") { ctx.prefillQuickLog?.({ an: btn.dataset.an, ward: btn.dataset.ward }); return; }

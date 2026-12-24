@@ -4140,4 +4140,13 @@ html.dark.dark .day-head {
     background-image: none;
     background-color: rgba(10, 18, 20, .88)
 }
+html.dark .mini-line {
+    color: #a4adb8
+}
+html.dark .mini-drug .mini-l {
+    color: #8d63cf
+}
+html.dark.dark .mini-drug .mini-l {
+    color: #b9a2f5
+}
 }

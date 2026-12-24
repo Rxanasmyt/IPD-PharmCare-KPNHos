@@ -3,7 +3,7 @@
  * segmented pills, skeletons, input clear (✕)
  * ===================================================================== */
 
-import { escapeHtml, drugMatches } from "./utils.js";
+import { escapeHtml, drugMatches, toLocalDateString, formatServiceDate } from "./utils.js";
 import { CLINICAL_OUTCOMES } from "./constants.js";
 import { ico, emo, icoText } from "./icons.js";
 import { lastTap } from "./ui-motion.js";
@@ -408,6 +408,39 @@ export function renderChipGroup(container, options, selected, cfg = {}) {
 
 /* ---------- Segmented pills ---------- */
 /** renderSegmented(container, options[{value,label}], value, onChange) */
+/** เน้นคำที่ค้นหาในข้อความ (escape แล้ว) */
+export function hitHtml(text, query) {
+  const s = String(text ?? ""), q = String(query ?? "").toLowerCase(), low = s.toLowerCase();
+  if (!q || low.length !== s.length) return escapeHtml(s);
+  let out = "", from = 0;
+  for (let at = low.indexOf(q); at >= 0; at = low.indexOf(q, from)) {
+    out += `${escapeHtml(s.slice(from, at))}<mark class="hit">${escapeHtml(s.slice(at, at + q.length))}</mark>`;
+    from = at + q.length;
+  }
+  return out + escapeHtml(s.slice(from));
+}
+/** แบ่งรายการเป็นกลุ่มตามวัน — items ต้องเรียงให้วันเดียวกันติดกันแล้ว · all = รายการทั้งหมดที่ใช้นับจำนวน · note(วัน) = ข้อความเสริม */
+export function dayGroups(items, all, dayOf, itemHtml, { note } = {}) {
+  const back = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return toLocalDateString(d); };
+  const near = { [back(0)]: "วันนี้", [back(1)]: "เมื่อวาน" }, n = new Map();
+  for (const x of all) { const d = dayOf(x); n.set(d, (n.get(d) ?? 0) + 1); }
+  let last = null;
+  const html = items.map((x) => {
+    const d = dayOf(x), name = note?.(d) ?? near[d];
+    const head = d === last ? "" : `${last === null ? "" : "</section>"}<section class="day-group"><h3 class="day-head"><span class="day-pill">${name ? `<b>${escapeHtml(name)}</b> ` : ""}<span class="tabular-nums">${escapeHtml(formatServiceDate(d))}</span> <small class="tabular-nums">${n.get(d).toLocaleString("th-TH")} รายการ</small></span></h3>`;
+    last = d;
+    return head + itemHtml(x);
+  }).join("");
+  return html && `${html}</section>`;
+}
+/** ปุ่มลูกศร กาง/ย่อ ของแถวกระชับ */
+export const foldButton = (attrs, open, name) => `<button type="button" class="btn btn-ghost btn-icon rec-fold no-present" ${attrs} aria-expanded="${open}" aria-label="${open ? "ย่อ" : "ดูรายละเอียด"} ${escapeHtml(name)}"><span aria-hidden="true"></span></button>`;
+/** ความสูงหัวแอป → หัวแบ่งวันติดใต้หัวแอปพอดี */
+export function syncHeaderHeight() {
+  const h = document.getElementById("appHeader")?.getBoundingClientRect().height;
+  if (h) document.documentElement.style.setProperty("--hdr-h", `${Math.round(h)}px`);
+}
+
 export function renderSegmented(container, options, value, onChange) {
   if (!container) return;
   container._segOnChange = onChange;

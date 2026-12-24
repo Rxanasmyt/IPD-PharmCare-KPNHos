@@ -36,6 +36,7 @@ export const state = {
   adrLogs: [],             // บันทึก ADR / แพ้ยา ทั้งหมด (ประวัติแพ้ยา)
   masterData: { wards: [], pharmacists: [], drugs: [] },
   masterLoaded: false,
+  masterSure: false, // ข้อมูลมาตรฐานมาจากฐานข้อมูลจริง (ไม่ใช่ "ว่าง" เพราะออฟไลน์และไม่มีสำเนาในเครื่อง)
   users: [],               // Admin เท่านั้น
   usersLoaded: false,
   activeTab: "log",
@@ -108,6 +109,7 @@ export function resetSessionState() {
   state.adrLogs = [];
   state.masterData = { wards: [], pharmacists: [], drugs: [] };
   state.masterLoaded = false;
+  state.masterSure = false;
   state.users = [];
   state.usersLoaded = false;
   state.sync = { fromCache: false, hasPendingWrites: false, pendingCount: 0, lastSyncedAt: null, error: null, connecting: false };

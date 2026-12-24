@@ -9,13 +9,13 @@
 
 import { ico } from "./icons.js";
 import { SOAP_SNIPPETS } from "./constants.js";
-import { state, on, lock, unlock, getActivePharmacist, getLastWard, isDemo } from "./state.js";
+import { state, on, lock, unlock, getActivePharmacist, getLastWard, isDemo, lsGet, lsSet } from "./state.js";
 import {
   escapeHtml, debounce, normalizeAn, committedAn, normalizeText, normalizeMultiline, formatServiceDate, composeSoapNote, isValidYmd, anError,
   getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
-import { $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
+import { dayGroups, hitHtml, foldButton, syncHeaderHeight, $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { swapList } from "./ui-motion.js";
 import {
   subscribeSoapNotes, loadMoreSoap, setSoapMonth, watchSoapByAn, fetchSoapByAn, createSoapNote, updateSoapNote, deleteSoapNote,
@@ -71,9 +71,16 @@ function soapCopyText(n) {
   const all = (state.logs ?? []).filter((l) => l.an === n.an);
   return composeSoapNote(n, logs, { alerts: adrAlerts(all), omit: unstatedInSoap(n, logs[0]) });
 }
+const poolByAn = new WeakMap(); // รายการเดียวกันถูกถามซ้ำหลายครั้งต่อการวาด 1 ครั้ง → จัดกลุ่มตาม AN ครั้งเดียว
 function isDue(n, pool) {
   if (!n.followUpDate || n.followUpDate > today()) return false;
-  return !pool.some((x) => x.an === n.an && x.id !== n.id && x.serviceDate >= n.followUpDate);
+  let by = poolByAn.get(pool);
+  if (!by || by.size0 !== pool.length) {
+    by = { size0: pool.length, map: new Map() };
+    for (const x of pool) { const a = by.map.get(x.an); if (a) a.push(x); else by.map.set(x.an, [x]); }
+    poolByAn.set(pool, by);
+  }
+  return !(by.map.get(n.an) ?? []).some((x) => x.id !== n.id && x.serviceDate >= n.followUpDate);
 }
 
 function followBadge(n, pool) {
@@ -86,7 +93,7 @@ function soapBlocks(n, { clamp = true } = {}) {
   return SOAP_FIELDS.filter((f) => str(n[f.id]).trim()).map((f) => `
     <div class="soap-row">
       <span class="soap-letter soap-${f.letter.toLowerCase()}" title="${f.label}">${f.letter}</span>
-      <p class="soap-text ${clamp ? "is-clamped" : ""}">${escapeHtml(n[f.id])}</p>
+      <p class="soap-text ${clamp ? "is-clamped" : ""}">${clamp ? hit(n[f.id]) : escapeHtml(n[f.id])}</p>
     </div>`).join("");
 }
 
@@ -101,20 +108,40 @@ function noteActions(n, { inThread = false } = {}) {
     ${canDeleteLog(n) ? `<button type="button" class="btn btn-danger btn-sm no-present" data-sact="delete" data-id="${escapeHtml(n.id)}" aria-label="ลบ SOAP Note">${ico("trash")}</button>` : ""}`;
 }
 
-function cardHtml(n, pool, { inThread = false } = {}) {
+const hit = (text) => hitHtml(text, filters.search);
+const foldBtn = (n, open) => foldButton(`data-sact="fold" data-id="${escapeHtml(n.id)}"`, open, `SOAP AN ${n.an}`);
+/** แถวกระชับ: AN · ปัญหา · บรรทัดแรกของ A/P · นัดติดตาม */
+function miniHtml(n, pool) {
+  const q = filters.search.toLowerCase();
+  const texts = SOAP_FIELDS.filter((f) => str(n[f.id]).trim());
+  // ค้นหาอยู่ → แสดงช่องที่มีคำนั้น · ปกติ → Assessment ก่อน
+  const f = (q && texts.find((x) => str(n[x.id]).toLowerCase().includes(q))) || texts.find((x) => x.letter === "A") || texts[0];
+  const at = f && q ? str(n[f.id]).toLowerCase().indexOf(q) : -1;
+  const line = f ? `${at > 40 ? "…" : ""}${str(n[f.id]).slice(at > 40 ? at - 20 : 0).slice(0, 180)}`.replace(/\s+/g, " ") : "";
   return `
-  <article class="card soap-card rec-card ${n._pending ? "is-pending-sync" : ""}" data-id="${escapeHtml(n.id)}">
+  <article class="card soap-card rec-card is-mini ${n._pending ? "is-pending-sync" : ""}" data-id="${escapeHtml(n.id)}">
+    <div class="mini-main">
+      <p class="mini-top"><button type="button" class="an-link tabular-nums" data-sact="thread" data-an="${escapeHtml(n.an)}" title="ดู SOAP ทั้งหมดของ AN นี้">AN ${hit(n.an)}</button> <span>${escapeHtml(n.ward || "-")}</span></p>
+      <div class="mini-drug">${n.problem ? `<b>${hit(n.problem)}</b>` : ""}${f ? `<p class="mini-line"><b class="mini-l">${f.letter}</b> ${hit(line)}</p>` : ""}</div>
+    </div>
+    <div class="mini-side">${followBadge(n, pool)}${n._pending ? `<span class="badge badge-sync">${ico("hourglass")} รอซิงค์</span>` : ""}</div>
+    ${foldBtn(n, false)}
+  </article>`;
+}
+function cardHtml(n, pool, { inThread = false, fold = false } = {}) {
+  return `
+  <article class="card soap-card rec-card ${fold ? "is-expanded" : ""} ${n._pending ? "is-pending-sync" : ""}" data-id="${escapeHtml(n.id)}">
     <div class="rec-head">
       ${inThread
         ? `<span class="font-bold tabular-nums">${escapeHtml(formatServiceDate(n.serviceDate))}</span>`
-        : `<button type="button" class="an-link text-base tabular-nums" data-sact="thread" data-an="${escapeHtml(n.an)}" title="ดู SOAP ทั้งหมดของ AN นี้">AN ${escapeHtml(n.an)}</button>
+        : `<button type="button" class="an-link text-base tabular-nums" data-sact="thread" data-an="${escapeHtml(n.an)}" title="ดู SOAP ทั้งหมดของ AN นี้">AN ${hit(n.an)}</button>
            `}
       <span class="rec-where"><b>${escapeHtml(n.ward || "-")}</b> ${inThread ? "" : `<span class="tabular-nums">${escapeHtml(formatServiceDate(n.serviceDate))}</span>`}</span>
-      <span class="rec-badges">${followBadge(n, pool)}</span>
+      <span class="rec-badges">${followBadge(n, pool)}${fold ? foldBtn(n, true) : ""}</span>
     </div>
-    ${n.problem ? `<p class="rec-title">${ico("soap")} <span>${escapeHtml(n.problem)}</span></p>` : ""}
+    ${n.problem ? `<p class="rec-title">${ico("soap")} <span>${inThread ? escapeHtml(n.problem) : hit(n.problem)}</span></p>` : ""}
     <div class="soap-body space-y-1.5">${soapBlocks(n, { clamp: !inThread })}</div>
-    ${!inThread ? `<button type="button" class="text-xs font-semibold text-brand-700 hover:underline" data-sact="expand" aria-expanded="false">แสดงทั้งหมด ▾</button>` : ""}
+    ${!inThread && !fold ? `<button type="button" class="soap-more text-xs font-semibold text-brand-700 hover:underline" data-sact="expand" aria-expanded="false">แสดงทั้งหมด ▾</button>` : ""}
     <div class="rec-foot">
       <div class="rec-by">
         <span class="rec-who">${ico("user")} ${escapeHtml(n.pharmacistName || "-")}</span>
@@ -159,9 +186,12 @@ export function init(appCtx) {
         <div class="month-wrap"><input id="sMonth" type="month" class="field tabular-nums" required title="เลือกเดือน/ปี (เว้นว่าง = ล่าสุด)" /><span class="month-ph" aria-hidden="true">ทุกเดือน<span class="month-ph-x"> (ล่าสุด)</span></span></div>
       </div>
     </div>
-    <div class="flex items-center justify-between gap-2 mb-2 text-xs text-slate-500">
-      <p id="sCount" class="tabular-nums" aria-live="polite"></p>
-      <p id="sSourceNote"></p>
+    <div class="h-bar text-xs text-slate-500">
+      <div class="h-bar-txt">
+        <p id="sCount" class="tabular-nums" aria-live="polite"></p>
+        <p id="sSourceNote"></p>
+      </div>
+      <div id="sView" class="seg h-view no-print" role="group" aria-label="มุมมองรายการ"></div>
     </div>
     <div id="sList" class="grid gap-3"></div>
     <div class="mt-4 flex justify-center">
@@ -170,7 +200,7 @@ export function init(appCtx) {
   el = {
     scope: $("#sScope"), due: $("#sDue"), dueCount: $("#sDueCount"), search: $("#sSearch"), searchClear: $("#sSearchClear"),
     month: $("#sMonth"), count: $("#sCount"), sourceNote: $("#sSourceNote"), list: $("#sList"), loadMore: $("#sLoadMore"),
-    newBtn: $("#sNew"), exportBtn: $("#sExportCsv"),
+    view: $("#sView"), newBtn: $("#sNew"), exportBtn: $("#sExportCsv"),
   };
   renderSegmented(el.scope, [{ value: "all", label: "👥 ทั้งหมดในฝ่าย" }, { value: "mine", label: "🙋 เฉพาะของฉัน" }], filters.scope, (v) => { filters.scope = v; render(); });
   const debounced = debounce(() => { filters.search = el.search.value.trim(); render(); fetchRemote(); }, 220);
@@ -193,11 +223,15 @@ export function init(appCtx) {
       toast("ล้างตัวกรองทั้งหมดแล้ว", "info", { duration: 1400 });
       return;
     }
+    const row = e.target.closest(".is-mini");
+    if (row && !e.target.closest("button, a") && !String(window.getSelection?.() ?? "")) { toggleRow(row.dataset.id); return; }
     handleAction(e, () => lastFiltered);
   }); // รวมโน้ตถึงกำหนดที่เก่ากว่ารายการล่าสุด
   on("soap", () => { setButtonLoading(el.loadMore, false); if (remote.an) fetchRemote(true); if (state.activeTab === "soap") render(); });
   on("profile", () => { if (state.activeTab === "soap") render(); });
   on("soap-recent", () => { if (state.activeTab === "soap") render(); });
+  window.addEventListener("resize", debounce(() => { if (state.activeTab === "soap") trimMore(); }, 200));
+  document.fonts?.ready?.then(() => { if (state.activeTab === "soap") trimMore(); });
 }
 
 export { isDue };
@@ -205,11 +239,38 @@ export function onSessionStart() {
   Object.assign(filters, { scope: "all", search: "", month: "", due: false });
   remote = { an: "", list: [] };
   if (el.search) { el.search.value = ""; el.searchClear.hidden = true; el.month.value = ""; el.due.setAttribute("aria-pressed", "false"); }
+  opened.clear();
+  compact = lsGet(VIEW_KEY(), "") === "compact";
+  renderView();
   subscribeSoapNotes();
 }
 export function onSessionEnd() { remote = { an: "", list: [] }; lastFiltered = []; if (el.list) el.list.innerHTML = ""; }
 export function onResync() { subscribeSoapNotes(); }
-export function onShow() { render(); }
+export function onShow() { syncHeaderHeight(); render(); }
+
+/* มุมมอง เต็ม / กระชับ (จำแยกตามผู้ใช้ในเครื่องนี้) */
+const VIEW_KEY = () => `wardrx_soap_view_v1:${state.user?.uid ?? "anon"}`;
+let compact = false;
+const opened = new Set();
+function renderView() {
+  renderSegmented(el.view, [{ value: "full", label: "เต็ม" }, { value: "compact", label: "กระชับ" }], compact ? "compact" : "full", (v) => {
+    if (compact === (v === "compact")) return;
+    compact = v === "compact";
+    opened.clear();
+    lsSet(VIEW_KEY(), compact ? "compact" : null);
+    render();
+  });
+}
+function toggleRow(id) {
+  if (!opened.delete(id)) opened.add(id);
+  render();
+}
+/** ปุ่ม "แสดงทั้งหมด" เฉพาะการ์ดที่มีข้อความถูกย่อจริง */
+function trimMore() {
+  const cards = [...el.list.querySelectorAll(".soap-card:not(.is-expanded):not(.is-mini)")];
+  const cut = cards.map((c) => [...c.querySelectorAll(".is-clamped")].some((x) => x.scrollHeight > x.clientHeight + 2));
+  cards.forEach((c, i) => { const b = c.querySelector('[data-sact="expand"]'); if (b) b.hidden = !cut[i]; });
+}
 
 async function fetchRemote(force = false) {
   const an = normalizeAn(filters.search);
@@ -262,14 +323,20 @@ function render() {
   // การ์ดที่กางอ่านอยู่ ต้องไม่หุบเองเมื่อมีข้อมูลใหม่เข้ามา
   const open = new Set([...el.list.querySelectorAll(".soap-card.is-expanded")].map((c) => c.dataset.id));
   swapList(el.list, list.length
-    ? list.map((n) => cardHtml(n, duePool)).join("")
+    ? dayGroups(list, list, (n) => (filters.due ? n.followUpDate : n.serviceDate), (n) => (compact && !opened.has(n.id) ? miniHtml(n, duePool) : cardHtml(n, duePool, { fold: compact })), filters.due ? { note: dueNote } : {})
     : all.length
       ? emptyState("🔍", "ไม่พบ SOAP Note ตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วย AN", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>${ico("undo")} ล้างตัวกรองทั้งหมด</button>`)
       : emptyState("📝", "ยังไม่มี SOAP Note", "กด “เขียน SOAP Note” เพื่อเริ่มบันทึกการติดตามผู้ป่วย"), {
     item: ".soap-card",
     after: () => el.list.querySelectorAll(".soap-card").forEach((c) => { if (open.has(c.dataset.id)) expand(c, true); }),
   });
+  trimMore();
   el.loadMore.hidden = !(state.soapHasMore && !filters.month);
+}
+/** หัวกลุ่มของตัวกรอง "ถึงกำหนด": เลยนัดมากี่วัน */
+function dueNote(ymd) {
+  const late = Math.round((Date.parse(today()) - Date.parse(ymd)) / 864e5);
+  return late > 0 ? `เลยนัด ${late.toLocaleString("th-TH")} วัน` : "นัดวันนี้";
 }
 
 function expand(card, on) {
@@ -281,6 +348,7 @@ async function handleAction(e, pool) {
   const btn = e.target.closest("[data-sact]");
   if (!btn) return;
   const act = btn.dataset.sact;
+  if (act === "fold") { toggleRow(btn.dataset.id); return; }
   if (act === "expand") {
     const card = btn.closest(".soap-card");
     expand(card, !card.classList.contains("is-expanded"));
@@ -308,7 +376,9 @@ async function doDelete(n) {
   });
   if (!ok) return;
   try {
-    const res = await deleteSoapNote(n.id, n);
+    const current = await latestOf("soap", n);
+    if (current === "deleted") { toast("SOAP Note นี้ถูกลบไปก่อนแล้ว", "info"); return; }
+    const res = await deleteSoapNote(n.id, current);
     toast(res.status === "local" ? "ลบในเครื่องแล้ว (รอซิงค์)" : "ลบ SOAP Note แล้ว", res.status === "local" ? "warn" : "success");
   } catch (err) {
     toast(mapFirebaseError(err, "ลบไม่สำเร็จ"), "error");

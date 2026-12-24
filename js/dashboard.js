@@ -96,10 +96,11 @@ export function init(appCtx) {
   const recolor = (print) => {
     if (!lastStats || !document.getElementById("chWard")) return;
     renderCharts(lastStats, { print });
+    flushCharts();
     charts.forEach((c) => { c.stop(); c.update("none"); });
   };
   document.addEventListener("themechange", () => recolor(false));
-  window.addEventListener("beforeprint", () => { if (isDark()) recolor(true); });
+  window.addEventListener("beforeprint", () => { flushCharts(); if (isDark()) recolor(true); });
   window.addEventListener("afterprint", () => { if (isDark()) recolor(false); });
   el.copy.addEventListener("click", (e) => {
     if (!lastStats) { toast("ยังไม่มีข้อมูลสำหรับสรุป", "warn"); return; }
@@ -887,15 +888,31 @@ function animateCounts(root) {
 }
 
 /* ---------- Charts ---------- */
+const chartQueue = new Map(); // กราฟที่รอวาด: วาดทีละรูปเพื่อให้หน้าขึ้นทันที (พิมพ์ = วาดให้ครบก่อน)
+let chartTimer = 0;
+function drawNext() {
+  chartTimer = 0;
+  const [key, draw] = chartQueue.entries().next().value ?? [];
+  if (!draw) return;
+  chartQueue.delete(key);
+  draw();
+  if (chartQueue.size) chartTimer = setTimeout(drawNext, 0);
+}
+function flushCharts() { while (chartQueue.size) { clearTimeout(chartTimer); drawNext(); } clearTimeout(chartTimer); chartTimer = 0; }
 function destroyChart(key) {
+  chartQueue.delete(key);
   const c = charts.get(key);
   if (c) { try { c.destroy(); } catch { /* ignore */ } charts.delete(key); }
 }
 function destroyAllCharts() {
-  [...charts.keys()].forEach(destroyChart);
+  [...charts.keys(), ...chartQueue.keys()].forEach(destroyChart);
 }
 function makeChart(key, canvasId, config) {
   destroyChart(key);
+  chartQueue.set(key, () => drawChart(key, canvasId, config));
+  if (!chartTimer) chartTimer = setTimeout(drawNext, 0);
+}
+function drawChart(key, canvasId, config) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   if (typeof window.Chart !== "function") {

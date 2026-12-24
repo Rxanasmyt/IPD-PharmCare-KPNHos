@@ -2708,3 +2708,23 @@ html.dark .lg-i:focus-visible { background: #21383c; }
 /* ข้อความสถานะใต้ชื่อแอป: พื้นที่ไม่พอให้ย่อด้วย “…” ไม่ใช่ถูกตัดกลางตัวอักษร */
 #syncStatus { max-width: 100%; min-width: 0; }
 #syncText { min-width: 0; }
+
+/* ---------- งานวันนี้: ตัวเลขสรุป = ปุ่มกรอง ---------- */
+button.td-stat { position: relative; text-align: start; cursor: pointer; min-height: 44px; }
+button.td-stat::after { content: ""; position: absolute; inset-inline: .7rem; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--c-primary); transform: scaleX(0); transition: transform .28s var(--ease-out-expo); }
+button.td-stat[aria-pressed="true"] { background: var(--c-brand-50); border-color: var(--c-primary); box-shadow: 0 0 0 1px var(--c-primary) inset; }
+button.td-stat[aria-pressed="true"]::after { transform: scaleX(1); }
+button.td-stat.is-alert::after { background: #be123c; }
+button.td-stat.is-alert[aria-pressed="true"] { background: #fee2e2; border-color: #be123c; box-shadow: 0 0 0 1px #be123c inset; }
+button.td-stat:active { transform: scale(.97); }
+button.td-stat:focus-visible { outline: 3px solid var(--c-brand-300); outline-offset: 2px; }
+.td-only { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 0 .75rem; padding: .45rem .5rem .45rem .9rem; border-radius: .9rem; background: var(--c-brand-50); border: 1px solid var(--c-brand-200); font-size: .9rem; color: #134e4a; animation: fadeSlideIn .24s var(--ease-snappy) both; }
+.td-only[hidden] { display: none; }
+#tdBody .today-card { content-visibility: auto; contain-intrinsic-block-size: auto 180px; }
+@media print { #tdBody .today-card { content-visibility: visible; } }
+/* ---------- วันที่ให้บริการค้างจากวันก่อน ---------- */
+.date-note { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .4rem; margin-top: .3rem; font-size: .8rem; font-weight: 600; color: #92400e; animation: fadeSlideIn .24s var(--ease-snappy) both; }
+.date-note[hidden] { display: none; }
+.date-note button { min-height: 32px; padding: 0 .35rem; font-weight: 700; color: var(--c-primary-2); text-decoration: underline; text-underline-offset: 3px; }
+.date-note button:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 1px; border-radius: .4rem; }
+@media (prefers-reduced-motion: reduce) { button.td-stat::after { transition: none; } .td-only, .date-note { animation: none; } }

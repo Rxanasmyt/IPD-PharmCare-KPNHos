@@ -864,6 +864,7 @@ export function subscribeMaster() {
     (snap) => {
       state.masterData = normalizeMaster(snap.exists() ? snap.data() : {});
       state.masterLoaded = true;
+      state.masterSure = snap.exists() || !snap.metadata.fromCache;
       emit("master");
     },
     (err) => onListenerError("master", err),
@@ -879,6 +880,12 @@ export async function saveMasterData(master) {
     emit("demo:master-changed");
     return { status: "synced" };
   }
+  // ยังไม่รู้รายการเดิม (ออฟไลน์ครั้งแรก) → บันทึกตอนนี้จะแทนที่หอผู้ป่วย/ยาทั้งชุด จึงไม่ให้บันทึก
+  if (!state.masterSure) throw Object.assign(new Error("ยังโหลดรายการเดิมไม่ได้ — เชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่ (ป้องกันรายการเดิมถูกแทนที่)"), { code: "master-not-ready" });
+  // ส่งเฉพาะรายการที่เปลี่ยน — ผู้ดูแลอีกคนที่แก้รายการอื่นอยู่จะไม่ถูกทับ
+  const was = normalizeMaster(state.masterData);
+  for (const k of Object.keys(clean)) if (JSON.stringify(clean[k]) === JSON.stringify(was[k])) delete clean[k];
+  if (!Object.keys(clean).length) return { status: "synced" };
   const { doc, setDoc, serverTimestamp } = F();
   return trackWrite(
     // mergeFields: แทนที่ทั้งฟิลด์ (ลบเดือนออกจากยอดรับใหม่ได้ — merge ธรรมดาจะรวม map ซ้อน)

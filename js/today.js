@@ -194,7 +194,7 @@ function render() {
   if (!n[filters.kind]) filters.kind = ""; // งานประเภทนี้หมดแล้ว → กลับไปแสดงทั้งหมด ไม่ทิ้งหน้าว่าง
   const at = document.activeElement?.dataset?.kind;
   el.stats.innerHTML = KINDS.map(([k, icon, label, cls = ""]) => {
-    const inner = `<span class="td-stat-label"><span class="td-ico" aria-hidden="true">${emo(icon)}</span> ${label}</span> <b class="tabular-nums">${n[k]}</b>`;
+    const inner = `<span class="td-stat-label"><span class="td-ico" aria-hidden="true">${emo(icon)}</span> ${label.replace("แพ้ยา", '<span class="nw">แพ้ยา</span>')}</span> <b class="tabular-nums">${n[k]}</b>`;
     return n[k] ? `<button type="button" class="stat-chip td-stat ${cls}" data-kind="${k}" aria-pressed="${filters.kind === k}" title="${k ? `แสดงเฉพาะผู้ป่วยที่มี: ${label}` : "แสดงผู้ป่วยทั้งหมด"}">${inner}</button>`
       : `<span class="stat-chip td-stat is-zero">${inner}</span>`;
   }).join("");

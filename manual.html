@@ -1209,7 +1209,7 @@
         <p class="lead">รวมงานที่ต้องตามของทั้งฝ่ายไว้หน้าเดียว ใช้ตอนเดินวอร์ดและส่งเวร — อัปเดตแบบ realtime</p>
         <!-- fig:today -->
         <figure class="fig" id="fig-today" style="--fw:223px">
-          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้างานวันนี้"><img src="./icons/manual/today.webp" width="366" height="1150" alt="ภาพหน้าจอ: หน้างานวันนี้" loading="lazy" decoding="async" /><i style="left:0%;top:4.56%;width:45.45%;height:3.48%"><b>1</b></i><i style="left:4.64%;top:15.18%;width:90.71%;height:15.32%"><b>2</b></i><i style="left:3.55%;top:43.68%;width:25.73%;height:3.13%"><b>3</b></i><i style="left:84.43%;top:43.33%;width:12.02%;height:3.83%"><b>4</b></i><i style="left:6.61%;top:54.18%;width:86.78%;height:3.48%"><b>5</b></i></button>
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้างานวันนี้"><img src="./icons/manual/today.webp" width="366" height="1150" alt="ภาพหน้าจอ: หน้างานวันนี้" loading="lazy" decoding="async" /><i style="left:0%;top:4.56%;width:45.45%;height:3.48%"><b>1</b></i><i style="left:4.64%;top:15.18%;width:90.71%;height:16.78%"><b>2</b></i><i style="left:3.55%;top:45.15%;width:25.73%;height:3.13%"><b>3</b></i><i style="left:84.43%;top:44.8%;width:12.02%;height:3.83%"><b>4</b></i><i style="left:6.61%;top:55.65%;width:86.78%;height:3.48%"><b>5</b></i></button>
           <figcaption>
             <p class="fig-t"><span class="fig-no">ภาพที่ 33</span> หน้างานวันนี้</p>
             <ol class="fig-l"><li><b>คัดลอกรายการส่งเวร</b> ไปวางใน LINE หรือเอกสาร</li><li><b>จำนวนงาน</b>แต่ละแบบของวันนี้ (เลือกหอผู้ป่วยด้านบนเพื่อดูเฉพาะหอ)</li><li>แตะ <b>AN</b> เพื่อดูประวัติผู้ป่วย</li><li>ปุ่ม <b>＋</b> เปิดเมนูงานอื่นของผู้ป่วยรายนี้</li><li>รู้ผลแล้ว แตะ <b>Accepted / Modified / Rejected</b> ได้เลย</li></ol>
@@ -1332,6 +1332,7 @@
           <tr><td><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></td><td>ลบรายการ (มีหน้าต่างยืนยัน — ข้อมูลก่อนลบถูกเก็บไว้ในประวัติการแก้ไข)</td></tr>
         </table></div>
         <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg> เริ่มงานกับ AN นี้</b>ในหน้า AN Thread มีปุ่ม <b>DRP · เทคนิคยา · แพ้ยา · SOAP</b> อยู่ด้านบน แตะแล้วไปหน้าบันทึกโดยเติม AN และหอผู้ป่วยให้ ไม่ต้องพิมพ์ใหม่</div>
+        <div class="note"><b>แก้เคสเดียวกันพร้อมกัน</b>: ถ้าเพื่อนแก้ช่องเดียวกัน (รวมถึงผลลัพธ์ทางคลินิก) ระหว่างที่คุณเปิดหน้าต่างอยู่ ระบบถามก่อนบันทึกทับ · ถ้าเคสถูกลบไปแล้ว ระบบแจ้งและไม่บันทึก (ตรวจได้ขณะออนไลน์)</div>
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg> ประวัติการแก้ไข</b> เก็บตั้งแต่เวอร์ชันที่มีฟังก์ชันนี้เป็นต้นไป · ไม่มีใครแก้หรือลบประวัติได้ · บันทึกไปพร้อมกับตัวเคสในคำสั่งเดียว จึงไม่มีเคสที่ขาดประวัติ · <b>เคสที่ถูกลบ</b>ดูได้ใน AN Thread ด้านล่างสุด “<svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg> รายการที่ถูกลบของ AN นี้” (ใครลบ เมื่อไร ข้อมูลเดิมคืออะไร) · ถ้า<b>สองคนแก้ช่องเดียวกันพร้อมกัน</b> ระบบถามก่อนทับ พร้อมแสดงค่าล่าสุด (แก้คนละช่องจะเก็บของทั้งคู่) · ใน AN Thread มีกล่องเตือน <b><svg class="ico" aria-hidden="true"><use href="#i-ban"/></svg> ประวัติแพ้ยา/ADR</b> ของผู้ป่วยด้านบนด้วย</div>
         <div class="note"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg> สิทธิ์แก้ไข/ลบ</b> เภสัชกรแก้ไข/ลบได้เฉพาะบันทึกของตัวเอง ยกเว้นได้รับสิทธิ์พิเศษจาก Admin · รายการที่ขึ้น <b><svg class="ico" aria-hidden="true"><use href="#i-hourglass"/></svg> รอซิงค์ขึ้นระบบ</b> ยังแก้ไข/ลบไม่ได้จนกว่าจะซิงค์เสร็จ</div>
         <h3 id="history-export">Export CSV</h3>
@@ -1352,10 +1353,10 @@
         <h3 id="soap-list">ดูย้อนหลัง ค้นหา และติดตาม</h3>
         <!-- fig:soap-list -->
         <figure class="fig" id="fig-soap-list" style="--fw:291px">
-          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้ารวม SOAP Note"><img src="./icons/manual/soap-list.webp" width="366" height="880" alt="ภาพหน้าจอ: หน้ารวม SOAP Note" loading="lazy" decoding="async" /><i style="left:35.01%;top:3.69%;width:40.68%;height:4.55%"><b>1</b></i><i style="left:3.77%;top:17.75%;width:36.3%;height:5%"><b>2</b></i><i style="left:3.77%;top:24.12%;width:58.03%;height:5.13%"><b>3</b></i><i style="left:63.99%;top:24.12%;width:32.24%;height:5.36%"><b>4</b></i><i style="left:0%;top:35.14%;width:100%;height:53.77%"><b>5</b></i></button>
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้ารวม SOAP Note"><img src="./icons/manual/soap-list.webp" width="366" height="880" alt="ภาพหน้าจอ: หน้ารวม SOAP Note" loading="lazy" decoding="async" /><i style="left:35.01%;top:3.69%;width:40.68%;height:4.55%"><b>1</b></i><i style="left:3.77%;top:17.75%;width:36.3%;height:5%"><b>2</b></i><i style="left:3.77%;top:24.12%;width:58.03%;height:5.13%"><b>3</b></i><i style="left:63.99%;top:24.12%;width:32.24%;height:5.36%"><b>4</b></i><i style="left:0%;top:44.09%;width:100%;height:48.41%"><b>5</b></i></button>
           <figcaption>
             <p class="fig-t"><span class="fig-no">ภาพที่ 39</span> หน้ารวม SOAP Note</p>
-            <ol class="fig-l"><li><b>เขียน SOAP ใหม่</b></li><li>ดูเฉพาะรายที่<b>ถึงกำหนดติดตาม</b></li><li>ค้นด้วย <b>AN ปัญหา หรือข้อความ</b></li><li>เลือก<b>เดือนย้อนหลัง</b></li><li>แตะ <b>แสดงทั้งหมด</b> เพื่ออ่านเต็ม · <b>ติดตามต่อ</b> เพื่อเขียน SOAP ครั้งถัดไป</li></ol>
+            <ol class="fig-l"><li><b>เขียน SOAP ใหม่</b></li><li>ดูเฉพาะรายที่<b>ถึงกำหนดติดตาม</b></li><li>ค้นด้วย <b>AN ปัญหา หรือข้อความ</b></li><li>เลือก<b>เดือนย้อนหลัง</b></li><li>การ์ด SOAP แต่ละครั้ง แบ่งเป็นวัน · <b>ติดตามต่อ</b> เพื่อเขียน SOAP ครั้งถัดไป</li></ol>
           </figcaption>
         </figure>
         <!-- /fig -->
@@ -1363,7 +1364,9 @@
           <li>รายการเรียงตามวันที่ใหม่ → เก่า · เลือก <b><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg> ทั้งหมดในฝ่าย</b> / <b><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg> เฉพาะของฉัน</b> · เลือก <b>เดือน/ปี</b> เพื่อดูทั้งเดือน</li>
           <li><b>ค้นหา</b> AN / ปัญหา / เภสัชกร / ข้อความใน S-O-A-P — ค้นด้วย AN จะดึง SOAP <b>ทั้งหมดของ AN นั้น</b>แม้จะเก่ากว่ารายการล่าสุด</li>
           <li>ชิป <b><svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg> ถึงกำหนดติดตาม</b> แสดง SOAP ที่ถึงวันนัดแล้วแต่ยังไม่มี SOAP ใหม่ของ AN เดียวกันตั้งแต่วันนัด (เขียน SOAP ครั้งถัดไปแล้วจะหายจากรายการเอง)</li>
-          <li>ข้อความยาวถูกย่อไว้ — กด <b>แสดงทั้งหมด ▾</b> เพื่อดูเต็ม</li>
+          <li>ข้อความยาวถูกย่อไว้ — กด <b>แสดงทั้งหมด ▾</b> เพื่อดูเต็ม (ปุ่มนี้ขึ้นเฉพาะการ์ดที่มีข้อความถูกย่อ)</li>
+          <li>เลือกมุมมอง <b>เต็ม / กระชับ</b> ได้เหมือนหน้าประวัติ: กระชับเหลือ AN · ปัญหา · Assessment และนัดติดตาม แตะแถวเพื่อกางอ่าน S-O-A-P ครบ — แอปจำมุมมองไว้ในเครื่องนี้</li>
+          <li>รายการแบ่งเป็นวันพร้อมจำนวน · เมื่อเลือก <b>ถึงกำหนดติดตาม</b> จะแบ่งตามวันนัดและบอกว่า<b>เลยนัดกี่วัน</b> · คำที่ค้นหาถูก<b>เน้นสีเหลือง</b> (ในมุมมองกระชับ แสดงช่องที่พบคำนั้น)</li>
           <li>ถ้าค้นหา/กรองแล้วไม่พบรายการ กดปุ่ม <b>↺ ล้างตัวกรองทั้งหมด</b> ในกล่อง “ไม่พบ” เพื่อกลับไปดูทั้งหมด (แท็บประวัติก็มีปุ่มนี้เช่นกัน)</li>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg> แก้ไข</b> SOAP เดิมแล้วเผลอกด Esc / แตะนอกหน้าต่าง / <b>ยกเลิก</b> ระบบจะถาม <b>ทิ้งการแก้ไข?</b> ก่อนปิด (การเขียน SOAP ใหม่มีฉบับร่างบันทึกอัตโนมัติอยู่แล้ว) — หน้าต่างเพิ่ม/แก้ไขผู้ใช้ และสมัครบัญชี ก็ถามแบบเดียวกัน</li>
         </ul>
@@ -1573,6 +1576,7 @@
         </figure>
         <!-- /fig -->
         <ul>
+          <li>แก้ข้อมูลมาตรฐานได้เมื่อแอปโหลดรายการเดิมแล้ว — ถ้าเปิดครั้งแรกตอนออฟไลน์ ระบบจะไม่ให้บันทึก เพื่อไม่ให้หอผู้ป่วย/ยาเดิมถูกแทนที่</li>
           <li>เพิ่ม/ลบ หอผู้ป่วย, เภสัชกร และยา · สลับสถานะ <b><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg> HAD</b> ของยาได้ · ค้นหายาในรายการได้</li>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> หมายเหตุข้อมูลยา</b> — ปุ่ม <svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> ในแต่ละยาของรายการยา ใส่ข้อความของโรงพยาบาลได้ไม่เกิน 300 ตัวอักษร (เช่น ขนาดที่ รพ.ใช้ · ยาขาด ใช้ยาอื่นแทน · ต้องขออนุมัติ) แสดงใน<a href="#log-kb"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg> ข้อมูลยาที่เกี่ยวข้อง</a>ตอนบันทึก · ลบข้อความทั้งหมดแล้วบันทึก = ลบหมายเหตุ</li>
           <li><b><svg class="ico" aria-hidden="true"><use href="#i-sprout"/></svg> Seed Default Master Data</b> — เติมรายการพื้นฐานของโรงพยาบาลชุมชน (ไม่เขียนทับรายการที่มีอยู่) ต้องออนไลน์</li>

@@ -22,7 +22,7 @@ import {
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { drugInfo } from "./formulary.js";
-import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
+import { dayGroups, hitHtml, foldButton, syncHeaderHeight, $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
 import { loadMoreLogs, loadAllLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn, latestOf } from "./data-service.js";
 import { openAuditHistory, mountDeleted, confirmOverwrite } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
@@ -172,8 +172,7 @@ export function onSessionEnd() {
   unlock("edit"); unlock("delete");
 }
 export function onShow() {
-  const h = document.getElementById("appHeader")?.getBoundingClientRect().height;
-  if (h) document.documentElement.style.setProperty("--hdr-h", `${Math.round(h)}px`); // หัวแบ่งวันติดใต้หัวแอป
+  syncHeaderHeight();
   render();
 }
 export function onProfileChanged() { render(); }
@@ -315,29 +314,11 @@ function render() {
 /* ---------- หัวแบ่งวัน ---------- */
 /** วันที่ใช้จัดกลุ่ม: วันที่กดบันทึก (รายการล่าสุด) หรือวันที่ให้บริการ (เมื่อเลือกดูทั้งเดือน — เรียงตามวันที่ให้บริการ) */
 const dayOf = (l) => (filters.month ? str(l.serviceDate) : toLocalDateString(new Date(l._createdMs ?? Date.now())));
-function dayLabel(ymd) {
-  const back = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return toLocalDateString(d); };
-  return ymd === back(0) ? "วันนี้" : ymd === back(1) ? "เมื่อวาน" : "";
-}
-function daysHtml(shown, all) {
-  const n = new Map();
-  for (const l of all) { const d = dayOf(l); n.set(d, (n.get(d) ?? 0) + 1); }
-  let last = null;
-  return shown.map((l) => {
-    const d = dayOf(l), near = dayLabel(d);
-    const head = d === last ? "" : `${last === null ? "" : "</section>"}<section class="day-group"><h3 class="day-head"><span class="day-pill">${near ? `<b>${near}</b> ` : ""}<span class="tabular-nums">${escapeHtml(formatServiceDate(d))}</span> <small class="tabular-nums">${n.get(d).toLocaleString("th-TH")} รายการ</small></span></h3>`;
-    last = d;
-    return head + (compact && !opened.has(l.id) ? miniHtml(l) : cardHtml(l, { fold: compact }));
-  }).join("") + "</section>";
-}
+const daysHtml = (shown, all) => dayGroups(shown, all, dayOf, (l) => (compact && !opened.has(l.id) ? miniHtml(l) : cardHtml(l, { fold: compact })));
 
 /* ---------- Card ---------- */
-/** เน้นคำที่ค้นหา (escape แล้ว) */
-function hit(text) {
-  const s = str(text), q = filters.search, at = q ? s.toLowerCase().indexOf(q) : -1;
-  return at < 0 || s.toLowerCase().length !== s.length ? escapeHtml(s) : `${escapeHtml(s.slice(0, at))}<mark class="hit">${escapeHtml(s.slice(at, at + q.length))}</mark>${escapeHtml(s.slice(at + q.length))}`;
-}
-const foldBtn = (l, open) => `<button type="button" class="btn btn-ghost btn-icon rec-fold no-present" data-act="fold" data-id="${escapeHtml(l.id)}" aria-expanded="${open}" aria-label="${open ? "ย่อ" : "ดูรายละเอียด"} AN ${escapeHtml(l.an)} ${escapeHtml(l.drugName || "")}"><span aria-hidden="true"></span></button>`;
+const hit = (text) => hitHtml(text, filters.search);
+const foldBtn = (l, open) => foldButton(`data-act="fold" data-id="${escapeHtml(l.id)}"`, open, `AN ${l.an} ${l.drugName || ""}`);
 /** แถวกระชับ: AN · ยา · ปัญหา · ผล (ไม่มีปุ่มคำสั่ง — แตะเพื่อกางการ์ดเต็ม) */
 function miniHtml(l) {
   const om = outcomeMeta(l.outcomeStatus), sm = severityMeta(l.severityLevel);
@@ -520,8 +501,14 @@ async function doClinicalOutcome(log, btn) {
     const v = await clinicalOutcomeDialog({ drugName: log.drugName, an: log.an, current: log.clinicalOutcome, note: log.clinicalOutcomeNote });
     if (!v) return;
     if (v.clinicalOutcome === log.clinicalOutcome && v.clinicalOutcomeNote === log.clinicalOutcomeNote) { toast("ไม่มีการเปลี่ยนแปลง", "info"); return; }
+    // มีคนอื่นบันทึกผลลัพธ์ไปแล้วระหว่างเปิดหน้าต่าง → ถามก่อนทับ
+    const current = await latestOf("log", log);
+    if (current === "deleted") { toast("บันทึกนี้ถูกลบไปแล้ว — ผลลัพธ์ไม่ถูกบันทึก", "error"); return; }
+    const changes = Object.fromEntries(Object.entries(v).filter(([k, x]) => (x ?? "") !== (current[k] ?? "")));
+    if (!(await confirmOverwrite(log, current, changes))) return;
+    if (!Object.keys(changes).length) { toast("ไม่มีการเปลี่ยนแปลง", "info"); return; }
     setButtonLoading(btn, true, "…");
-    const res = await updateLog(log.id, v, log);
+    const res = await updateLog(log.id, changes, current);
     toast(`${v.clinicalOutcome || v.clinicalOutcomeNote ? "บันทึกผลลัพธ์ทางคลินิก" : "ล้างผลลัพธ์ทางคลินิก"}ของ AN ${log.an} แล้ว${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
   } catch (err) {
     toast(mapFirebaseError(err, "บันทึกผลลัพธ์ไม่สำเร็จ"), "error");
@@ -542,7 +529,9 @@ async function doDelete(log) {
   if (!ok) return;
   if (!lock("delete")) return;
   try {
-    const res = await deleteLog(log.id, log);
+    const current = await latestOf("log", log);
+    if (current === "deleted") { toast("รายการนี้ถูกลบไปก่อนแล้ว", "info"); return; }
+    const res = await deleteLog(log.id, current);
     toast(res.status === "local" ? "ลบในเครื่องแล้ว (รอซิงค์)" : "ลบรายการแล้ว", res.status === "local" ? "warn" : "success");
   } catch (err) {
     toast(mapFirebaseError(err, "ลบไม่สำเร็จ"), "error");

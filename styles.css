@@ -2945,3 +2945,11 @@ html.lite .fu-day { transition: none; }
 /* ป้ายผู้ป่วยย้ายหอ (งานวันนี้) */
 .td-moved { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem; border-radius: 999px; background: #e0f2fe; color: #075985; font-size: .74rem; font-weight: 700; line-height: 1.6; }
 .td-moved .ico { width: 1em; height: 1em; }
+
+/* ---------- ดึงประวัติ AN ไม่ครบ ---------- */
+.an-unsure { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .7rem; margin-bottom: .5rem; padding: .7rem .8rem; border: 1px solid #fcd34d; border-left: 4px solid #d97706; border-radius: 1rem; background: #fffbeb; color: #78350f; }
+.an-unsure p { flex: 1 1 12rem; min-width: 0; font-size: .84rem; line-height: 1.5; }
+.an-unsure p > b { display: block; font-size: .92rem; }
+.an-unsure .btn { min-height: 44px; }
+.an-unsure-ico { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 999px; background: #fef3c7; color: #b45309; }
+.rp-warn { margin: 0 0 .8rem; padding: .55rem .8rem; border: 1.5px solid #b91c1c; border-radius: .5rem; color: #7f1d1d; font-size: .85rem; line-height: 1.5; }

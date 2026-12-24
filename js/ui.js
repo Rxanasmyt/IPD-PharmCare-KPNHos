@@ -92,6 +92,11 @@ const backLayers = [];
 let backGuard = false;
 let ignorePop = null; // hash ที่ต้องคงไว้ตอนถอยประวัติกันเอง
 let unguardTimer = 0;
+/** สลับแท็บระหว่างที่กำลังถอยประวัติกันของเราเอง (ปิดหน้าต่างแล้วแตะแท็บทันที) → คงแท็บใหม่ไว้ ไม่เด้งกลับแท็บเดิม */
+export function setTabHash(hash) {
+  if (ignorePop !== null) ignorePop = hash;
+  if (location.hash !== hash) history.replaceState(history.state, "", hash); // คงเครื่องหมายชั้นกันปุ่มย้อนกลับไว้
+}
 function guardHistory() {
   // กำลังถอยประวัติของเราเองอยู่ → รอ popstate ก่อน (เพิ่มตอนนี้จะถูกถอยทิ้ง แล้วครั้งต่อไปจะถอยหลุดออกจากแอป)
   if (backGuard || ignorePop !== null) return;
@@ -529,6 +534,10 @@ export function emptyState(icon, title, hint = "", action = "") {
 }
 
 /* ---------- แถบเตือนประวัติแพ้ยา / ADR ของผู้ป่วย ---------- */
+/** ผู้แก้ล่าสุดเป็นคนเดียวกับผู้บันทึก → ไม่ซ้ำชื่อ */
+export const editedBy = (r) => (r.updatedByName && r.updatedByName !== r.pharmacistName ? `แก้ไขล่าสุด: ${escapeHtml(r.updatedByName)} • ` : "ล่าสุด ");
+/** ดึงประวัติของ AN ไม่ครบ — ห้ามเข้าใจว่าไม่มีประวัติ/ไม่แพ้ยา */
+export const partialNoteHtml = (an, { retry = true } = {}) => `<div class="an-unsure anim-in" role="status"><span class="an-unsure-ico" aria-hidden="true">${ico("alert")}</span><p><b>ยังดึงประวัติของ AN ${escapeHtml(an)} ไม่ครบ</b><span>เน็ตช้าหรือออฟไลน์ ประวัติแพ้ยาอาจไม่ครบ กรุณาตรวจจาก HOSxP ก่อน</span></p>${retry ? `<button type="button" class="btn btn-amber btn-sm" data-an-retry>ลองใหม่</button>` : ""}</div>`;
 /** alerts จาก adrAlerts(); highlightDrug = ชื่อยาที่กำลังบันทึก (ถ้าตรงกับยาที่แพ้ จะเน้นเป็นพิเศษ) */
 export function adrAlertHtml(alerts, { highlightDrug = "", compact = false } = {}) {
   if (!alerts?.length) return "";

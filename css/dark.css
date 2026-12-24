@@ -4362,4 +4362,20 @@ html.dark .td-moved {
     background-color: #112634;
     color: #9fd1ec
 }
+html.dark .an-unsure {
+    border-color: #847134;
+    border-left-color: #f2ab5a;
+    background-image: none;
+    background-color: #2f280e;
+    color: #e8bfa7
+}
+html.dark .an-unsure-ico {
+    background-image: none;
+    background-color: #403714;
+    color: #e6aa7d
+}
+html.dark .rp-warn {
+    border-color: #e27171;
+    color: #dda1a1
+}
 }

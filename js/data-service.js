@@ -741,7 +741,12 @@ export function watchSoapByAn(an, cb, onError, key = "soapThread") {
   const unsub = onSnapshot(
     query(soapCol(), where("an", "==", k), limit(300)),
     { includeMetadataChanges: true },
-    (snap) => cb(snap.docs.map((d) => normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)).sort(sortAsc)),
+    (snap) => {
+      const partial = snap.metadata.fromCache;
+      const rows = new Map((partial ? localByAn(k, state.soapRecent, state.soapNotes) : []).map((n) => [n.id, n]));
+      snap.docs.forEach((d) => rows.set(d.id, normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)));
+      cb(Object.assign([...rows.values()].sort(sortAsc), { partial }));
+    },
     (err) => { logDiagnostic(`listener:${key}`, err); onError?.(err); },
   );
   registerListener(key, unsub);
@@ -752,17 +757,12 @@ export async function fetchSoapByAn(an) {
   const k = str(an);
   if (!k) return [];
   if (isDemo()) return demoStore.soaps.filter((n) => n.an === k).map((n) => normalizeSoap(n.id, n)).sort(sortSoapDesc);
-  const local = state.soapNotes.filter((n) => n.an === k);
-  if (!fb.db) return local.sort(sortSoapDesc);
-  const { query, where, getDocs, limit } = F();
-  const res = await settleWithin(getDocs(query(soapCol(), where("an", "==", k), limit(300))), 5000);
-  if (res.done) {
-    const merged = new Map(local.map((n) => [n.id, n]));
-    res.value.docs.forEach((d) => merged.set(d.id, normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)));
-    return [...merged.values()].sort(sortSoapDesc);
-  }
-  if (res.error) logDiagnostic("fetchSoapByAn", res.error);
-  return local.sort(sortSoapDesc);
+  const local = localByAn(k, state.soapRecent, state.soapNotes);
+  const { query, where, limit } = fb.db ? F() : {};
+  const { list, partial } = fb.db ? await byAnMerged(query(soapCol(), where("an", "==", k), limit(300)), local, normalizeSoap, "fetchSoapByAn") : { list: local, partial: true };
+  list.sort(sortSoapDesc);
+  list.partial = partial;
+  return list;
 }
 export async function createSoapNote(payload) {
   const actor = actorInfo();
@@ -842,23 +842,35 @@ export async function latestOf(kind, fallback) {
   if (!res.value.exists()) return "deleted";
   return (soap ? normalizeSoap : normalizeLog)(id, res.value.data({ serverTimestamps: "estimate" }), res.value.metadata.hasPendingWrites);
 }
+/** ผลค้นของ AN = ที่มีในเครื่อง + จากฐานข้อมูล · .partial = ดึงจากระบบไม่สำเร็จ/ออฟไลน์ ข้อมูลอาจไม่ครบ (ผู้เรียกต้องบอกผู้ใช้ ห้ามสรุปว่า "ไม่มีประวัติ") */
+async function byAnMerged(q, local, norm, what) {
+  const { getDocs, getDocsFromCache } = F();
+  const merged = new Map(local.map((x) => [x.id, x]));
+  const put = (snap) => snap.docs.forEach((d) => merged.set(d.id, norm(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)));
+  const res = await settleWithin(getDocs(q), 5000);
+  let partial = true;
+  if (res.done) { put(res.value); partial = !!res.value.metadata.fromCache; }
+  else {
+    if (res.error) logDiagnostic(what, res.error);
+    const cached = getDocsFromCache ? await settleWithin(getDocsFromCache(q), 1500) : {};
+    if (cached.done) put(cached.value);
+  }
+  return { list: [...merged.values()], partial };
+}
+const localByAn = (an, ...lists) => [...new Map(lists.flat().filter((x) => x.an === an).map((x) => [x.id, x])).values()];
 export async function fetchLogsByAn(an) {
   const key = str(an);
   if (!key) return [];
   if (isDemo()) {
     return demoStore.logs.filter((l) => l.an === key).map((l) => normalizeLog(l.id, l)).sort((a, b) => a._createdMs - b._createdMs);
   }
-  const local = state.logs.filter((l) => l.an === key);
-  if (!fb.db) return local.sort((a, b) => a._createdMs - b._createdMs);
-  const { query, where, getDocs, limit } = F();
-  const res = await settleWithin(getDocs(query(logsCol(), where("an", "==", key), limit(200))), 5000);
-  if (res.done) {
-    const merged = new Map(local.map((l) => [l.id, l]));
-    res.value.docs.forEach((d) => merged.set(d.id, normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)));
-    return [...merged.values()].sort((a, b) => a._createdMs - b._createdMs);
-  }
-  if (res.error) logDiagnostic("fetchLogsByAn", res.error);
-  return local.sort((a, b) => a._createdMs - b._createdMs);
+  // adrLogs = ADR/แพ้ยาทั้งหมด: ประวัติแพ้ยายังขึ้นได้แม้ดึงจากระบบไม่สำเร็จ
+  const local = localByAn(key, state.adrLogs, state.workLogs, state.pendingLogs, state.logs);
+  const { query, where, limit } = fb.db ? F() : {};
+  const { list, partial } = fb.db ? await byAnMerged(query(logsCol(), where("an", "==", key), limit(200)), local, normalizeLog, "fetchLogsByAn") : { list: local, partial: true };
+  list.sort((a, b) => a._createdMs - b._createdMs);
+  list.partial = partial;
+  return list;
 }
 /** ติดตาม AN แบบ realtime (ใช้ตอนเปิด AN Thread) → คืน unsubscribe */
 export function watchAnThread(an, cb, onError) {
@@ -875,7 +887,12 @@ export function watchAnThread(an, cb, onError) {
   const unsub = onSnapshot(
     query(logsCol(), where("an", "==", key), limit(200)),
     { includeMetadataChanges: true },
-    (snap) => cb(snap.docs.map((d) => normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)).sort((a, b) => a._createdMs - b._createdMs)),
+    (snap) => {
+      const partial = snap.metadata.fromCache; // ยังไม่ได้คำตอบจากระบบ → รวมที่มีในเครื่อง (รวม ADR ทั้งหมด) และบอกผู้เรียกว่าอาจไม่ครบ
+      const rows = new Map((partial ? localByAn(key, state.adrLogs, state.workLogs, state.pendingLogs, state.logs) : []).map((l) => [l.id, l]));
+      snap.docs.forEach((d) => rows.set(d.id, normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)));
+      cb(Object.assign([...rows.values()].sort((a, b) => a._createdMs - b._createdMs), { partial }));
+    },
     (err) => { logDiagnostic("listener:anThread", err); onError?.(err); },
   );
   registerListener("anThread", unsub);
@@ -884,6 +901,16 @@ export function watchAnThread(an, cb, onError) {
 
 /* ---------- Dashboard range ---------- */
 export const RANGE_LIMIT = 5000;
+/** snapshot → cb(list, { partial, same }) · partial = ยังไม่ได้คำตอบจากระบบ (นับจากสำเนาในเครื่อง อาจไม่ครบ) · same = ข้อมูลเดิม เปลี่ยนแค่สถานะ */
+function rangeSnap(cb, norm) {
+  let was = null;
+  return (snap) => {
+    const partial = snap.metadata.fromCache, same = was !== null && !snap.docChanges().length;
+    if (same && partial === was) return;
+    was = partial;
+    cb(snap.docs.map((d) => norm(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)), { partial, same });
+  };
+}
 export function watchRange(start, end, cb, onError) {
   if (isDemo()) {
     const run = () => cb(demoStore.logs.filter((l) => l.serviceDate >= start && l.serviceDate <= end).map((l) => normalizeLog(l.id, l)));
@@ -895,13 +922,14 @@ export function watchRange(start, end, cb, onError) {
   const { query, where, orderBy, onSnapshot, limit } = F();
   const unsub = onSnapshot(
     query(logsCol(), where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(RANGE_LIMIT)),
-    (snap) => cb(snap.docs.map((d) => normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites))),
+    { includeMetadataChanges: true },
+    rangeSnap(cb, normalizeLog),
     (err) => { onListenerError("dashboard", err); onError?.(err); },
   );
   registerListener("dashboard", unsub);
 }
 
-/** SOAP ตามช่วงวันที่ (Dashboard) — ถ้าอ่านไม่ได้ คืนรายการว่าง */
+/** SOAP ตามช่วงวันที่ (Dashboard) — ถ้าอ่านไม่ได้ คืนรายการว่างพร้อม partial */
 export function watchSoapRange(start, end, cb) {
   if (isDemo()) {
     const run = () => cb(demoStore.soaps.filter((n) => n.serviceDate >= start && n.serviceDate <= end).map((n) => normalizeSoap(n.id, n)));
@@ -913,8 +941,9 @@ export function watchSoapRange(start, end, cb) {
   const { query, where, orderBy, onSnapshot, limit } = F();
   const unsub = onSnapshot(
     query(soapCol(), where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(RANGE_LIMIT)),
-    (snap) => cb(snap.docs.map((d) => normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" })))),
-    (err) => { logDiagnostic("listener:dashboardSoap", err); unregisterListener("dashboardSoap"); cb([]); },
+    { includeMetadataChanges: true },
+    rangeSnap(cb, normalizeSoap),
+    (err) => { logDiagnostic("listener:dashboardSoap", err); unregisterListener("dashboardSoap"); cb([], { partial: true }); },
   );
   registerListener("dashboardSoap", unsub);
 }

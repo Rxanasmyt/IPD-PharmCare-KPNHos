@@ -12,7 +12,7 @@ import {
   state, on, emit, teardownAllListeners, resetSessionState, logDiagnostic, isDemo,
   lsGet, ssGet, ssSet, LS_KEYS, DEMO_PROFILE, loadDemoStore, clearDemoStore,
   getActivePharmacist, setActivePharmacist, storageWritable } from "./state.js";
-import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
+import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading, setTabHash } from "./ui.js";
 import "./ui-motion.js"; // โหมดลื่นสำหรับเครื่องสเปกต่ำ + คลื่นสัมผัสเมื่อแตะ
 import "./theme.js"; // โหมดมืดสำหรับเวรดึก
 import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE, copyTextWithFeedback } from "./utils.js";
@@ -630,7 +630,7 @@ export function switchTab(tab, { focus = true } = {}) {
     if (panel) panel.hidden = !active;
   }
   document.body.classList.toggle("has-actionbar", tab === "log");
-  if (location.hash.replace("#", "") !== tab) history.replaceState(history.state, "", `#${tab}`); // คงเครื่องหมายชั้นกันปุ่มย้อนกลับไว้
+  setTabHash(`#${tab}`);
   try { modules[tab].onShow?.(); } catch (err) { reportGlobalError(`show:${tab}`, err); }
   if (focus && prev !== tab) window.scrollTo({ top: 0, behavior: "auto" });
   toTopUpdate?.();

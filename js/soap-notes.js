@@ -15,14 +15,14 @@ import {
   getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
-import { dayGroups, hitHtml, foldButton, syncHeaderHeight, $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
+import { focusSoon, dayGroups, hitHtml, foldButton, syncHeaderHeight, $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { swapList } from "./ui-motion.js";
 import {
   subscribeSoapNotes, loadMoreSoap, setSoapMonth, watchSoapByAn, fetchSoapByAn, createSoapNote, updateSoapNote, deleteSoapNote,
   fetchLogsByAn,
   latestOf,
 } from "./data-service.js";
-import { openAuditHistory, confirmOverwrite } from "./audit-view.js";
+import { openAuditHistory, confirmOverwrite, toastDeleted, deleteHint } from "./audit-view.js";
 import { loadSoapDraft, saveSoapDraft } from "./prefs.js";
 import { soapTypos, applyTypoFix, applyAllFixes, checkListHtml } from "./soap-check.js";
 import { drugCatalog } from "./formulary.js";
@@ -372,7 +372,7 @@ async function doDelete(n) {
   if (n._pending) { toast("รายการนี้ยังรอซิงค์ขึ้นระบบ กรุณารอสักครู่", "warn"); return; }
   const ok = await confirmDialog({
     title: "ลบ SOAP Note?",
-    message: `AN ${n.an} • ${formatServiceDate(n.serviceDate)}\n${n.pharmacistName}\n\nการลบไม่สามารถย้อนกลับได้`,
+    message: `AN ${n.an} • ${formatServiceDate(n.serviceDate)}\n${n.pharmacistName}\n\n${deleteHint(n)}`,
     confirmText: "ลบ", danger: true,
   });
   if (!ok) return;
@@ -380,7 +380,7 @@ async function doDelete(n) {
     const current = await latestOf("soap", n);
     if (current === "deleted") { toast("SOAP Note นี้ถูกลบไปก่อนแล้ว", "info"); return; }
     const res = await deleteSoapNote(n.id, current);
-    toast(res.status === "local" ? "ลบในเครื่องแล้ว (รอซิงค์)" : "ลบ SOAP Note แล้ว", res.status === "local" ? "warn" : "success");
+    toastDeleted(res, current, "soap");
   } catch (err) {
     toast(mapFirebaseError(err, "ลบไม่สำเร็จ"), "error");
   }
@@ -631,7 +631,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
   f.an.addEventListener("input", debouncedPrev);
   f.an.addEventListener("blur", () => { const n = normalizeAn(f.an.value); if (n !== f.an.value) { f.an.value = n; lookupPrev(); } });
   lookupPrev();
-  setTimeout(() => (f.an.value ? f.text.subjective : f.an).focus(), 60);
+  focusSoon(() => (f.an.value ? f.text.subjective : f.an), 60);
 
   const markInvalid = (node, bad) => (bad ? node.setAttribute("aria-invalid", "true") : node.removeAttribute("aria-invalid"));
   f.save.addEventListener("click", async () => {

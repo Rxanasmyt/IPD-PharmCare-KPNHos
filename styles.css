@@ -2871,7 +2871,7 @@ html.lite .cmp-i, html.lite .cmp-bars i { animation: none; }
   html[data-text="xl"] { font-size: 125%; }
 }
 .seg-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.seg-3 .seg-btn { padding-inline: .3rem; }
+.seg-3 .seg-btn { padding-inline: .3rem; min-width: 0; flex-wrap: wrap; row-gap: 0; min-height: 44px; }
 .text-seg .seg-btn { align-items: baseline; }
 .text-seg .tx-a { font-weight: 800; line-height: 1; transition: transform .22s var(--ease-snappy); }
 .text-seg .seg-btn:nth-child(2) .tx-a { font-size: 1.15em; }
@@ -2908,5 +2908,16 @@ html.lite .text-seg .tx-a { transition: none; }
 @media (max-width: 359px) {
   html[data-text] .tab-btn { font-size: 10.5px; }
   html[data-text="xl"] :is(.ql-follow-head, .hl-card > div) { flex-wrap: wrap; }
+  html[data-text] #appHeader .btn-icon { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  html[data-text] #appHeader .app-logo { display: none; }
+  html[data-text] #appHeader .app-brand-name { font-size: 15px; } /* จอแคบ: เหลือที่ให้ชื่อแอปและสถานะซิงค์ */
 }
-@media (max-width: 359px) { html[data-text] .seg-3 .seg-btn { font-size: .78rem; gap: .2rem; padding-inline: .1rem; } }
+@media (max-width: 639px) { .seg-3 .seg-btn { font-size: min(.85rem, 3.9vw); gap: .2em; padding-inline: 2px; } } /* ฟอนต์ใหญ่บนจอแคบ: ย่อให้พอดีปุ่ม ไม่ล้น */
+
+/* ---------- กู้คืนรายการที่ลบ (ประวัติของ AN) ---------- */
+.th-restore { margin-top: .55rem; min-height: 44px; }
+.th-restored { display: inline-flex; align-items: center; gap: .3rem; margin-top: .5rem; font-size: .8rem; font-weight: 700; color: #047857; animation: thOk .32s var(--ease-out-expo) both; }
+.th-restored:focus { outline: none; }
+@keyframes thOk { from { opacity: 0; transform: translateY(4px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .th-restored { animation: none; } }
+html.lite .th-restored { animation: none; }

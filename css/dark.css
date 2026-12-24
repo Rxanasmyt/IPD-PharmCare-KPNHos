@@ -4322,4 +4322,7 @@ html.dark .bk-note {
 html.dark .bk-note.is-stale {
     color: #e6b495
 }
+html.dark .th-restored {
+    color: #a8f0dc
+}
 }

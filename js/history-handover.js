@@ -22,9 +22,9 @@ import {
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { drugInfo } from "./formulary.js";
-import { dayGroups, hitHtml, foldButton, syncHeaderHeight, $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
+import { focusSoon, dayGroups, hitHtml, foldButton, syncHeaderHeight, $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
 import { loadMoreLogs, loadAllLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn, latestOf } from "./data-service.js";
-import { openAuditHistory, mountDeleted, confirmOverwrite } from "./audit-view.js";
+import { openAuditHistory, mountDeleted, confirmOverwrite, toastDeleted, deleteHint } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
 import { createLogForm, editSanityWarnings } from "./quick-log.js";
 import { mountSoapThread } from "./soap-notes.js";
@@ -524,7 +524,7 @@ async function doDelete(log) {
   if (!guardPending(log, "ลบ")) return;
   const ok = await confirmDialog({
     title: "ลบบันทึกการบริบาล?",
-    message: `AN ${log.an} • ${log.drugName}\n${formatServiceDate(log.serviceDate)} • ${log.pharmacistName}\n\nการลบไม่สามารถย้อนกลับได้`,
+    message: `AN ${log.an} • ${log.drugName}\n${formatServiceDate(log.serviceDate)} • ${log.pharmacistName}\n\n${deleteHint(log)}`,
     confirmText: "ลบรายการ", danger: true,
   });
   if (!ok) return;
@@ -533,7 +533,7 @@ async function doDelete(log) {
     const current = await latestOf("log", log);
     if (current === "deleted") { toast("รายการนี้ถูกลบไปก่อนแล้ว", "info"); return; }
     const res = await deleteLog(log.id, current);
-    toast(res.status === "local" ? "ลบในเครื่องแล้ว (รอซิงค์)" : "ลบรายการแล้ว", res.status === "local" ? "warn" : "success");
+    toastDeleted(res, current, "logs");
   } catch (err) {
     toast(mapFirebaseError(err, "ลบไม่สำเร็จ"), "error");
   } finally {
@@ -582,7 +582,7 @@ function openEdit(log) {
         if (!go) {
           const node = warns[0].node;
           node?.scrollIntoView({ behavior: "smooth", block: "center" });
-          if (node && ["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => node.focus({ preventScroll: true }), 250);
+          if (node && ["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) focusSoon(node, 250, { preventScroll: true });
           return;
         }
       }

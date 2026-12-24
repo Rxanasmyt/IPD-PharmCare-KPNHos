@@ -293,8 +293,9 @@ function render() {
     .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0)).map((x) => x[1]); // เรียงวันเดียวกันติดกัน (ลำดับในวันคงเดิม)
   lastFiltered = filtered;
   const shown = filtered.slice(0, displayLimit);
-  el.count.textContent = `แสดง ${shown.length.toLocaleString("th-TH")} จาก ${filtered.length.toLocaleString("th-TH")} รายการ${isFilterActive() ? " (กรองแล้ว)" : ""}`;
-  el.sourceNote.textContent = (filters.month ? `ข้อมูลทั้งเดือน ${filters.month}` : `${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด`)
+  const plain = !isFilterActive() && !filters.month && filtered.length === state.logs.length; // ไม่ได้กรอง → ไม่ต้องบอกจำนวนซ้ำอีกบรรทัด
+  el.count.textContent = `แสดง ${shown.length.toLocaleString("th-TH")} จาก ${filtered.length.toLocaleString("th-TH")} รายการ${isFilterActive() ? " (กรองแล้ว)" : ""}${plain ? "ล่าสุด" : ""}`;
+  el.sourceNote.textContent = plain ? "" : (filters.month ? `ข้อมูลทั้งเดือน ${filters.month}` : `${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด`)
     + (!filters.month && filters.quick === "pending" ? " + เคส Pending ทั้งหมด" : "")
     + (anRemote.an && anRemote.an === anQuery() ? ` + ประวัติทั้งหมดของ AN ${anRemote.an}` : "");
   // ค้นด้วยชื่อยา/เภสัชกร หรือกรอง: ผลมาจากรายการที่โหลดไว้เท่านั้น → บอกให้ชัด และค้นทั้งหมดได้ในแตะเดียว

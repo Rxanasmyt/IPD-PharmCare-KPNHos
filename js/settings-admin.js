@@ -19,7 +19,7 @@ import { saveMasterData, seedMasterData, saveUserProfile, deleteUserDoc, updateO
 import { isAdmin, canManageMaster, sendReset } from "./auth-rbac.js";
 import { notifyPermission, isNotifyOn, setNotify, checkNow, pendingSummary } from "./notify.js";
 import { motionPref, setMotionPref, isLite, isLowEndDevice } from "./ui-motion.js";
-import { themePref, setThemePref, isDark } from "./theme.js";
+import { themePref, setThemePref, isDark, textPref, setTextPref } from "./theme.js";
 import { ico, icoText } from "./icons.js";
 
 let ctx = {};
@@ -658,6 +658,7 @@ function renderMe(root = el.me, pre = "s") {
   renderNotify(root, pre);
   renderMotion(root, pre);
   renderTheme(root, pre);
+  renderText(root, pre);
   root.querySelector(`#${id("MeForm")}`).addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = normalizeText(root.querySelector(`#${id("MeName")}`).value, 120);
@@ -675,10 +676,10 @@ function renderMotion(root = el.me, pre = "s") {
   const box = document.createElement("div");
   box.className = "motion-box mt-3 pt-3 border-t border-slate-100 space-y-2";
   const cur = motionPref();
-  const opts = [["auto", "อัตโนมัติ"], ["lite", "⚡ ลื่น (ลดเอฟเฟกต์)"], ["full", "✨ เต็ม"]];
+  const opts = [["auto", "อัตโนมัติ"], ["lite", "⚡ ลื่น"], ["full", "✨ เต็ม"]];
   box.innerHTML = `
     <p id="${id("MotionLabel")}" class="text-sm font-semibold">${ico("film")} เอฟเฟกต์และแอนิเมชัน</p>
-    <div class="seg seg-wrap" role="group" aria-labelledby="${id("MotionLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-motion="${v}" aria-pressed="${v === cur}">${icoText(l)}</button>`).join("")}</div>
+    <div class="seg seg-3" role="group" aria-labelledby="${id("MotionLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-motion="${v}" aria-pressed="${v === cur}">${icoText(l)}</button>`).join("")}</div>
     <p class="text-xs text-slate-500">โหมด <b>ลื่น</b> ปิดพื้นหลังเบลอ เงา และแอนิเมชัน ช่วยให้เครื่องรุ่นเก่า/RAM น้อยตอบสนองเร็วขึ้น · <b>อัตโนมัติ</b> = ใช้โหมดลื่นเมื่อเครื่องมี RAM ≤ 2 GB, CPU ≤ 2 คอร์ หรือเปิดประหยัดอินเทอร์เน็ต${cur === "auto" ? ` (เครื่องนี้: ${isLowEndDevice() ? "ใช้โหมดลื่น" : "ใช้เอฟเฟกต์เต็ม"})` : ""} · ตั้งค่าเฉพาะเครื่องนี้</p>`;
   root.appendChild(box);
   box.addEventListener("click", (e) => {
@@ -692,6 +693,28 @@ function renderMotion(root = el.me, pre = "s") {
   });
 }
 /* ---------- ธีมสว่าง/มืด (เฉพาะเครื่องนี้) ---------- */
+/* ---------- ขนาดตัวอักษร (เฉพาะเครื่องนี้) ---------- */
+function renderText(root = el.me, pre = "s") {
+  const id = `${pre}TextLabel`, cur = textPref();
+  const box = document.createElement("div");
+  box.className = "text-box mt-3 pt-3 border-t border-slate-100 space-y-2";
+  const opts = [["", "ปกติ"], ["lg", "ใหญ่"], ["xl", "ใหญ่มาก"]];
+  box.innerHTML = `
+    <p id="${id}" class="text-sm font-semibold">${ico("eye")} ขนาดตัวอักษร</p>
+    <div class="seg seg-3 text-seg" role="group" aria-labelledby="${id}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-text="${v}" aria-pressed="${v === cur}"><span class="tx-a" aria-hidden="true">ก</span> ${l}</button>`).join("")}</div>
+    <p class="text-xs text-slate-500">ขยายทั้งแอปเฉพาะเครื่องนี้ ไม่กระทบหน้าพิมพ์</p>`;
+  root.appendChild(box);
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-text]");
+    if (!b) return;
+    const top = b.getBoundingClientRect().top;
+    setTextPref(b.dataset.text);
+    document.querySelectorAll(".text-box [data-text]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.text === b.dataset.text))); // โปรไฟล์กับหน้าตั้งค่าแสดงตรงกัน
+    // เนื้อหาด้านบนสูงขึ้น/เตี้ยลง → เลื่อนให้ปุ่มที่แตะอยู่ที่เดิมใต้นิ้ว
+    const scroller = b.closest(".modal-body") ?? document.scrollingElement;
+    scroller.scrollBy({ top: b.getBoundingClientRect().top - top, behavior: "instant" });
+  });
+}
 function renderTheme(root = el.me, pre = "s") {
   const id = (k) => `${pre}${k}`;
   const box = document.createElement("div");
@@ -700,7 +723,7 @@ function renderTheme(root = el.me, pre = "s") {
   const opts = [["auto", "ตามเครื่อง"], ["light", "☀️ สว่าง"], ["dark", "🌙 มืด"]];
   box.innerHTML = `
     <p id="${id("ThemeLabel")}" class="text-sm font-semibold">${ico("contrast")} ธีมหน้าจอ</p>
-    <div class="seg seg-wrap" role="group" aria-labelledby="${id("ThemeLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-theme="${v}" aria-pressed="${v === cur}">${icoText(l)}</button>`).join("")}</div>
+    <div class="seg seg-3" role="group" aria-labelledby="${id("ThemeLabel")}">${opts.map(([v, l]) => `<button type="button" class="seg-btn" data-theme="${v}" aria-pressed="${v === cur}">${icoText(l)}</button>`).join("")}</div>
     <p class="text-xs text-slate-500"><b>มืด</b> ถนอมสายตาตอนเวรดึกในหอผู้ป่วยที่ปิดไฟ และไม่ส่องแสงรบกวนผู้ป่วย · <b>ตามเครื่อง</b> = เปลี่ยนเองตามโหมดมืดของโทรศัพท์/คอมพิวเตอร์${cur === "auto" ? ` (ตอนนี้: ${isDark() ? "มืด" : "สว่าง"})` : ""} · หน้าพิมพ์รายงานเป็นพื้นขาวเสมอ · ตั้งค่าเฉพาะเครื่องนี้</p>`;
   root.appendChild(box);
   box.addEventListener("click", (e) => {

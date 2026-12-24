@@ -179,7 +179,7 @@ export function init(appCtx) {
       <div class="s-filter">
         <div class="input-clear-wrap">
           <label for="sSearch" class="sr-only">ค้นหา AN ปัญหา เภสัชกร หรือข้อความ</label>
-          <input id="sSearch" type="search" class="field" placeholder="AN / ปัญหา / ข้อความ" autocomplete="off" enterkeyhint="search" />
+          <input id="sSearch" type="search" class="field" placeholder="ค้น AN / ข้อความ" autocomplete="off" enterkeyhint="search" />
           <button type="button" id="sSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>${ico("x")}</button>
         </div>
         <label class="sr-only" for="sMonth">เดือน/ปี</label>
@@ -317,8 +317,9 @@ function render() {
   if (q) list = list.filter((n) => n.an === anQ || [n.an, n.problem, n.pharmacistName, n.ward, n.subjective, n.objective, n.assessment, n.plan].join(" ").toLowerCase().includes(q));
   el.dueCount.textContent = String(duePool.filter((n) => isDue(n, duePool)).length);
   lastFiltered = list;
-  el.count.textContent = `แสดง ${list.length.toLocaleString("th-TH")} รายการ`;
-  el.sourceNote.textContent = (filters.month ? `SOAP ทั้งเดือน ${filters.month}` : `${state.soapNotes.length.toLocaleString("th-TH")} รายการล่าสุด`)
+  const plain = !filters.month && list.length === state.soapNotes.length && !anQ; // ไม่ได้กรอง → ไม่ต้องบอกจำนวนซ้ำอีกบรรทัด
+  el.count.textContent = `แสดง ${list.length.toLocaleString("th-TH")} รายการ${plain ? "ล่าสุด" : ""}`;
+  el.sourceNote.textContent = plain ? "" : (filters.month ? `SOAP ทั้งเดือน ${filters.month}` : `${state.soapNotes.length.toLocaleString("th-TH")} รายการล่าสุด`)
     + (remote.an && remote.an === anQ ? ` + ทั้งหมดของ AN ${remote.an}` : "");
   // การ์ดที่กางอ่านอยู่ ต้องไม่หุบเองเมื่อมีข้อมูลใหม่เข้ามา
   const open = new Set([...el.list.querySelectorAll(".soap-card.is-expanded")].map((c) => c.dataset.id));

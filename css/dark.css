@@ -4316,4 +4316,10 @@ html.dark .idle-wait {
     background-color: #2f280e;
     color: #e6b495
 }
+html.dark .bk-note {
+    color: #919ba9
+}
+html.dark .bk-note.is-stale {
+    color: #e6b495
+}
 }

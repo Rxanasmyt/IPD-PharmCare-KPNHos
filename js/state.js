@@ -41,7 +41,7 @@ export const state = {
   usersLoaded: false,
   activeTab: "log",
   network: { online: typeof navigator !== "undefined" ? navigator.onLine : true },
-  sync: { fromCache: false, hasPendingWrites: false, pendingCount: 0, lastSyncedAt: null, error: null, connecting: false },
+  sync: { fromCache: false, hasPendingWrites: false, pendingCount: 0, lastSyncedAt: null, error: null, connecting: false, queue: [] },
   isSubmitting: Object.create(null),
   diagnostics: [],
   install: { deferredPrompt: null, installed: false },
@@ -112,7 +112,7 @@ export function resetSessionState() {
   state.masterSure = false;
   state.users = [];
   state.usersLoaded = false;
-  state.sync = { fromCache: false, hasPendingWrites: false, pendingCount: 0, lastSyncedAt: null, error: null, connecting: false };
+  state.sync = { fromCache: false, hasPendingWrites: false, pendingCount: 0, lastSyncedAt: null, error: null, connecting: false, queue: [] };
   state.isSubmitting = Object.create(null);
 }
 

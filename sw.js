@@ -6,6 +6,9 @@
  *    (ข้อมูลออฟไลน์ของ Firestore ใช้ IndexedDB cache ของ SDK เอง)
  * ===================================================================== */
 const CACHE_VERSION = "ipd-pharmcare-v1.0.0";
+// ฉบับที่ deploy แล้ว: ไฟล์แอปมาจากชุดที่ติดตั้งพร้อมกันเท่านั้น (ไม่ให้หน้าใหม่ทำงานกับสคริปต์เก่า) — ตอนพัฒนาใช้ไฟล์ล่าสุดเสมอ
+const VERSION = CACHE_VERSION.replace("ipd-pharmcare-v", "");
+const PINNED = VERSION !== "1.0.0";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -86,8 +89,13 @@ self.addEventListener("install", (event) => {
     caches.open(SHELL_CACHE).then((cache) =>
       // cache: "reload" → ข้าม HTTP cache ให้ได้ไฟล์ใหม่จริงตอนติดตั้งเวอร์ชันใหม่
       Promise.all(APP_SHELL.map((url) =>
-        fetch(new Request(url, { cache: "reload" }))
-          .then((res) => { if (res.ok) return cache.put(url, res); throw new Error(`${url} → ${res.status}`); })
+        // ?v= → เซิร์ฟเวอร์กลางทางของโฮสต์ (CDN) ไม่ส่งไฟล์รุ่นก่อนที่จำไว้มาปนในชุดใหม่
+        fetch(new Request(PINNED ? `${url}?v=${VERSION}` : url, { cache: "reload" }))
+          .then(async (res) => {
+            if (!res.ok) throw new Error(`${url} → ${res.status}`);
+            if (PINNED && url.endsWith("/settings-admin.js") && !(await res.clone().text()).includes(`"${VERSION}"`)) throw new Error("ไฟล์ยังไม่ใช่รุ่นนี้"); // ติดตั้งใหม่รอบหน้า
+            return cache.put(url, res);
+          })
       ))
     )
   );
@@ -141,6 +149,10 @@ self.addEventListener("fetch", (event) => {
 async function networkFirstNavigation(req) {
   // หน้าคู่มือเก็บแยกจากหน้าแอป (ไม่ให้ทับ index.html ใน cache)
   const page = new URL(req.url).pathname.endsWith("/manual.html") ? "./manual.html" : "./index.html";
+  if (PINNED) {
+    const own = await (await caches.open(SHELL_CACHE)).match(page);
+    if (own) return own; // รุ่นใหม่มาทาง “มีเวอร์ชันใหม่ → อัปเดตเลย” ซึ่งเปลี่ยนทั้งชุดพร้อมกัน
+  }
   try {
     const res = await fetch(req);
     if (res.ok) {
@@ -157,6 +169,7 @@ async function networkFirstNavigation(req) {
 async function staleWhileRevalidate(req, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(req, { ignoreSearch: cacheName === SHELL_CACHE });
+  if (cached && PINNED && cacheName === SHELL_CACHE && !req.url.includes(".json")) return cached;
   const network = fetch(req)
     .then((res) => {
       if (res && (res.ok || res.type === "opaque")) cache.put(req, res.clone());

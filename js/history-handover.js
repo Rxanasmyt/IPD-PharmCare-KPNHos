@@ -12,18 +12,18 @@ import { openTasks, rolesOf } from "./roles.js";
 import { patientActionsHtml, runPatientAction } from "./quick-find.js";
 import { swapList, stamp } from "./ui-motion.js";
 import { HISTORY_QUICK_FILTERS, OUTCOMES, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS } from "./constants.js";
-import { state, on, lock, unlock, getActivePharmacist, isDemo } from "./state.js";
+import { state, on, lock, unlock, getActivePharmacist, isDemo, lsGet, lsSet } from "./state.js";
 import {
   escapeHtml, debounce, normalizeAn, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatThreadText, formatHosxpNote,
   copyTextWithFeedback, outcomeMeta, severityMeta, sourceMeta, downloadCsv, fileStamp, mapFirebaseError, uniq, str,
   formatDrpDetailLines, formatTechCheckLines, adrAlerts,
   logQualityIssues, patientInfoText, clinicalOutcomeMeta, costTypeMeta, fmtBaht, fmtInt as fmtIntTh,
-  isHighlightCase,
+  isHighlightCase, toLocalDateString,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { drugInfo } from "./formulary.js";
 import { $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
-import { loadMoreLogs, loadAllLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn } from "./data-service.js";
+import { loadMoreLogs, loadAllLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn, latestOf } from "./data-service.js";
 import { openAuditHistory, mountDeleted, confirmOverwrite } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
 import { createLogForm, editSanityWarnings } from "./quick-log.js";
@@ -36,6 +36,10 @@ const DISPLAY_STEP = 150;
 const filters = { scope: "all", search: "", pharmacist: "", ward: "", month: "", quick: "all" };
 let displayLimit = DISPLAY_STEP;
 let lastFiltered = [];
+/* มุมมองรายการ: เต็ม / กระชับ (จำแยกตามผู้ใช้ในเครื่องนี้) · opened = รายการที่แตะกางไว้ในมุมมองกระชับ */
+const VIEW_KEY = () => `wardrx_hist_view_v1:${state.user?.uid ?? "anon"}`;
+let compact = false;
+const opened = new Set();
 let el = {};
 
 const RISK_ICON = Object.fromEntries(RISK_TAGS.map((t) => [t.value, t.icon]));
@@ -76,9 +80,12 @@ export function init(appCtx) {
       <div id="hQuick" class="scroll-row" role="group" aria-label="ตัวกรองด่วน"></div>
     </div>
 
-    <div class="flex items-center justify-between gap-2 mb-2 text-xs text-slate-500">
-      <p id="hCount" class="tabular-nums" aria-live="polite"></p>
-      <p id="hSourceNote"></p>
+    <div class="h-bar text-xs text-slate-500">
+      <div class="h-bar-txt">
+        <p id="hCount" class="tabular-nums" aria-live="polite"></p>
+        <p id="hSourceNote"></p>
+      </div>
+      <div id="hView" class="seg h-view no-print" role="group" aria-label="มุมมองรายการ"></div>
     </div>
     <button type="button" id="hSearchAll" class="btn btn-soft btn-sm w-full mb-2" hidden></button>
     <div id="hList" class="grid gap-3"></div>
@@ -89,7 +96,7 @@ export function init(appCtx) {
   el = {
     scope: $("#hScope"), reset: $("#hResetFilters"), search: $("#hSearch"), searchClear: $("#hSearchClear"),
     pharm: $("#hPharm"), ward: $("#hWard"), month: $("#hMonth"), quick: $("#hQuick"), count: $("#hCount"),
-    sourceNote: $("#hSourceNote"), searchAll: $("#hSearchAll"), list: $("#hList"), loadMore: $("#hLoadMore"), exportBtn: $("#hExportCsv"),
+    sourceNote: $("#hSourceNote"), searchAll: $("#hSearchAll"), list: $("#hList"), loadMore: $("#hLoadMore"), exportBtn: $("#hExportCsv"), view: $("#hView"),
   };
 
   renderSegmented(el.scope, [{ value: "all", label: "👥 เคสทั้งหมดในฝ่าย" }, { value: "mine", label: "🙋 เฉพาะเคสของฉัน" }], filters.scope, (v) => { filters.scope = v; resetDisplay(); render(); });
@@ -119,6 +126,12 @@ export function init(appCtx) {
   el.exportBtn.addEventListener("click", exportCsv);
   el.list.addEventListener("click", onListClick);
 
+  // มุมมองกระชับ: แตะที่ว่างของแถวเพื่อกาง (ปุ่มลูกศรทำงานเดียวกันสำหรับคีย์บอร์ด)
+  el.list.addEventListener("click", (e) => {
+    const row = e.target.closest(".is-mini");
+    if (row && !e.target.closest("button, a") && !String(window.getSelection?.() ?? "")) toggleRow(row.dataset.id);
+  });
+
   on("logs", () => { setButtonLoading(el.loadMore, false); setButtonLoading(el.searchAll, false); if (anRemote.an) fetchAnRemote(true); if (state.activeTab === "history") render(); else markDirty(); });
   on("pending-logs", () => { if (state.activeTab === "history") render(); else markDirty(); });
   on("master", () => renderFilterOptions());
@@ -134,7 +147,23 @@ export function onSessionStart() {
   if (el.search) { el.search.value = ""; el.searchClear.hidden = true; el.month.value = ""; }
   renderSegmented(el.scope, [{ value: "all", label: "👥 เคสทั้งหมดในฝ่าย" }, { value: "mine", label: "🙋 เฉพาะเคสของฉัน" }], "all", (v) => { filters.scope = v; resetDisplay(); render(); });
   resetDisplay();
+  opened.clear();
+  compact = lsGet(VIEW_KEY(), "") === "compact";
+  renderView();
   dirty = true;
+}
+function renderView() {
+  renderSegmented(el.view, [{ value: "full", label: "เต็ม" }, { value: "compact", label: "กระชับ" }], compact ? "compact" : "full", (v) => {
+    if (compact === (v === "compact")) return;
+    compact = v === "compact";
+    opened.clear();
+    lsSet(VIEW_KEY(), compact ? "compact" : null);
+    render();
+  });
+}
+function toggleRow(id) {
+  if (!opened.delete(id)) opened.add(id);
+  render();
 }
 export function onSessionEnd() {
   lastFiltered = [];
@@ -142,7 +171,11 @@ export function onSessionEnd() {
   if (el.list) el.list.innerHTML = "";
   unlock("edit"); unlock("delete");
 }
-export function onShow() { render(); }
+export function onShow() {
+  const h = document.getElementById("appHeader")?.getBoundingClientRect().height;
+  if (h) document.documentElement.style.setProperty("--hdr-h", `${Math.round(h)}px`); // หัวแบ่งวันติดใต้หัวแอป
+  render();
+}
 export function onProfileChanged() { render(); }
 
 function resetFilters() {
@@ -257,7 +290,8 @@ function render() {
     return;
   }
   renderQuickChips(sourceLists({ withPending: true }));
-  const filtered = applyFilters(sourceLists({ withPending: filters.quick === "pending" }));
+  const filtered = applyFilters(sourceLists({ withPending: filters.quick === "pending" })).map((l) => [dayOf(l), l])
+    .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0)).map((x) => x[1]); // เรียงวันเดียวกันติดกัน (ลำดับในวันคงเดิม)
   lastFiltered = filtered;
   const shown = filtered.slice(0, displayLimit);
   el.count.textContent = `แสดง ${shown.length.toLocaleString("th-TH")} จาก ${filtered.length.toLocaleString("th-TH")} รายการ${isFilterActive() ? " (กรองแล้ว)" : ""}`;
@@ -273,12 +307,52 @@ function render() {
       ? emptyState("🔍", "ไม่พบรายการตามตัวกรอง", "ลองล้างตัวกรอง หรือค้นหาด้วยคำอื่น", `<button type="button" class="btn btn-ghost btn-sm" data-empty-reset>${ico("undo")} ล้างตัวกรองทั้งหมด</button>`)
       : emptyState("📭", "ยังไม่มีบันทึกการบริบาล", "เริ่มบันทึกเคสแรกได้ที่แท็บ “บันทึกการบริบาล”");
   } else {
-    swapList(el.list, shown.map(cardHtml).join(""), { item: ".log-card" });
+    swapList(el.list, daysHtml(shown, filtered), { item: ".log-card" });
   }
   el.loadMore.hidden = !(displayLimit < filtered.length || (state.logsHasMore && !filters.month));
 }
 
+/* ---------- หัวแบ่งวัน ---------- */
+/** วันที่ใช้จัดกลุ่ม: วันที่กดบันทึก (รายการล่าสุด) หรือวันที่ให้บริการ (เมื่อเลือกดูทั้งเดือน — เรียงตามวันที่ให้บริการ) */
+const dayOf = (l) => (filters.month ? str(l.serviceDate) : toLocalDateString(new Date(l._createdMs ?? Date.now())));
+function dayLabel(ymd) {
+  const back = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return toLocalDateString(d); };
+  return ymd === back(0) ? "วันนี้" : ymd === back(1) ? "เมื่อวาน" : "";
+}
+function daysHtml(shown, all) {
+  const n = new Map();
+  for (const l of all) { const d = dayOf(l); n.set(d, (n.get(d) ?? 0) + 1); }
+  let last = null;
+  return shown.map((l) => {
+    const d = dayOf(l), near = dayLabel(d);
+    const head = d === last ? "" : `${last === null ? "" : "</section>"}<section class="day-group"><h3 class="day-head"><span class="day-pill">${near ? `<b>${near}</b> ` : ""}<span class="tabular-nums">${escapeHtml(formatServiceDate(d))}</span> <small class="tabular-nums">${n.get(d).toLocaleString("th-TH")} รายการ</small></span></h3>`;
+    last = d;
+    return head + (compact && !opened.has(l.id) ? miniHtml(l) : cardHtml(l, { fold: compact }));
+  }).join("") + "</section>";
+}
+
 /* ---------- Card ---------- */
+/** เน้นคำที่ค้นหา (escape แล้ว) */
+function hit(text) {
+  const s = str(text), q = filters.search, at = q ? s.toLowerCase().indexOf(q) : -1;
+  return at < 0 || s.toLowerCase().length !== s.length ? escapeHtml(s) : `${escapeHtml(s.slice(0, at))}<mark class="hit">${escapeHtml(s.slice(at, at + q.length))}</mark>${escapeHtml(s.slice(at + q.length))}`;
+}
+const foldBtn = (l, open) => `<button type="button" class="btn btn-ghost btn-icon rec-fold no-present" data-act="fold" data-id="${escapeHtml(l.id)}" aria-expanded="${open}" aria-label="${open ? "ย่อ" : "ดูรายละเอียด"} AN ${escapeHtml(l.an)} ${escapeHtml(l.drugName || "")}"><span aria-hidden="true"></span></button>`;
+/** แถวกระชับ: AN · ยา · ปัญหา · ผล (ไม่มีปุ่มคำสั่ง — แตะเพื่อกางการ์ดเต็ม) */
+function miniHtml(l) {
+  const om = outcomeMeta(l.outcomeStatus), sm = severityMeta(l.severityLevel);
+  const drp = l.drpCategories.map((t) => DRP_SHORT[t] ?? t).join(", ");
+  return `
+  <article class="card log-card rec-card is-mini ${l._pending ? "is-pending-sync" : ""}" data-st="${escapeHtml(l.outcomeStatus)}" data-id="${escapeHtml(l.id)}">
+    <div class="mini-main">
+      <p class="mini-top"><button type="button" class="an-link tabular-nums" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">AN ${hit(l.an)}</button>${isHighlightCase(l) ? ` <span class="mini-star" title="เคสผลงานเด่น">${ico("star")}</span>` : ""} <span>${escapeHtml(l.ward || "-")}</span></p>
+      <p class="mini-drug"><b>${hit(l.drugName || "-")}</b>${drp ? ` <span>${escapeHtml(drp)}</span>` : ""}</p>
+      ${qualityHtml(l)}
+    </div>
+    <div class="mini-side"><span class="badge badge-dot ${om.badge}">${escapeHtml(om.short)}</span>${l._pending ? `<span class="badge badge-sync">${ico("hourglass")} รอซิงค์</span>` : `<span class="badge ${sm.badge}">${escapeHtml(sm.short)}</span>`}</div>
+    ${foldBtn(l, false)}
+  </article>`;
+}
 function chipsHtml(l) {
   const risk = l.riskTags.map((t) => `<span class="tag-mini risk">${emo(RISK_ICON[t])} ${escapeHtml(t)}</span>`).join("");
   const drp = l.drpCategories.map((t) => `<span class="tag-mini drp">${escapeHtml(DRP_SHORT[t] ?? t)}</span>`).join("");
@@ -331,23 +405,24 @@ function qualityHtml(l) {
   const issues = logQualityIssues(l);
   return issues.length ? `<p class="quality-note">${ico("brush")} ${issues.map(escapeHtml).join(" · ")}</p>` : "";
 }
-function cardHtml(l) {
+function cardHtml(l, { fold = false } = {}) {
   const om = outcomeMeta(l.outcomeStatus);
   const sm = severityMeta(l.severityLevel);
   const c = chipsHtml(l);
   return `
   <article class="card log-card rec-card ${l._pending ? "is-pending-sync" : ""} ${isHighlightCase(l) ? "is-highlight" : ""}" data-st="${escapeHtml(l.outcomeStatus)}" data-id="${escapeHtml(l.id)}">
     <div class="rec-head">
-      <button type="button" class="an-link text-base tabular-nums" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">AN ${escapeHtml(l.an)}</button>
+      <button type="button" class="an-link text-base tabular-nums" data-act="thread" data-an="${escapeHtml(l.an)}" title="ดูประวัติเคสนี้ (AN Thread)">AN ${hit(l.an)}</button>
       <span class="rec-where"><b>${escapeHtml(l.ward || "-")}</b> <span class="tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}</span></span>
       <span class="rec-badges">
         ${isHighlightCase(l) ? `<span class="badge badge-pending" title="เคสผลงานเด่น (ระบบคำนวณอัตโนมัติ)">${ico("star")}</span>` : ""}
         <span class="badge ${sm.badge}">${escapeHtml(sm.short)}</span>
         <span class="badge badge-dot ${om.badge}">${escapeHtml(om.short)}</span>
+        ${fold ? foldBtn(l, true) : ""}
       </span>
     </div>
     <div class="rec-body">
-      <p class="rec-title">${ico("pill")} <span>${escapeHtml(l.drugName || "-")}</span> ${isHadDrug(l.drugName) || l.riskTags.some((t) => t.startsWith("HAD")) ? `<span class="badge badge-had">HAD</span>` : ""}
+      <p class="rec-title">${ico("pill")} <span>${hit(l.drugName || "-")}</span> ${isHadDrug(l.drugName) || l.riskTags.some((t) => t.startsWith("HAD")) ? `<span class="badge badge-had">HAD</span>` : ""}
         <small>${escapeHtml(sourceMeta(l.detectionSource).short)}</small></p>
       <div class="rec-chips">${c.risk}${c.drp}${c.ints}</div>
       ${drpDetailsHtml(l)}
@@ -359,7 +434,7 @@ function cardHtml(l) {
     ${resolveButtons(l)}
     <div class="rec-foot">
       <div class="rec-by">
-        <span class="rec-who">${ico("user")} ${escapeHtml(l.pharmacistName || "-")}</span>
+        <span class="rec-who">${ico("user")} ${hit(l.pharmacistName || "-")}</span>
         <span class="rec-when tabular-nums">แก้ไขล่าสุด: ${escapeHtml(l.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(l.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}</span>
         ${l._pending ? `<span class="badge badge-sync ml-1">${ico("hourglass")} รอซิงค์ขึ้นระบบ</span>` : ""}
       </div>
@@ -392,6 +467,7 @@ async function handleAction(btn, pool) {
   const act = btn.dataset.act;
   const log = btn.dataset.id ? findLog(btn.dataset.id, pool) : null;
   switch (act) {
+    case "fold": toggleRow(btn.dataset.id); break;
     case "copy-general": if (log) copyTextWithFeedback(formatGeneralLogText(log), btn, toast); break;
     case "copy-handover": if (log) copyTextWithFeedback(formatHandoverLogText(log), btn, toast); break;
     case "print-form": if (log) printForm(log); break;
@@ -520,7 +596,8 @@ function openEdit(log) {
           return;
         }
       }
-      const current = findLog(log.id) ?? log;
+      const current = await latestOf("log", log);
+      if (current === "deleted") { toast(`บันทึกนี้ถูกลบไปแล้ว — การแก้ไขไม่ถูกบันทึก คัดลอกข้อความที่ต้องการก่อนปิดหน้าต่าง`, "error", { duration: 8000 }); return; }
       if (current._pending) { toast("รายการนี้มีการเปลี่ยนแปลงที่ยังรอซิงค์ กรุณารอสักครู่", "warn"); return; }
       const changes = {};
       // ส่งเฉพาะช่องที่ผู้ใช้แก้ในหน้าต่างนี้ — ช่องที่คนอื่นแก้ระหว่างเปิดอยู่ต้องไม่ถูกค่าเก่าทับ

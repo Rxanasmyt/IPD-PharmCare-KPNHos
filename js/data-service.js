@@ -428,10 +428,11 @@ export async function updateLog(id, changes, prev = null, action = "update", { r
   return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.LOGS, id), data), ...audit), id, "แก้ไขเคส");
 }
 /** อัปเดตผลเคส Pending แบบแตะเดียว — reason (ถ้ามี) ต่อท้ายรายละเอียดเดิม (ไม่แก้ข้อความเดิม ตามกฎฐานข้อมูล) */
-export function resolvePending(id, status, prev = null, reason = "") {
+export async function resolvePending(id, status, prev = null, reason = "") {
   const changes = { outcomeStatus: status };
   // ใช้ข้อมูลล่าสุด (realtime) ก่อนข้อมูลตอนเปิดหน้าต่าง — กันต่อท้ายรายละเอียดฉบับเก่า / อัปเดตซ้ำเคสที่ผู้อื่นปิดไปแล้ว
-  const fresh = state.pendingLogs.find((l) => l.id === id) ?? state.logs.find((l) => l.id === id);
+  const fresh = prev ? await latestOf("log", prev) : state.pendingLogs.find((l) => l.id === id) ?? state.logs.find((l) => l.id === id);
+  if (fresh === "deleted") throw Object.assign(new Error("เคสนี้ถูกลบไปแล้ว"), { code: "already-resolved" });
   if (fresh && fresh.outcomeStatus && fresh.outcomeStatus !== "Pending") {
     return Promise.reject(Object.assign(new Error(`เคสนี้มีผู้อัปเดตผลเป็น “${fresh.outcomeStatus}” ไปแล้ว${fresh.updatedByName ? ` (โดย ${fresh.updatedByName})` : ""}`), { code: "already-resolved" }));
   }
@@ -673,6 +674,22 @@ export async function fetchAllSoapNotes() {
 
 /* ---------- AN lookup / AN Thread ---------- */
 /** ค้นหาบันทึกทั้งหมดของ AN (ทุกเภสัชกร) — เรียงเก่า → ใหม่ */
+/** ข้อมูลล่าสุดของรายการที่กำลังแก้ (ก่อนบันทึกทับ) — kind: "log" | "soap"
+ *  อยู่ในรายการ realtime → ใช้ได้เลย · ไม่อยู่ (เคสเก่า/ถูกลบ) → ถามฐานข้อมูล · คืน "deleted" ถ้าถูกลบแล้ว · ออฟไลน์/ช้า → คืน fallback */
+export async function latestOf(kind, fallback) {
+  const { id } = fallback, soap = kind === "soap";
+  const live = (soap ? [state.soapNotes, state.soapRecent] : [state.logs, state.pendingLogs]).map((l) => arr(l).find((x) => x.id === id)).find(Boolean);
+  if (live) return live;
+  if (isDemo()) {
+    const d = (soap ? demoStore.soaps : demoStore.logs).find((x) => x.id === id);
+    return d ? (soap ? normalizeSoap : normalizeLog)(id, d) : "deleted";
+  }
+  if (!fb.db || !navigator.onLine) return fallback;
+  const res = await settleWithin(F().getDocFromServer(F().doc(fb.db, soap ? COLLECTIONS.SOAP : COLLECTIONS.LOGS, id)), 4000);
+  if (!res.done) return fallback;
+  if (!res.value.exists()) return "deleted";
+  return (soap ? normalizeSoap : normalizeLog)(id, res.value.data({ serverTimestamps: "estimate" }), res.value.metadata.hasPendingWrites);
+}
 export async function fetchLogsByAn(an) {
   const key = str(an);
   if (!key) return [];

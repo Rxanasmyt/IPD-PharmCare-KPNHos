@@ -1285,12 +1285,28 @@
           <li>เรียงจากบนลงล่าง: <b>AN · หอผู้ป่วย · วันที่</b> → <b>ชื่อยา</b> (หรือปัญหาหลักใน SOAP) → แท็กความเสี่ยง ปัญหา และการจัดการ → รายละเอียด → ผู้บันทึกและปุ่มคำสั่ง</li>
           <li>บนมือถือ ปุ่มคำสั่งเรียงเป็นแถบไอคอนพร้อมชื่อใต้การ์ด — ปุ่มครบเท่ากับบนคอมพิวเตอร์</li>
         </ul>
+        <h3 id="history-view">มุมมองเต็ม / กระชับ และหัวแบ่งวัน</h3>
+        <!-- fig:hist-compact -->
+        <figure class="fig" id="fig-hist-compact" style="--fw:390px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: มุมมองกระชับ เห็นหลายรายการในจอเดียว"><img src="./icons/manual/hist-compact.webp" width="390" height="515" alt="ภาพหน้าจอ: มุมมองกระชับ เห็นหลายรายการในจอเดียว" loading="lazy" decoding="async" /><i style="left:64%;top:1.55%;width:32.92%;height:9.32%"><b>1</b></i><i style="left:3.08%;top:13.51%;width:45.38%;height:5.67%"><b>2</b></i><i style="left:60.86%;top:23.58%;width:20.63%;height:8.91%"><b>3</b></i><i style="left:83.95%;top:23.77%;width:11.28%;height:8.54%"><b>4</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 36</span> มุมมองกระชับ เห็นหลายรายการในจอเดียว</p>
+            <ol class="fig-l"><li>สลับ <b>เต็ม / กระชับ</b></li><li><b>หัวแบ่งวัน</b> พร้อมจำนวนรายการ</li><li><b>ผลการตอบรับ</b>และ<b>ความรุนแรง</b></li><li>แตะแถวหรือลูกศรเพื่อ<b>กางรายละเอียด</b></li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul>
+          <li><b>เต็ม</b> แสดงรายละเอียดและปุ่มครบทุกการ์ด · <b>กระชับ</b> เหลือรายการละแถว (AN · หอผู้ป่วย · ยา · ปัญหา · ผล) เห็นได้หลายรายการในจอเดียว</li>
+          <li>ในมุมมองกระชับ <b>แตะแถว</b>เพื่อกางดูรายละเอียด อัปเดตผล หรือแก้ไข แล้วแตะลูกศรเพื่อย่อกลับ — แอปจำมุมมองที่เลือกไว้ในเครื่องนี้</li>
+          <li>รายการแบ่งเป็นวัน (<b>วันนี้ · เมื่อวาน · วันที่</b>) พร้อมจำนวน: ปกตินับจากวันที่<b>กดบันทึก</b> และเมื่อเลือกเดือน นับจาก<b>วันที่ให้บริการ</b></li>
+          <li>เมื่อค้นหา คำที่ตรงกันใน AN ชื่อยา และชื่อเภสัชกรจะถูก<b>เน้นสีเหลือง</b></li>
+        </ul>
         <h3 id="history-card">ปุ่มบนการ์ดแต่ละรายการ</h3>
         <!-- fig:hist-card -->
         <figure class="fig" id="fig-hist-card" style="--fw:382px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: การ์ดประวัติ 1 รายการ"><img src="./icons/manual/hist-card.webp" width="382" height="572" alt="ภาพหน้าจอ: การ์ดประวัติ 1 รายการ" loading="lazy" decoding="async" /><i style="left:6.96%;top:3.95%;width:27.05%;height:6.29%"><b>1</b></i><i style="left:57.3%;top:5.23%;width:36.78%;height:3.73%"><b>2</b></i><i style="left:6.96%;top:21.77%;width:87.12%;height:9.37%"><b>3</b></i><i style="left:6.96%;top:85.83%;width:87.12%;height:11.06%"><b>4</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 36</span> การ์ดประวัติ 1 รายการ</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 37</span> การ์ดประวัติ 1 รายการ</p>
             <ol class="fig-l"><li>แตะ <b>AN</b> ดูประวัติทั้งหมดของผู้ป่วย</li><li><b>ความรุนแรง</b>และ<b>ผลการตอบรับ</b></li><li>ความเสี่ยง ปัญหา และสิ่งที่ทำ</li><li>คัดลอก แก้ไข เพิ่มผลลัพธ์ หรือดูประวัติการแก้ไข</li></ol>
           </figcaption>
         </figure>
@@ -1299,7 +1315,7 @@
         <figure class="fig" id="fig-thread" style="--fw:237px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: ภาพรวมผู้ป่วย 1 ราย (AN Thread)"><img src="./icons/manual/thread.webp" width="390" height="1150" alt="ภาพหน้าจอ: ภาพรวมผู้ป่วย 1 ราย (AN Thread)" loading="lazy" decoding="async" /><i style="left:4.51%;top:9.37%;width:90.98%;height:4.35%"><b>1</b></i><i style="left:4.51%;top:14.76%;width:90.98%;height:6.98%"><b>2</b></i><i style="left:4.51%;top:64.49%;width:90.98%;height:35.51%"><b>3</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 37</span> ภาพรวมผู้ป่วย 1 ราย (AN Thread)</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 38</span> ภาพรวมผู้ป่วย 1 ราย (AN Thread)</p>
             <ol class="fig-l"><li>สลับดู <b>ภาพรวม · บันทึก DRP · SOAP</b></li><li><b>เริ่มงานใหม่</b>กับผู้ป่วยรายนี้ได้ทันที</li><li><b>ไทม์ไลน์</b>จากเก่าไปใหม่ ของเภสัชกรทุกคน</li></ol>
           </figcaption>
         </figure>
@@ -1338,7 +1354,7 @@
         <figure class="fig" id="fig-soap-list" style="--fw:291px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้ารวม SOAP Note"><img src="./icons/manual/soap-list.webp" width="366" height="880" alt="ภาพหน้าจอ: หน้ารวม SOAP Note" loading="lazy" decoding="async" /><i style="left:35.01%;top:3.69%;width:40.68%;height:4.55%"><b>1</b></i><i style="left:3.77%;top:17.75%;width:36.3%;height:5%"><b>2</b></i><i style="left:3.77%;top:24.12%;width:58.03%;height:5.13%"><b>3</b></i><i style="left:63.99%;top:24.12%;width:32.24%;height:5.36%"><b>4</b></i><i style="left:0%;top:35.14%;width:100%;height:53.77%"><b>5</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 38</span> หน้ารวม SOAP Note</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 39</span> หน้ารวม SOAP Note</p>
             <ol class="fig-l"><li><b>เขียน SOAP ใหม่</b></li><li>ดูเฉพาะรายที่<b>ถึงกำหนดติดตาม</b></li><li>ค้นด้วย <b>AN ปัญหา หรือข้อความ</b></li><li>เลือก<b>เดือนย้อนหลัง</b></li><li>แตะ <b>แสดงทั้งหมด</b> เพื่ออ่านเต็ม · <b>ติดตามต่อ</b> เพื่อเขียน SOAP ครั้งถัดไป</li></ol>
           </figcaption>
         </figure>
@@ -1372,7 +1388,7 @@
         <figure class="fig" id="fig-dash-top" style="--fw:382px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: Dashboard: เลือกช่วงเวลาและไปยังส่วนที่ต้องการ"><img src="./icons/manual/dash-top.webp" width="382" height="346" alt="ภาพหน้าจอ: Dashboard: เลือกช่วงเวลาและไปยังส่วนที่ต้องการ" loading="lazy" decoding="async" /><i style="left:2.09%;top:2.31%;width:95.81%;height:19.3%"><b>1</b></i><i style="left:6.54%;top:29.99%;width:86.91%;height:14.45%"><b>2</b></i><i style="left:2.09%;top:83.81%;width:95.81%;height:13.87%"><b>3</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 39</span> Dashboard: เลือกช่วงเวลาและไปยังส่วนที่ต้องการ</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 40</span> Dashboard: เลือกช่วงเวลาและไปยังส่วนที่ต้องการ</p>
             <ol class="fig-l"><li>คัดลอกสรุป · รายงาน PDF · โหมดนำเสนอ · พิมพ์</li><li>เลือก <b>เดือน · ไตรมาส · ปีงบฯ · ปีปฏิทิน</b></li><li><b>แถบทางลัด</b> ตามจอลงมา แตะเพื่อไปส่วนนั้นทันที</li></ol>
           </figcaption>
         </figure>
@@ -1389,7 +1405,7 @@
         <figure class="fig fig-w" id="fig-dash-roles" style="--fw:1076px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: ผลงานตามบทบาท"><img src="./icons/manual/dash-roles.webp" width="1076" height="689" alt="ภาพหน้าจอ: ผลงานตามบทบาท" loading="lazy" decoding="async" /><i style="left:2.7%;top:11.58%;width:30.79%;height:32.6%"><b>1</b></i><i style="left:2.7%;top:45.92%;width:30.79%;height:32.6%"><b>2</b></i><i style="left:2.7%;top:80.61%;width:94.61%;height:5.23%"><b>3</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 40</span> ผลงานตามบทบาท</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 41</span> ผลงานตามบทบาท</p>
             <ol class="fig-l"><li><b>งานเชิงรุก</b>: เทคนิคพิเศษ แพ้ยา และตรวจ DRP</li><li><b>งานรับปรึกษา</b>จากทีม</li><li>ดูแยก<b>รายเดือน · รายหอ · รายเภสัชกร</b></li></ol>
           </figcaption>
         </figure>
@@ -1414,7 +1430,7 @@
         <figure class="fig" id="fig-dash-kpi" style="--fw:382px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: ตัวชี้วัดหลัก"><img src="./icons/manual/dash-kpi.webp" width="382" height="340" alt="ภาพหน้าจอ: ตัวชี้วัดหลัก" loading="lazy" decoding="async" /><i style="left:2.09%;top:2.35%;width:46.34%;height:45.59%"><b>1</b></i><i style="left:51.57%;top:2.35%;width:46.34%;height:45.59%"><b>2</b></i><i style="left:2.09%;top:51.47%;width:46.34%;height:46.18%"><b>3</b></i><i style="left:51.57%;top:51.47%;width:46.34%;height:46.18%"><b>4</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 41</span> ตัวชี้วัดหลัก</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 42</span> ตัวชี้วัดหลัก</p>
             <ol class="fig-l"><li>จำนวน<b>การบริบาลทั้งหมด</b>ในช่วงที่เลือก</li><li><b>อัตราที่แพทย์ยอมรับ</b> (ไม่นับเคสรอผล)</li><li><b>ยาเสี่ยงสูง</b> / <b>ปรับขนาดตามไต</b></li><li><b>อันตรายรุนแรงที่ป้องกันได้</b></li></ol>
           </figcaption>
         </figure>
@@ -1423,7 +1439,7 @@
         <figure class="fig fig-w" id="fig-dash-charts" style="--fw:1076px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: กราฟพร้อมตัวเลขกำกับ"><img src="./icons/manual/dash-charts.webp" width="1076" height="1012" alt="ภาพหน้าจอ: กราฟพร้อมตัวเลขกำกับ" loading="lazy" decoding="async" /><i style="left:0.74%;top:0.79%;width:48.7%;height:42.43%"><b>1</b></i><i style="left:74.01%;top:5.91%;width:23.29%;height:35.24%"><b>2</b></i><i style="left:0.74%;top:44.4%;width:48.7%;height:54.8%"><b>3</b></i><i style="left:50.56%;top:44.4%;width:48.7%;height:54.8%"><b>4</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 42</span> กราฟพร้อมตัวเลขกำกับ</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 43</span> กราฟพร้อมตัวเลขกำกับ</p>
             <ol class="fig-l"><li>เปรียบเทียบ<b>รายหอผู้ป่วย</b></li><li>จำนวนและร้อยละของ<b>แต่ละประเภทปัญหา</b> แตะแถวเพื่อเน้นในกราฟ</li><li><b>สิ่งที่เภสัชกรทำ</b> มีตัวเลขที่ปลายแท่ง</li><li><b>ภาระงานและผลตอบรับ</b>รายเภสัชกร</li></ol>
           </figcaption>
         </figure>
@@ -1462,7 +1478,7 @@
         <figure class="fig fig-w" id="fig-report" style="--fw:1240px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: รายงานพร้อมพิมพ์"><img src="./icons/manual/report.webp" width="1240" height="900" alt="ภาพหน้าจอ: รายงานพร้อมพิมพ์" loading="lazy" decoding="async" /><i style="left:69.59%;top:1.07%;width:10.82%;height:4%"><b>1</b></i><i style="left:81.05%;top:1.07%;width:11.87%;height:4%"><b>2</b></i><i style="left:93.57%;top:1.07%;width:5.14%;height:4%"><b>3</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 43</span> รายงานพร้อมพิมพ์</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 44</span> รายงานพร้อมพิมพ์</p>
             <ol class="fig-l"><li><b>คัดลอกข้อความ</b>ไปวางในเอกสารอื่น</li><li><b>พิมพ์</b> หรือเลือกปลายทางเป็น <b>PDF</b></li><li><b>ปิด</b>รายงาน</li></ol>
           </figcaption>
         </figure>
@@ -1483,7 +1499,7 @@
         <figure class="fig" id="fig-account" style="--fw:352px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: เมนูบัญชีของฉัน"><img src="./icons/manual/account.webp" width="390" height="776" alt="ภาพหน้าจอ: เมนูบัญชีของฉัน" loading="lazy" decoding="async" /><i style="left:4.51%;top:25.81%;width:90.98%;height:5.82%"><b>1</b></i><i style="left:7.84%;top:41.9%;width:84.31%;height:9.39%"><b>2</b></i><i style="left:7.84%;top:67%;width:84.31%;height:14.55%"><b>3</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 44</span> เมนูบัญชีของฉัน</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 45</span> เมนูบัญชีของฉัน</p>
             <ol class="fig-l"><li><b>เภสัชกรที่ใช้เครื่องนี้</b></li><li>แก้<b>ชื่อที่แสดง</b></li><li>เปิด<b>แจ้งเตือน</b>เคสค้างติดตาม</li></ol>
           </figcaption>
         </figure>
@@ -1492,7 +1508,7 @@
         <figure class="fig" id="fig-dark" style="--fw:323px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: ธีมมืด สบายตาตอนเวรดึก"><img src="./icons/manual/dark.webp" width="390" height="844" alt="ภาพหน้าจอ: ธีมมืด สบายตาตอนเวรดึก" loading="lazy" decoding="async" /><i style="left:86.67%;top:1.42%;width:10.26%;height:4.74%"><b>1</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 45</span> ธีมมืด สบายตาตอนเวรดึก</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 46</span> ธีมมืด สบายตาตอนเวรดึก</p>
             <ol class="fig-l"><li>เปลี่ยนธีมได้ที่<b>เมนูบัญชี</b></li></ol>
           </figcaption>
         </figure>
@@ -1528,7 +1544,7 @@
         <figure class="fig" id="fig-admin-users" style="--fw:382px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: จัดการผู้ใช้ (เฉพาะ Admin)"><img src="./icons/manual/admin-users.webp" width="382" height="620" alt="ภาพหน้าจอ: จัดการผู้ใช้ (เฉพาะ Admin)" loading="lazy" decoding="async" /><i style="left:6.54%;top:17.39%;width:86.91%;height:25.54%"><b>1</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 46</span> จัดการผู้ใช้ (เฉพาะ Admin)</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 47</span> จัดการผู้ใช้ (เฉพาะ Admin)</p>
             <ol class="fig-l"><li>แต่ละกล่องคือ<b>ผู้ใช้ 1 คน</b> บอกบทบาทและสถานะ ปุ่มด้านในใช้อนุมัติ แก้สิทธิ์ หรือระงับ</li></ol>
           </figcaption>
         </figure>
@@ -1551,7 +1567,7 @@
         <figure class="fig" id="fig-admin-master" style="--fw:382px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: ข้อมูลมาตรฐาน (เฉพาะ Admin)"><img src="./icons/manual/admin-master.webp" width="382" height="620" alt="ภาพหน้าจอ: ข้อมูลมาตรฐาน (เฉพาะ Admin)" loading="lazy" decoding="async" /><i style="left:6.54%;top:17.39%;width:86.91%;height:14.84%"><b>1</b></i><i style="left:6.54%;top:34.16%;width:86.91%;height:7.29%"><b>2</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 47</span> ข้อมูลมาตรฐาน (เฉพาะ Admin)</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 48</span> ข้อมูลมาตรฐาน (เฉพาะ Admin)</p>
             <ol class="fig-l"><li>เลือก<b>หอผู้ป่วย · เภสัชกร · ยา · ยอดผู้ป่วยรับใหม่</b></li><li>พิมพ์แล้วกด<b>เพิ่ม</b></li></ol>
           </figcaption>
         </figure>

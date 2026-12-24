@@ -1232,7 +1232,7 @@ ol.guide-list { list-style: decimal; }
 /* 3) การ์ดประวัติลอยขึ้นตามการเลื่อนจอ (scroll-driven animation) — ไม่จางสี ข้อความอ่านชัดตลอด */
 @media screen and (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    #hList > .log-card { animation: cardRise linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+    #hList .log-card { animation: cardRise linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
   }
 }
 @keyframes cardRise { from { translate: 0 22px; scale: .97; } to { translate: none; scale: none; } }
@@ -1503,8 +1503,8 @@ body.report-open { overflow: hidden; }
 
 /* ===== ปรับทั้งระบบ (ตรวจ UX รอบ 2 ธ.ค. 69) ===== */
 /* ประวัติ: การ์ดที่อยู่นอกจอยังไม่ต้องวาด — เปิดแท็บ/ค้นหาเร็วขึ้นราว 2 เท่าบนมือถือรุ่นประหยัด */
-#hList > .log-card { content-visibility: auto; contain-intrinsic-block-size: auto 340px; }
-@media print { #hList > .log-card { content-visibility: visible; } }
+#hList .log-card { content-visibility: auto; contain-intrinsic-block-size: auto 340px; }
+@media print { #hList .log-card { content-visibility: visible; } }
 /* จอสัมผัส: ปุ่มเล็ก/ลิงก์ AN ใหญ่พอสำหรับนิ้วทั้งระบบ */
 @media (pointer: coarse) {
   .btn-sm { min-height: 2.5rem; }
@@ -2745,3 +2745,36 @@ button.td-stat:focus-visible { outline: 3px solid var(--c-brand-300); outline-of
 .toast .toast-act:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .age-tag { display: inline-block; padding: 0 .45rem; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 700; line-height: 1.6; white-space: nowrap; }
 .age-tag.is-long { background: #ffe4e6; color: #9f1239; }
+
+/* ---------- ประวัติ: หัวแบ่งวัน · มุมมองกระชับ · เน้นคำค้น ---------- */
+.h-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; }
+.h-bar-txt { min-width: 0; line-height: 1.5; }
+.h-view { flex: none; }
+.h-view > .seg-btn { min-height: 38px; padding: .25rem .9rem; font-size: .84rem; }
+.day-head { position: sticky; top: var(--hdr-h, 3.6rem); z-index: 5; pointer-events: none; margin: .1rem -.5rem -.35rem; padding: .35rem .5rem; background: rgba(247, 250, 251, .9); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.day-group { display: grid; gap: .75rem; }
+.day-group:first-child > .day-head { margin-top: 0; }
+.day-pill { display: inline-flex; align-items: baseline; gap: .4rem; padding: .22rem .8rem; border: 1px solid #d5e5e5; border-radius: 999px; background: #f1f8f8; color: #334155; font-size: .84rem; font-weight: 600; }
+.day-pill b { color: #0b5f5b; font-weight: 700; }
+.day-pill small { font-size: .76rem; font-weight: 500; color: #526173; }
+#hList .rec-card.is-mini { display: flex; align-items: center; gap: .6rem; padding: .5rem .35rem .5rem .95rem; cursor: pointer; contain-intrinsic-block-size: auto 68px; }
+.is-mini::before { top: .6rem; bottom: .6rem; }
+.mini-main { flex: 1 1 auto; min-width: 0; }
+.mini-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .55rem; font-size: .8rem; color: #526173; }
+.mini-top .an-link { font-family: var(--font-display); font-size: .95rem; min-height: 28px; }
+.mini-star { color: #b45309; margin-inline: -.25rem; }
+@media (max-width: 359px) { #hScope > .seg-btn > .ico { display: none; } }
+.mini-drug { font-size: .92rem; line-height: 1.45; color: #526173; overflow-wrap: anywhere; }
+.mini-drug b { color: #0f172a; font-weight: 700; }
+.mini-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; }
+.rec-fold { flex: none; border-color: transparent; background: transparent; box-shadow: none; }
+.rec-fold > span { width: .55rem; height: .55rem; border: solid #64748b; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s var(--ease-snappy); }
+.rec-fold[aria-expanded="true"] > span { transform: translateY(2px) rotate(225deg); }
+mark.hit { padding: 0 .12em; border-radius: .25em; background: #fde68a; color: #422006; }
+@media (min-width: 768px) {
+  .mini-main { display: grid; grid-template-columns: minmax(13rem, 1fr) 2fr; align-items: center; gap: 0 1rem; }
+  .mini-main > .quality-note { grid-column: 1 / -1; }
+  .mini-side { flex-direction: row-reverse; align-items: center; gap: .4rem; }
+}
+@media print { .day-head { position: static; } .rec-fold { display: none; } }
+html.dark .day-head { background: rgba(10, 18, 20, .88); }

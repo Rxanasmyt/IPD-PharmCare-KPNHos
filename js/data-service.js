@@ -344,6 +344,7 @@ export async function fetchDeletedByAn(an) {
   if (!fb.db) return [];
   const { query, where, getDocs, limit, collection } = F();
   const snap = await getDocs(query(collection(fb.db, COLLECTIONS.AUDIT), where("an", "==", key), limit(1000)));
+  if (snap.metadata.fromCache && snap.empty) throw needOnline("ดูรายการที่ถูกลบ");
   return norm(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })));
 }
 /** ประวัติการแก้ไขของรายการ (ใหม่ → เก่า) */
@@ -353,7 +354,10 @@ export async function fetchAudit(targetId) {
   if (!fb.db) return [];
   const { query, where, getDocs, limit, collection } = F();
   const snap = await getDocs(query(collection(fb.db, COLLECTIONS.AUDIT), where("targetId", "==", id), limit(200)));
-  return snap.docs.map((d) => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, ...x, _ms: toDateSafe(x.at)?.getTime() ?? 0 }; }).sort((a, b) => b._ms - a._ms);
+  if (snap.metadata.fromCache && snap.empty) throw needOnline("ดูประวัติการแก้ไข");
+  const list = snap.docs.map((d) => { const x = d.data({ serverTimestamps: "estimate" }); return { id: d.id, ...x, _ms: toDateSafe(x.at)?.getTime() ?? 0 }; }).sort((a, b) => b._ms - a._ms);
+  list.partial = snap.metadata.fromCache;
+  return list;
 }
 
 /* ---------- Writes ---------- */
@@ -667,8 +671,8 @@ export async function deleteSoapNote(id, prev = null) {
 /** ดึง SOAP ทั้งหมดสำหรับ JSON Backup */
 export async function fetchAllSoapNotes() {
   if (isDemo()) return demoStore.soaps.map((n) => normalizeSoap(n.id, n));
-  const { query, orderBy, getDocs } = F();
-  const snap = await getDocs(query(soapCol(), orderBy("createdAt", "desc")));
+  const { query, orderBy } = F();
+  const snap = await getAllFromServer(query(soapCol(), orderBy("createdAt", "desc")), "สำรองข้อมูล");
   return snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
 }
 
@@ -731,6 +735,7 @@ export function watchAnThread(an, cb, onError) {
 }
 
 /* ---------- Dashboard range ---------- */
+export const RANGE_LIMIT = 5000;
 export function watchRange(start, end, cb, onError) {
   if (isDemo()) {
     const run = () => cb(demoStore.logs.filter((l) => l.serviceDate >= start && l.serviceDate <= end).map((l) => normalizeLog(l.id, l)));
@@ -741,7 +746,7 @@ export function watchRange(start, end, cb, onError) {
   if (!fb.db) { cb([]); return; }
   const { query, where, orderBy, onSnapshot, limit } = F();
   const unsub = onSnapshot(
-    query(logsCol(), where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(5000)),
+    query(logsCol(), where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(RANGE_LIMIT)),
     (snap) => cb(snap.docs.map((d) => normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites))),
     (err) => { onListenerError("dashboard", err); onError?.(err); },
   );
@@ -759,18 +764,37 @@ export function watchSoapRange(start, end, cb) {
   if (!fb.db) { cb([]); return; }
   const { query, where, orderBy, onSnapshot, limit } = F();
   const unsub = onSnapshot(
-    query(soapCol(), where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(5000)),
+    query(soapCol(), where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(RANGE_LIMIT)),
     (snap) => cb(snap.docs.map((d) => normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" })))),
     (err) => { logDiagnostic("listener:dashboardSoap", err); unregisterListener("dashboardSoap"); cb([]); },
   );
   registerListener("dashboardSoap", unsub);
 }
 
+/**
+ * อ่านจากฐานข้อมูลจริงเท่านั้น — getDocs ธรรมดาตอนออฟไลน์จะคืนสำเนาในเครื่องที่อาจไม่ครบโดยไม่บอก
+ * ใช้กับงานที่ข้อมูลขาดไม่ได้ (สำรอง · กู้คืน · เทียบช่วงเวลา)
+ */
+const needOnline = (what) => Object.assign(new Error(`ต้องเชื่อมต่ออินเทอร์เน็ตเพื่อ${what} — ข้อมูลในเครื่องอาจไม่ครบ`), { code: "need-online" });
+async function getAllFromServer(q, what) {
+  try { return await F().getDocsFromServer(q); }
+  catch (err) { throw err?.code === "unavailable" ? needOnline(what) : err; }
+}
+/** บันทึก + SOAP ในช่วงวันที่ ดึงครั้งเดียว (Dashboard: เทียบกับช่วงก่อนหน้า) */
+export async function fetchRange(start, end) {
+  const inRange = (x) => x.serviceDate >= start && x.serviceDate <= end;
+  if (isDemo()) return { logs: demoStore.logs.filter(inRange).map((l) => normalizeLog(l.id, l)), soaps: demoStore.soaps.filter(inRange).map((n) => normalizeSoap(n.id, n)) };
+  const { query, where, orderBy, limit } = F();
+  const q = (col) => query(col, where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(RANGE_LIMIT));
+  const [a, b] = await Promise.all([getAllFromServer(q(logsCol()), "เทียบกับช่วงก่อนหน้า"), getAllFromServer(q(soapCol()), "เทียบกับช่วงก่อนหน้า")]);
+  return { logs: a.docs.map((d) => normalizeLog(d.id, d.data())), soaps: b.docs.map((d) => normalizeSoap(d.id, d.data())) };
+}
+
 /** ดึงข้อมูลทั้งหมดสำหรับ JSON Backup */
 export async function fetchAllLogs() {
   if (isDemo()) return demoStore.logs.map((l) => normalizeLog(l.id, l));
-  const { query, orderBy, getDocs } = F();
-  const snap = await getDocs(query(logsCol(), orderBy("createdAt", "desc")));
+  const { query, orderBy } = F();
+  const snap = await getAllFromServer(query(logsCol(), orderBy("createdAt", "desc")), "สำรองข้อมูล");
   return snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
 }
 
@@ -820,9 +844,9 @@ export async function restoreFromBackup(backup, onProgress) {
       continue;
     }
     if (!fb.db) throw new Error("ยังไม่ได้เชื่อมต่อฐานข้อมูล");
-    const { getDocs, writeBatch, doc, Timestamp, collection } = F();
+    const { writeBatch, doc, Timestamp, collection } = F();
     const colName = kind === "logs" ? COLLECTIONS.LOGS : COLLECTIONS.SOAP;
-    const existing = new Set((await getDocs(collection(fb.db, colName))).docs.map((d) => d.id));
+    const existing = new Set((await getAllFromServer(collection(fb.db, colName), "กู้คืนข้อมูล")).docs.map((d) => d.id));
     const todo = recs.filter((x) => (existing.has(x.id) ? (r.exists++, false) : true));
     const toFs = (x) => ({ ...(kind === "logs" ? packTech(x.data, 0) : x.data), createdAt: Timestamp.fromDate(x.data.createdAt), updatedAt: Timestamp.fromDate(x.data.updatedAt), ...(x.data.resolvedAt ? { resolvedAt: Timestamp.fromDate(x.data.resolvedAt) } : {}) });
     for (let i = 0; i < todo.length; i += 400) {
@@ -830,7 +854,9 @@ export async function restoreFromBackup(backup, onProgress) {
       const batch = writeBatch(fb.db);
       chunk.forEach((x) => batch.set(doc(fb.db, colName, x.id), toFs(x)));
       try {
-        await batch.commit();
+        const res = await settleWithin(batch.commit(), 30000);
+        if (res.error) throw res.error;
+        if (!res.done) throw Object.assign(new Error("อินเทอร์เน็ตหลุดระหว่างกู้คืน — เมื่อเชื่อมต่อได้แล้ว กู้คืนด้วยไฟล์เดิมอีกครั้ง (รายการที่เข้าไปแล้วจะไม่ซ้ำ)"), { code: "need-online" });
         r.added += chunk.length;
       } catch (err) {
         logDiagnostic(`restore:${kind}`, err);

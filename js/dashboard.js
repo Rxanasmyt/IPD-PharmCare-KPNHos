@@ -15,11 +15,10 @@ import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js"
 import {
   escapeHtml, getPeriodRange, getCurrentLocalMonthString, currentFiscalYear, currentFiscalQuarter, safePercent, formatPercent, fmtInt, uniq,
   copyTextWithFeedback, downloadJson, fileStamp, formatServiceDate, formatHandoverLogText, outcomeMeta, mapFirebaseError, fmtBaht, sourceMeta,
-  highlightCase, HIGHLIGHT_MIN,
-} from "./utils.js";
+  highlightCase, HIGHLIGHT_MIN, toLocalDateString } from "./utils.js";
 import { $, toast, renderSegmented, emptyState, setButtonLoading } from "./ui.js";
 import { openReport, closeReport } from "./report.js";
-import { watchRange, watchSoapRange, fetchAllLogs, fetchAllSoapNotes } from "./data-service.js";
+import { watchRange, watchSoapRange, fetchAllLogs, fetchAllSoapNotes, fetchRange, RANGE_LIMIT } from "./data-service.js";
 import { canExport } from "./auth-rbac.js";
 
 let ctx = {};
@@ -73,7 +72,11 @@ export function init(appCtx) {
 
     <div class="card card-pad mb-3 filter-grid grid gap-2 sm:grid-cols-2 lg:grid-cols-4 items-center no-present no-print">
       <div id="dPeriodType" class="seg w-full justify-between"></div>
-      <div id="dPeriodValue"></div>
+      <div class="period-row">
+        <button type="button" id="dPrev" class="icon-btn" aria-label="ช่วงก่อนหน้า" title="ช่วงก่อนหน้า">‹</button>
+        <div id="dPeriodValue"></div>
+        <button type="button" id="dNext" class="icon-btn" aria-label="ช่วงถัดไป" title="ช่วงถัดไป">›</button>
+      </div>
       <label class="sr-only" for="dWard">หอผู้ป่วย</label>
       <select id="dWard" class="field"></select>
       <label class="sr-only" for="dPharm">เภสัชกร</label>
@@ -91,6 +94,8 @@ export function init(appCtx) {
     subscribeRange();
   });
   renderPeriodValue();
+  $("#dPrev").addEventListener("click", () => stepPeriod(-1));
+  $("#dNext").addEventListener("click", () => stepPeriod(1));
   el.ward.addEventListener("change", () => { filters.ward = el.ward.value; renderBody(); });
   el.pharm.addEventListener("change", () => { filters.pharmacist = el.pharm.value; renderBody(); });
   const recolor = (print) => {
@@ -111,7 +116,7 @@ export function init(appCtx) {
   $("#dReport").addEventListener("click", () => {
     if (!lastStats) { toast("ยังไม่มีข้อมูลสำหรับรายงาน", "warn"); return; }
     const r = currentRange();
-    openReport({ stats: lastStats, range: r, filters: { ...filters }, demo: isDemo(), by: state.profile?.fullName || state.profile?.email || "" });
+    openReport({ stats: lastStats, range: r, filters: { ...filters }, compare: compareForReport(lastStats), demo: isDemo(), by: state.profile?.fullName || state.profile?.email || "" });
   });
   el.backup.addEventListener("click", backupJson);
   window.addEventListener("resize", () => { charts.forEach((c) => { try { c.resize(); } catch { /* ignore */ } }); spySections(); });
@@ -119,6 +124,7 @@ export function init(appCtx) {
   let raf = 0;
   window.addEventListener("scroll", () => { if (state.activeTab === "dashboard" && !raf) raf = requestAnimationFrame(() => { raf = 0; spySections(); }); }, { passive: true });
   el.body.addEventListener("click", (e) => {
+    if (e.target.closest("[data-cmp]")) { toggleCompare(); return; }
     const b = e.target.closest("[data-dgo]");
     if (!b) return;
     const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -142,6 +148,10 @@ export function init(appCtx) {
 }
 
 function renderPeriodValue() {
+  paintPeriodValue();
+  syncStep();
+}
+function paintPeriodValue() {
   const t = filters.periodType;
   const now = new Date().getFullYear();
   const years = Array.from({ length: 6 }, (_, i) => now - i);
@@ -163,6 +173,116 @@ function renderPeriodValue() {
     $("#dYear").addEventListener("change", (e) => { filters.year = e.target.value; subscribeRange(); });
   }
 }
+/* ---------- เลื่อนช่วงเวลา ‹ › และเทียบกับช่วงก่อนหน้า ---------- */
+const PERIOD_KEY = { month: "month", quarter: "quarter", fyear: "fyear", year: "year" };
+const PERIOD_MONTHS = { month: 1, quarter: 3, fyear: 12, year: 12 };
+const PREV_NAME = { month: "เดือนก่อน", quarter: "ไตรมาสก่อน", fyear: "ปีงบก่อน", year: "ปีก่อน" };
+/** ค่าช่วงเวลาที่เลื่อนไป d ช่วง ("2026-01" −1 → "2025-12" · "2027-Q1" −1 → "2026-Q4") */
+export function shiftPeriod(type, value, d) {
+  if (type === "month") { const n = Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1 + d; return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`; }
+  if (type === "quarter") { const n = Number(value.slice(0, 4)) * 4 + Number(value.slice(-1)) - 1 + d; return `${Math.floor(n / 4)}-Q${(n % 4) + 1}`; }
+  return String(Number(value) + d);
+}
+const nowPeriod = (t) => (t === "month" ? getCurrentLocalMonthString() : t === "quarter" ? currentQuarter() : String(t === "fyear" ? currentFiscalYear() : new Date().getFullYear()));
+/** ปลายช่วงที่เลื่อนได้: ไม่เกินปัจจุบัน · ปี/ไตรมาสย้อนได้เท่าที่มีในรายการ */
+function canStep(d) {
+  const t = filters.periodType, v = shiftPeriod(t, filters[PERIOD_KEY[t]], d);
+  if (v > nowPeriod(t)) return false;
+  return t === "month" || !!el.periodValue.querySelector(`option[value="${v}"]`);
+}
+function stepPeriod(d) {
+  if (!canStep(d)) return;
+  const t = filters.periodType, k = PERIOD_KEY[t];
+  filters[k] = shiftPeriod(t, filters[k], d);
+  renderPeriodValue();
+  subscribeRange();
+}
+function syncStep() {
+  // ปุ่มที่ถึงสุดช่วง: ใช้ aria-disabled (ไม่ใช่ disabled) เพื่อไม่ให้โฟกัสของผู้ใช้คีย์บอร์ดหลุด
+  $("#dPrev").setAttribute("aria-disabled", String(!canStep(-1)));
+  $("#dNext").setAttribute("aria-disabled", String(!canStep(1)));
+}
+/**
+ * ช่วงก่อนหน้าที่เทียบกันได้จริง — ช่วงปัจจุบันยังไม่จบ จะเทียบถึง "วันเดียวกัน" ของช่วงก่อน (1–24 ธ.ค. กับ 1–24 พ.ย.)
+ * คืน null ถ้าช่วงที่เลือกยังไม่เริ่ม
+ */
+export function compareRange(type, value, today = toLocalDateString(new Date())) {
+  const rt = type === "quarter" ? "fquarter" : type;
+  const cur = getPeriodRange(rt, value), prev = getPeriodRange(rt, shiftPeriod(type, value, -1));
+  if (cur.start > today) return null;
+  if (cur.end <= today) return { start: prev.start, end: prev.end, label: prev.label, upTo: "" };
+  const n = Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7)) - 1 - PERIOD_MONTHS[type], y = Math.floor(n / 12), m = (n % 12) + 1;
+  const day = Math.min(Number(today.slice(8, 10)), new Date(y, m, 0).getDate());
+  return { start: prev.start, end: `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`, label: prev.label, upTo: today };
+}
+const cmp = { on: false, key: "", busy: false, error: "", logs: [], soaps: [] };
+const cmpKey = (c) => `${c.start}_${c.end}_${state.mode}`;
+async function loadCompare() {
+  const c = compareRange(filters.periodType, filters[PERIOD_KEY[filters.periodType]]);
+  if (!c || cmp.key === cmpKey(c)) return;
+  const key = cmpKey(c);
+  Object.assign(cmp, { key, busy: true, error: "", logs: [], soaps: [] });
+  let got = null, error = "";
+  try { got = await fetchRange(c.start, c.end); } catch (err) { error = mapFirebaseError(err, "โหลดช่วงก่อนหน้าไม่สำเร็จ"); }
+  if (cmp.key !== key) return; // เปลี่ยนช่วงระหว่างโหลด
+  Object.assign(cmp, { busy: false, error, logs: got?.logs ?? [], soaps: got?.soaps ?? [] });
+  if (error) cmp.key = "";
+  paintCompare();
+}
+function toggleCompare() {
+  if (cmp.on && cmp.error) cmp.error = ""; // กด "ลองใหม่"
+  else cmp.on = !cmp.on;
+  if (cmp.on) loadCompare();
+  paintCompare();
+}
+function paintCompare() {
+  const box = document.getElementById("dCmp");
+  if (!box || !lastStats) return;
+  const had = box.contains(document.activeElement);
+  box.outerHTML = compareHtml(lastStats);
+  if (had) document.querySelector("#dCmp [data-cmp]")?.focus({ preventScroll: true });
+}
+const byFilter = (x) => (!filters.ward || x.ward === filters.ward) && (!filters.pharmacist || x.pharmacistName === filters.pharmacist);
+/** แถวเปรียบเทียบ [ชื่อ, ค่าช่วงนี้, ค่าช่วงก่อน, เป็นร้อยละไหม] */
+export function compareRows(now, nowSoaps, prev, prevSoaps) {
+  const f = (s, soaps) => [s.anCount, s.total, [...s.drp.values()].reduce((a, n) => a + n, 0), s.acceptRate, s.roles.tech.n, s.roles.adr.n, s.roles.consult.n, soaps];
+  const a = f(now, nowSoaps), b = f(prev, prevSoaps);
+  return ["ผู้ป่วย (AN)", "บันทึกทั้งหมด", "DRP ที่พบ", "ยอมรับคำแนะนำ", "ประเมินเทคนิคยา", "ประเมินแพ้ยา", "รับ Consult", "SOAP Note"].map((label, i) => ({ label, now: a[i], prev: b[i], pct: i === 3 }));
+}
+export function deltaText({ now, prev, pct }) {
+  if (now === null || prev === null) return { dir: "", text: "เทียบไม่ได้" };
+  const d = pct ? Math.round((now - prev) * 10) / 10 : now - prev;
+  if (!d) return { dir: "same", text: "เท่าเดิม" };
+  const n = Math.abs(d), rel = !pct && prev >= 10 ? ` (${Math.round((n / prev) * 100)}%)` : ""; // ฐานเล็กกว่า 10 ไม่แสดงร้อยละ — ตัวเลขจะเกินจริง
+  return { dir: d > 0 ? "up" : "down", text: `${d > 0 ? "เพิ่ม" : "ลด"} ${pct ? `${n.toFixed(1)} จุด` : fmtInt(n)}${rel}` };
+}
+function compareData(s) {
+  if (!cmp.on || cmp.busy || cmp.error || !cmp.key) return null;
+  const c = compareRange(filters.periodType, filters[PERIOD_KEY[filters.periodType]]);
+  if (!c || cmp.key !== cmpKey(c)) return null;
+  const list = cmp.logs.filter(byFilter), p = computeStats(list);
+  p.roles = roleStats(list);
+  return { c, prevTotal: list.length, rows: compareRows(s, s.insights.soap, p, cmp.soaps.filter(byFilter).length) };
+}
+const cmpSpan = (c) => `${formatServiceDate(c.start)} – ${formatServiceDate(c.end)}`;
+function compareHtml(s) {
+  const c = compareRange(filters.periodType, filters[PERIOD_KEY[filters.periodType]]);
+  if (!c) return `<section id="dCmp" hidden></section>`;
+  const name = PREV_NAME[filters.periodType], data = compareData(s);
+  const val = (v, pct) => (v === null ? "–" : pct ? `${v.toFixed(1)}%` : fmtInt(v));
+  const body = !cmp.on ? "" : cmp.error ? `<p class="cmp-note is-bad" role="alert">${escapeHtml(cmp.error)}</p>`
+    : !data ? `<div class="cmp-grid" aria-busy="true">${Array.from({ length: 8 }, () => `<div class="cmp-i"><div class="skeleton h-4 w-24 mb-2"></div><div class="skeleton h-7 w-16"></div></div>`).join("")}</div>`
+    : `<p class="cmp-note">${escapeHtml(name)}: ${cmpSpan(c)}${c.upTo ? " — ช่วงนี้ยังไม่จบ จึงเทียบถึงวันเดียวกัน" : ""}${data.prevTotal ? "" : " · <b>ช่วงนั้นไม่มีบันทึก</b>"}</p>
+      <dl class="cmp-grid">${data.rows.map((x, i) => {
+        const d = deltaText(x), max = x.pct ? 100 : Math.max(1, x.now ?? 0, x.prev ?? 0), w = (v) => `${(((v ?? 0) / max) * 100).toFixed(1)}%`;
+        return `<div class="cmp-i" style="--i:${i}"><dt>${escapeHtml(x.label)}</dt><dd><b>${val(x.now, x.pct)}</b> <span class="cmp-d is-${d.dir || "none"}">${d.text}</span>
+          <span class="cmp-bars" aria-hidden="true"><i style="width:${w(x.now)}"></i><i style="width:${w(x.prev)}"></i></span><small>${escapeHtml(name)} ${val(x.prev, x.pct)}</small></dd></div>`;
+      }).join("")}</dl>`;
+  return `<section id="dCmp" class="card card-pad mb-3 cmp${cmp.on ? "" : " no-print no-present"}" aria-labelledby="dCmpT">
+    <div class="cmp-head"><h3 id="dCmpT" class="section-title">${ico("swap")} เทียบกับ${escapeHtml(name)}</h3>
+      <button type="button" class="btn btn-sm ${cmp.on ? "btn-ghost" : "btn-soft"} no-print no-present" data-cmp aria-expanded="${cmp.on}">${cmp.on ? (cmp.error ? "ลองใหม่" : "ซ่อน") : "ดูการเปลี่ยนแปลง"}</button></div>
+    ${body}</section>`;
+}
 const TH_MONTH_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const shortMonth = (ymd) => `${TH_MONTH_SHORT[Number(ymd.slice(5, 7)) - 1]} ${String(Number(ymd.slice(0, 4)) + 543).slice(-2)}`;
 /** ปีงบประมาณย้อนหลัง 6 ปี (ค.ศ. ของปีที่สิ้นสุด) */
@@ -178,6 +298,7 @@ function currentRange() {
 }
 
 function subscribeRange() {
+  syncStep();
   if (state.mode !== "firebase" && !isDemo()) return;
   const r = currentRange();
   const key = `${r.start}_${r.end}_${state.mode}`;
@@ -549,12 +670,14 @@ export function computeIndicators(list, r, { wardFiltered = false, pharmFiltered
   const overdue = Object.fromEntries(PENDING_OVERDUE_HOURS.map((h) => [h, pending.filter((l) => !l._pending && now - l._createdMs > h * HOUR).length]));
   // 3) ช่องทางที่พบปัญหา
   const sources = DETECTION_SOURCES.map((x) => ({ ...x, n: list.filter((l) => l.detectionSource === x.value).length }));
-  // 4) ความครอบคลุม = ผู้ป่วย (AN) ที่ได้รับการบริบาล ÷ ยอดรับใหม่ในช่วงเดียวกัน
+  // 4) (นับเฉพาะผู้ป่วยในเดือนที่มียอดรับใหม่ — ไม่งั้นเดือนที่ยังไม่กรอกยอดจะทำให้ร้อยละสูงเกินจริง)
+  //    ความครอบคลุม = ผู้ป่วย (AN) ที่ได้รับการบริบาล ÷ ยอดรับใหม่ในช่วงเดียวกัน
   const months = monthsInRange(r.start, r.end);
   const adm = state.masterData?.admissions ?? {};
   const missingMonths = months.filter((k) => adm[k] === undefined);
   const admissions = months.reduce((a, k) => a + (adm[k] ?? 0), 0);
-  const coverage = wardFiltered || pharmFiltered || !months.length || missingMonths.length === months.length ? null : safePercent(ans.size, admissions);
+  const coverAns = new Set(list.filter((l) => adm[l.serviceDate.slice(0, 7)] !== undefined).map((l) => l.an)).size;
+  const coverage = wardFiltered || pharmFiltered || !months.length || missingMonths.length === months.length ? null : safePercent(coverAns, admissions);
   // 7) ผลลัพธ์ทางคลินิก (เฉพาะเคสที่มี DRP และได้ผลตอบรับแล้ว)
   const coBase = drpLogs.filter((l) => l.outcomeStatus !== "Pending");
   const co = Object.fromEntries(CLINICAL_OUTCOMES.map((o) => [o.value, coBase.filter((l) => l.clinicalOutcome === o.value).length]));
@@ -583,7 +706,7 @@ export function computeIndicators(list, r, { wardFiltered = false, pharmFiltered
     within24: waits.filter((h) => h <= 24).length,
     pending: pending.length, overdue,
     sources,
-    months, missingMonths, admissions, coverage, wardFiltered: wardFiltered || pharmFiltered,
+    months, missingMonths, admissions, coverage, coverAns, wardFiltered: wardFiltered || pharmFiltered,
     co, coNone, coAssessed, coBase: coBase.length, improvedRate: safePercent(co.Improved, coAssessed),
     costTotal, costBy, costCases: costLogs.length,
     ageGroups, ageKnown: ageByAn.size, ageMedian: median(ageList), crclLow,
@@ -610,7 +733,7 @@ function indicatorsHtml(x) {
   const covSub = x.wardFiltered ? "คิดทั้งโรงพยาบาล — เลือก “ทุกหอผู้ป่วย / เภสัชกรทุกคน”"
     : !x.months.length ? "ช่วงเวลานี้ยังไม่เริ่ม"
     : x.missingMonths.length === x.months.length ? "ยังไม่ได้กรอกยอดผู้ป่วยรับใหม่ (ตั้งค่า → ยอดรับใหม่)"
-    : `${fmtInt(x.patients)} AN ÷ รับใหม่ ${fmtInt(x.admissions)} ราย${x.missingMonths.length ? ` • ${ico("alert")} ขาดยอด ${x.missingMonths.length} เดือน` : ""}`;
+    : `${fmtInt(x.coverAns)} AN ÷ รับใหม่ ${fmtInt(x.admissions)} ราย${x.missingMonths.length ? ` • ${ico("alert")} ขาดยอด ${x.missingMonths.length} เดือน` : ""}`;
   return `
     <h3 id="dQuality" class="section-title mb-2 mt-1">${ico("target")} ตัวชี้วัดคุณภาพการบริบาล</h3>
     <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-3" id="dIndicators">
@@ -652,6 +775,20 @@ function indicatorsHtml(x) {
       </div>` : ""}
     </div>`;
 }
+/** ตารางเปรียบเทียบสำหรับรายงาน PDF — เฉพาะเมื่อเปิดการเทียบไว้ */
+function compareForReport(s) {
+  const d = compareData(s);
+  if (!d) return null;
+  const v = (x, k) => (x[k] === null ? "–" : x.pct ? `${x[k].toFixed(1)}%` : fmtInt(x[k]));
+  return { name: PREV_NAME[filters.periodType], span: cmpSpan(d.c), partial: !!d.c.upTo, rows: d.rows.map((x) => [x.label, v(x, "prev"), v(x, "now"), deltaText(x).text]), lines: compareLines(s) };
+}
+/** บรรทัดเปรียบเทียบในข้อความสรุป — เฉพาะเมื่อเปิดการเทียบไว้ */
+function compareLines(s) {
+  const d = compareData(s);
+  if (!d) return [];
+  const v = (x, k) => (x[k] === null ? "–" : x.pct ? `${x[k].toFixed(1)}%` : fmtInt(x[k]));
+  return [`เทียบกับ${PREV_NAME[filters.periodType]} (${cmpSpan(d.c)})`, ...d.rows.map((x) => `• ${x.label}: ${v(x, "prev")} → ${v(x, "now")} (${deltaText(x).text})`)];
+}
 function kpiSummaryText(s) {
   const r = currentRange();
   return [
@@ -668,6 +805,7 @@ function kpiSummaryText(s) {
     `ผลงานตามบทบาท`,
     ...roleLines(s.roles),
     ...indicatorSummaryLines(s.ind),
+    ...compareLines(s),
   ].join("\n");
 }
 export function indicatorSummaryLines(x) {
@@ -675,7 +813,7 @@ export function indicatorSummaryLines(x) {
   const srcTotal = x.sources.reduce((a, s) => a + s.n, 0);
   return [
     `• DRP ต่อผู้ป่วย 1 ราย: ${fmtDec(x.drpPerPatient)} (${x.drpCount} DRP ÷ ${x.patients} AN)`,
-    `• ความครอบคลุมการบริบาล: ${x.coverage === null ? "– (ยังไม่มียอดผู้ป่วยรับใหม่ / มีตัวกรอง)" : `${x.coverage.toFixed(1)}% (${x.patients} AN ÷ รับใหม่ ${x.admissions} ราย${x.missingMonths.length ? `; ขาดยอด ${x.missingMonths.length} เดือน` : ""})`}`,
+    `• ความครอบคลุมการบริบาล: ${x.coverage === null ? "– (ยังไม่มียอดผู้ป่วยรับใหม่ / มีตัวกรอง)" : `${x.coverage.toFixed(1)}% (${x.coverAns} AN ÷ รับใหม่ ${x.admissions} ราย${x.missingMonths.length ? `; ขาดยอด ${x.missingMonths.length} เดือน` : ""})`}`,
     `• เวลาเฉลี่ยจนได้ผลตอบรับ: ${fmtHours(x.waitAvg)} (มัธยฐาน ${fmtHours(x.waitMedian)}, ${x.waitN} เคส) | Pending ค้าง > 24 ชม. ${x.overdue[24]} • > 48 ชม. ${x.overdue[48]}`,
     `• ช่องทางที่พบปัญหา: ${x.sources.map((s) => `${s.short} ${s.n} (${formatPercent(s.n, srcTotal)})`).join(", ")}`,
     `• ผลลัพธ์ทางคลินิก: ดีขึ้น ${x.co.Improved} • คงที่ ${x.co.Unchanged} • แย่ลง ${x.co.Worsened} • ติดตามไม่ได้ ${x.co.Unknown} • ยังไม่ประเมิน ${x.coNone}${x.improvedRate === null ? "" : ` (ดีขึ้น ${x.improvedRate.toFixed(1)}%)`}`,
@@ -713,10 +851,13 @@ function renderBody() {
     return;
   }
   const acceptTxt = s.acceptRate === null ? "–" : `${s.acceptRate.toFixed(1)}%`;
+  if (cmp.on) loadCompare();
   el.body.innerHTML = `
+    ${rangeLogs.length >= RANGE_LIMIT || rangeSoaps.length >= RANGE_LIMIT ? `<p class="cmp-note is-bad mb-3" role="alert">ช่วงนี้มีบันทึกมากกว่า ${fmtInt(RANGE_LIMIT)} รายการ — ตัวเลขนับเฉพาะ ${fmtInt(RANGE_LIMIT)} รายการล่าสุด เลือกช่วงที่สั้นลงเพื่อให้ครบ</p>` : ""}
     ${navHtml()}
     <!-- ผลงานตามบทบาท -->
     ${roleHtml(s, r)}
+    ${compareHtml(s)}
 
     <!-- KPI -->
     <div id="dKpi" class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
@@ -1088,7 +1229,7 @@ async function backupJson() {
     const logs = await fetchAllLogs();
     // SOAP Note — ถ้าดึงไม่ได้ (เช่น ยังไม่ได้ Publish rules ใหม่) ยังสำรองบันทึก DRP ได้ตามปกติ
     let soapNotes = [];
-    try { soapNotes = await fetchAllSoapNotes(); } catch (err) { toast(mapFirebaseError(err, "ดึง SOAP Note ไม่สำเร็จ — สำรองเฉพาะบันทึก DRP"), "warn"); }
+    try { soapNotes = await fetchAllSoapNotes(); } catch (err) { if (err?.code !== "permission-denied") throw err; toast(mapFirebaseError(err, "ดึง SOAP Note ไม่สำเร็จ — สำรองเฉพาะบันทึก DRP"), "warn"); }
     downloadJson(`ipd-pharmcare-backup_${isDemo() ? "DEMO_" : ""}${fileStamp()}.json`, {
       app: "WardRx",
       exportedAt: new Date().toISOString(),

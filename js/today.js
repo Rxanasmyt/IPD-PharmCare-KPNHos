@@ -6,19 +6,43 @@
  *  - ข้อมูล realtime (pendingLogs, soapRecent, adrLogs)
  * ===================================================================== */
 
-import { state, on, lock, unlock } from "./state.js";
+import { state, on, lock, unlock, lsGet, lsSet } from "./state.js";
 import { escapeHtml, cleanDrpDetails, formatServiceDate, getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, adrAlerts, adrAlertText, outcomeMeta, str } from "./utils.js";
 import { $, toast, emptyState, resolveReasonDialog } from "./ui.js";
 import { swapList, stamp } from "./ui-motion.js";
-import { subscribeSoapRecent, subscribeAdrLogs, resolvePending, undoResolve, updateLog } from "./data-service.js";
+import { subscribeSoapRecent, subscribeAdrLogs, resolvePending, undoResolve, updateLog, latestOf } from "./data-service.js";
 import { canQuickResolve, canEditLog, isActive } from "./auth-rbac.js";
 import { isDue } from "./soap-notes.js";
+import { hpvcOf } from "./adr-assess.js";
 import { openTasks, TASK_ICON, TASK_EMOJI } from "./roles.js";
 import { ico, emo } from "./icons.js";
 
 let ctx = {};
 let el = {};
 const filters = { ward: "", kind: "" };
+/* ---------- เดินวอร์ด: ทำเครื่องหมาย "เยี่ยมแล้ว" (เก็บในเครื่องนี้ แยกตามผู้ใช้ เริ่มใหม่ทุกวัน — ไม่ใช่ข้อมูลผู้ป่วยในระบบ) ---------- */
+const ROUND = "wardrx_round_v1:";
+const roundKey = () => `${ROUND}${state.user?.uid ?? "anon"}`;
+function round() {
+  try { const v = JSON.parse(lsGet(roundKey(), "null")); if (v?.d === getTodayLocalDateString() && v.m && typeof v.m === "object") return v; } catch { /* ค่าเสีย → เริ่มใหม่ */ }
+  return { d: getTodayLocalDateString(), m: {} };
+}
+/** ลบรายการของวันก่อน ๆ ในเครื่อง (รวมของผู้ใช้อื่น — ไม่เก็บ AN ค้างไว้) */
+function purgeRounds() {
+  const today = getTodayLocalDateString();
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (!k.startsWith(ROUND)) continue;
+      let d = "";
+      try { d = JSON.parse(lsGet(k, "null"))?.d; } catch { /* ค่าเสีย */ }
+      if (d !== today) lsSet(k, null);
+    }
+  } catch { /* เครื่องไม่ให้ใช้ที่เก็บข้อมูล */ }
+}
+const jobIds = (g) => [...g.pending.map((l) => l.id), ...(g.soap ? [`s:${g.soap.id}`] : []), ...g.tasks.map((t) => `${t.type}:${t.log.id}`)];
+/** เยี่ยมแล้ว = ทำเครื่องหมายไว้ และไม่มีงานใหม่เพิ่มหลังจากนั้น */
+const isSeen = (g, r) => Array.isArray(r.m[g.an]) && jobIds(g).every((id) => r.m[g.an].includes(id));
+let shownDay = "";
 /** ตัวเลขสรุป = ปุ่มกรอง: [รหัส, ไอคอน, ชื่อ, คลาส] */
 const KINDS = [["", "👥", "ผู้ป่วย"], ["pending", "⏳", "DRP รอติดตาม"], ["soap", "📅", "SOAP ถึงกำหนด"], ["tech", "🫁", "ประเมินเทคนิคซ้ำ"], ["hpvc", "allergy", "รอรายงาน HPVC"], ["adr", "🚫", "มีประวัติแพ้ยา", "is-alert"]];
 const kindLabel = () => KINDS.find(([k]) => k === filters.kind)?.[2] ?? "";
@@ -68,12 +92,22 @@ export function init(appCtx) {
     if (b) copyTextWithFeedback(mineText(myToday()), b, toast, "คัดลอกสรุปงานของคุณวันนี้แล้ว");
   });
   el.body.addEventListener("click", onClick);
+  // เปิดแอปค้างข้ามคืน → วันนัด/จำนวนวันค้าง/เครื่องหมายเยี่ยมแล้ว ต้องเป็นของวันใหม่
+  const newDay = () => {
+    if (document.visibilityState !== "visible" || !shownDay || shownDay === getTodayLocalDateString()) return;
+    purgeRounds();
+    if (state.activeTab === "today") render(); else { shownDay = getTodayLocalDateString(); updateBadge(); }
+  };
+  document.addEventListener("visibilitychange", newDay);
+  setInterval(newDay, 60000);
   const rerender = () => { updateBadge(); if (state.activeTab === "today") render(); };
   ["pending-logs", "logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, rerender));
 }
 
 export function onSessionStart() {
   filters.ward = ""; filters.kind = "";
+  shownDay = getTodayLocalDateString();
+  purgeRounds();
   subscribeSoapRecent();
   subscribeAdrLogs();
 }
@@ -179,10 +213,12 @@ function mineText({ logs, soaps }) {
 function render() {
   if (!el.body) return;
   updateBadge();
+  shownDay = getTodayLocalDateString();
   el.date.textContent = `${formatServiceDate(getTodayLocalDateString())} • ข้อมูลอัปเดตอัตโนมัติ`;
-  const wards = [...new Set([...state.masterData.wards, ...state.pendingLogs.map((l) => l.ward), ...state.soapRecent.map((n) => n.ward)].filter(Boolean))];
+  const wards = [...new Set([...state.masterData.wards, ...state.pendingLogs.map((l) => l.ward), ...state.soapRecent.map((n) => n.ward), ...roleTasks().map((t) => t.log.ward)].filter(Boolean))];
   el.ward.innerHTML = `<option value="">ทุกหอผู้ป่วย</option>` + wards.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
   el.ward.value = wards.includes(filters.ward) ? filters.ward : "";
+  filters.ward = el.ward.value; // หอที่ไม่มีในรายการแล้ว → กลับเป็นทุกหอจริง ๆ (ไม่กรองค้างโดยที่ช่องเลือกบอกว่าทุกหอ)
   renderMine();
   const all = groups();
   const items = all.flatMap((x) => x.items);
@@ -194,7 +230,7 @@ function render() {
   if (!n[filters.kind]) filters.kind = ""; // งานประเภทนี้หมดแล้ว → กลับไปแสดงทั้งหมด ไม่ทิ้งหน้าว่าง
   const at = document.activeElement?.dataset?.kind;
   el.stats.innerHTML = KINDS.map(([k, icon, label, cls = ""]) => {
-    const inner = `<span class="td-stat-label"><span class="td-ico" aria-hidden="true">${emo(icon)}</span> ${label.replace("แพ้ยา", '<span class="nw">แพ้ยา</span>')}</span> <b class="tabular-nums">${n[k]}</b>`;
+    const inner = `<span class="td-stat-label"><span class="td-ico" aria-hidden="true">${emo(icon)}</span> <span>${label.replace("แพ้ยา", '<span class="nw">แพ้ยา</span>')}</span></span> <b class="tabular-nums">${n[k]}</b>`;
     return n[k] ? `<button type="button" class="stat-chip td-stat ${cls}" data-kind="${k}" aria-pressed="${filters.kind === k}" title="${k ? `แสดงเฉพาะผู้ป่วยที่มี: ${label}` : "แสดงผู้ป่วยทั้งหมด"}">${inner}</button>`
       : `<span class="stat-chip td-stat is-zero">${inner}</span>`;
   }).join("");
@@ -206,14 +242,19 @@ function render() {
     el.body.innerHTML = emptyState("🎉", "ไม่มีงานค้างวันนี้", "ไม่มีเคส DRP รอติดตามผล SOAP ที่ถึงกำหนด หรืองานที่ต้องตามต่อ" + (filters.ward ? ` ใน${filters.ward}` : ""));
     return;
   }
-  swapList(el.body, g.map((w) => `
+  const r = round();
+  swapList(el.body, g.map((w) => {
+    const seen = w.items.filter((x) => isSeen(x, r)), rest = w.items.filter((x) => !seen.includes(x)), all = !rest.length;
+    return `
     <section class="space-y-2">
-      <h3 class="section-title flex items-center gap-2">${ico("ward")} ${escapeHtml(w.ward)} <span class="badge badge-sev1 tabular-nums">${w.items.length} ราย</span></h3>
-      <div class="grid gap-2 lg:grid-cols-2 items-start">${w.items.map(anCard).join("")}</div>
-    </section>`).join(""), { item: ".today-card" });
+      <h3 class="section-title flex items-center gap-2">${ico("ward")} ${escapeHtml(w.ward)} <span class="badge badge-sev1 tabular-nums">${w.items.length} ราย</span>
+        ${seen.length ? `<span class="td-round no-print${all ? " is-all" : ""}">${all ? `${ico("tick")} เยี่ยมครบแล้ว` : `เยี่ยมแล้ว ${seen.length}/${w.items.length}`}<i aria-hidden="true" style="--p:${((seen.length / w.items.length) * 100).toFixed(1)}%"></i></span>` : ""}</h3>
+      <div class="grid gap-2 lg:grid-cols-2 items-start">${[...rest, ...seen].map((x) => anCard(x, seen.includes(x))).join("")}</div>
+    </section>`;
+  }).join(""), { item: ".today-card" });
 }
 
-function anCard(g) {
+function anCard(g, seen = false) {
   const pend = g.pending.map((l) => {
     const age = daysAgo(l.serviceDate);
     return `<li class="today-item">
@@ -245,11 +286,13 @@ function anCard(g) {
       ${isActive() ? `<div class="no-print"><button type="button" class="btn btn-sm btn-primary" data-tact="soap" data-an="${escapeHtml(g.an)}">${ico("soap")} เขียน SOAP ติดตาม</button></div>` : ""}
     </li>` : "";
   return `
-  <article data-id="an:${escapeHtml(g.an)}" class="card p-3 space-y-2 today-card ${g.alerts.length ? "has-adr" : ""}">
-    <div class="flex flex-wrap items-center gap-2">
+  <article data-id="an:${escapeHtml(g.an)}" class="card p-3 space-y-2 today-card ${g.alerts.length ? "has-adr" : ""}${seen ? " is-seen" : ""}">
+    <div class="td-card-head flex flex-wrap items-center gap-2">
+      <button type="button" class="td-seen no-print" data-tact="seen" data-an="${escapeHtml(g.an)}" aria-pressed="${seen}" aria-label="เยี่ยม AN ${escapeHtml(g.an)} แล้ว" title="${seen ? "แตะเพื่อยกเลิก" : "ทำเครื่องหมายว่าเยี่ยมแล้ว"}"><span aria-hidden="true">${ico("tick")}</span></button>
       <button type="button" class="an-link text-base tabular-nums" data-tact="thread" data-an="${escapeHtml(g.an)}">AN ${escapeHtml(g.an)}</button>
       ${g.alerts.length ? `<span class="badge badge-sev3" title="${escapeHtml(g.alerts.map(adrAlertText).join("\n"))}">${ico("ban")} แพ้/ADR: ${escapeHtml(g.alerts.map((a) => a.drug).join(", "))}</span>` : ""}
-      <span class="ml-auto flex gap-1 no-print">
+      ${seen ? `<span class="td-left no-print">งานค้าง ${jobIds(g).length}</span>` : ""}
+      <span class="td-go ml-auto flex gap-1 no-print">
         ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="drp" data-an="${escapeHtml(g.an)}" data-ward="${escapeHtml(g.ward)}" title="บันทึก DRP ของ AN นี้">${ico("pill")} DRP</button>` : ""}
         ${isActive() && !n ? `<button type="button" class="btn btn-ghost btn-sm" data-tact="soap" data-an="${escapeHtml(g.an)}" title="เขียน SOAP ของ AN นี้">${ico("soap")} SOAP</button>` : ""}
         ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm btn-icon" data-tact="more" data-an="${escapeHtml(g.an)}" title="งานอื่นของ AN นี้ (เทคนิคยา / แพ้ยา)" aria-label="งานอื่นของ AN ${escapeHtml(g.an)}">${ico("plus")}</button>` : ""}
@@ -259,6 +302,20 @@ function anCard(g) {
   </article>`;
 }
 
+function toggleSeen(btn) {
+  const g = followUpAns().find((x) => x.an === btn.dataset.an);
+  if (!g) return;
+  const r = round(), on = !isSeen(g, r);
+  const at = [...el.body.querySelectorAll('[data-tact="seen"]')].indexOf(btn), rect = btn.closest(".today-card").getBoundingClientRect();
+  if (on) r.m[g.an] = jobIds(g); else delete r.m[g.an];
+  lsSet(roundKey(), JSON.stringify(r));
+  render();
+  if (on) stamp(rect, "Accepted");
+  // ทำเครื่องหมายแล้วการ์ดเลื่อนลงท้าย → โฟกัสไปผู้ป่วยรายถัดไปที่ยังไม่ได้เยี่ยม
+  const list = [...el.body.querySelectorAll('[data-tact="seen"]')], left = list.filter((b) => b.getAttribute("aria-pressed") === "false");
+  const next = on ? list.slice(at).find((b) => left.includes(b)) ?? left[0] : null;
+  (next ?? list.find((b) => b.dataset.an === g.an))?.focus({ preventScroll: true });
+}
 async function onClick(e) {
   const btn = e.target.closest("[data-tact]");
   if (!btn) return;
@@ -271,6 +328,7 @@ async function onClick(e) {
     else await markHpvcSent(t.log);
     return;
   }
+  if (act === "seen") { toggleSeen(btn); return; }
   if (act === "more") { ctx.openQuickFind?.({ an: btn.dataset.an }); return; }
   if (act === "drp") { ctx.prefillQuickLog?.({ an: btn.dataset.an, ward: btn.dataset.ward }); return; }
   if (act === "soap") {
@@ -316,9 +374,13 @@ async function markHpvcSent(log) {
   const key = `hpvc:${log.id}`;
   if (!lock(key)) return;
   try {
-    const d = log.drpDetails, act = "รายงาน ADR (HPVC)", actions = d.ADR.actions ?? [];
+    // ใช้ข้อมูลล่าสุดจากฐานข้อมูล — แบบประเมินถูกส่งทั้งชุด ถ้าใช้ของเก่าจะทับที่เพื่อนเพิ่งแก้
+    const cur = await latestOf("log", log);
+    if (cur === "deleted") { toast("รายการนี้ถูกลบไปแล้ว", "warn"); return; }
+    if (hpvcOf(cur.drpDetails?.ADR?.assess).k !== "pending") { toast(`AN ${log.an} มีผู้อัปเดตสถานะรายงานไปแล้ว`, "info"); return; }
+    const d = cur.drpDetails, act = "รายงาน ADR (HPVC)", actions = d.ADR.actions ?? [];
     const next = cleanDrpDetails({ ...d, ADR: { ...d.ADR, actions: [...new Set([...actions, act])], assess: { ...d.ADR.assess, hpvc: "sent", hpvcDate: getTodayLocalDateString() } } });
-    const res = await updateLog(log.id, { drpDetails: next }, log);
+    const res = await updateLog(log.id, { drpDetails: next }, cur);
     toast(`บันทึกว่ารายงาน HPVC แล้ว — AN ${log.an}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
   } catch (err) { toast(mapFirebaseError(err, "อัปเดตไม่สำเร็จ"), "error"); } finally { unlock(key); }
 }

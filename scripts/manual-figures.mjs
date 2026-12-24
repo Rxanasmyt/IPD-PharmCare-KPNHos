@@ -196,6 +196,7 @@ export const FIGURES = [
   { id: "today", at: "today", title: "หน้างานวันนี้", run: async (p, u) => { await u.tab("today"); }, clip: "#tab-today", maxH: 1150, pad: 0, marks: [
     ["#tdCopy", "<b>คัดลอกรายการส่งเวร</b> ไปวางใน LINE หรือเอกสาร"],
     ["#tdStats", "<b>จำนวนงาน</b>แต่ละแบบของวันนี้ (เลือกหอผู้ป่วยด้านบนเพื่อดูเฉพาะหอ)"],
+    ["#tdBody .td-seen", "แตะ<b>วงกลม</b>เมื่อเยี่ยมแล้ว การ์ดจะย่อและลงท้ายหอ"],
     ["#tdBody .an-link", "แตะ <b>AN</b> เพื่อดูประวัติผู้ป่วย"],
     ['#tdBody [data-tact="more"]', "ปุ่ม <b>＋</b> เปิดเมนูงานอื่นของผู้ป่วยรายนี้"],
     ['#tdBody div:has(> [data-tact="resolve"])', "รู้ผลแล้ว แตะ <b>Accepted / Modified / Rejected</b> ได้เลย"],
@@ -247,6 +248,10 @@ export const FIGURES = [
     ['.role-card[data-role="tech"]', "<b>งานเชิงรุก</b>: เทคนิคพิเศษ แพ้ยา และตรวจ DRP"],
     ['.role-card[data-role="consult"]', "<b>งานรับปรึกษา</b>จากทีม"],
     [".role-by", "ดูแยก<b>รายเดือน · รายหอ · รายเภสัชกร</b>"],
+  ] },
+  { id: "dash-compare", css: "#dNav { display: none !important; }", at: "dash-compare", W: 1100, H: 800, title: "เทียบกับช่วงก่อนหน้า", run: async (p, u) => { await u.tab("dashboard"); await p.click("#dCmp [data-cmp]"); await u.wait(1200); }, clip: "#dCmp", marks: [
+    ["#dCmp .cmp-note", "บอก<b>ช่วงวันที่ที่เทียบ</b> — ช่วงที่ยังไม่จบเทียบถึงวันเดียวกัน"],
+    ["#dCmp .cmp-i", "ตัวเลขช่วงนี้ · เพิ่ม/ลดเท่าไร · แถบเขียว = ช่วงนี้ แถบเทา = ช่วงก่อน"],
   ] },
   { id: "dash-kpi", css: "#dNav { display: none !important; }", at: "dash-kpi", title: "ตัวชี้วัดหลัก", run: async (p, u) => { await u.tab("dashboard"); }, clip: "#dKpi", marks: [
     ["#dKpi > :nth-child(1)", "จำนวน<b>การบริบาลทั้งหมด</b>ในช่วงที่เลือก"],

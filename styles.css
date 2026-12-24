@@ -2728,3 +2728,13 @@ button.td-stat:focus-visible { outline: 3px solid var(--c-brand-300); outline-of
 .date-note button { min-height: 32px; padding: 0 .35rem; font-weight: 700; color: var(--c-primary-2); text-decoration: underline; text-underline-offset: 3px; }
 .date-note button:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 1px; border-radius: .4rem; }
 @media (prefers-reduced-motion: reduce) { button.td-stat::after { transition: none; } .td-only, .date-note { animation: none; } }
+
+/* ---------- งานวันนี้: สรุปงานของฉัน ---------- */
+.td-mine { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; padding: .65rem .75rem; border-radius: 1.1rem; background: linear-gradient(100deg, #ecfdf5, #f0fdfa); border: 1px solid #a7f3d0; animation: fadeSlideIn .3s var(--ease-snappy) both; }
+.td-mine[hidden] { display: none; }
+.td-mine p { flex: 1; min-width: 0; display: grid; margin: 0; line-height: 1.4; font-size: .95rem; color: #064e3b; }
+.td-mine small { font-size: .82rem; color: #475569; }
+.td-mine-ico { flex: none; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: #047857; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .td-mine { animation: none; } }
+@media (forced-colors: active) { button.td-stat[aria-pressed="true"] { outline: 3px solid Highlight; outline-offset: -3px; } button.td-stat::after { background: Highlight; forced-color-adjust: none; } }
+@media (max-width: 359px) { .td-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .td-mine { flex-wrap: wrap; } .td-mine .btn { flex: 1 1 100%; } }

@@ -12,7 +12,7 @@
 
 import { fb, initFirebase } from "./firebase.js";
 import { COLLECTIONS, INITIAL_ADMIN_EMAILS } from "./constants.js";
-import { state, emit, registerListener, unregisterListener, logDiagnostic, lsSet, ssSet, LS_KEYS, isDemo } from "./state.js";
+import { state, emit, registerListener, unregisterListener, logDiagnostic, lsSet, ssSet, LS_KEYS, isDemo, storageWritable } from "./state.js";
 import { normalizeEmail, mapFirebaseError, str, settleWithin } from "./utils.js";
 import { normalizeUser } from "./data-service.js";
 import { clearSessionDraft } from "./prefs.js";
@@ -225,13 +225,15 @@ async function resolveProfile(user) {
 }
 
 /* ---------- Actions ---------- */
+/** ที่เก็บการเข้าสู่ระบบ — เบราว์เซอร์ห้ามเก็บข้อมูล → จำไว้ในหน่วยความจำ (เข้าใช้ได้จนกว่าจะปิด/รีเฟรชหน้า) */
+const sessionStore = (remember) => (!storageWritable() ? fb.A.inMemoryPersistence : remember ? fb.A.browserLocalPersistence : fb.A.browserSessionPersistence);
 export async function signIn(email, password, remember) {
   await initFirebase();
   if (!fb.ready) throw fb.error ?? new Error("firebase-not-configured");
-  const { setPersistence, browserLocalPersistence, browserSessionPersistence, signInWithEmailAndPassword } = fb.A;
+  const { setPersistence, signInWithEmailAndPassword } = fb.A;
   lsSet(LS_KEYS.rememberSession, remember ? "1" : "0");
   try {
-    await setPersistence(fb.auth, remember ? browserLocalPersistence : browserSessionPersistence);
+    await setPersistence(fb.auth, sessionStore(remember));
   } catch (err) {
     logDiagnostic("setPersistence", err);
   }
@@ -245,10 +247,10 @@ export async function signIn(email, password, remember) {
 export async function signUp(email, password, fullName, remember) {
   await initFirebase();
   if (!fb.ready) throw fb.error ?? new Error("firebase-not-configured");
-  const { setPersistence, browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword, updateProfile } = fb.A;
+  const { setPersistence, createUserWithEmailAndPassword, updateProfile } = fb.A;
   lsSet(LS_KEYS.rememberSession, remember ? "1" : "0");
   try {
-    await setPersistence(fb.auth, remember ? browserLocalPersistence : browserSessionPersistence);
+    await setPersistence(fb.auth, sessionStore(remember));
   } catch (err) {
     logDiagnostic("setPersistence", err);
   }

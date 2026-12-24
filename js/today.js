@@ -45,9 +45,10 @@ export function init(appCtx) {
       <select id="tdWard" class="field sm:max-w-xs"></select>
       <div id="tdStats" class="td-stats"></div>
     </div>
+    <div id="tdMine" class="td-mine no-print" hidden></div>
     <p id="tdOnly" class="td-only" role="status" hidden></p>
     <div id="tdBody" class="grid gap-4"></div>`;
-  el = { date: $("#tdDate"), copy: $("#tdCopy"), print: $("#tdPrint"), ward: $("#tdWard"), stats: $("#tdStats"), only: $("#tdOnly"), body: $("#tdBody") };
+  el = { date: $("#tdDate"), copy: $("#tdCopy"), print: $("#tdPrint"), ward: $("#tdWard"), stats: $("#tdStats"), only: $("#tdOnly"), mine: $("#tdMine"), body: $("#tdBody") };
   el.ward.addEventListener("change", () => { filters.ward = el.ward.value; render(); });
   el.copy.addEventListener("click", (e) => {
     const g = byKind(groups());
@@ -62,6 +63,10 @@ export function init(appCtx) {
     render();
     if (box === el.only) el.stats.querySelector("button")?.focus({ preventScroll: true });
   }));
+  el.mine.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mine]");
+    if (b) copyTextWithFeedback(mineText(myToday()), b, toast, "คัดลอกสรุปงานของคุณวันนี้แล้ว");
+  });
   el.body.addEventListener("click", onClick);
   const rerender = () => { updateBadge(); if (state.activeTab === "today") render(); };
   ["pending-logs", "logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, rerender));
@@ -143,6 +148,33 @@ function updateBadge() {
   b.hidden = !n;
 }
 
+/** งานที่ผู้ใช้คนนี้บันทึกโดยมีวันที่ให้บริการเป็นวันนี้ */
+function myToday() {
+  const d = getTodayLocalDateString(), uid = state.user?.uid;
+  const mine = (lists) => [...new Map(lists.flat().filter((x) => uid && x.recordedByUid === uid && x.serviceDate === d).map((x) => [x.id, x])).values()].sort((a, b) => (a._createdMs ?? 0) - (b._createdMs ?? 0));
+  return { logs: mine([state.logs, state.pendingLogs]), soaps: mine([state.soapNotes, state.soapRecent]) };
+}
+function renderMine() {
+  const { logs, soaps } = myToday(), ans = new Set([...logs, ...soaps].map((x) => x.an)).size;
+  el.mine.hidden = !ans;
+  const parts = [logs.length && `บริบาล <b>${logs.length}</b> รายการ`, soaps.length && `SOAP <b>${soaps.length}</b> ครั้ง`].filter(Boolean).join(" · ");
+  const html = ans ? `<span class="td-mine-ico" aria-hidden="true">${ico("tick")}</span><p><span>วันนี้คุณดูแลแล้ว <b>${ans}</b> ราย</span><small>${parts}</small></p><button type="button" class="btn btn-sm btn-soft" data-mine>${ico("copy")} คัดลอกสรุป</button>` : "";
+  if (el.mine.dataset.key !== html) { el.mine.dataset.key = html; el.mine.innerHTML = html; }
+}
+function mineText({ logs, soaps }) {
+  const byAn = new Map();
+  for (const x of [...logs, ...soaps]) { if (!byAn.has(x.an)) byAn.set(x.an, { ward: x.ward, logs: [], soaps: [] }); }
+  logs.forEach((l) => byAn.get(l.an).logs.push(l));
+  soaps.forEach((n) => byAn.get(n.an).soaps.push(n));
+  const lines = [`✅ สรุปงานบริบาล — ${state.profile?.fullName || ""} (${formatServiceDate(getTodayLocalDateString())})`, `ผู้ป่วย ${byAn.size} ราย · บริบาล ${logs.length} รายการ · SOAP ${soaps.length} ครั้ง`];
+  for (const [an, g] of byAn) {
+    lines.push("", `• AN ${an}${g.ward ? ` (${g.ward})` : ""}`);
+    g.logs.forEach((l) => lines.push(`   💊 ${l.drugName || "-"}${l.drpCategories.length ? `: ${l.drpCategories.join(", ")}` : ""}${l.outcomeStatus ? ` → ${outcomeMeta(l.outcomeStatus).short}` : ""}`));
+    g.soaps.forEach((n) => lines.push(`   📝 SOAP${n.problem ? `: ${n.problem}` : ""}`));
+  }
+  return lines.join("\n");
+}
+
 /* ---------- แสดงผล ---------- */
 function render() {
   if (!el.body) return;
@@ -151,6 +183,7 @@ function render() {
   const wards = [...new Set([...state.masterData.wards, ...state.pendingLogs.map((l) => l.ward), ...state.soapRecent.map((n) => n.ward)].filter(Boolean))];
   el.ward.innerHTML = `<option value="">ทุกหอผู้ป่วย</option>` + wards.map((w) => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join("");
   el.ward.value = wards.includes(filters.ward) ? filters.ward : "";
+  renderMine();
   const all = groups();
   const items = all.flatMap((x) => x.items);
   const pendingN = items.reduce((s, x) => s + x.pending.length, 0);

@@ -4055,4 +4055,26 @@ html.dark .date-note {
 html.dark .date-note button {
     color: #aeeceb
 }
+html.dark .td-mine {
+    background-image: linear-gradient(100deg, #112c20, #112a24);
+    background-color: transparent;
+    border-color: #30634b
+}
+html.dark .td-mine p {
+    color: #c6f3e7
+}
+html.dark .td-mine small {
+    color: #acb5c1
+}
+html.dark .td-mine-ico {
+    background-image: none;
+    background-color: #047857;
+    color: #fff
+}
+@media (forced-colors: active) {
+    html.dark button.td-stat::after {
+        background-image: none;
+        background-color: transparent
+    }
+}
 }

@@ -125,6 +125,7 @@ service cloud.firestore {
         && c.get('preCorrect', 0) is int && c.get('postCorrect', 0) is int && c.get('steps', 0) is int;
     }
     function validLog(d) {
+      let tech = d.get('techChecks', []);
       return d.keys().hasOnly([
           'serviceDate', 'an', 'ward', 'pharmacistName', 'recordedByUid', 'recordedByEmail', 'detectionSource',
           'drugName', 'riskTags', 'drpCategories', 'interventions', 'clinicalValues', 'clinicalNote', 'drpDetails', 'techChecks',
@@ -148,11 +149,11 @@ service cloud.firestore {
         // แบบฟอร์มรายละเอียดตาม DRP (เช่น Naranjo) — map ตามคีย์ DRP ไม่เกิน 15 ประเภท
         && d.get('drpDetails', {}) is map && d.get('drpDetails', {}).size() <= 15
         // เช็กลิสต์ประเมินเทคนิคการใช้ยาเทคนิคพิเศษ — ไม่เกิน 4 อุปกรณ์ต่อบันทึก
-        && d.get('techChecks', []) is list && d.get('techChecks', []).size() <= 4
-        && (d.get('techChecks', []).size() < 1 || validTechCheck(d.techChecks[0]))
-        && (d.get('techChecks', []).size() < 2 || validTechCheck(d.techChecks[1]))
-        && (d.get('techChecks', []).size() < 3 || validTechCheck(d.techChecks[2]))
-        && (d.get('techChecks', []).size() < 4 || validTechCheck(d.techChecks[3]))
+        && tech is list && tech.size() <= 4
+        && (tech.size() < 1 || validTechCheck(tech[0]))
+        && (tech.size() < 2 || validTechCheck(tech[1]))
+        && (tech.size() < 3 || validTechCheck(tech[2]))
+        && (tech.size() < 4 || validTechCheck(tech[3]))
         && isStr(d.get('recordedByEmail', ''), 200)
         && isStr(d.get('updatedByName', ''), 200)
         && d.outcomeStatus in ['Accepted', 'Modified', 'Rejected', 'Pending']
@@ -185,6 +186,36 @@ service cloud.firestore {
       return isActiveAdmin() || me().get('allowedWards', []).size() == 0 || ward in me().get('allowedWards', []);
     }
 
+    // แก้ไขบันทึก: d = เอกสารหลังแก้, o = เอกสารเดิม
+    // ⚠️ อ่านโปรไฟล์และรายการช่องที่เปลี่ยนครั้งเดียว (let) — เรียกซ้ำแล้วเคสที่กรอกครบช่องจะเกินเพดาน 1,000 นิพจน์
+    function canUpdateLog(d, o) {
+      let u = me();
+      let admin = u.get('role', '') == 'admin';
+      let wards = u.get('allowedWards', []);
+      let changed = d.diff(o).affectedKeys();
+      return hasProfile() && u.status == 'active'
+        && d.recordedByUid == o.recordedByUid
+        && d.get('recordedByEmail', '') == o.get('recordedByEmail', '')
+        && d.createdAt == o.createdAt
+        && d.updatedAt == request.time
+        && d.updatedByUid == request.auth.uid
+        && (
+          // แก้ไขเต็มรูปแบบ: admin / เจ้าของ / canEditOthers (ถ้าเปลี่ยนวอร์ด ต้องเป็นวอร์ดที่มีสิทธิ์ — allowedWards ว่าง = ทุกวอร์ด)
+          ((admin || o.recordedByUid == request.auth.uid || u.get('permissions', {}).get('canEditOthers', false) == true)
+            && (d.ward == o.ward || admin || wards.size() == 0 || d.ward in wards))
+          // อัปเดต Pending แตะเดียว: ผู้ใช้ active ทุกคน เปลี่ยนได้เฉพาะ outcomeStatus
+          // + ต่อท้ายเหตุผลใน clinicalNote ได้ (ข้อความเดิมต้องคงอยู่ครบ — แก้/ลบของเดิมไม่ได้)
+          || (o.outcomeStatus == 'Pending'
+            && d.outcomeStatus in ['Accepted', 'Modified', 'Rejected']
+            && changed.hasOnly(['outcomeStatus', 'clinicalNote', 'resolvedAt', 'updatedAt', 'updatedByUid', 'updatedByName'])
+            && (!('resolvedAt' in changed) || d.resolvedAt == request.time)
+            && noteAppendOnly())
+          // ติดตามผลลัพธ์ทางคลินิก: ผู้ใช้ active ทุกคน เปลี่ยนได้เฉพาะผลลัพธ์ทางคลินิก
+          || changed.hasOnly(['clinicalOutcome', 'clinicalOutcomeNote', 'updatedAt', 'updatedByUid', 'updatedByName'])
+        )
+        && validLog(d);
+    }
+
     match /ipd_pharm_care_logs/{logId} {
       // เภสัชกรที่ active ทุกคนดูบันทึกของทุกคนได้ (ส่งเวร/ความต่อเนื่องในการดูแล)
       allow read: if isActiveUser();
@@ -200,27 +231,7 @@ service cloud.firestore {
           // กู้คืนจากไฟล์สำรอง (admin เท่านั้น — คงผู้บันทึก/เวลาเดิมไว้)
           || isActiveAdmin());
 
-      allow update: if isActiveUser()
-        && validLog(request.resource.data)
-        && request.resource.data.recordedByUid == resource.data.recordedByUid
-        && request.resource.data.get('recordedByEmail', '') == resource.data.get('recordedByEmail', '')
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.updatedAt == request.time
-        && request.resource.data.updatedByUid == request.auth.uid
-        && (
-          // แก้ไขเต็มรูปแบบ: admin / เจ้าของ / canEditOthers (ถ้าเปลี่ยนวอร์ด ต้องเป็นวอร์ดที่มีสิทธิ์)
-          ((isActiveAdmin() || resource.data.recordedByUid == request.auth.uid || hasPerm('canEditOthers'))
-            && (request.resource.data.ward == resource.data.ward || wardAllowed(request.resource.data.ward)))
-          // อัปเดต Pending แตะเดียว: ผู้ใช้ active ทุกคน เปลี่ยนได้เฉพาะ outcomeStatus
-          // + ต่อท้ายเหตุผลใน clinicalNote ได้ (ข้อความเดิมต้องคงอยู่ครบ — แก้/ลบของเดิมไม่ได้)
-          || (resource.data.outcomeStatus == 'Pending'
-            && request.resource.data.outcomeStatus in ['Accepted', 'Modified', 'Rejected']
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outcomeStatus', 'clinicalNote', 'resolvedAt', 'updatedAt', 'updatedByUid', 'updatedByName'])
-            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['resolvedAt']) || request.resource.data.resolvedAt == request.time)
-            && noteAppendOnly())
-          // ติดตามผลลัพธ์ทางคลินิก: ผู้ใช้ active ทุกคน เปลี่ยนได้เฉพาะผลลัพธ์ทางคลินิก
-          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clinicalOutcome', 'clinicalOutcomeNote', 'updatedAt', 'updatedByUid', 'updatedByName'])
-        );
+      allow update: if canUpdateLog(request.resource.data, resource.data);
 
       allow delete: if isActiveAdmin()
         || (isActiveUser() && (resource.data.recordedByUid == request.auth.uid || hasPerm('canDeleteLogs')));

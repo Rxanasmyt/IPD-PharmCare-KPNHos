@@ -4325,4 +4325,36 @@ html.dark .bk-note.is-stale {
 html.dark .th-restored {
     color: #a8f0dc
 }
+html.dark .fu-now {
+    color: #bdc5d2
+}
+html.dark .fu-now .ico {
+    color: #e6aa7d
+}
+html.dark .fu-day {
+    border-color: #34494e;
+    background-image: none;
+    background-color: #132022;
+    color: #bdc5d2
+}
+html.dark .fu-day small {
+    color: #919ba9
+}
+@media (hover: hover) {
+    html.dark .fu-day:hover {
+        border-color: #69b7b0
+    }
+}
+html.dark .fu-day[aria-pressed="true"] {
+    border-color: #a5efe9;
+    background-image: none;
+    background-color: #0f766e;
+    color: #ffffff
+}
+html.dark .fu-day[aria-pressed="true"] small {
+    color: #ffffff
+}
+html.dark .fu-hint {
+    color: #919ba9
+}
 }

@@ -12,7 +12,7 @@ import { SOAP_SNIPPETS } from "./constants.js";
 import { state, on, lock, unlock, getActivePharmacist, getLastWard, isDemo, lsGet, lsSet } from "./state.js";
 import {
   escapeHtml, debounce, normalizeAn, committedAn, normalizeText, normalizeMultiline, formatServiceDate, composeSoapNote, isValidYmd, anError,
-  getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
+  getTodayLocalDateString, toLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { focusSoon, dayGroups, hitHtml, foldButton, syncHeaderHeight, $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
@@ -103,6 +103,7 @@ function noteActions(n, { inThread = false } = {}) {
     ${inThread ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-sact="thread" data-an="${escapeHtml(n.an)}" title="ดู SOAP ทั้งหมดของ AN นี้">${ico("timeline")} ทั้งหมดของ AN</button>`}
     ${isActive() ? `<button type="button" class="btn btn-soft btn-sm no-present" data-sact="follow" data-id="${escapeHtml(n.id)}" title="เขียน SOAP ครั้งถัดไปของ AN นี้">${ico("plus")} ติดตามต่อ</button>` : ""}
     ${isActive() ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-sact="drp" data-id="${escapeHtml(n.id)}" title="บันทึกปัญหา DRP ของ AN นี้">${ico("pill")} บันทึก DRP</button>` : ""}
+    ${canEditLog(n) && followOpen(n, duePoolAll()) ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-sact="resched" data-id="${escapeHtml(n.id)}" title="เลื่อนหรือปิดนัดติดตาม">${ico("cal")} เลื่อนนัด</button>` : ""}
     ${canEditLog(n) ? `<button type="button" class="btn btn-ghost btn-sm no-present" data-sact="edit" data-id="${escapeHtml(n.id)}">${ico("edit")} แก้ไข</button>` : ""}
     <button type="button" class="btn btn-ghost btn-sm no-present" data-sact="audit" data-id="${escapeHtml(n.id)}" title="ประวัติการแก้ไข">${ico("history")} ประวัติ</button>
     ${canDeleteLog(n) ? `<button type="button" class="btn btn-danger btn-sm no-present" data-sact="delete" data-id="${escapeHtml(n.id)}" aria-label="ลบ SOAP Note">${ico("trash")}</button>` : ""}`;
@@ -359,6 +360,7 @@ async function handleAction(e, pool) {
   const n = pool().find((x) => x.id === btn.dataset.id);
   if (!n) return;
   if (act === "copy") copyTextWithFeedback(soapCopyText(n), btn, toast, "คัดลอก SOAP Note แล้ว — นำไปวางใน HOSxP ได้เลย");
+  else if (act === "resched") moveFollowUp(n);
   else if (act === "follow") openSoapForm({ preset: { an: n.an, ward: n.ward, problem: n.problem } });
   else if (act === "audit") openAuditHistory(n, "SOAP Note");
   else if (act === "drp") ctx.prefillQuickLog?.({ an: n.an, ward: n.ward });
@@ -366,6 +368,84 @@ async function handleAction(e, pool) {
     if (n._pending) { toast("รายการนี้ยังรอซิงค์ขึ้นระบบ กรุณารอสักครู่", "warn"); return; }
     openSoapForm({ note: n });
   } else if (act === "delete") doDelete(n);
+}
+
+/* ---------- เลื่อนนัด / ปิดนัดติดตาม โดยไม่ต้องเขียน SOAP ใหม่ ---------- */
+/** นัดนี้ยังมีผล: ยังไม่ถึงวัน หรือถึงแล้วแต่ยังไม่มี SOAP ใหม่ */
+const followOpen = (n, pool) => !!n.followUpDate && (n.followUpDate > today() || isDue(n, pool));
+let dueMemo = {};
+function duePoolAll() {
+  if (dueMemo.a !== state.soapRecent || dueMemo.b !== state.soapNotes) dueMemo = { a: state.soapRecent, b: state.soapNotes, list: [...new Map([...state.soapRecent, ...state.soapNotes].map((n) => [n.id, n])).values()] };
+  return dueMemo.list;
+}
+const plusDays = (k) => { const d = new Date(); return toLocalDateString(new Date(d.getFullYear(), d.getMonth(), d.getDate() + k)); };
+const weekday = (ymd) => new Date(`${ymd}T00:00:00`).toLocaleDateString("th-TH", { weekday: "short" });
+export function moveFollowUp(n) {
+  if (!canEditLog(n)) { toast("เลื่อนนัดได้เฉพาะผู้เขียน SOAP นี้ หรือผู้ที่มีสิทธิ์แก้ไข", "error"); return; }
+  if (n._pending) { toast("รายการนี้ยังรอซิงค์ขึ้นระบบ กรุณารอสักครู่", "warn"); return; }
+  const body = document.createElement("div");
+  body.className = "fu-box";
+  body.innerHTML = `
+    <p class="fu-now">${ico("cal")} <span>นัดเดิม <b>${escapeHtml(formatServiceDate(n.followUpDate))}</b>${n.problem ? ` · ${escapeHtml(n.problem)}` : ""}</span></p>
+    <div class="fu-days" role="group" aria-label="เลือกวันนัดใหม่">${[1, 2, 3, 7].map((k) => { const d = plusDays(k); return `<button type="button" class="fu-day" data-fu="${d}" aria-pressed="false"><small>${k === 1 ? "พรุ่งนี้" : `อีก ${k} วัน`}</small><b>${escapeHtml(weekday(d))}</b><span>${escapeHtml(formatServiceDate(d).replace(/ \d+$/, ""))}</span></button>`; }).join("")}</div>
+    <label class="lbl fu-lbl" for="fuDate">หรือเลือกวันอื่น</label>
+    <input id="fuDate" type="date" class="field" min="${plusDays(1)}" />
+    <p class="fu-hint">เปลี่ยนเฉพาะวันนัด ข้อความ S-O-A-P คงเดิม</p>`;
+  const footer = document.createElement("div");
+  footer.className = "fu-foot";
+  footer.innerHTML = `<button type="button" class="btn btn-ghost" data-fu-act="close">${ico("tick")} ไม่ต้องติดตามแล้ว</button><button type="button" class="btn btn-primary" data-fu-act="move" disabled>เลื่อนนัด</button>`;
+  const m = openModal({ title: `AN ${n.an} · นัดติดตาม`, size: "narrow", body, footer });
+  const date = body.querySelector("#fuDate"), move = footer.querySelector('[data-fu-act="move"]');
+  let pick = "";
+  const set = (v) => {
+    pick = isValidYmd(v) && v > today() ? v : "";
+    body.querySelectorAll("[data-fu]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.fu === pick)));
+    move.disabled = !pick;
+    move.textContent = pick ? `เลื่อนเป็น ${weekday(pick)} ${formatServiceDate(pick)}` : "เลื่อนนัด";
+  };
+  body.addEventListener("click", (e) => { const b = e.target.closest("[data-fu]"); if (b) { date.value = b.dataset.fu; set(b.dataset.fu); } });
+  date.addEventListener("input", () => set(date.value));
+  footer.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-fu-act]");
+    if (!b || (b.dataset.fuAct === "move" && !pick)) return;
+    const to = b.dataset.fuAct === "move" ? pick : "";
+    footer.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+    setButtonLoading(b, true, "กำลังบันทึก…");
+    if (await saveFollowUp(n, to)) m.close("ok");
+    else { setButtonLoading(b, false); footer.querySelectorAll("button").forEach((x) => { x.disabled = false; }); set(pick); }
+  });
+}
+async function saveFollowUp(n, to) {
+  try {
+    const cur = await latestOf("soap", n);
+    if (cur === "deleted") { toast("SOAP Note นี้ถูกลบไปแล้ว", "info"); return true; }
+    if (cur.followUpDate !== n.followUpDate) { toast(cur.followUpDate ? `มีผู้เลื่อนนัดเป็น ${formatServiceDate(cur.followUpDate)} ไปแล้ว` : "มีผู้ปิดนัดนี้ไปแล้ว", "info"); return true; }
+    // นัดเก่ากว่าของ AN เดียวกันที่ถูกนัดนี้บังอยู่ → ปิดไปด้วย ไม่ให้โผล่กลับมาเป็นงานค้าง
+    const pool = duePoolAll();
+    const older = pool.filter((x) => x.an === n.an && x.id !== n.id && !x._pending && x.serviceDate <= n.serviceDate && isDue(x, pool) && canEditLog(x));
+    const done = [];
+    let local = false;
+    for (const [x, v] of [[cur, to], ...older.map((x) => [x, ""])]) {
+      const res = await updateSoapNote(x.id, { followUpDate: v }, x);
+      local ||= res.status === "local";
+      done.push([x, v]);
+    }
+    toast(`${to ? `เลื่อนนัด AN ${n.an} เป็น ${formatServiceDate(to)} แล้ว` : `ปิดนัดติดตาม AN ${n.an} แล้ว`}${local ? " (รอซิงค์)" : ""}`, local ? "warn" : "success", local ? {} : { duration: 10000, action: { label: "เลิกทำ", run: () => undoFollowUp(done) } });
+    return true;
+  } catch (err) {
+    toast(mapFirebaseError(err, "เปลี่ยนวันนัดไม่สำเร็จ"), "error");
+    return false;
+  }
+}
+async function undoFollowUp(done) {
+  try {
+    for (const [x, v] of done) {
+      const cur = await latestOf("soap", x);
+      if (cur === "deleted" || cur.followUpDate !== v) continue; // มีผู้แก้ต่อแล้ว → ไม่ทับ
+      await updateSoapNote(x.id, { followUpDate: x.followUpDate }, cur);
+    }
+    toast("คืนวันนัดเดิมแล้ว", "info");
+  } catch (err) { toast(mapFirebaseError(err, "คืนวันนัดไม่สำเร็จ"), "error"); }
 }
 
 async function doDelete(n) {

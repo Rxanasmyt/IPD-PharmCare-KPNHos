@@ -134,6 +134,18 @@ window.addEventListener("popstate", () => {
   try { top.onBack(); } catch (err) { console.error(err); }
 });
 
+/** ย้ายเคอร์เซอร์ให้หลังหน่วงสั้น ๆ — ถ้าระหว่างนั้นผู้ใช้แตะหรือพิมพ์ในช่องอื่นไปแล้ว ไม่ดึงกลับ (กันข้อความลงผิดช่อง) */
+let userActAt = 0;
+["pointerdown", "keydown"].forEach((t) => document.addEventListener(t, () => { userActAt = performance.now(); }, true));
+export function focusSoon(el, ms, opts) {
+  const asked = performance.now();
+  setTimeout(() => {
+    const now = document.activeElement, target = typeof el === "function" ? el() : el;
+    if (userActAt > asked && now !== target && now?.matches?.("input, textarea, select")) return;
+    target?.focus(opts);
+  }, ms);
+}
+
 export function openModal({ title = "", subtitle = "", body = "", footer = "", size = "", onClose, dismissible = true, beforeClose, guardDirty = false, rootClass = "" } = {}) {
   const root = document.createElement("div");
   root.className = `modal-root ${rootClass}`.trim();

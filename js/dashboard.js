@@ -6,12 +6,12 @@
  *  - Top 5 ยา + สรุป AMS, ⭐ Highlight Cases, โหมดนำเสนอ, พิมพ์, JSON Backup
  * ===================================================================== */
 
-import { isDark } from "./theme.js";
+import { isDark, textScale } from "./theme.js";
 import { ico, emo, icoText } from "./icons.js";
 import { ROLES, TASK_ICON, roleStats, roleMatrix, roleLines } from "./roles.js";
 import { drugInfo } from "./formulary.js";
 import { RISK, RISK_TAGS, DRP_CATEGORIES, INTERVENTIONS, OUTCOMES, DRP_DETAIL_FORMS, naranjoLevel, TECH_DEVICES, techScore, DETECTION_SOURCES, CLINICAL_OUTCOMES, COST_TYPES, AGE_GROUPS, PENDING_OVERDUE_HOURS, SEVERITY_LEVELS } from "./constants.js";
-import { state, on, unregisterListener, isDemo, lock, unlock } from "./state.js";
+import { state, on, unregisterListener, isDemo, lock, unlock, lsGet, lsSet, LS_KEYS } from "./state.js";
 import {
   escapeHtml, getPeriodRange, getCurrentLocalMonthString, currentFiscalYear, currentFiscalQuarter, safePercent, formatPercent, fmtInt, uniq,
   copyTextWithFeedback, downloadJson, fileStamp, formatServiceDate, formatHandoverLogText, outcomeMeta, mapFirebaseError, fmtBaht, sourceMeta,
@@ -60,6 +60,7 @@ export function init(appCtx) {
       <div class="page-head-txt">
         <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">Dashboard นำเสนอผลงานการบริบาลผู้ป่วยใน</h2>
         <p id="dPeriodLabel" class="text-sm text-slate-500 tabular-nums"></p>
+        <p id="dBackupNote" class="bk-note no-present no-print" hidden></p>
       </div>
       <div class="dash-actions flex flex-wrap gap-2 no-present no-print">
         <button type="button" id="dCopy" class="btn btn-primary btn-sm">${ico("copy")} <span>คัดลอกสรุป<span class="da-x">ตัวเลขรายงาน</span></span></button>
@@ -85,7 +86,7 @@ export function init(appCtx) {
 
     <div id="dBody"></div>`;
   el = {
-    periodLabel: $("#dPeriodLabel"), copy: $("#dCopy"), present: $("#dPresent"), print: $("#dPrint"), backup: $("#dBackup"),
+    periodLabel: $("#dPeriodLabel"), copy: $("#dCopy"), present: $("#dPresent"), print: $("#dPrint"), backup: $("#dBackup"), backupNote: $("#dBackupNote"),
     periodType: $("#dPeriodType"), periodValue: $("#dPeriodValue"), ward: $("#dWard"), pharm: $("#dPharm"), body: $("#dBody"),
   };
   renderSegmented(el.periodType, [{ value: "month", label: "เดือน" }, { value: "quarter", label: "ไตรมาส" }, { value: "fyear", label: "ปีงบฯ" }, { value: "year", label: "ปีปฏิทิน" }], filters.periodType, (v) => {
@@ -144,7 +145,7 @@ export function init(appCtx) {
   el.body.addEventListener("focusout", unlit);
   // ข้อมูลมาตรฐานเปลี่ยน (เช่น ยอดผู้ป่วยรับใหม่) → คำนวณความครอบคลุมใหม่
   on("master", () => { if (state.activeTab === "dashboard") { if (rangeLoaded) renderBody(); else renderFilterOptions(); } else dirty = true; });
-  on("profile", () => { if (el.backup) el.backup.hidden = !canExport(); });
+  on("profile", () => { if (el.backup) el.backup.hidden = !canExport(); renderBackupNote(); });
 }
 
 function renderPeriodValue() {
@@ -324,6 +325,7 @@ export function onSessionStart() {
   rangeKey = "";
   dirty = true;
   if (el.backup) el.backup.hidden = !canExport();
+  renderBackupNote();
 }
 export function onSessionEnd() {
   closeReport();
@@ -339,6 +341,7 @@ export function onSessionEnd() {
 }
 export function onShow() {
   if (el.backup) el.backup.hidden = !canExport();
+  renderBackupNote();
   renderFilterOptions();
   if (!rangeKey) subscribeRange();
   else if (dirty) renderBody();
@@ -346,7 +349,7 @@ export function onShow() {
   spySections();
 }
 export function onResync() { rangeKey = ""; if (state.activeTab === "dashboard") subscribeRange(); }
-export function onProfileChanged() { if (el.backup) el.backup.hidden = !canExport(); }
+export function onProfileChanged() { if (el.backup) el.backup.hidden = !canExport(); renderBackupNote(); }
 
 function renderFilterOptions() {
   const wards = uniq([...state.masterData.wards, ...rangeLogs.map((l) => l.ward)]);
@@ -1081,8 +1084,8 @@ function baseOptions(extra = {}) {
       delay: (c) => (c.type === "data" && c.mode === "default" ? c.dataIndex * 45 + c.datasetIndex * 90 : 0),
     },
     plugins: {
-      legend: { labels: { color: INK, boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: "rectRounded", font: { size: 12 } } },
-      tooltip: { backgroundColor: "#0f172a", padding: 10, cornerRadius: 10, titleFont: { weight: "700" }, bodyFont: { size: 12 } },
+      legend: { labels: { color: INK, boxWidth: 12, boxHeight: 12, usePointStyle: true, pointStyle: "rectRounded", font: { size: 12 * textScale() } } },
+      tooltip: { backgroundColor: "#0f172a", padding: 10, cornerRadius: 10, titleFont: { weight: "700" }, bodyFont: { size: 12 * textScale() } },
     },
     ...extra,
   };
@@ -1132,6 +1135,7 @@ function renderCharts(s, { print = false } = {}) {
   setChartPalette(!print && isDark()); // พิมพ์ = พื้นขาวเสมอ
   if (typeof window.Chart === "function") {
     window.Chart.defaults.font.family = '"Plus Jakarta Sans", "IBM Plex Sans Thai", system-ui, sans-serif';
+    window.Chart.defaults.font.size = 12 * textScale();
     window.Chart.defaults.color = INK_MUTED;
   }
   const axis = (horizontal = false) => ({
@@ -1221,6 +1225,19 @@ function renderCharts(s, { print = false } = {}) {
 }
 
 /* ---------- Backup ---------- */
+const BACKUP_STALE_DAYS = 30;
+/** บอกว่าเครื่องนี้ดาวน์โหลดไฟล์สำรองล่าสุดเมื่อไร (เก็บแค่วันเวลาในเครื่อง ไม่มีข้อมูลผู้ป่วย) */
+function renderBackupNote() {
+  if (!el.backupNote) return;
+  el.backupNote.hidden = !canExport() || isDemo();
+  if (el.backupNote.hidden) return;
+  const at = Number(lsGet(LS_KEYS.lastBackup, "0")) || 0;
+  const day = (ms) => new Date(ms).setHours(0, 0, 0, 0);
+  const days = at ? Math.max(0, Math.round((day(Date.now()) - day(at)) / 864e5)) : null;
+  const stale = days === null || days >= BACKUP_STALE_DAYS;
+  el.backupNote.classList.toggle("is-stale", stale);
+  el.backupNote.innerHTML = `${ico(stale ? "alert" : "save")} <span>${days === null ? "เครื่องนี้ยังไม่เคยสำรองข้อมูล" : `เครื่องนี้สำรองล่าสุด ${days === 0 ? "วันนี้" : days === 1 ? "เมื่อวาน" : `${fmtInt(days)} วันก่อน`}`}${stale ? " • ควรสำรองทุกเดือน" : ""}</span>`;
+}
 async function backupJson() {
   if (!canExport()) { toast("คุณไม่มีสิทธิ์สำรองข้อมูล", "error"); return; }
   if (!lock("backup")) return;
@@ -1228,8 +1245,8 @@ async function backupJson() {
   try {
     const logs = await fetchAllLogs();
     // SOAP Note — ถ้าดึงไม่ได้ (เช่น ยังไม่ได้ Publish rules ใหม่) ยังสำรองบันทึก DRP ได้ตามปกติ
-    let soapNotes = [];
-    try { soapNotes = await fetchAllSoapNotes(); } catch (err) { if (err?.code !== "permission-denied") throw err; toast(mapFirebaseError(err, "ดึง SOAP Note ไม่สำเร็จ — สำรองเฉพาะบันทึก DRP"), "warn"); }
+    let soapNotes = [], complete = true;
+    try { soapNotes = await fetchAllSoapNotes(); } catch (err) { if (err?.code !== "permission-denied") throw err; complete = false; toast(mapFirebaseError(err, "ดึง SOAP Note ไม่สำเร็จ — สำรองเฉพาะบันทึก DRP"), "warn"); }
     downloadJson(`ipd-pharmcare-backup_${isDemo() ? "DEMO_" : ""}${fileStamp()}.json`, {
       app: "WardRx",
       exportedAt: new Date().toISOString(),
@@ -1241,6 +1258,7 @@ async function backupJson() {
       soapNotes: soapNotes.map(({ _pending, _createdMs, ...rest }) => rest),
     });
     toast(`สำรองข้อมูล ${logs.length} รายการ + SOAP ${soapNotes.length} รายการแล้ว`, "success");
+    if (complete && !isDemo()) { lsSet(LS_KEYS.lastBackup, String(Date.now())); renderBackupNote(); }
   } catch (err) {
     toast(mapFirebaseError(err, "สำรองข้อมูลไม่สำเร็จ"), "error");
   } finally {

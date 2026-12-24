@@ -1,6 +1,7 @@
 /**
  * theme.js — โหมดมืดสำหรับเวรดึก (html.dark) · สีมาจาก css/dark.css ที่สร้างอัตโนมัติ
  *   ค่า: "auto" = ตามการตั้งค่าเครื่อง (ค่าเริ่มต้น) | "light" | "dark" — เก็บเฉพาะเครื่องนี้
+ *   ขนาดตัวอักษร (html[data-text]) ใช้หลักเดียวกัน: "" ปกติ | "lg" | "xl" — ทั้งแอปใช้หน่วย rem จึงขยายพร้อมกัน
  *   index.html ใส่ class ให้ตั้งแต่ก่อนวาดหน้าแรก (กันจอขาววาบตอนเปิดแอปกลางคืน) — ไฟล์นี้ดูแลการเปลี่ยนภายหลัง
  */
 const KEY = "wardrx.theme";
@@ -37,7 +38,26 @@ function syncMeta(dark) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? META.dark : META.light);
 }
 
+const TEXT_KEY = "wardrx.text";
+export function textPref() {
+  try { const v = localStorage.getItem(TEXT_KEY); return v === "lg" || v === "xl" ? v : ""; } catch { return ""; }
+}
+export function applyText(v = textPref()) {
+  const root = document.documentElement;
+  if ((root.dataset.text || "") === v) return;
+  if (v) root.dataset.text = v; else delete root.dataset.text;
+  document.dispatchEvent(new Event("themechange")); // กราฟวาดตัวอักษรใหม่ตามขนาด
+}
+export function setTextPref(v) {
+  const ok = v === "lg" || v === "xl" ? v : "";
+  try { if (ok) localStorage.setItem(TEXT_KEY, ok); else localStorage.removeItem(TEXT_KEY); } catch { /* โหมดส่วนตัว: ใช้ได้จนปิดแอป */ }
+  applyText(ok);
+}
+/** ตัวคูณสำหรับสิ่งที่ไม่ได้ใช้ rem (กราฟ) */
+export const textScale = () => ({ lg: 1.125, xl: 1.25 })[document.documentElement.dataset.text] ?? 1;
+
 if (typeof document !== "undefined") {
+  addEventListener("storage", (e) => { if (e.key === TEXT_KEY) applyText(); }); // แท็บอื่นของเครื่องนี้เปลี่ยนตาม
   applyTheme();
   mq()?.addEventListener?.("change", () => { if (themePref() === "auto") applyTheme({ animate: true }); });
 }

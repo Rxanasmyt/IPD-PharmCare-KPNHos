@@ -1,9 +1,9 @@
 /* =====================================================================
  * audit-view.js — หน้าต่าง "ประวัติการแก้ไข" ของบันทึก DRP / SOAP Note
  * ===================================================================== */
-import { openModal, toast, confirmDialog } from "./ui.js";
+import { openModal, toast, confirmDialog, setButtonLoading } from "./ui.js";
 import { escapeHtml, mapFirebaseError, formatTechCheckLines, formatDrpDetailLines, formatServiceDate } from "./utils.js";
-import { fetchAudit, fetchDeletedByAn } from "./data-service.js";
+import { fetchAudit, fetchDeletedByAn, canRestore, restoreDeleted } from "./data-service.js";
 import { ico, emo } from "./icons.js";
 
 const ACTION_LABEL = {
@@ -53,8 +53,9 @@ export async function confirmOverwrite(opened, current, changes) {
 }
 
 function entryHtml(a) {
-  const meta = ACTION_LABEL[a.action] ?? { text: a.action, icon: "•", cls: "bg-slate-100 text-slate-700" };
-  const changes = Object.entries(a.changes ?? {});
+  const restored = a.action === "create" && a.changes?.restored;
+  const meta = restored ? { text: "กู้คืนรายการที่ลบ", icon: "restore", cls: "bg-emerald-50 text-emerald-700" } : ACTION_LABEL[a.action] ?? { text: a.action, icon: "•", cls: "bg-slate-100 text-slate-700" };
+  const changes = restored ? [] : Object.entries(a.changes ?? {});
   const rows = changes.map(([k, c]) => `
     <li class="text-xs leading-relaxed"><span class="font-semibold text-slate-700">${escapeHtml(FIELD_LABEL[k] ?? k)}:</span>
       <span class="text-rose-700 line-through decoration-rose-300">${escapeHtml(clip(fmtVal(c?.from, k)))}</span>
@@ -62,7 +63,7 @@ function entryHtml(a) {
       <span class="text-emerald-700">${escapeHtml(clip(fmtVal(c?.to, k)))}</span></li>`).join("");
   const snap = a.action === "delete" && a.snapshot && Object.keys(a.snapshot).length
     ? `<details class="mt-1"><summary class="text-xs text-slate-500 cursor-pointer">ข้อมูลก่อนลบ</summary>
-        <ul class="mt-1 space-y-0.5">${Object.entries(a.snapshot).map(([k, v]) => `<li class="text-xs"><span class="font-semibold">${escapeHtml(FIELD_LABEL[k] ?? k)}:</span> ${escapeHtml(clip(fmtVal(v, k)))}</li>`).join("")}</ul></details>`
+        <ul class="mt-1 space-y-0.5">${Object.entries(a.snapshot).filter(([k, v]) => FIELD_LABEL[k] && fmtVal(v, k) !== "—").map(([k, v]) => `<li class="text-xs"><span class="font-semibold">${escapeHtml(FIELD_LABEL[k] ?? k)}:</span> ${escapeHtml(clip(fmtVal(v, k)))}</li>`).join("")}</ul></details>`
     : "";
   return `<li class="audit-item">
     <div class="flex flex-wrap items-center gap-2">
@@ -108,4 +109,39 @@ export async function mountDeleted(box, an) {
     return entryHtml(a).replace('<details class="mt-1">', `<p class="text-sm font-semibold mt-1">${a.col === "soap" ? `${ico("soap")} SOAP Note` : `${ico("pill")} ${escapeHtml(s.drugName || "บันทึก DRP")}`}${s.serviceDate ? ` <span class="font-normal text-slate-500">• ${escapeHtml(formatServiceDate(s.serviceDate))} • ${escapeHtml(s.pharmacistName || "-")}</span>` : ""}</p><details class="mt-1">`);
   }).join("")}</ol></details>`;
   box.hidden = false;
+  list.forEach((a, i) => {
+    const li = box.querySelectorAll(".audit-list > .audit-item")[i];
+    const latest = list.findIndex((x) => x.targetId === a.targetId) === i;
+    if (a.restored) { li.insertAdjacentHTML("beforeend", `<p class="th-restored">${ico("check")} กู้คืนแล้ว</p>`); return; }
+    if (!latest || !a.snapshot || !canRestore(a.owner)) return;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn btn-soft btn-sm th-restore";
+    b.innerHTML = `${ico("undo")} กู้คืนรายการนี้`;
+    b.addEventListener("click", async () => {
+      setButtonLoading(b, true, "กำลังกู้คืน…");
+      if (await runRestore(a.col, a.targetId, a.snapshot, a.owner)) { const p = document.createElement("p"); p.className = "th-restored"; p.tabIndex = -1; p.innerHTML = `${ico("check")} กู้คืนแล้ว`; b.replaceWith(p); p.focus(); }
+      else setButtonLoading(b, false);
+    });
+    li.appendChild(b);
+  });
 }
+async function runRestore(col, id, snapshot, owner) {
+  try {
+    const res = await restoreDeleted(col, id, snapshot, owner);
+    toast(res.status === "local" ? "กู้คืนในเครื่องแล้ว (รอซิงค์)" : "กู้คืนรายการแล้ว", res.status === "local" ? "warn" : "success");
+    return true;
+  } catch (err) {
+    toast(mapFirebaseError(err, "กู้คืนไม่สำเร็จ"), err?.code === "already-restored" ? "info" : "error");
+    return err?.code === "already-restored";
+  }
+}
+/** แจ้งหลังลบ พร้อมปุ่มเลิกทำ (เฉพาะผู้ที่กู้คืนได้ และเมื่อการลบถึงระบบแล้ว) */
+export function toastDeleted(res, rec, col) {
+  const name = col === "soap" ? "ลบ SOAP Note แล้ว" : "ลบรายการแล้ว";
+  if (res.status === "local") { toast("ลบในเครื่องแล้ว (รอซิงค์)", "warn"); return; }
+  const owner = { uid: rec.recordedByUid, email: rec.recordedByEmail, at: rec._createdMs };
+  toast(name, "success", canRestore(owner) ? { duration: 10000, action: { label: "เลิกทำ", run: () => runRestore(col, rec.id, rec, owner) } } : {});
+}
+/** ข้อความท้ายหน้าต่างยืนยันการลบ */
+export const deleteHint = (rec) => (canRestore({ uid: rec.recordedByUid }) ? "กู้คืนได้ภายหลังจากประวัติของ AN นี้" : "ถ้าลบผิด ต้องให้เจ้าของรายการหรือ Admin กู้คืน");

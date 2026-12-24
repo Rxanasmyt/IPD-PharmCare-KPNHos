@@ -15,14 +15,14 @@ import {
   getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
-import { dayGroups, hitHtml, foldButton, syncHeaderHeight, $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
+import { focusSoon, dayGroups, hitHtml, foldButton, syncHeaderHeight, $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { swapList } from "./ui-motion.js";
 import {
   subscribeSoapNotes, loadMoreSoap, setSoapMonth, watchSoapByAn, fetchSoapByAn, createSoapNote, updateSoapNote, deleteSoapNote,
   fetchLogsByAn,
   latestOf,
 } from "./data-service.js";
-import { openAuditHistory, confirmOverwrite } from "./audit-view.js";
+import { openAuditHistory, confirmOverwrite, toastDeleted, deleteHint } from "./audit-view.js";
 import { loadSoapDraft, saveSoapDraft } from "./prefs.js";
 import { soapTypos, applyTypoFix, applyAllFixes, checkListHtml } from "./soap-check.js";
 import { drugCatalog } from "./formulary.js";
@@ -179,7 +179,7 @@ export function init(appCtx) {
       <div class="s-filter">
         <div class="input-clear-wrap">
           <label for="sSearch" class="sr-only">ค้นหา AN ปัญหา เภสัชกร หรือข้อความ</label>
-          <input id="sSearch" type="search" class="field" placeholder="AN / ปัญหา / ข้อความ" autocomplete="off" enterkeyhint="search" />
+          <input id="sSearch" type="search" class="field" placeholder="ค้น AN / ข้อความ" autocomplete="off" enterkeyhint="search" />
           <button type="button" id="sSearchClear" class="input-clear" aria-label="ล้างคำค้นหา" hidden>${ico("x")}</button>
         </div>
         <label class="sr-only" for="sMonth">เดือน/ปี</label>
@@ -317,8 +317,9 @@ function render() {
   if (q) list = list.filter((n) => n.an === anQ || [n.an, n.problem, n.pharmacistName, n.ward, n.subjective, n.objective, n.assessment, n.plan].join(" ").toLowerCase().includes(q));
   el.dueCount.textContent = String(duePool.filter((n) => isDue(n, duePool)).length);
   lastFiltered = list;
-  el.count.textContent = `แสดง ${list.length.toLocaleString("th-TH")} รายการ`;
-  el.sourceNote.textContent = (filters.month ? `SOAP ทั้งเดือน ${filters.month}` : `${state.soapNotes.length.toLocaleString("th-TH")} รายการล่าสุด`)
+  const plain = !filters.month && list.length === state.soapNotes.length && !anQ; // ไม่ได้กรอง → ไม่ต้องบอกจำนวนซ้ำอีกบรรทัด
+  el.count.textContent = `แสดง ${list.length.toLocaleString("th-TH")} รายการ${plain ? "ล่าสุด" : ""}`;
+  el.sourceNote.textContent = plain ? "" : (filters.month ? `SOAP ทั้งเดือน ${filters.month}` : `${state.soapNotes.length.toLocaleString("th-TH")} รายการล่าสุด`)
     + (remote.an && remote.an === anQ ? ` + ทั้งหมดของ AN ${remote.an}` : "");
   // การ์ดที่กางอ่านอยู่ ต้องไม่หุบเองเมื่อมีข้อมูลใหม่เข้ามา
   const open = new Set([...el.list.querySelectorAll(".soap-card.is-expanded")].map((c) => c.dataset.id));
@@ -371,7 +372,7 @@ async function doDelete(n) {
   if (n._pending) { toast("รายการนี้ยังรอซิงค์ขึ้นระบบ กรุณารอสักครู่", "warn"); return; }
   const ok = await confirmDialog({
     title: "ลบ SOAP Note?",
-    message: `AN ${n.an} • ${formatServiceDate(n.serviceDate)}\n${n.pharmacistName}\n\nการลบไม่สามารถย้อนกลับได้`,
+    message: `AN ${n.an} • ${formatServiceDate(n.serviceDate)}\n${n.pharmacistName}\n\n${deleteHint(n)}`,
     confirmText: "ลบ", danger: true,
   });
   if (!ok) return;
@@ -379,7 +380,7 @@ async function doDelete(n) {
     const current = await latestOf("soap", n);
     if (current === "deleted") { toast("SOAP Note นี้ถูกลบไปก่อนแล้ว", "info"); return; }
     const res = await deleteSoapNote(n.id, current);
-    toast(res.status === "local" ? "ลบในเครื่องแล้ว (รอซิงค์)" : "ลบ SOAP Note แล้ว", res.status === "local" ? "warn" : "success");
+    toastDeleted(res, current, "soap");
   } catch (err) {
     toast(mapFirebaseError(err, "ลบไม่สำเร็จ"), "error");
   }
@@ -630,7 +631,7 @@ export function openSoapForm({ note = null, preset = null } = {}) {
   f.an.addEventListener("input", debouncedPrev);
   f.an.addEventListener("blur", () => { const n = normalizeAn(f.an.value); if (n !== f.an.value) { f.an.value = n; lookupPrev(); } });
   lookupPrev();
-  setTimeout(() => (f.an.value ? f.text.subjective : f.an).focus(), 60);
+  focusSoon(() => (f.an.value ? f.text.subjective : f.an), 60);
 
   const markInvalid = (node, bad) => (bad ? node.setAttribute("aria-invalid", "true") : node.removeAttribute("aria-invalid"));
   f.save.addEventListener("click", async () => {

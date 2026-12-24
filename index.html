@@ -33,7 +33,7 @@
   <link rel="stylesheet" href="./css/dark.css" />
   <link rel="stylesheet" href="./css/print-form.css" />
   <!-- โหมดมืด: ใส่ class ก่อนวาดหน้าแรก กันจอขาววาบ (รายละเอียดใน js/theme.js) -->
-  <script>try{var t=localStorage.getItem("wardrx.theme");if(t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}</script>
+  <script>try{var t=localStorage.getItem("wardrx.theme");if(t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark");var z=localStorage.getItem("wardrx.text");if(z==="lg"||z==="xl")document.documentElement.dataset.text=z}catch(e){}</script>
 
   <!-- Chart.js (vendored, UMD → window.Chart) -->
   <script src="./vendor/chart.umd.min.js" defer></script>

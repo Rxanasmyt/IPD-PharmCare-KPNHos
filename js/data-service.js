@@ -318,7 +318,7 @@ export function subscribeAdrLogs() {
  * เขียนพร้อมการบันทึกหลักในคำสั่งเดียว (writeWithAudit) — เคสกับประวัติสำเร็จหรือไม่สำเร็จพร้อมกัน ทั้งออนไลน์และออฟไลน์
  * ถ้าฐานข้อมูลยังใช้ rules รุ่นก่อนที่ไม่รับประวัติ → บันทึกเคสอย่างเดียว (การบันทึกหลักต้องไม่ล้ม)
  * ===================================================================== */
-const AUDIT_SKIP = new Set(["createdAt", "updatedAt", "updatedByUid", "updatedByName", "recordedByUid", "recordedByEmail", "id", "_pending", "_createdMs"]);
+const AUDIT_SKIP = new Set(["createdAt", "updatedAt", "updatedByUid", "updatedByName", "recordedByUid", "recordedByEmail", "id", "_pending", "_createdMs", "_resolvedMs"]);
 const plain = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v ?? null)));
 function auditChanges(changes, prev) {
   const out = {};
@@ -329,8 +329,12 @@ function auditChanges(changes, prev) {
   }
   return out;
 }
+/** ข้อมูลก่อนลบ — _owner ใช้ตอนกู้คืน (เจ้าของและเวลาบันทึกเดิม) */
 function auditSnapshot(rec) {
-  return Object.fromEntries(Object.entries(rec ?? {}).filter(([k]) => !AUDIT_SKIP.has(k)).map(([k, v]) => [k, plain(v)]));
+  return {
+    ...Object.fromEntries(Object.entries(rec ?? {}).filter(([k]) => !AUDIT_SKIP.has(k)).map(([k, v]) => [k, plain(v)])),
+    _owner: { uid: str(rec?.recordedByUid), email: str(rec?.recordedByEmail), at: toDateSafe(rec?.createdAt)?.getTime() ?? null },
+  };
 }
 function auditEntry(col, targetId, an, action, extra = {}) {
   const actor = actorInfo();
@@ -363,13 +367,56 @@ function writeWithAudit(apply, ...args) {
 export async function fetchDeletedByAn(an) {
   const key = str(an);
   if (!key) return [];
-  const norm = (list) => list.filter((a) => a.action === "delete").map((a) => ({ ...a, _ms: toDateSafe(a.at)?.getTime() ?? 0 })).sort((a, b) => b._ms - a._ms);
+  const norm = (raw) => {
+    const all = raw.map((a) => ({ ...a, _ms: toDateSafe(a.at)?.getTime() ?? 0 })).sort((a, b) => b._ms - a._ms);
+    // ลบแล้วกู้คืน (รหัสเดิมถูกสร้างอีกครั้ง) → ไม่ให้กู้ซ้ำ · รายการเก่าที่ไม่ได้เก็บเจ้าของ → ดูจากประวัติตอนสร้าง
+    return all.filter((a) => a.action === "delete").map((a) => {
+      const same = all.filter((x) => x.targetId === a.targetId && x.action === "create");
+      const made = same.filter((x) => x._ms <= a._ms).at(-1);
+      return { ...a, restored: same.some((x) => x._ms > a._ms), owner: a.snapshot?._owner ?? { uid: str(made?.byUid), email: "", at: made?._ms ?? null } };
+    });
+  };
   if (isDemo()) return norm(demoStore.audit.filter((a) => a.an === key));
   if (!fb.db) return [];
   const { query, where, getDocs, limit, collection } = F();
   const snap = await getDocs(query(collection(fb.db, COLLECTIONS.AUDIT), where("an", "==", key), limit(1000)));
   if (snap.metadata.fromCache && snap.empty) throw needOnline("ดูรายการที่ถูกลบ");
   return norm(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })));
+}
+/** กู้คืนได้: เจ้าของรายการ หรือ Admin (ตรงกับกฎฐานข้อมูล) */
+export const canRestore = (owner) => state.profile?.status === "active" && (state.profile.role === "admin" || (!!owner?.uid && owner.uid === state.user?.uid));
+/**
+ * กู้คืนรายการที่ลบด้วยรหัสเดิม (ประวัติการแก้ไขต่อเนื่อง) — ไม่เขียนทับถ้ามีผู้กู้คืนไปแล้ว
+ * Admin: คงผู้บันทึกและเวลาเดิม · เจ้าของ: เวลาบันทึกเป็นเวลาที่กู้คืน (กฎฐานข้อมูลบังคับ) จึงไม่เก็บเวลาได้ผลตอบรับเดิม
+ */
+export async function restoreDeleted(col, id, snapshot, owner) {
+  if (!canRestore(owner)) throw Object.assign(new Error("กู้คืนได้เฉพาะเจ้าของรายการหรือ Admin"), { code: "not-owner" });
+  const { _owner, ...clean } = obj(snapshot);
+  const actor = actorInfo(), keep = state.profile.role === "admin", kind = col === "soap" ? "soap" : "logs";
+  const rec = restoreRecord(kind, { ...clean, id, createdAt: owner?.at ? new Date(owner.at) : null });
+  if (!rec) throw Object.assign(new Error("ข้อมูลก่อนลบไม่ครบ กู้คืนไม่ได้"), { code: "restore-invalid" });
+  const taken = () => Object.assign(new Error("รายการนี้ถูกกู้คืนไปแล้ว"), { code: "already-restored" });
+  const data = { ...rec.data, recordedByUid: owner?.uid || actor.uid, recordedByEmail: owner?.uid ? str(owner.email) : actor.email, updatedByUid: actor.uid, updatedByName: actor.name };
+  if (!keep) delete data.resolvedAt;
+  const audit = [kind, id, data.an, "create", { changes: { restored: { from: null, to: true } } }];
+  if (isDemo()) {
+    const store = kind === "soap" ? demoStore.soaps : demoStore.logs, now = new Date();
+    if (store.some((x) => x.id === id)) throw taken();
+    store.unshift({ ...data, id, updatedAt: now });
+    emit(kind === "soap" ? "demo:soap-changed" : "demo:logs-changed");
+    demoAudit(...audit);
+    return { id, status: "synced" };
+  }
+  if (!state.network.online) throw needOnline("กู้คืนรายการ");
+  const { doc, getDocFromServer, serverTimestamp, Timestamp } = F();
+  const ref = doc(fb.db, kind === "soap" ? COLLECTIONS.SOAP : COLLECTIONS.LOGS, id);
+  const now = await settleWithin(getDocFromServer(ref), 8000);
+  if (now.error) throw now.error;
+  if (!now.done) throw needOnline("กู้คืนรายการ");
+  if (now.value.exists()) throw taken();
+  const out = { ...(kind === "logs" ? packTech(data, keep ? 0 : 1) : data), createdAt: keep ? Timestamp.fromDate(data.createdAt) : serverTimestamp(), updatedAt: serverTimestamp() };
+  if (data.resolvedAt) out.resolvedAt = Timestamp.fromDate(data.resolvedAt);
+  return trackWrite(writeWithAudit((w) => w.set(ref, out), ...audit), id, "กู้คืนรายการ", data.an);
 }
 /** ประวัติการแก้ไขของรายการ (ใหม่ → เก่า) */
 export async function fetchAudit(targetId) {
@@ -541,7 +588,7 @@ async function trackWrite(promise, id, label, an = "", keep = null) {
  * รายการที่ค้างจากการเปิดแอปครั้งก่อน: พอส่งครบแล้ว ตรวจกับเซิร์ฟเวอร์ว่ารับจริงไหม
  * (ปิดแอปไปแล้วฐานข้อมูลในเครื่องไม่บอกว่ารายการไหนถูกปฏิเสธ)
  */
-let verifying = "";
+let verifying = "", verifyWait = 10000;
 export async function verifyOutbox() {
   const uid = state.user?.uid;
   if (isDemo() || !fb.db || !uid || verifying === uid || !state.network.online) return;
@@ -560,9 +607,11 @@ export async function verifyOutbox() {
       outboxReject(x.k, reason);
       emit("write-error", { id: x.id, label: x.label, an: x.an, err: new Error(reason), kept: true });
     }
+    verifyWait = 10000;
   } catch (err) {
     logDiagnostic("outbox", err);
-    setTimeout(verifyOutbox, 10000); // เน็ตเพิ่งกลับ คำขอแรกอาจพลาด
+    setTimeout(verifyOutbox, verifyWait); // เน็ตเพิ่งกลับ คำขอแรกอาจพลาด — ยังพลาดอีก เว้นช่วงนานขึ้นจนถึง 10 นาที
+    verifyWait = Math.min(verifyWait * 2, 600000);
   } finally { verifying = ""; }
 }
 /** ส่งรายการที่ระบบไม่รับอีกครั้ง (เฉพาะรายการสร้างใหม่) */

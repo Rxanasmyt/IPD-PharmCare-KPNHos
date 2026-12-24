@@ -22,9 +22,9 @@ import {
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { drugInfo } from "./formulary.js";
-import { dayGroups, hitHtml, foldButton, syncHeaderHeight, $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
+import { focusSoon, dayGroups, hitHtml, foldButton, syncHeaderHeight, $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
 import { loadMoreLogs, loadAllLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn, latestOf } from "./data-service.js";
-import { openAuditHistory, mountDeleted, confirmOverwrite } from "./audit-view.js";
+import { openAuditHistory, mountDeleted, confirmOverwrite, toastDeleted, deleteHint } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
 import { createLogForm, editSanityWarnings } from "./quick-log.js";
 import { mountSoapThread } from "./soap-notes.js";
@@ -293,8 +293,9 @@ function render() {
     .sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0)).map((x) => x[1]); // เรียงวันเดียวกันติดกัน (ลำดับในวันคงเดิม)
   lastFiltered = filtered;
   const shown = filtered.slice(0, displayLimit);
-  el.count.textContent = `แสดง ${shown.length.toLocaleString("th-TH")} จาก ${filtered.length.toLocaleString("th-TH")} รายการ${isFilterActive() ? " (กรองแล้ว)" : ""}`;
-  el.sourceNote.textContent = (filters.month ? `ข้อมูลทั้งเดือน ${filters.month}` : `${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด`)
+  const plain = !isFilterActive() && !filters.month && filtered.length === state.logs.length; // ไม่ได้กรอง → ไม่ต้องบอกจำนวนซ้ำอีกบรรทัด
+  el.count.textContent = `แสดง ${shown.length.toLocaleString("th-TH")} จาก ${filtered.length.toLocaleString("th-TH")} รายการ${isFilterActive() ? " (กรองแล้ว)" : ""}${plain ? "ล่าสุด" : ""}`;
+  el.sourceNote.textContent = plain ? "" : (filters.month ? `ข้อมูลทั้งเดือน ${filters.month}` : `${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด`)
     + (!filters.month && filters.quick === "pending" ? " + เคส Pending ทั้งหมด" : "")
     + (anRemote.an && anRemote.an === anQuery() ? ` + ประวัติทั้งหมดของ AN ${anRemote.an}` : "");
   // ค้นด้วยชื่อยา/เภสัชกร หรือกรอง: ผลมาจากรายการที่โหลดไว้เท่านั้น → บอกให้ชัด และค้นทั้งหมดได้ในแตะเดียว
@@ -523,7 +524,7 @@ async function doDelete(log) {
   if (!guardPending(log, "ลบ")) return;
   const ok = await confirmDialog({
     title: "ลบบันทึกการบริบาล?",
-    message: `AN ${log.an} • ${log.drugName}\n${formatServiceDate(log.serviceDate)} • ${log.pharmacistName}\n\nการลบไม่สามารถย้อนกลับได้`,
+    message: `AN ${log.an} • ${log.drugName}\n${formatServiceDate(log.serviceDate)} • ${log.pharmacistName}\n\n${deleteHint(log)}`,
     confirmText: "ลบรายการ", danger: true,
   });
   if (!ok) return;
@@ -532,7 +533,7 @@ async function doDelete(log) {
     const current = await latestOf("log", log);
     if (current === "deleted") { toast("รายการนี้ถูกลบไปก่อนแล้ว", "info"); return; }
     const res = await deleteLog(log.id, current);
-    toast(res.status === "local" ? "ลบในเครื่องแล้ว (รอซิงค์)" : "ลบรายการแล้ว", res.status === "local" ? "warn" : "success");
+    toastDeleted(res, current, "logs");
   } catch (err) {
     toast(mapFirebaseError(err, "ลบไม่สำเร็จ"), "error");
   } finally {
@@ -581,7 +582,7 @@ function openEdit(log) {
         if (!go) {
           const node = warns[0].node;
           node?.scrollIntoView({ behavior: "smooth", block: "center" });
-          if (node && ["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) setTimeout(() => node.focus({ preventScroll: true }), 250);
+          if (node && ["INPUT", "SELECT", "TEXTAREA"].includes(node.tagName)) focusSoon(node, 250, { preventScroll: true });
           return;
         }
       }

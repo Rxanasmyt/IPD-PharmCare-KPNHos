@@ -11,6 +11,7 @@ export const LS_KEYS = Object.freeze({
   activePharmacist: "ipd_active_pharmacist_v1",   // + ":" + uid
   lastWard: "ipd_last_ward_v1",                   // + ":" + uid
   rememberSession: "ipd_remember_session_v1",
+  lastBackup: "ipd_last_backup_v1",               // เวลาที่เครื่องนี้ดาวน์โหลดไฟล์สำรองล่าสุด (ms)
   demoMode: "ipd_demo_mode_v1",                   // sessionStorage
   sharedPcNoticeDismissed: "ipd_shared_pc_notice_v1",
 });

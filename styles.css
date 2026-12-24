@@ -2864,3 +2864,60 @@ html.lite .cmp-i, html.lite .cmp-bars i { animation: none; }
 @keyframes syPop { from { transform: scale(.6); opacity: 0; } }
 @keyframes sySpin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .sy-ring, .sy-bad, .sy-hero[data-k="busy"] .sy-ring::after { animation: none; } }
+
+/* ---------- ขนาดตัวอักษร: ทั้งแอปใช้ rem → ขยายที่ html จุดเดียว (หน้าพิมพ์คงขนาดเดิม) ---------- */
+@media screen {
+  html[data-text="lg"] { font-size: 112.5%; }
+  html[data-text="xl"] { font-size: 125%; }
+}
+.seg-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.seg-3 .seg-btn { padding-inline: .3rem; min-width: 0; flex-wrap: wrap; row-gap: 0; min-height: 44px; }
+.text-seg .seg-btn { align-items: baseline; }
+.text-seg .tx-a { font-weight: 800; line-height: 1; transition: transform .22s var(--ease-snappy); }
+.text-seg .seg-btn:nth-child(2) .tx-a { font-size: 1.15em; }
+.text-seg .seg-btn:nth-child(3) .tx-a { font-size: 1.35em; }
+.text-seg .seg-btn:active .tx-a { transform: scale(1.18); }
+@media (prefers-reduced-motion: reduce) { .text-seg .tx-a { transition: none; } }
+html.lite .text-seg .tx-a { transition: none; }
+
+/* ---------- สถานะการสำรองข้อมูล (Dashboard) ---------- */
+.bk-note { display: inline-flex; align-items: center; gap: .35rem; margin-top: .15rem; font-size: .78rem; color: #64748b; }
+.bk-note[hidden] { display: none; }
+.bk-note.is-stale { color: #92400e; font-weight: 600; }
+
+/* จอกว้าง: เห็นเดือนพร้อมปีครบ และชิปตัวกรองขึ้นบรรทัดใหม่แทนการตกขอบ */
+@media (min-width: 1024px) {
+  #tab-dashboard .filter-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+  #hQuick { flex-wrap: wrap; overflow: visible; }
+}
+
+/* ตัวอักษรใหญ่บนมือถือ: เปลี่ยนการจัดวางแทนการปล่อยให้คำขาด (แถบเมนู/หัวแอปคงขนาดที่พอดีจอ) */
+@media (max-width: 639px) {
+  html[data-text] .tab-btn { font-size: 11.5px; }
+  html[data-text] .tab-btn :is(#tabPendingCount, #tabTodayCount) { left: calc(50% + 6px); min-width: 17px; padding: 0 4px; font-size: 10px; line-height: 17px; }
+  html[data-text] #appHeader .app-brand-name { font-size: 16px; }
+  html[data-text] #appHeader #syncStatus { font-size: 12px; }
+  html[data-text] #tab-history .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-text] #tab-history .filter-grid > .month-wrap { grid-column: 1 / -1; }
+  html[data-text] .filter-grid .seg-btn { font-size: .8rem; padding-inline: .45rem; }
+  html[data-text] .period-row { gap: 0; }
+  html[data-text] .period-row .field { padding-inline: .6rem .4rem; font-size: 1rem; }
+  html[data-text="xl"] .td-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-text="xl"] .s-filter { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 359px) {
+  html[data-text] .tab-btn { font-size: 10.5px; }
+  html[data-text="xl"] :is(.ql-follow-head, .hl-card > div) { flex-wrap: wrap; }
+  html[data-text] #appHeader .btn-icon { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  html[data-text] #appHeader .app-logo { display: none; }
+  html[data-text] #appHeader .app-brand-name { font-size: 15px; } /* จอแคบ: เหลือที่ให้ชื่อแอปและสถานะซิงค์ */
+}
+@media (max-width: 639px) { .seg-3 .seg-btn { font-size: min(.85rem, 3.9vw); gap: .2em; padding-inline: 2px; } } /* ฟอนต์ใหญ่บนจอแคบ: ย่อให้พอดีปุ่ม ไม่ล้น */
+
+/* ---------- กู้คืนรายการที่ลบ (ประวัติของ AN) ---------- */
+.th-restore { margin-top: .55rem; min-height: 44px; }
+.th-restored { display: inline-flex; align-items: center; gap: .3rem; margin-top: .5rem; font-size: .8rem; font-weight: 700; color: #047857; animation: thOk .32s var(--ease-out-expo) both; }
+.th-restored:focus { outline: none; }
+@keyframes thOk { from { opacity: 0; transform: translateY(4px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .th-restored { animation: none; } }
+html.lite .th-restored { animation: none; }

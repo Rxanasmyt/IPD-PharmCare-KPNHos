@@ -853,7 +853,7 @@ const FIRESTORE_ERRORS = {
 };
 export function mapFirebaseError(err, fallback = "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง") {
   const code = str(err?.code).toLowerCase();
-  if (["already-resolved", "note-full", "master-not-ready", "need-online"].includes(code)) return str(err?.message) || fallback;
+  if (["already-resolved", "note-full", "master-not-ready", "need-online", "already-restored", "restore-invalid", "not-owner"].includes(code)) return str(err?.message) || fallback;
   if (!code) {
     const msg = str(err?.message);
     if (/firebase-not-configured/.test(msg)) return "ยังไม่ได้ตั้งค่า firebaseConfig ใน js/firebase.js";

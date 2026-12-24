@@ -27,7 +27,7 @@ import {
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback, highlightCase,
   outcomeMeta, mapFirebaseError, anError, arr, str, composeSoapNote, toHosxpText, cleanDrpDetails, cleanTechChecks, cleanRangeNum, patientInfoFromText, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
 } from "./utils.js";
-import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
+import { focusSoon, $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, createSoapNote, deleteLog, deleteSoapNote, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns, toastResolved } from "./today.js";
 import { SOAP_BOXES, draftItems, hasText, mergeDraft, maskDraft, outcomeLine } from "./soap-draft.js";
@@ -149,7 +149,7 @@ function openCrclCalc(input, model, onResult) {
     toast(`ใส่ค่า CrCl ${result.v} ml/min แล้ว`, "success", { duration: 1600 });
   });
   calc();
-  setTimeout(() => $m(pre.age ? (pre.weight ? (pre.scr ? "[data-sex]" : "#cc-scr") : "#cc-wt") : "#cc-age")?.focus(), 80);
+  focusSoon(() => $m(pre.age ? (pre.weight ? (pre.scr ? "[data-sex]" : "#cc-scr") : "#cc-wt") : "#cc-age"), 80);
 }
 
 /* ---------- ชื่อยามาตรฐาน: สะกด/ตัวพิมพ์ตรงกับรายการยา เพื่อให้สถิติไม่แยกเป็นหลายชื่อ ---------- */
@@ -1836,7 +1836,7 @@ export function createLogForm(root, opts = {}) {
       footer: `<button type="button" class="btn btn-ghost" data-close>ยกเลิก</button><button type="button" class="btn btn-primary" id="mpSave">บันทึก Preset</button>`,
     });
     const name = m.body.querySelector("#mpName");
-    setTimeout(() => name.focus(), 50);
+    focusSoon(name, 50);
     const save = () => {
       const label = normalizeText(name.value, 30);
       if (!label) { toast("กรุณาตั้งชื่อ Preset", "warn"); name.focus(); return; }
@@ -3757,7 +3757,7 @@ export async function prefillFromLog(log) {
   // แตะผู้ป่วยในแถบติดตาม (ไม่ระบุงาน) → อยู่ในงานเดิมที่เลือกไว้
   const task = log.work === "tech" || log.work === "adr" ? log.work : log.work === "drp" && ["tech", "adr"].includes(work.mode()) ? "drp" : "";
   if (task) work.set(task);
-  setTimeout(() => form.el.drug.focus(), 60);
+  focusSoon(form.el.drug, 60);
   toast(log.work === "tech" ? `พร้อมประเมินเทคนิคการใช้ยาของ AN ${log.an}` : log.work === "adr" ? `พร้อมประเมินแพ้ยาของ AN ${log.an}` : `พร้อมบันทึกปัญหาใหม่ของ AN ${log.an}`, "info");
 }
 /** เริ่มงานจากค้นหาด่วนโดยยังไม่ระบุผู้ป่วย — ข้อมูลที่กรอกค้างไว้คงเดิม */
@@ -3768,7 +3768,7 @@ function startWork(id) {
   if (stepper.on) goStep(1, { scroll: false });
   const an = form.el.an, calm = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   document.getElementById("qlWork")?.scrollIntoView({ block: "center", behavior: calm });
-  if (!an.value.trim()) setTimeout(() => an.focus({ preventScroll: true }), 60);
+  if (!an.value.trim()) focusSoon(an, 60, { preventScroll: true });
 }
 
 /** ชื่อยาตรงกับยาที่ผู้ป่วยเคยแพ้/เกิด ADR → เน้นแถบเตือน + แจ้งเตือน (ครั้งเดียวต่อยา) */
@@ -3975,7 +3975,7 @@ async function submit() {
       nudge(primary); haptic("error");
       showStepOf(v.first); work.reveal(v.first);
       v.first?.scrollIntoView({ behavior: "smooth", block: "center" });
-      if (v.first && ["INPUT", "SELECT", "TEXTAREA"].includes(v.first.tagName)) setTimeout(() => v.first.focus({ preventScroll: true }), 250);
+      if (v.first && ["INPUT", "SELECT", "TEXTAREA"].includes(v.first.tagName)) focusSoon(v.first, 250, { preventScroll: true });
       return;
     }
     const payload = form.read();
@@ -3983,7 +3983,7 @@ async function submit() {
       toast("วันนัดติดตามใน SOAP ต้องไม่ก่อนวันที่บันทึก", "warn");
       work.reveal(form.el.soap.follow);
       form.el.soap.follow.scrollIntoView({ behavior: "smooth", block: "center" });
-      setTimeout(() => form.el.soap.follow.focus({ preventScroll: true }), 250);
+      focusSoon(form.el.soap.follow, 250, { preventScroll: true });
       return;
     }
     if (!isWardAllowed(payload.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }
@@ -4175,7 +4175,7 @@ async function saveSoapOnly() {
       toast(`กรุณาระบุ: ${errors.map((x) => x[0]).join(", ")}`, "warn");
       showStepOf(errors[0][1]); work.reveal(errors[0][1]);
       errors[0][1].scrollIntoView({ behavior: "smooth", block: "center" });
-      setTimeout(() => errors[0][1].focus({ preventScroll: true }), 250);
+      focusSoon(errors[0][1], 250, { preventScroll: true });
       return;
     }
     if (!isWardAllowed(v.ward)) { toast("คุณไม่มีสิทธิ์บันทึกข้อมูลของหอผู้ป่วยนี้", "error"); return; }

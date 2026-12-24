@@ -196,6 +196,7 @@ export const FIGURES = [
   { id: "today", at: "today", title: "หน้างานวันนี้", run: async (p, u) => { await u.tab("today"); }, clip: "#tab-today", maxH: 1150, pad: 0, marks: [
     ["#tdCopy", "<b>คัดลอกรายการส่งเวร</b> ไปวางใน LINE หรือเอกสาร"],
     ["#tdStats", "<b>จำนวนงาน</b>แต่ละแบบของวันนี้ (เลือกหอผู้ป่วยด้านบนเพื่อดูเฉพาะหอ)"],
+    ["#tdBody .td-seen", "แตะ<b>วงกลม</b>เมื่อเยี่ยมแล้ว การ์ดจะย่อและลงท้ายหอ"],
     ["#tdBody .an-link", "แตะ <b>AN</b> เพื่อดูประวัติผู้ป่วย"],
     ['#tdBody [data-tact="more"]', "ปุ่ม <b>＋</b> เปิดเมนูงานอื่นของผู้ป่วยรายนี้"],
     ['#tdBody div:has(> [data-tact="resolve"])', "รู้ผลแล้ว แตะ <b>Accepted / Modified / Rejected</b> ได้เลย"],

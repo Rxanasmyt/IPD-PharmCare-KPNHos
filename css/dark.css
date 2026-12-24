@@ -4191,4 +4191,51 @@ html.dark .cmp-bars i + i {
 html.dark .cmp-i small {
     color: #919ba9
 }
+html.dark .td-seen {
+    background-image: none;
+    background-color: transparent
+}
+html.dark .td-seen > span {
+    border-color: #49676d;
+    color: transparent;
+    background-image: none;
+    background-color: #132022
+}
+@media (hover: hover) {
+    html.dark .td-seen:hover > span {
+        border-color: #a0efed;
+        color: var(--c-brand-300)
+    }
+}
+html.dark .td-seen[aria-pressed="true"] > span {
+    background-image: none;
+    background-color: #047857;
+    border-color: #a4f7df;
+    color: #fff
+}
+html.dark .td-left {
+    color: #acb5c1
+}
+html.dark .td-round {
+    color: #acb5c1
+}
+html.dark .td-round > i {
+    background: linear-gradient(90deg, #047857 var(--p), #21363a 0)
+}
+html.dark .td-round.is-all {
+    color: #a8f0dc
+}
+@media screen {
+    html.dark .today-card.is-seen {
+        background-image: none;
+        background-color: #172528
+    }
+}
+@media (forced-colors: active) {
+    html.dark .td-seen[aria-pressed="true"] > span {
+        background-image: none;
+        background-color: transparent;
+        color: HighlightText
+    }
+}
 }

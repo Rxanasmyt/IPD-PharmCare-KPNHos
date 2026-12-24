@@ -116,7 +116,7 @@ export function init(appCtx) {
   $("#dReport").addEventListener("click", () => {
     if (!lastStats) { toast("ยังไม่มีข้อมูลสำหรับรายงาน", "warn"); return; }
     const r = currentRange();
-    openReport({ stats: lastStats, range: r, filters: { ...filters }, demo: isDemo(), by: state.profile?.fullName || state.profile?.email || "" });
+    openReport({ stats: lastStats, range: r, filters: { ...filters }, compare: compareForReport(lastStats), demo: isDemo(), by: state.profile?.fullName || state.profile?.email || "" });
   });
   el.backup.addEventListener("click", backupJson);
   window.addEventListener("resize", () => { charts.forEach((c) => { try { c.resize(); } catch { /* ignore */ } }); spySections(); });
@@ -774,6 +774,13 @@ function indicatorsHtml(x) {
         </div>
       </div>` : ""}
     </div>`;
+}
+/** ตารางเปรียบเทียบสำหรับรายงาน PDF — เฉพาะเมื่อเปิดการเทียบไว้ */
+function compareForReport(s) {
+  const d = compareData(s);
+  if (!d) return null;
+  const v = (x, k) => (x[k] === null ? "–" : x.pct ? `${x[k].toFixed(1)}%` : fmtInt(x[k]));
+  return { name: PREV_NAME[filters.periodType], span: cmpSpan(d.c), partial: !!d.c.upTo, rows: d.rows.map((x) => [x.label, v(x, "prev"), v(x, "now"), deltaText(x).text]), lines: compareLines(s) };
 }
 /** บรรทัดเปรียบเทียบในข้อความสรุป — เฉพาะเมื่อเปิดการเทียบไว้ */
 function compareLines(s) {

@@ -46,7 +46,7 @@ const roleResult = {
   drp: (x) => `พบ ${x.drps} DRP • ยอมรับ ${pct(x.accepted, x.responded)} • ความรุนแรงที่ป้องกันระดับ 2–3: ${x.harm} รายการ`,
   consult: (x) => `${Object.entries(x.from).map(([k, n]) => `${k} ${n}`).join(" • ")} • ยอมรับ ${pct(x.accepted, x.responded)} • รอผล ${x.pending}`,
 };
-function reportHtml({ stats: s, range: r, filters: f, demo, by }) {
+function reportHtml({ stats: s, range: r, filters: f, compare: c, demo, by }) {
   const x = s.ind;
   const e = escapeHtml;
   const now = new Date();
@@ -81,6 +81,9 @@ function reportHtml({ stats: s, range: r, filters: f, demo, by }) {
       <div><span>ความครอบคลุมการบริบาล</span><b>${covTxt}</b><small>${x.coverage === null ? "ยังไม่มียอดผู้ป่วยรับใหม่ / มีตัวกรอง" : `${fmtInt(x.coverAns)} AN ÷ รับใหม่ ${fmtInt(x.admissions)} ราย`}</small></div>
       <div><span>มูลค่าที่ประหยัดได้</span><b>${x.costTotal ? fmtInt(Math.round(x.costTotal)) : "–"}</b><small>${x.costTotal ? `บาท • ${x.costCases} เคส` : "ยังไม่มีการบันทึก"}</small></div>
     </div>
+    ${c ? `<h3 class="rp-h3">เทียบกับ${e(c.name)} (${e(c.span)})</h3>
+    ${table(["รายการ", c.name, "ช่วงนี้", "เปลี่ยนแปลง"], c.rows.map((x) => x.map((v) => e(v))), { num: [1, 2, 3] })}
+    ${c.partial ? `<p class="rp-note">ช่วงนี้ยังไม่จบ จึงเทียบถึงวันเดียวกันของช่วงก่อน</p>` : ""}` : ""}
   </section>
 
   <section class="rp-sec">
@@ -201,6 +204,7 @@ export function openReport(opts) {
         `• บันทึก ${s.total} ครั้ง ผู้ป่วย ${s.anCount} AN • ยอมรับ ${s.acceptRate === null ? "–" : s.acceptRate.toFixed(1) + "%"} • ป้องกันอันตรายรุนแรง ${s.sev3} ครั้ง`,
         ...roleLines(s.roles),
         ...indicatorSummaryLines(s.ind),
+        ...(opts.compare?.lines ?? []),
       ].join("\n");
       copyTextWithFeedback(text, b, toast, "คัดลอกข้อความรายงานแล้ว");
     }

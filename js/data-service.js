@@ -151,10 +151,34 @@ const F = () => fb.F;
 const logsCol = () => F().collection(fb.db, COLLECTIONS.LOGS);
 const soapCol = () => F().collection(fb.db, COLLECTIONS.SOAP);
 
-function updateSyncFromSnapshot(snap, docsPending) {
+/** ทุกอย่างที่ยังไม่ขึ้นระบบ: การเขียนที่รอคำตอบในรอบนี้ + เอกสารที่ค้างจากการเปิดครั้งก่อน (นับ SOAP และเคสเก่าด้วย) */
+export function waitingItems() {
+  const out = new Map(), s = state.sync;
+  for (const q of s.queue) out.set(q.id, q);
+  const add = (list, soap) => { for (const d of list) if (d._pending && !out.has(d.id)) out.set(d.id, { id: d.id, an: d.an, label: soap ? "SOAP Note" : "บันทึกการบริบาล" }); };
+  add(state.logs); add(state.pendingLogs); add(state.soapNotes, true); add(state.soapRecent, true);
+  return [...out.values()];
+}
+function refreshWaiting() {
+  const n = waitingItems().length;
+  if (n === state.sync.pendingCount) return;
+  state.sync.pendingCount = n;
+  emit("sync");
+}
+/**
+ * ถามฐานข้อมูลในเครื่องว่ายังมีรายการที่เซิร์ฟเวอร์ไม่ได้รับไหม (รวมทุกแท็บและการเปิดครั้งก่อน)
+ * ไม่ดูแค่ navigator.onLine: ต่อ Wi-Fi ที่ไม่มีอินเทอร์เน็ตก็ขึ้นว่าออนไลน์
+ */
+export async function hasUnsynced(ms = state.network.online ? 4000 : 1000) {
+  if (isDemo() || !fb.db) return false;
+  const res = await settleWithin(F().waitForPendingWrites(fb.db), ms);
+  return !!res.timedOut;
+}
+
+function updateSyncFromSnapshot(snap) {
   state.sync.fromCache = snap.metadata.fromCache;
   state.sync.hasPendingWrites = snap.metadata.hasPendingWrites;
-  state.sync.pendingCount = docsPending;
+  state.sync.pendingCount = waitingItems().length;
   state.sync.error = null;
   state.sync.connecting = false;
   if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) state.sync.lastSyncedAt = new Date();
@@ -206,16 +230,12 @@ export function subscribeLogs() {
     q,
     { includeMetadataChanges: true },
     (snap) => {
-      let pending = 0;
       state.logs = snap.docs
-        .map((d) => {
-          if (d.metadata.hasPendingWrites) pending++;
-          return normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites);
-        })
+        .map((d) => normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites))
         .sort(sortByCreatedDesc);
       state.logsHasMore = !state.historyMonth && snap.size >= state.logsLimit;
       state.logsLoaded = true;
-      updateSyncFromSnapshot(snap, pending);
+      updateSyncFromSnapshot(snap);
       emit("logs");
     },
     (err) => onListenerError("logs", err),
@@ -245,6 +265,7 @@ export function subscribePendingLogs() {
       state.pendingLogs = snap.docs
         .map((d) => normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites))
         .sort(sortByCreatedDesc);
+      refreshWaiting();
       emit("pending-logs");
     },
     (err) => { logDiagnostic("listener:pendingLogs", err); unregisterListener("pendingLogs"); },
@@ -397,7 +418,7 @@ export async function createLog(input) {
     updatedByUid: actor.uid,
     updatedByName: payload.pharmacistName || actor.name,
   };
-  return trackWrite(writeWithAudit((w) => w.set(ref, data), "logs", ref.id, payload.an, "create"), ref.id, "บันทึกเคส");
+  return trackWrite(writeWithAudit((w) => w.set(ref, data), "logs", ref.id, payload.an, "create"), ref.id, "บันทึกเคส", payload.an);
 }
 
 /** แก้ไขบันทึก (changes = ฟิลด์ทางคลินิกที่เปลี่ยน, prev = ค่าเดิมสำหรับประวัติการแก้ไข) */
@@ -429,7 +450,7 @@ export async function updateLog(id, changes, prev = null, action = "update", { r
   }
   for (const k of Object.keys(fsChanges)) if (OPTIONAL_LOG_FIELDS.includes(k) && (fsChanges[k] === null || fsChanges[k] === "")) fsChanges[k] = deleteField();
   const data = { ...fsChanges, ...stamp, updatedAt: serverTimestamp(), ...(resolving ? { resolvedAt: serverTimestamp() } : reopen ? { resolvedAt: deleteField() } : {}) };
-  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.LOGS, id), data), ...audit), id, "แก้ไขเคส");
+  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.LOGS, id), data), ...audit), id, "แก้ไขเคส", before?.an);
 }
 /** อัปเดตผลเคส Pending แบบแตะเดียว — reason (ถ้ามี) ต่อท้ายรายละเอียดเดิม (ไม่แก้ข้อความเดิม ตามกฎฐานข้อมูล) */
 export async function resolvePending(id, status, prev = null, reason = "") {
@@ -476,15 +497,22 @@ export async function deleteLog(id, prev = null) {
     return { id, status: "synced" };
   }
   const { doc } = F();
-  return trackWrite(writeWithAudit((w) => w.delete(doc(fb.db, COLLECTIONS.LOGS, id)), ...audit), id, "ลบเคส");
+  return trackWrite(writeWithAudit((w) => w.delete(doc(fb.db, COLLECTIONS.LOGS, id)), ...audit), id, "ลบเคส", before?.an);
 }
 
 /** รอการยืนยันจากเซิร์ฟเวอร์ไม่เกิน WRITE_ACK_TIMEOUT — ถ้าเกิน แจ้งว่าบันทึกในเครื่อง (รอซิงค์) */
-async function trackWrite(promise, id, label) {
+async function trackWrite(promise, id, label, an = "") {
+  const item = { id, label, an: str(an) }, queue = state.sync.queue;
+  queue.push(item);
+  refreshWaiting();
   // ถ้าล้มเหลวภายหลัง (เช่น permission-denied เมื่อกลับมาออนไลน์) → แจ้งผ่าน event
   promise.catch((err) => {
     logDiagnostic(`write:${label}`, err);
     emit("write-error", { id, label, err });
+  }).finally(() => {
+    const i = queue.indexOf(item);
+    if (i >= 0) queue.splice(i, 1);
+    if (queue === state.sync.queue) refreshWaiting(); // ออกจากระบบ/เปลี่ยนบัญชีไปแล้ว → ไม่แตะตัวเลขของรอบใหม่
   });
   if (!state.network.online) return { id, status: "local" };
   const res = await settleWithin(promise, WRITE_ACK_TIMEOUT);
@@ -561,7 +589,7 @@ export function subscribeSoapRecent(days = 90) {
   const unsub = onSnapshot(
     query(soapCol(), where("serviceDate", ">=", since), orderBy("serviceDate", "desc"), limit(3000)),
     { includeMetadataChanges: true },
-    (snap) => { state.soapRecent = snap.docs.map((x) => normalizeSoap(x.id, x.data({ serverTimestamps: "estimate" }), x.metadata.hasPendingWrites)).sort(sortSoapDesc); emit("soap-recent"); },
+    (snap) => { state.soapRecent = snap.docs.map((x) => normalizeSoap(x.id, x.data({ serverTimestamps: "estimate" }), x.metadata.hasPendingWrites)).sort(sortSoapDesc); refreshWaiting(); emit("soap-recent"); },
     (err) => { logDiagnostic("listener:soapRecent", err); unregisterListener("soapRecent"); state.soapRecent = []; emit("soap-recent"); },
   );
   registerListener("soapRecent", unsub);
@@ -637,7 +665,7 @@ export async function createSoapNote(payload) {
     updatedByUid: actor.uid,
     updatedByName: payload.pharmacistName || actor.name,
   };
-  return trackWrite(writeWithAudit((w) => w.set(ref, data), "soap", ref.id, payload.an, "create"), ref.id, "บันทึก SOAP Note");
+  return trackWrite(writeWithAudit((w) => w.set(ref, data), "soap", ref.id, payload.an, "create"), ref.id, "บันทึก SOAP Note", payload.an);
 }
 export async function updateSoapNote(id, changes, prev = null) {
   const actor = actorInfo();
@@ -654,7 +682,7 @@ export async function updateSoapNote(id, changes, prev = null) {
   }
   const { doc, serverTimestamp } = F();
   const data = { ...changes, ...stamp, updatedAt: serverTimestamp() };
-  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.SOAP, id), data), ...audit), id, "แก้ไข SOAP Note");
+  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.SOAP, id), data), ...audit), id, "แก้ไข SOAP Note", before?.an);
 }
 export async function deleteSoapNote(id, prev = null) {
   const before = prev ?? state.soapNotes.find((n) => n.id === id);
@@ -666,7 +694,7 @@ export async function deleteSoapNote(id, prev = null) {
     return { id, status: "synced" };
   }
   const { doc } = F();
-  return trackWrite(writeWithAudit((w) => w.delete(doc(fb.db, COLLECTIONS.SOAP, id)), ...audit), id, "ลบ SOAP Note");
+  return trackWrite(writeWithAudit((w) => w.delete(doc(fb.db, COLLECTIONS.SOAP, id)), ...audit), id, "ลบ SOAP Note", before?.an);
 }
 /** ดึง SOAP ทั้งหมดสำหรับ JSON Backup */
 export async function fetchAllSoapNotes() {

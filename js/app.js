@@ -15,14 +15,14 @@ import {
 import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
 import "./ui-motion.js"; // โหมดลื่นสำหรับเครื่องสเปกต่ำ + คลื่นสัมผัสเมื่อแตะ
 import "./theme.js"; // โหมดมืดสำหรับเวรดึก
-import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, formatServiceDate, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
+import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
 import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice, changeOwnPassword, signUp } from "./auth-rbac.js";
-import { subscribeLogs, subscribePendingLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow } from "./data-service.js";
+import { subscribeLogs, subscribePendingLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow, waitingItems } from "./data-service.js";
 import * as QuickLog from "./quick-log.js";
 import * as History from "./history-handover.js";
 import * as Soap from "./soap-notes.js";
 import * as Today from "./today.js";
-import { startIdleWatch, stopIdleWatch } from "./idle-logout.js";
+import { startIdleWatch, stopIdleWatch, okToSignOut } from "./idle-logout.js";
 import * as Dashboard from "./dashboard.js";
 import * as Settings from "./settings-admin.js";
 import * as Notify from "./notify.js";
@@ -83,10 +83,13 @@ function registerServiceWorker() {
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
     setInterval(checkUpdate, 60 * 60 * 1000);
   }).catch((err) => logDiagnostic("sw.register", err));
-  let reloading = false;
+  let reloading = false, controlled = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     // รีโหลดเฉพาะเมื่อผู้ใช้กด "อัปเดตเลย" (ไม่รีโหลดตอนติดตั้ง SW ครั้งแรกที่ clients.claim())
-    if (reloading || !updateRequested) return;
+    const first = !controlled;
+    controlled = true;
+    if (reloading || first) return;
+    if (!updateRequested) { toastAction("แอปอัปเดตแล้วจากแท็บอื่น", "โหลดหน้านี้ใหม่", () => location.reload()); return; }
     reloading = true;
     location.reload();
   });
@@ -196,7 +199,7 @@ function fmtTime(d) {
 /* แจ้ง “ซิงค์ครบแล้ว” เฉพาะเมื่อรายการต้องรอจริง (บันทึกตอนออฟไลน์ หรือค้างนานเกิน SYNC_WAIT_MS)
  * — บันทึกปกติตอนออนไลน์ขึ้นระบบในเสี้ยววินาที ไม่ต้องแจ้งซ้ำ */
 const SYNC_WAIT_MS = 4000;
-const syncWatch = { since: 0, peak: 0, offline: false };
+const syncWatch = { since: 0, peak: 0, offline: false, failed: 0 };
 function watchSyncDone() {
   if (isDemo() || state.mode !== "firebase") return;
   const n = state.sync.pendingCount || 0;
@@ -208,13 +211,14 @@ function watchSyncDone() {
     return;
   }
   if (!w.since || !state.network.online || state.sync.fromCache) return;
-  if (w.offline || Date.now() - w.since > SYNC_WAIT_MS) {
-    toast(`ซิงค์ขึ้นระบบครบแล้ว — ${w.peak} รายการที่บันทึกไว้ในเครื่อง`, "success", { duration: 4000 });
+  const okN = w.peak - w.failed; // รายการที่ระบบไม่รับมีแจ้งแยกแล้ว ไม่นับว่าขึ้นครบ
+  if (okN > 0 && (w.offline || Date.now() - w.since > SYNC_WAIT_MS)) {
+    toast(`${w.failed ? "ซิงค์ขึ้นระบบแล้ว" : "ซิงค์ขึ้นระบบครบแล้ว"} — ${okN} รายการที่บันทึกไว้ในเครื่อง`, "success", { duration: 4000 });
     // จุดสถานะเด้งเขียวหนึ่งครั้ง (ใส่ที่ปุ่มสถานะ เพราะ renderSyncStatus เขียน class ของจุดใหม่ทุกครั้ง)
     const box = $("#syncStatus");
     box?.classList.remove("sync-done"); void box?.offsetWidth; box?.classList.add("sync-done");
   }
-  Object.assign(w, { since: 0, peak: 0, offline: false });
+  Object.assign(w, { since: 0, peak: 0, offline: false, failed: 0 });
 }
 function renderSyncStatus() {
   const dot = $("#syncDot");
@@ -515,10 +519,7 @@ function openAccountModal() {
     if (isDemo()) return exitDemo();
     const ok = await confirmDialog({ title: "ออกจากระบบ?", message: "ระบบจะล้างข้อมูลที่ cache ในเครื่องนี้ด้วย\nรายการที่ยังรอซิงค์อาจสูญหายหากออกขณะออฟไลน์", confirmText: "ออกจากระบบ", danger: true });
     if (!ok) return;
-    if (state.sync.pendingCount > 0 && !state.network.online) {
-      const sure = await confirmDialog({ title: "ยังมีรายการรอซิงค์", message: `มี ${state.sync.pendingCount} รายการที่ยังไม่ขึ้นระบบ ยืนยันออกจากระบบหรือไม่?`, confirmText: "ยืนยันออก", danger: true });
-      if (!sure) return;
-    }
+    if (!(await okToSignOut())) return;
     signOutUser();
   });
 }
@@ -756,24 +757,37 @@ function bindShell() {
   });
 }
 
+/** หน้าต่างสถานะซิงค์: อัปเดตสดระหว่างเปิด — รายการที่ขึ้นระบบแล้วหายไปจากรายการเอง */
 function showSyncDetails() {
-  const s = state.sync;
-  const pendingLogs = state.logs.filter((l) => l._pending);
-  openModal({
+  const view = () => {
+    const s = state.sync, net = state.network.online, wait = isDemo() ? [] : waitingItems();
+    const k = isDemo() ? "demo" : s.error ? "err" : wait.length ? (net ? "busy" : "off") : net ? "ok" : "off";
+    const [icon, head, sub] = {
+      demo: ["flask", "Demo Mode", "ข้อมูลตัวอย่าง ไม่บันทึกลงฐานข้อมูลจริง"],
+      err: ["alert", "เชื่อมต่อผิดพลาด", s.error ? mapFirebaseError(s.error) : ""],
+      busy: ["refresh", `กำลังส่งขึ้นระบบ ${wait.length} รายการ`, "เปิดหน้านี้ทิ้งไว้จนครบ ถ้าค้างนานให้ตรวจอินเทอร์เน็ต"],
+      off: ["hourglass", wait.length ? `รอซิงค์ ${wait.length} รายการ` : "ออฟไลน์", wait.length ? "เก็บไว้ในเครื่องนี้แล้ว จะส่งขึ้นระบบเองเมื่อมีอินเทอร์เน็ต" : "บันทึกได้ตามปกติ ไม่มีรายการค้างในเครื่อง"],
+      ok: ["check", "ข้อมูลขึ้นระบบครบแล้ว", s.lastSyncedAt ? `ล่าสุด ${s.lastSyncedAt.toLocaleString("th-TH")}` : ""],
+    }[k];
+    return `<div class="sy-hero" data-k="${k}"><span class="sy-ring">${ico(icon)}</span><div class="min-w-0"><p class="sy-h">${escapeHtml(head)}</p><p class="sy-s">${escapeHtml(sub)}</p></div></div>
+    ${wait.length ? `<ul class="sy-list" aria-label="รายการที่ยังไม่ขึ้นระบบ">${wait.slice(0, 50).map((w) => `<li><b>${w.an ? `AN ${escapeHtml(w.an)}` : "ข้อมูลระบบ"}</b><span>${escapeHtml(w.label)}</span></li>`).join("")}</ul>
+    ${wait.length > 50 ? `<p class="section-hint">และอีก ${wait.length - 50} รายการ</p>` : ""}
+    <p class="sy-warn">${ico("alert")} อย่าออกจากระบบหรือล้างข้อมูลเบราว์เซอร์ก่อนรายการนี้หมด</p>` : ""}
+    <dl class="sy-dl">
+      <dt>เครือข่าย</dt><dd>${net ? `<i class="net-dot is-on"></i>ออนไลน์` : `<i class="net-dot"></i>ออฟไลน์`}</dd>
+      <dt>ข้อมูลที่เห็นอยู่</dt><dd>${isDemo() ? "ข้อมูลตัวอย่าง" : s.fromCache ? "จากในเครื่อง" : "จากเซิร์ฟเวอร์"}</dd>
+      <dt>เก็บในเครื่อง</dt><dd>${isDemo() ? "-" : fb.cacheMode === "persistent" ? "ได้ (ปิดแอปแล้วไม่หาย)" : fb.cacheMode === "memory" ? "ไม่ได้ (ปิดหน้าแล้วหาย)" : "-"}</dd>
+    </dl>`;
+  };
+  let last = view();
+  const m = openModal({
     title: "สถานะการเชื่อมต่อ & ซิงค์",
     size: "narrow",
-    body: `<dl class="grid grid-cols-2 gap-y-2 text-sm">
-      <dt class="text-slate-500">โหมด</dt><dd class="font-semibold">${isDemo() ? "Demo Mode" : state.mode === "firebase" ? "Firebase (ข้อมูลจริง)" : "-"}</dd>
-      <dt class="text-slate-500">เครือข่าย</dt><dd class="font-semibold">${state.network.online ? `<i class="net-dot is-on"></i>ออนไลน์` : `<i class="net-dot"></i>ออฟไลน์`}</dd>
-      <dt class="text-slate-500">แหล่งข้อมูลล่าสุด</dt><dd class="font-semibold">${s.fromCache ? "cache ในเครื่อง" : "เซิร์ฟเวอร์"}</dd>
-      <dt class="text-slate-500">รอซิงค์</dt><dd class="font-semibold tabular-nums">${s.pendingCount} รายการ</dd>
-      <dt class="text-slate-500">ซิงค์ล่าสุด</dt><dd class="font-semibold tabular-nums">${s.lastSyncedAt ? escapeHtml(s.lastSyncedAt.toLocaleString("th-TH")) : "-"}</dd>
-      <dt class="text-slate-500">Offline cache</dt><dd class="font-semibold">${isDemo() ? "-" : fb.cacheMode === "persistent" ? "IndexedDB (หลายแท็บ)" : fb.cacheMode === "memory" ? "หน่วยความจำ" : "-"}</dd>
-    </dl>
-    ${pendingLogs.length ? `<div class="mt-3"><p class="text-xs font-semibold text-amber-800 mb-1">รายการที่ยังไม่ขึ้นระบบ</p><ul class="text-xs space-y-1">${pendingLogs.map((l) => `<li class="badge badge-sync">AN ${escapeHtml(l.an)} • ${escapeHtml(l.drugName)} • ${escapeHtml(formatServiceDate(l.serviceDate))}</li>`).join("")}</ul></div>` : ""}
-    ${s.error ? `<p class="mt-3 text-xs text-rose-700 bg-rose-50 rounded-xl p-2">${escapeHtml(mapFirebaseError(s.error))}</p>` : ""}
-    <p class="mt-3 text-xs text-slate-500">ข้อมูลที่บันทึกขณะออฟไลน์จะถูกเก็บในเครื่องและซิงค์ขึ้นระบบอัตโนมัติเมื่อกลับมาออนไลน์ — กดปุ่ม ⟳ เพื่อสั่งเชื่อมต่อใหม่ได้ทันที</p>`,
+    body: last,
+    onClose: () => offs.forEach((f) => f()),
   });
+  const draw = () => { const h = view(); if (h !== last) { last = h; m.body.innerHTML = h; } };
+  const offs = ["sync", "network", "logs", "soap"].map((k) => on(k, draw));
 }
 
 /* =====================================================================
@@ -792,7 +806,7 @@ async function boot() {
   on("pending-logs", renderSyncStatus);
   on("master", () => { if (state.mode === "firebase" || isDemo()) renderPharmacistSwitcher(); });
   on("profile", () => { if (state.mode === "firebase" || isDemo()) renderHeader(); });
-  on("write-error", ({ label, err }) => toast(`${label}ไม่สำเร็จ: ${mapFirebaseError(err)}`, "error"));
+  on("write-error", ({ label, err }) => { syncWatch.failed++; toast(`${label}ไม่สำเร็จ: ${mapFirebaseError(err)}`, "error"); });
   on("listener-error", ({ key, err }) => {
     if (key === "users" && !isAdmin()) return;
     toast(`โหลดข้อมูลไม่สำเร็จ: ${mapFirebaseError(err)}`, "error");

@@ -4238,4 +4238,67 @@ html.dark .td-round.is-all {
         color: HighlightText
     }
 }
+html.dark .sy-hero {
+    background-image: none;
+    background-color: #112c20
+}
+html.dark .sy-hero[data-k="off"],
+html.dark .sy-hero[data-k="busy"],
+html.dark .sy-hero[data-k="demo"] {
+    background-image: none;
+    background-color: #2f280e
+}
+html.dark .sy-hero[data-k="err"] {
+    background-image: none;
+    background-color: #2c0d0f
+}
+html.dark .sy-ring,
+html.dark .sy-h {
+    color: #a9e8e3
+}
+html.dark .sy-hero[data-k="off"] :is(.sy-ring,
+html.dark .sy-h),
+html.dark .sy-hero[data-k="busy"] :is(.sy-ring,
+html.dark .sy-h),
+html.dark .sy-hero[data-k="demo"] :is(.sy-ring,
+html.dark .sy-h) {
+    color: #e6b495
+}
+html.dark .sy-hero[data-k="err"] :is(.sy-ring,
+html.dark .sy-h) {
+    color: #df758f
+}
+html.dark .sy-ring {
+    background-image: none;
+    background-color: #132022
+}
+html.dark .sy-ring::after {
+    border-color: currentColor
+}
+html.dark .sy-hero[data-k="busy"] .sy-ring::after {
+    border-color: currentColor transparent transparent
+}
+html.dark .sy-s {
+    color: #acb5c1
+}
+html.dark .sy-list {
+    border-color: #314549
+}
+html.dark .sy-list li + li {
+    border-top-color: #314549
+}
+html.dark .sy-list span {
+    color: #acb5c1
+}
+html.dark .sy-warn {
+    color: #e6b495
+}
+html.dark .sy-dl dt {
+    color: #919ba9
+}
+html.dark .idle-wait {
+    background-image: none;
+    background-color: #2f280e;
+    color: #e6b495
+}
 }

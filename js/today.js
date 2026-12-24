@@ -10,7 +10,7 @@ import { state, on, lock, unlock } from "./state.js";
 import { escapeHtml, cleanDrpDetails, formatServiceDate, getTodayLocalDateString, copyTextWithFeedback, mapFirebaseError, adrAlerts, adrAlertText, outcomeMeta, str } from "./utils.js";
 import { $, toast, emptyState, resolveReasonDialog } from "./ui.js";
 import { swapList, stamp } from "./ui-motion.js";
-import { subscribeSoapRecent, subscribeAdrLogs, resolvePending, updateLog } from "./data-service.js";
+import { subscribeSoapRecent, subscribeAdrLogs, resolvePending, undoResolve, updateLog } from "./data-service.js";
 import { canQuickResolve, canEditLog, isActive } from "./auth-rbac.js";
 import { isDue } from "./soap-notes.js";
 import { openTasks, TASK_ICON, TASK_EMOJI } from "./roles.js";
@@ -219,7 +219,7 @@ function anCard(g) {
     return `<li class="today-item">
       <div class="min-w-0">
         <p class="text-sm"><b>${ico("hourglass")} ${escapeHtml(l.drugName)}</b> — ${escapeHtml(l.drpCategories.join(", ") || "-")}</p>
-        <p class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}${age > 0 ? ` • ค้าง ${age} วัน` : " • วันนี้"} • ${ico("user")} ${escapeHtml(l.pharmacistName)}${l.clinicalNote ? ` • ${escapeHtml(l.clinicalNote.slice(0, 80))}` : ""}</p>
+        <p class="text-xs text-slate-500 tabular-nums">${escapeHtml(formatServiceDate(l.serviceDate))}${age >= 3 ? ` <span class="age-tag${age >= 7 ? " is-long" : ""}">ค้าง ${age.toLocaleString("th-TH")} วัน</span>` : age > 0 ? ` • ค้าง ${age} วัน` : " • วันนี้"} • ${ico("user")} ${escapeHtml(l.pharmacistName)}${l.clinicalNote ? ` • ${escapeHtml(l.clinicalNote.slice(0, 80))}` : ""}</p>
       </div>
       ${canQuickResolve(l) ? `<div class="td-acts no-print">
         <button type="button" class="btn btn-sm btn-soft" data-tact="resolve" data-status="Accepted" data-id="${escapeHtml(l.id)}">${ico("tick")} Accepted</button>
@@ -294,7 +294,7 @@ async function onClick(e) {
       const at = btn.closest(".today-item")?.getBoundingClientRect();
       const res = await resolvePending(log.id, btn.dataset.status, log, reason);
       stamp(at, btn.dataset.status);
-      toast(`อัปเดต AN ${log.an} เป็น ${outcomeMeta(btn.dataset.status).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
+      toastResolved(log, btn.dataset.status, res);
     } catch (err) {
       toast(mapFirebaseError(err, "อัปเดตไม่สำเร็จ"), "error");
     } finally {
@@ -321,6 +321,20 @@ async function markHpvcSent(log) {
     const res = await updateLog(log.id, { drpDetails: next }, log);
     toast(`บันทึกว่ารายงาน HPVC แล้ว — AN ${log.an}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
   } catch (err) { toast(mapFirebaseError(err, "อัปเดตไม่สำเร็จ"), "error"); } finally { unlock(key); }
+}
+
+/** แจ้งผลหลังแตะ Accepted / Modified / Rejected พร้อมปุ่มเลิกทำ (เฉพาะผู้มีสิทธิ์แก้ไขรายการนี้ และซิงค์แล้ว) */
+export function toastResolved(before, status, res) {
+  const msg = `อัปเดต ${before.drugName ? `${before.drugName} ` : ""}AN ${before.an} เป็น ${outcomeMeta(status).label}`;
+  if (res.status === "local") { toast(`${msg} (รอซิงค์)`, "warn"); return; }
+  toast(msg, "success", canEditLog(before) ? { duration: 8000, action: { label: "เลิกทำ", run: async () => {
+    const key = `resolve:${before.id}`;
+    if (!lock(key)) return;
+    try {
+      const r = await undoResolve(before, status);
+      toast(`เลิกทำแล้ว — AN ${before.an} กลับเป็นรอติดตามผล${r.status === "local" ? " (รอซิงค์)" : ""}`, "info");
+    } catch (err) { toast(mapFirebaseError(err, "เลิกทำไม่สำเร็จ"), "error"); } finally { unlock(key); }
+  } } } : {});
 }
 
 /* ---------- ข้อความส่งเวร ---------- */

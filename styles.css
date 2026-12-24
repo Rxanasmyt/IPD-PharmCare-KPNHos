@@ -2738,3 +2738,10 @@ button.td-stat:focus-visible { outline: 3px solid var(--c-brand-300); outline-of
 @media (prefers-reduced-motion: reduce) { .td-mine { animation: none; } }
 @media (forced-colors: active) { button.td-stat[aria-pressed="true"] { outline: 3px solid Highlight; outline-offset: -3px; } button.td-stat::after { background: Highlight; forced-color-adjust: none; } }
 @media (max-width: 359px) { .td-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .td-mine { flex-wrap: wrap; } .td-mine .btn { flex: 1 1 100%; } }
+
+/* ---------- เลิกทำการอัปเดตผล · ป้ายเคสค้างนาน ---------- */
+.toast .toast-act { flex: none; min-height: 36px; margin-block: -.3rem; padding: 0 .85rem; border-radius: 999px; background: #fff; color: #064e3b; font-weight: 700; opacity: 1; transition: transform .15s var(--ease-snappy); }
+.toast .toast-act:active { transform: scale(.95); }
+.toast .toast-act:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.age-tag { display: inline-block; padding: 0 .45rem; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 700; line-height: 1.6; white-space: nowrap; }
+.age-tag.is-long { background: #ffe4e6; color: #9f1239; }

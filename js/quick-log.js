@@ -29,7 +29,7 @@ import {
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, createSoapNote, deleteLog, deleteSoapNote, fetchLogsByAn, resolvePending } from "./data-service.js";
-import { followUpAns } from "./today.js";
+import { followUpAns, toastResolved } from "./today.js";
 import { SOAP_BOXES, draftItems, hasText, mergeDraft, maskDraft, outcomeLine } from "./soap-draft.js";
 import { workBarHtml, createWorkMode } from "./work-mode.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
@@ -3833,7 +3833,7 @@ async function onPendClick(e) {
     if (reason === null) return;
     setButtonLoading(b, true, "…");
     const res = await resolvePending(log.id, b.dataset.pres, log, reason);
-    toast(`อัปเดตผล ${log.drugName} (AN ${log.an}) เป็น ${outcomeMeta(b.dataset.pres).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
+    toastResolved(log, b.dataset.pres, res);
     // ซ่อนทันที (ไม่ต้องรอ realtime) แล้วให้รายการต้องติดตามวันนี้อัปเดตตาม
     b.closest(".ql-pend-item")?.remove();
     if (!form.el.pend.querySelector(".ql-pend-item")) form.el.pend.hidden = true;

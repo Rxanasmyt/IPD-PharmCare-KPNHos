@@ -4077,4 +4077,22 @@ html.dark .td-mine-ico {
         background-color: transparent
     }
 }
+html.dark .toast .toast-act {
+    background-image: none;
+    background-color: #132022;
+    color: #c6f3e7
+}
+html.dark .toast .toast-act:focus-visible {
+    outline-color: #293a3d
+}
+html.dark .age-tag {
+    background-image: none;
+    background-color: #403714;
+    color: #e6b495
+}
+html.dark .age-tag.is-long {
+    background-image: none;
+    background-color: #330f11;
+    color: #e28ba3
+}
 }

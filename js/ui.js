@@ -14,7 +14,8 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 /* ---------- Toast ---------- */
 const TOAST_ICONS = { success: "tick", error: "alert", warn: "alert", info: "bulb" };
 let lastToast = { msg: "", at: 0 };
-export function toast(message, type = "info", { duration } = {}) {
+/** action: { label, run } = ปุ่มในแถบแจ้งเตือน (กดได้ครั้งเดียว) */
+export function toast(message, type = "info", { duration, action } = {}) {
   const container = document.getElementById("toastContainer");
   if (!container) return;
   const now = Date.now();
@@ -25,13 +26,14 @@ export function toast(message, type = "info", { duration } = {}) {
   el.setAttribute("role", type === "error" ? "alert" : "status");
   const ms = duration ?? (type === "error" ? 6000 : 3200);
   el.style.setProperty("--toast-dur", `${ms}ms`);
-  el.innerHTML = `<span aria-hidden="true" class="toast-ico">${ico(TOAST_ICONS[type] ?? "bulb")}</span><span class="flex-1">${escapeHtml(message)}</span><button type="button" aria-label="ปิดการแจ้งเตือน">${ico("x")}</button>`;
+  el.innerHTML = `<span aria-hidden="true" class="toast-ico">${ico(TOAST_ICONS[type] ?? "bulb")}</span><span class="flex-1">${escapeHtml(message)}</span>${action ? `<button type="button" class="toast-act">${escapeHtml(action.label)}</button>` : ""}<button type="button" class="toast-x" aria-label="ปิดการแจ้งเตือน">${ico("x")}</button>`;
   const remove = () => {
     if (!el.isConnected) return;
     el.classList.add("leaving");
     setTimeout(() => el.remove(), 160);
   };
-  el.querySelector("button").addEventListener("click", remove);
+  el.querySelector(".toast-x").addEventListener("click", remove);
+  el.querySelector(".toast-act")?.addEventListener("click", (e) => { e.currentTarget.disabled = true; remove(); action.run(); }, { once: true });
   container.appendChild(el);
   while (container.children.length > 4) container.firstElementChild.remove();
   setTimeout(remove, ms);

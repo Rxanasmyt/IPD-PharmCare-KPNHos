@@ -28,6 +28,8 @@ const filters = { periodType: "month", month: getCurrentLocalMonthString(), quar
 let rangeLogs = [];
 let rangeSoaps = [];
 let rangeLoaded = false;
+const unsure = { logs: false, soaps: false, late: false, t: 0 }; // ยังไม่ได้คำตอบจากระบบ → ตัวเลขอาจไม่ครบ
+const isUnsure = () => unsure.logs || unsure.soaps;
 let rangeKey = "";
 let dirty = true;
 let lastStats = null;
@@ -117,9 +119,10 @@ export function init(appCtx) {
   $("#dReport").addEventListener("click", () => {
     if (!lastStats) { toast("ยังไม่มีข้อมูลสำหรับรายงาน", "warn"); return; }
     const r = currentRange();
-    openReport({ stats: lastStats, range: r, filters: { ...filters }, compare: compareForReport(lastStats), demo: isDemo(), by: state.profile?.fullName || state.profile?.email || "" });
+    openReport({ stats: lastStats, range: r, filters: { ...filters }, compare: compareForReport(lastStats), partial: isUnsure(), demo: isDemo(), by: state.profile?.fullName || state.profile?.email || "" });
   });
   el.backup.addEventListener("click", backupJson);
+  on("network", paintUnsure);
   window.addEventListener("resize", () => { charts.forEach((c) => { try { c.resize(); } catch { /* ignore */ } }); spySections(); });
   // แถบทางลัดในหน้า: เน้นส่วนที่กำลังดู
   let raf = 0;
@@ -298,6 +301,14 @@ function currentRange() {
   return getPeriodRange(t, t === "month" ? filters.month : filters.year);
 }
 
+/** ออฟไลน์บอกทันที · ออนไลน์รอ 2.5 วิ ก่อน (ปกติมาทัน ป้ายไม่กะพริบ) */
+function paintUnsure() {
+  const box = el.body?.querySelector("#dUnsure");
+  if (!box) return;
+  const show = isUnsure() && (unsure.late || !state.network.online);
+  if (show === !!box.firstChild) return;
+  box.innerHTML = show ? `<div class="an-unsure anim-in" role="status"><span class="an-unsure-ico" aria-hidden="true">${ico("alert")}</span><p><b>ตัวเลขอาจไม่ครบ</b><span>เน็ตช้าหรือออฟไลน์ จึงนับจากข้อมูลที่มีในเครื่องนี้ก่อน ระบบจะปรับให้เองเมื่อเชื่อมต่อได้ ยังไม่ควรใช้ทำรายงาน</span></p></div>` : "";
+}
 function subscribeRange() {
   syncStep();
   if (state.mode !== "firebase" && !isDemo()) return;
@@ -309,12 +320,22 @@ function subscribeRange() {
   rangeLogs = [];
   rangeSoaps = [];
   renderBody();
-  watchSoapRange(r.start, r.end, (list) => {
+  clearTimeout(unsure.t);
+  Object.assign(unsure, { logs: true, soaps: true, late: false, t: setTimeout(() => {
+    unsure.late = true;
+    if (!rangeLoaded && !isDemo()) { rangeLoaded = true; if (state.activeTab === "dashboard") renderBody(); else dirty = true; } else paintUnsure();
+  }, 2500) });
+  watchSoapRange(r.start, r.end, (list, { partial = false, same = false } = {}) => {
+    unsure.soaps = partial;
+    if (same) { paintUnsure(); return; }
     rangeSoaps = list;
     if (!rangeLoaded) return;
     if (state.activeTab === "dashboard") renderBody(); else dirty = true;
   });
-  watchRange(r.start, r.end, (list) => {
+  watchRange(r.start, r.end, (list, { partial = false, same = false } = {}) => {
+    unsure.logs = partial;
+    if (same && rangeLoaded) { paintUnsure(); return; }
+    if (!list.length && partial && !unsure.late && state.network.online) return; // ยังไม่รู้ว่าว่างจริงไหม → คงโครงรอไว้
     rangeLogs = list;
     rangeLoaded = true;
     if (state.activeTab === "dashboard") renderBody(); else dirty = true;
@@ -331,6 +352,8 @@ export function onSessionEnd() {
   closeReport();
   unregisterListener("dashboard");
   unregisterListener("dashboardSoap");
+  clearTimeout(unsure.t);
+  Object.assign(unsure, { logs: false, soaps: false, late: false });
   destroyAllCharts();
   rangeLogs = [];
   rangeSoaps = [];
@@ -809,6 +832,7 @@ function kpiSummaryText(s) {
     ...roleLines(s.roles),
     ...indicatorSummaryLines(s.ind),
     ...compareLines(s),
+    ...(isUnsure() ? ["⚠️ ตัวเลขอาจไม่ครบ: คัดลอกขณะที่ระบบยังดึงข้อมูลไม่เสร็จหรือออฟไลน์"] : []),
   ].join("\n");
 }
 export function indicatorSummaryLines(x) {
@@ -850,12 +874,14 @@ function renderBody() {
   lastStats = s;
   destroyAllCharts();
   if (!s.total) {
-    el.body.innerHTML = emptyState("📊", "ยังไม่มีข้อมูลในช่วงเวลา/ตัวกรองนี้", "ลองเปลี่ยนช่วงเวลา หอผู้ป่วย หรือเภสัชกร");
+    el.body.innerHTML = `<div id="dUnsure"></div>${emptyState("📊", "ยังไม่มีข้อมูลในช่วงเวลา/ตัวกรองนี้", "ลองเปลี่ยนช่วงเวลา หอผู้ป่วย หรือเภสัชกร")}`;
+    paintUnsure();
     return;
   }
   const acceptTxt = s.acceptRate === null ? "–" : `${s.acceptRate.toFixed(1)}%`;
   if (cmp.on) loadCompare();
   el.body.innerHTML = `
+    <div id="dUnsure"></div>
     ${rangeLogs.length >= RANGE_LIMIT || rangeSoaps.length >= RANGE_LIMIT ? `<p class="cmp-note is-bad mb-3" role="alert">ช่วงนี้มีบันทึกมากกว่า ${fmtInt(RANGE_LIMIT)} รายการ — ตัวเลขนับเฉพาะ ${fmtInt(RANGE_LIMIT)} รายการล่าสุด เลือกช่วงที่สั้นลงเพื่อให้ครบ</p>` : ""}
     ${navHtml()}
     <!-- ผลงานตามบทบาท -->

@@ -901,6 +901,16 @@ export function watchAnThread(an, cb, onError) {
 
 /* ---------- Dashboard range ---------- */
 export const RANGE_LIMIT = 5000;
+/** snapshot → cb(list, { partial, same }) · partial = ยังไม่ได้คำตอบจากระบบ (นับจากสำเนาในเครื่อง อาจไม่ครบ) · same = ข้อมูลเดิม เปลี่ยนแค่สถานะ */
+function rangeSnap(cb, norm) {
+  let was = null;
+  return (snap) => {
+    const partial = snap.metadata.fromCache, same = was !== null && !snap.docChanges().length;
+    if (same && partial === was) return;
+    was = partial;
+    cb(snap.docs.map((d) => norm(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites)), { partial, same });
+  };
+}
 export function watchRange(start, end, cb, onError) {
   if (isDemo()) {
     const run = () => cb(demoStore.logs.filter((l) => l.serviceDate >= start && l.serviceDate <= end).map((l) => normalizeLog(l.id, l)));
@@ -912,13 +922,14 @@ export function watchRange(start, end, cb, onError) {
   const { query, where, orderBy, onSnapshot, limit } = F();
   const unsub = onSnapshot(
     query(logsCol(), where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(RANGE_LIMIT)),
-    (snap) => cb(snap.docs.map((d) => normalizeLog(d.id, d.data({ serverTimestamps: "estimate" }), d.metadata.hasPendingWrites))),
+    { includeMetadataChanges: true },
+    rangeSnap(cb, normalizeLog),
     (err) => { onListenerError("dashboard", err); onError?.(err); },
   );
   registerListener("dashboard", unsub);
 }
 
-/** SOAP ตามช่วงวันที่ (Dashboard) — ถ้าอ่านไม่ได้ คืนรายการว่าง */
+/** SOAP ตามช่วงวันที่ (Dashboard) — ถ้าอ่านไม่ได้ คืนรายการว่างพร้อม partial */
 export function watchSoapRange(start, end, cb) {
   if (isDemo()) {
     const run = () => cb(demoStore.soaps.filter((n) => n.serviceDate >= start && n.serviceDate <= end).map((n) => normalizeSoap(n.id, n)));
@@ -930,8 +941,9 @@ export function watchSoapRange(start, end, cb) {
   const { query, where, orderBy, onSnapshot, limit } = F();
   const unsub = onSnapshot(
     query(soapCol(), where("serviceDate", ">=", start), where("serviceDate", "<=", end), orderBy("serviceDate", "desc"), limit(RANGE_LIMIT)),
-    (snap) => cb(snap.docs.map((d) => normalizeSoap(d.id, d.data({ serverTimestamps: "estimate" })))),
-    (err) => { logDiagnostic("listener:dashboardSoap", err); unregisterListener("dashboardSoap"); cb([]); },
+    { includeMetadataChanges: true },
+    rangeSnap(cb, normalizeSoap),
+    (err) => { logDiagnostic("listener:dashboardSoap", err); unregisterListener("dashboardSoap"); cb([], { partial: true }); },
   );
   registerListener("dashboardSoap", unsub);
 }

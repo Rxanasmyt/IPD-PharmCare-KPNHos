@@ -92,6 +92,11 @@ const backLayers = [];
 let backGuard = false;
 let ignorePop = null; // hash ที่ต้องคงไว้ตอนถอยประวัติกันเอง
 let unguardTimer = 0;
+/** สลับแท็บระหว่างที่กำลังถอยประวัติกันของเราเอง (ปิดหน้าต่างแล้วแตะแท็บทันที) → คงแท็บใหม่ไว้ ไม่เด้งกลับแท็บเดิม */
+export function setTabHash(hash) {
+  if (ignorePop !== null) ignorePop = hash;
+  if (location.hash !== hash) history.replaceState(history.state, "", hash); // คงเครื่องหมายชั้นกันปุ่มย้อนกลับไว้
+}
 function guardHistory() {
   // กำลังถอยประวัติของเราเองอยู่ → รอ popstate ก่อน (เพิ่มตอนนี้จะถูกถอยทิ้ง แล้วครั้งต่อไปจะถอยหลุดออกจากแอป)
   if (backGuard || ignorePop !== null) return;

@@ -4374,4 +4374,8 @@ html.dark .an-unsure-ico {
     background-color: #403714;
     color: #e6aa7d
 }
+html.dark .rp-warn {
+    border-color: #e27171;
+    color: #dda1a1
+}
 }

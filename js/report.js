@@ -46,7 +46,7 @@ const roleResult = {
   drp: (x) => `พบ ${x.drps} DRP • ยอมรับ ${pct(x.accepted, x.responded)} • ความรุนแรงที่ป้องกันระดับ 2–3: ${x.harm} รายการ`,
   consult: (x) => `${Object.entries(x.from).map(([k, n]) => `${k} ${n}`).join(" • ")} • ยอมรับ ${pct(x.accepted, x.responded)} • รอผล ${x.pending}`,
 };
-function reportHtml({ stats: s, range: r, filters: f, compare: c, demo, by }) {
+function reportHtml({ stats: s, range: r, filters: f, compare: c, partial, demo, by }) {
   const x = s.ind;
   const e = escapeHtml;
   const now = new Date();
@@ -70,6 +70,7 @@ function reportHtml({ stats: s, range: r, filters: f, compare: c, demo, by }) {
     </div>
     <p class="rp-meta">จัดทำเมื่อ ${e(now.toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }))}${by ? `<br>โดย ${e(by)}` : ""}<br>WardRx</p>
   </header>
+  ${partial ? `<p class="rp-warn" role="alert"><b>ตัวเลขอาจไม่ครบ</b> รายงานนี้จัดทำขณะที่ระบบยังดึงข้อมูลไม่เสร็จหรือออฟไลน์ กรุณาเปิดรายงานใหม่เมื่อเชื่อมต่อได้</p>` : ""}
 
   <section class="rp-sec">
     <h2>1. สรุปผลการดำเนินงาน</h2>
@@ -173,7 +174,7 @@ function reportHtml({ stats: s, range: r, filters: f, compare: c, demo, by }) {
   </footer>`;
 }
 
-/** เปิดรายงาน — opts: { stats, range, filters, demo, by } */
+/** เปิดรายงาน — opts: { stats, range, filters, partial, demo, by } */
 export function openReport(opts) {
   closeReport();
   prevFocus = document.activeElement;

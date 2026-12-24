@@ -4026,4 +4026,73 @@ html.dark.dark .lg-i:focus-visible {
     background-image: none;
     background-color: #21383c
 }
+html.dark button.td-stat::after {
+    background-image: none;
+    background-color: var(--c-primary)
+}
+html.dark button.td-stat[aria-pressed="true"] {
+    background-image: none;
+    background-color: #1a2c2a;
+    border-color: #a0efed
+}
+html.dark button.td-stat.is-alert::after {
+    background-image: none;
+    background-color: #be123c
+}
+html.dark button.td-stat.is-alert[aria-pressed="true"] {
+    background-image: none;
+    background-color: #331010;
+    border-color: #ea6e8c
+}
+html.dark .td-only {
+    background-image: none;
+    background-color: #1a2c2a;
+    color: #c5e9e7
+}
+html.dark .date-note {
+    color: #e6b495
+}
+html.dark .date-note button {
+    color: #aeeceb
+}
+html.dark .td-mine {
+    background-image: linear-gradient(100deg, #112c20, #112a24);
+    background-color: transparent;
+    border-color: #30634b
+}
+html.dark .td-mine p {
+    color: #c6f3e7
+}
+html.dark .td-mine small {
+    color: #acb5c1
+}
+html.dark .td-mine-ico {
+    background-image: none;
+    background-color: #047857;
+    color: #fff
+}
+@media (forced-colors: active) {
+    html.dark button.td-stat::after {
+        background-image: none;
+        background-color: transparent
+    }
+}
+html.dark .toast .toast-act {
+    background-image: none;
+    background-color: #132022;
+    color: #c6f3e7
+}
+html.dark .toast .toast-act:focus-visible {
+    outline-color: #293a3d
+}
+html.dark .age-tag {
+    background-image: none;
+    background-color: #403714;
+    color: #e6b495
+}
+html.dark .age-tag.is-long {
+    background-image: none;
+    background-color: #330f11;
+    color: #e28ba3
+}
 }

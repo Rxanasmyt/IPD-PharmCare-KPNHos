@@ -84,7 +84,9 @@ export function initFirebase() {
       if (USE_EMULATOR) authMod.connectAuthEmulator(fb.auth, "http://127.0.0.1:9099", { disableWarnings: true });
 
       // Firestore + persistent local cache (รองรับหลายแท็บ) → fallback เป็น getFirestore(app)
+      // เบราว์เซอร์ห้ามเขียน localStorage → cache แบบหลายแท็บจะทำให้ Firestore ล้มทั้งตัว จึงใช้หน่วยความจำแทน
       try {
+        localStorage.setItem("wardrx.probe", "1"); localStorage.removeItem("wardrx.probe");
         fb.db = fsMod.initializeFirestore(fb.app, {
           localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() }),
         });

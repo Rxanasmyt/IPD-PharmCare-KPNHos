@@ -29,7 +29,7 @@ import {
 } from "./utils.js";
 import { $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, createSoapNote, deleteLog, deleteSoapNote, fetchLogsByAn, resolvePending } from "./data-service.js";
-import { followUpAns } from "./today.js";
+import { followUpAns, toastResolved } from "./today.js";
 import { SOAP_BOXES, draftItems, hasText, mergeDraft, maskDraft, outcomeLine } from "./soap-draft.js";
 import { workBarHtml, createWorkMode } from "./work-mode.js";
 import { drugCatalog, drugInfo, drugLabel, drugStrengths, drugCanonName } from "./formulary.js";
@@ -3088,6 +3088,7 @@ export function init(appCtx) {
   });
   window.addEventListener("pagehide", () => persistDraft.flush());
 
+  document.getElementById("quickLogForm").addEventListener("focusin", freshDate);
   document.getElementById("quickLogForm").addEventListener("submit", (e) => { e.preventDefault(); submit("primary"); });
   form.el.soapOnly?.addEventListener("click", saveSoapOnly);
   ctx.startSoapInLog = startSoapInLog;
@@ -3281,7 +3282,7 @@ function markCtxCur(bar = document.getElementById("qlCtxBar")) {
 function updateProgress() {
   const btn = document.getElementById("qlProgress");
   if (!btn || !form) return;
-  updateCtxBar();
+  renderDateNote();
   work?.refresh();
   renderPend();
   renderSoapMissing();
@@ -3303,6 +3304,43 @@ function updateProgress() {
   save?.classList.toggle("is-ready", !missing.length);
   if (!missing.length && !wasComplete && save) { save.classList.remove("ready-pop"); void save.offsetWidth; save.classList.add("ready-pop"); }
   if (stepper.on) document.querySelectorAll("#qlStepDots [data-goto]").forEach((b) => b.classList.toggle("is-done", stepMissing(Number(b.dataset.goto)).length === 0));
+  updateCtxBar(); // วัดตำแหน่งท้ายสุด หลังแก้หน้าจอครบแล้ว — คำนวณหน้าใหม่ครั้งเดียวต่อการพิมพ์
+}
+/** จำนวนวันที่วันให้บริการย้อนหลังจากวันนี้ (0 = วันนี้/ยังไม่ใส่) */
+function daysBack() {
+  const d = form?.el.date.value;
+  return isValidYmd(d) ? Math.max(0, Math.round((new Date(`${getTodayLocalDateString()}T00:00:00`) - new Date(`${d}T00:00:00`)) / 86400000)) : 0;
+}
+/** ฟอร์ม/ร่างที่ค้างข้ามวัน วันที่ยังเป็นวันเดิม → บอกให้เห็น และเปลี่ยนเป็นวันนี้ได้ในแตะเดียว (ไม่เปลี่ยนให้เอง) */
+function renderDateNote() {
+  const input = form.el.date, n = daysBack();
+  let note = document.getElementById("qlDateNote");
+  if (!note) {
+    if (!n) return;
+    note = document.createElement("p");
+    note.id = "qlDateNote";
+    note.className = "date-note";
+    note.setAttribute("role", "status");
+    input.after(note);
+    note.addEventListener("click", (e) => {
+      if (!e.target.closest("button")) return;
+      input.max = input.value = getTodayLocalDateString();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      updateProgress();
+      input.focus({ preventScroll: true });
+    });
+  }
+  if (note.dataset.n === String(n)) return;
+  note.dataset.n = String(n);
+  note.hidden = !n;
+  note.innerHTML = n ? `<span>${n === 1 ? "เป็นวันที่เมื่อวาน" : `ย้อนหลัง ${n.toLocaleString("th-TH")} วัน`}</span> <button type="button">ใช้วันนี้</button>` : "";
+}
+/** ฟอร์มยังว่าง → วันที่ต้องเป็นวันนี้เสมอ (เปิดหน้าจอค้างข้ามคืน) */
+function freshDate() {
+  if (!form || form.isDateManual() || form.el.an.value || form.el.drug.value || form.el.date.value === getTodayLocalDateString()) return;
+  form.el.date.value = getTodayLocalDateString();
+  form.el.date.max = form.el.date.value;
 }
 let progressRaf = 0;
 function scheduleProgress() {
@@ -3440,6 +3478,7 @@ function sanityWarnings(v, { fm = form, history = true } = {}) {
   const nDrugs = fm.drugList().length;
   if (nDrugs > 1 && v.techChecks.length) out.push({ msg: `บันทึก ${nDrugs} ยาพร้อมผลประเมินเทคนิคการใช้ยา — ผลประเมินชุดเดียวกันจะถูกบันทึกซ้ำกับทุกยา (ควรบันทึกเฉพาะยาที่ประเมิน)`, node: f.drug });
   const days = Math.round((new Date(`${getTodayLocalDateString()}T00:00:00`) - new Date(`${v.serviceDate}T00:00:00`)) / 864e5);
+  if (history && days > 0 && days <= 3 && !form?.isDateManual()) out.push({ msg: `วันที่ให้บริการยังเป็น${days === 1 ? "เมื่อวาน" : ` ${days} วันก่อน`} — ฟอร์มนี้เปิดค้างข้ามวัน`, node: f.date });
   if (history && days > 3) out.push({ msg: `วันที่ให้บริการย้อนหลัง ${days} วัน — ตรวจสอบว่าวันที่ถูกต้อง`, node: f.date });
   // ชื่อเภสัชกรไม่ตรงรายชื่อในระบบ → สถิติรายบุคคลจะแยกเป็นอีกชื่อ
   const names = arr(ctx?.pharmacistOptions?.() ?? state.masterData?.pharmacists);
@@ -3681,12 +3720,8 @@ function updateAnKeypad() {
 
 export function onShow() {
   updateAnKeypad();
-  // วันที่ default ต้องเป็นวันปัจจุบันเสมอ หากแอปเปิดค้างข้ามเที่ยงคืนและฟอร์มยังว่าง
-  if (form && !form.isDateManual() && !form.el.an.value && !form.el.drug.value && form.el.date.value !== getTodayLocalDateString()) {
-    form.el.date.value = getTodayLocalDateString();
-    form.el.date.max = form.el.date.value;
-    updateProgress();
-  }
+  freshDate();
+  updateProgress(); // วันที่อาจเปลี่ยนเป็น "เมื่อวาน" แล้วระหว่างที่ไม่ได้เปิดดู
   renderFollow();
 }
 export function onProfileChanged() { form?.renderMasterOptions(); }
@@ -3798,7 +3833,7 @@ async function onPendClick(e) {
     if (reason === null) return;
     setButtonLoading(b, true, "…");
     const res = await resolvePending(log.id, b.dataset.pres, log, reason);
-    toast(`อัปเดตผล ${log.drugName} (AN ${log.an}) เป็น ${outcomeMeta(b.dataset.pres).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
+    toastResolved(log, b.dataset.pres, res);
     // ซ่อนทันที (ไม่ต้องรอ realtime) แล้วให้รายการต้องติดตามวันนี้อัปเดตตาม
     b.closest(".ql-pend-item")?.remove();
     if (!form.el.pend.querySelector(".ql-pend-item")) form.el.pend.hidden = true;

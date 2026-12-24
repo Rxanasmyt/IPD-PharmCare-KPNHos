@@ -126,6 +126,13 @@ export function unlock(key) {
 export const isLocked = (key) => !!state.isSubmitting[key];
 
 /* ---------- Storage helpers (ปลอดภัยเมื่อ storage ถูกปิด) ---------- */
+/** เบราว์เซอร์ยอมให้เขียนที่เก็บข้อมูลหรือไม่ (โหมดส่วนตัว / นโยบายเครื่อง / พื้นที่เต็ม) */
+export function storageWritable() {
+  try {
+    for (const s of [localStorage, sessionStorage]) { s.setItem("wardrx.probe", "1"); s.removeItem("wardrx.probe"); }
+    return true;
+  } catch { return false; }
+}
 export function lsGet(key, fallback = null) {
   try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch { return fallback; }
 }

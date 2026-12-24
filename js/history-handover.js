@@ -28,6 +28,7 @@ import { openAuditHistory, mountDeleted, confirmOverwrite } from "./audit-view.j
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
 import { createLogForm, editSanityWarnings } from "./quick-log.js";
 import { mountSoapThread } from "./soap-notes.js";
+import { toastResolved } from "./today.js";
 import { ico, emo, icoText } from "./icons.js";
 
 let ctx = {};
@@ -425,7 +426,7 @@ async function doResolve(log, status, btn) {
     setButtonLoading(btn, true, "…");
     const res = await resolvePending(log.id, status, log, reason);
     stamp(at, status);
-    toast(`อัปเดต AN ${log.an} เป็น ${outcomeMeta(status).label}${res.status === "local" ? " (รอซิงค์)" : ""}`, res.status === "local" ? "warn" : "success");
+    toastResolved(log, status, res);
   } catch (err) {
     toast(mapFirebaseError(err, "อัปเดตสถานะไม่สำเร็จ"), "error");
     setButtonLoading(btn, false);

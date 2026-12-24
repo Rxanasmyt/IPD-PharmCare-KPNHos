@@ -397,7 +397,7 @@ export async function createLog(input) {
 }
 
 /** แก้ไขบันทึก (changes = ฟิลด์ทางคลินิกที่เปลี่ยน, prev = ค่าเดิมสำหรับประวัติการแก้ไข) */
-export async function updateLog(id, changes, prev = null, action = "update") {
+export async function updateLog(id, changes, prev = null, action = "update", { reopen = false } = {}) {
   const actor = actorInfo();
   const stamp = { updatedByUid: actor.uid, updatedByName: actor.name };
   const before = prev ?? state.logs.find((l) => l.id === id) ?? state.pendingLogs.find((l) => l.id === id);
@@ -412,7 +412,7 @@ export async function updateLog(id, changes, prev = null, action = "update") {
   if (isDemo()) {
     const i = demoStore.logs.findIndex((l) => l.id === id);
     if (i < 0) throw Object.assign(new Error("not found"), { code: "not-found" });
-    demoStore.logs[i] = { ...demoStore.logs[i], ...changes, ...stamp, updatedAt: new Date(), ...(resolving ? { resolvedAt: new Date() } : {}) };
+    demoStore.logs[i] = { ...demoStore.logs[i], ...changes, ...stamp, updatedAt: new Date(), ...(resolving ? { resolvedAt: new Date() } : reopen ? { resolvedAt: null } : {}) };
     emit("demo:logs-changed");
     demoAudit(...audit);
     return { id, status: "synced" };
@@ -424,7 +424,7 @@ export async function updateLog(id, changes, prev = null, action = "update") {
     fsChanges = packTech({ ...fsChanges, techChecks: arr(changes.techChecks ?? before?.techChecks), drpDetails: obj(changes.drpDetails ?? before?.drpDetails) });
   }
   for (const k of Object.keys(fsChanges)) if (OPTIONAL_LOG_FIELDS.includes(k) && (fsChanges[k] === null || fsChanges[k] === "")) fsChanges[k] = deleteField();
-  const data = { ...fsChanges, ...stamp, updatedAt: serverTimestamp(), ...(resolving ? { resolvedAt: serverTimestamp() } : {}) };
+  const data = { ...fsChanges, ...stamp, updatedAt: serverTimestamp(), ...(resolving ? { resolvedAt: serverTimestamp() } : reopen ? { resolvedAt: deleteField() } : {}) };
   return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.LOGS, id), data), ...audit), id, "แก้ไขเคส");
 }
 /** อัปเดตผลเคส Pending แบบแตะเดียว — reason (ถ้ามี) ต่อท้ายรายละเอียดเดิม (ไม่แก้ข้อความเดิม ตามกฎฐานข้อมูล) */
@@ -453,6 +453,14 @@ export function resolvePending(id, status, prev = null, reason = "") {
   return updateLog(id, changes, fresh ?? prev, "resolve");
 }
 const RESOLVE_NOTE_MAX = 1500;
+/** เลิกทำการอัปเดตผล (แตะพลาด): กลับเป็น Pending พร้อมรายละเอียดเดิม และล้างเวลาได้ผลตอบรับ — ไม่ทับถ้ามีผู้แก้ต่อแล้ว */
+export function undoResolve(before, status) {
+  const now = state.logs.find((l) => l.id === before.id) ?? state.pendingLogs.find((l) => l.id === before.id);
+  if (now && (now.outcomeStatus !== status || (now.updatedByUid && now.updatedByUid !== actorInfo().uid))) {
+    return Promise.reject(Object.assign(new Error("เคสนี้ถูกแก้ไขต่อแล้ว — เปิดดูในประวัติก่อนแก้"), { code: "already-resolved" }));
+  }
+  return updateLog(before.id, { outcomeStatus: "Pending", clinicalNote: str(before.clinicalNote) }, now ?? { ...before, outcomeStatus: status }, "update", { reopen: !before.resolvedAt });
+}
 export async function deleteLog(id, prev = null) {
   const before = prev ?? state.logs.find((l) => l.id === id);
   const audit = ["logs", id, before?.an, "delete", before ? { snapshot: auditSnapshot(before) } : {}];

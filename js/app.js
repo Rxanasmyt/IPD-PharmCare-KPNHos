@@ -11,8 +11,7 @@ import { fb, isFirebaseConfigured, initFirebase } from "./firebase.js";
 import {
   state, on, emit, teardownAllListeners, resetSessionState, logDiagnostic, isDemo,
   lsGet, ssGet, ssSet, LS_KEYS, DEMO_PROFILE, loadDemoStore, clearDemoStore,
-  getActivePharmacist, setActivePharmacist,
-} from "./state.js";
+  getActivePharmacist, setActivePharmacist, storageWritable } from "./state.js";
 import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
 import "./ui-motion.js"; // โหมดลื่นสำหรับเครื่องสเปกต่ำ + คลื่นสัมผัสเมื่อแตะ
 import "./theme.js"; // โหมดมืดสำหรับเวรดึก
@@ -626,7 +625,7 @@ export function switchTab(tab, { focus = true } = {}) {
     if (panel) panel.hidden = !active;
   }
   document.body.classList.toggle("has-actionbar", tab === "log");
-  if (location.hash.replace("#", "") !== tab) history.replaceState(null, "", `#${tab}`);
+  if (location.hash.replace("#", "") !== tab) history.replaceState(history.state, "", `#${tab}`); // คงเครื่องหมายชั้นกันปุ่มย้อนกลับไว้
   try { modules[tab].onShow?.(); } catch (err) { reportGlobalError(`show:${tab}`, err); }
   if (focus && prev !== tab) window.scrollTo({ top: 0, behavior: "auto" });
   toTopUpdate?.();
@@ -827,6 +826,8 @@ const authHandlers = {
     state.mode = "firebase";
     startSession();
     toast(`ยินดีต้อนรับ ${state.profile?.fullName ?? ""}`, "success");
+    // เก็บลงเครื่องไม่ได้ = บันทึกตอนออฟไลน์จะหายเมื่อปิดหน้า → ต้องบอกให้รู้ก่อนเริ่มงาน
+    if (!storageWritable()) toast("เบราว์เซอร์นี้เก็บข้อมูลในเครื่องไม่ได้ (โหมดส่วนตัวหรือพื้นที่เต็ม) — ใช้งานได้ตามปกติเมื่อออนไลน์ แต่อย่าปิดหรือรีเฟรชหน้านี้ก่อนขึ้นว่าซิงค์แล้ว", "warn", { duration: 12000 });
   },
   onProfileChanged,
 };

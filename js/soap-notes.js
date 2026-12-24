@@ -15,7 +15,7 @@ import {
   getTodayLocalDateString, toLocalDateString, copyTextWithFeedback, mapFirebaseError, downloadCsv, fileStamp, str, adrAlerts, adrAlertText,
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
-import { focusSoon, dayGroups, hitHtml, foldButton, syncHeaderHeight, $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
+import { focusSoon, editedBy, partialNoteHtml, dayGroups, hitHtml, foldButton, syncHeaderHeight, $, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml } from "./ui.js";
 import { swapList } from "./ui-motion.js";
 import {
   subscribeSoapNotes, loadMoreSoap, setSoapMonth, watchSoapByAn, fetchSoapByAn, createSoapNote, updateSoapNote, deleteSoapNote,
@@ -147,7 +147,7 @@ function cardHtml(n, pool, { inThread = false, fold = false } = {}) {
     <div class="rec-foot">
       <div class="rec-by">
         <span class="rec-who">${ico("user")} ${escapeHtml(n.pharmacistName || "-")}</span>
-        <span class="rec-when tabular-nums">แก้ไขล่าสุด: ${escapeHtml(n.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(n.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}</span>
+        <span class="rec-when tabular-nums">${editedBy(n)}${escapeHtml(formatFirestoreDate(n.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}</span>
         ${n._pending ? `<span class="badge badge-sync ml-1">${ico("hourglass")} รอซิงค์ขึ้นระบบ</span>` : ""}
       </div>
       <div class="card-actions" role="group" aria-label="คำสั่งของ SOAP Note นี้">${noteActions(n, { inThread })}</div>
@@ -229,6 +229,7 @@ export function init(appCtx) {
     if (row && !e.target.closest("button, a") && !String(window.getSelection?.() ?? "")) { toggleRow(row.dataset.id); return; }
     handleAction(e, () => lastFiltered);
   }); // รวมโน้ตถึงกำหนดที่เก่ากว่ารายการล่าสุด
+  on("network", () => { if (state.network.online && remote.partial) setTimeout(() => fetchRemote(true), 800); });
   on("soap", () => { setButtonLoading(el.loadMore, false); if (remote.an) fetchRemote(true); if (state.activeTab === "soap") render(); });
   on("profile", () => { if (state.activeTab === "soap") render(); });
   on("soap-recent", () => { if (state.activeTab === "soap") render(); });
@@ -280,7 +281,7 @@ async function fetchRemote(force = false) {
   if (!force && remote.an === an) return;
   const list = await fetchSoapByAn(an);
   if (normalizeAn(filters.search) !== an) return;
-  remote = { an, list };
+  remote = { an, list, partial: !!list.partial };
   if (state.activeTab === "soap") render();
 }
 
@@ -322,7 +323,7 @@ function render() {
   const plain = !filters.month && list.length === state.soapNotes.length && !anQ; // ไม่ได้กรอง → ไม่ต้องบอกจำนวนซ้ำอีกบรรทัด
   el.count.textContent = `แสดง ${list.length.toLocaleString("th-TH")} รายการ${plain ? "ล่าสุด" : ""}`;
   el.sourceNote.textContent = plain ? "" : (filters.month ? `SOAP ทั้งเดือน ${filters.month}` : `${state.soapNotes.length.toLocaleString("th-TH")} รายการล่าสุด`)
-    + (remote.an && remote.an === anQ ? ` + ทั้งหมดของ AN ${remote.an}` : "");
+    + (remote.an && remote.an === anQ ? (remote.partial ? ` + AN ${remote.an} (ยังดึงประวัติไม่ครบ)` : ` + ทั้งหมดของ AN ${remote.an}`) : "");
   // การ์ดที่กางอ่านอยู่ ต้องไม่หุบเองเมื่อมีข้อมูลใหม่เข้ามา
   const open = new Set([...el.list.querySelectorAll(".soap-card.is-expanded")].map((c) => c.dataset.id));
   swapList(el.list, list.length
@@ -669,7 +670,8 @@ export function openSoapForm({ note = null, preset = null } = {}) {
     const an = committedAn(f.an); // กำลังพิมพ์ AN แบบย่อ → รอออกจากช่องก่อน (กันแสดงประวัติผู้ป่วยคนอื่น)
     const seq = ++prevSeq;
     if (!AN_RE.test(an)) { f.prev.innerHTML = ""; return; }
-    const [soaps, logs] = await Promise.all([fetchSoapByAn(an).catch(() => []), fetchLogsByAn(an).catch(() => [])]);
+    const [soaps, logs] = await Promise.all([fetchSoapByAn(an).catch(() => Object.assign([], { partial: true })), fetchLogsByAn(an).catch(() => Object.assign([], { partial: true }))]);
+    const partial = soaps.partial || logs.partial;
     const list = soaps.filter((n) => n.id !== note?.id);
     if (seq !== prevSeq) return;
     const alerts = adrAlertHtml(adrAlerts(logs), { compact: true });
@@ -689,8 +691,9 @@ export function openSoapForm({ note = null, preset = null } = {}) {
           <button type="button" class="snippet-chip" id="soUsePrev">↪ ใช้ปัญหา/หอผู้ป่วยเดิม</button>
           <button type="button" class="snippet-chip" id="soViewAll">${ico("timeline")} ดูทั้งหมดของ AN นี้</button>
         </div>`}
-      </details>` : (editing ? "" : `<p class="text-xs text-slate-500">ยังไม่มี SOAP Note ของ AN ${escapeHtml(an)} — นี่จะเป็นครั้งแรก</p>`);
-    f.prev.innerHTML = `<div class="space-y-2">${alerts}${drpHtml}${soapHtml}</div>`;
+      </details>` : (editing || partial ? "" : `<p class="text-xs text-slate-500">ยังไม่มี SOAP Note ของ AN ${escapeHtml(an)} — นี่จะเป็นครั้งแรก</p>`);
+    f.prev.innerHTML = `<div class="space-y-2">${partial ? partialNoteHtml(an) : ""}${alerts}${drpHtml}${soapHtml}</div>`;
+    f.prev.querySelector("[data-an-retry]")?.addEventListener("click", (e) => { setButtonLoading(e.currentTarget, true, "กำลังดึง…"); lookupPrev(); });
     const last = list[0];
     f.prev.querySelector("#soUsePrev")?.addEventListener("click", () => {
       if (last.problem && !f.problem.value.trim()) f.problem.value = last.problem;
@@ -814,7 +817,7 @@ export function mountSoapThread(container, an, { onCount, closeParent } = {}) {
     onCount?.(list.length, list);
     listEl.innerHTML = list.length
       ? list.map((n) => `<div class="timeline-item">${cardHtml(n, list, { inThread: true })}</div>`).join("")
-      : `<p class="text-sm text-slate-500">ยังไม่มี SOAP Note ของ AN นี้</p>`;
+      : `<p class="text-sm text-slate-500">${!list.partial ? "ยังไม่มี SOAP Note ของ AN นี้" : state.network.online ? "กำลังดึงข้อมูล…" : "ไม่มีในเครื่องนี้ — ต้องออนไลน์เพื่อดึงจากระบบ"}</p>`;
   }, (err) => {
     onCount?.(0, []);
     listEl.innerHTML = `<p class="text-sm text-rose-700">${escapeHtml(err?.code === "permission-denied"
@@ -828,8 +831,8 @@ async function printSoap(an, notes) {
   const w = window.open("", "_blank");
   if (!w) { toast("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ — กรุณาอนุญาต Pop-up", "warn"); return; }
   w.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>SOAP Note AN ${escapeHtml(an)}</title></head><body><p style="font-family:sans-serif">กำลังเตรียมเอกสาร…</p></body></html>`);
-  let alerts = [];
-  try { alerts = adrAlerts(await fetchLogsByAn(an)); } catch { /* ไม่มีข้อมูลแพ้ยา */ }
+  let alerts = [], unsure = true;
+  try { const logs = await fetchLogsByAn(an); alerts = adrAlerts(logs); unsure = !!logs.partial; } catch { /* unsure = true */ }
   const wards = [...new Set(notes.map((n) => n.ward).filter(Boolean))].join(", ");
   const rows = notes.map((n) => `
     <section class="note">
@@ -852,6 +855,7 @@ async function printSoap(an, notes) {
     <h1>บันทึกการบริบาลทางเภสัชกรรม (SOAP Note)</h1>
     <p class="sub">AN <b>${escapeHtml(an)}</b>${wards ? ` • ${escapeHtml(wards)}` : ""} • ${notes.length} ครั้ง</p>
     ${alerts.length ? `<div class="adr"><b>ประวัติแพ้ยา / ADR:</b> ${alerts.map((a) => escapeHtml(adrAlertText(a))).join("; ")}</div>` : ""}
+    ${unsure ? '<div class="adr">ดึงประวัติจากระบบไม่ครบ ประวัติแพ้ยาในเอกสารนี้อาจไม่ครบ</div>' : ""}
     ${rows}
     <footer>พิมพ์จาก WardRx เมื่อ ${escapeHtml(new Date().toLocaleString("th-TH"))} โดย ${escapeHtml(state.profile?.fullName ?? "")}</footer>
   </body></html>`);

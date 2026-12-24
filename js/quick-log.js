@@ -27,7 +27,7 @@ import {
   debounce, isValidYmd, formatServiceDate, formatGeneralLogText, formatHandoverLogText, formatHosxpNote, copyTextWithFeedback, highlightCase,
   outcomeMeta, mapFirebaseError, anError, arr, str, composeSoapNote, toHosxpText, cleanDrpDetails, cleanTechChecks, cleanRangeNum, patientInfoFromText, adrAlerts, drugMatches, implausibleValues, anFormatIssue, anTransposeMatch, isAnShorthand, committedAn,
 } from "./utils.js";
-import { focusSoon, $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
+import { focusSoon, partialNoteHtml, $, $$, toast, openModal, confirmDialog, renderChipGroup, renderSegmented, setSegmentedValue, bindClearButton, setButtonLoading, adrAlertHtml, resolveReasonDialog } from "./ui.js";
 import { createLog, createSoapNote, deleteLog, deleteSoapNote, fetchLogsByAn, resolvePending } from "./data-service.js";
 import { followUpAns, toastResolved } from "./today.js";
 import { SOAP_BOXES, draftItems, hasText, mergeDraft, maskDraft, outcomeLine } from "./soap-draft.js";
@@ -2969,6 +2969,8 @@ export function init(appCtx) {
 
   // AN lookup (debounced 220ms)
   const runLookup = debounce(() => lookupAn(), 220);
+  form.el.anBanner.addEventListener("click", (e) => { if (e.target.closest("[data-an-retry]")) { lookupRetry.n = 0; lookupAn(); } });
+  on("network", () => { if (state.network.online && lookupRetry.partial && committedAn(form.el.an) === lookupRetry.an) setTimeout(() => { if (committedAn(form.el.an) === lookupRetry.an) lookupAn(); }, 800); });
   fEl.an.addEventListener("input", () => {
     currentAlerts = [];
     currentAnLogs = [];
@@ -3855,6 +3857,7 @@ function newAnCheck(an, ward = form?.el.ward.value) {
   const near = nearAn ? logs.find((l) => normalizeAn(l.an) === nearAn) : null;
   return { format: anFormatIssue(an, known), near };
 }
+let lookupRetry = { an: "", n: 0 };
 async function lookupAn() {
   const an = committedAn(form.el.an);
   const seq = ++lookupSeq;
@@ -3862,11 +3865,17 @@ async function lookupAn() {
   if (!an) { banner.innerHTML = ""; return; }
   banner.innerHTML = `<div class="skeleton h-12 w-full"></div>`;
   let logs = [];
-  try { logs = await fetchLogsByAn(an); } catch (err) { logs = []; }
+  try { logs = await fetchLogsByAn(an); } catch { logs = Object.assign([], { partial: true }); }
   if (seq !== lookupSeq || committedAn(form.el.an) !== an) return; // ผลลัพธ์เก่า
   currentAlerts = adrAlerts(logs);
   currentAnLogs = logs;
   lookedUpAn = an;
+  // ดึงไม่สำเร็จ/ออฟไลน์: บอกให้ชัดว่ายังไม่รู้ (ไม่ใช่ "ไม่มีประวัติ") แล้วลองใหม่เองเมื่อเน็ตกลับ
+  clearTimeout(lookupRetry.t);
+  if (lookupRetry.an !== an) lookupRetry = { an, n: 0 };
+  lookupRetry.partial = !!logs.partial;
+  if (logs.partial && state.network.online && lookupRetry.n < 3) lookupRetry.t = setTimeout(() => { if (committedAn(form?.el.an) === an) { lookupRetry.n++; lookupAn(); } }, 8000);
+  const unsure = logs.partial ? partialNoteHtml(an) : "";
   form.refreshDetails?.(); // ประวัติแพ้ยาของ AN → เติมแบบฟอร์ม ADR
   warnedDrug = "";
   // ข้อมูลผู้ป่วยล่าสุดของ AN นี้ (อายุ/น้ำหนัก/CrCl) → เติมช่องที่ยังว่าง
@@ -3875,7 +3884,7 @@ async function lookupAn() {
   if (!logs.length) {
     const chk = newAnCheck(an);
     const near = chk.near;
-    banner.innerHTML = `<p class="text-xs text-slate-500 px-1">${ico("badge")} ยังไม่มีประวัติการบริบาลของ AN นี้</p>${chk.format || near ? `
+    banner.innerHTML = `${unsure || `<p class="text-xs text-slate-500 px-1">${ico("badge")} ยังไม่มีประวัติการบริบาลของ AN นี้</p>`}${chk.format || near ? `
       <div class="an-check anim-in" role="status">
         ${chk.format ? `<p>${ico("alert")} ${escapeHtml(chk.format)} — ตรวจว่าพิมพ์ AN ถูก (ไม่ใช่ HN)</p>` : ""}
         ${near ? `<p>${ico("help")} หมายถึง <b>AN ${escapeHtml(near.an)}</b>${near.ward ? ` (${escapeHtml(near.ward)}` : " ("}${near.drugName ? ` • ${escapeHtml(near.drugName)}` : ""} • ${escapeHtml(formatServiceDate(near.serviceDate))}) หรือไม่? (ตัวเลขสลับกัน)</p>
@@ -3912,7 +3921,7 @@ async function lookupAn() {
   const today = getTodayLocalDateString();
   const todayCount = logs.filter((l) => l.serviceDate === today).length;
   const om = outcomeMeta(latest.outcomeStatus);
-  banner.innerHTML = `
+  banner.innerHTML = `${unsure}
     <div data-adr>${adrAlertHtml(currentAlerts, { highlightDrug: normalizeDrugName(form.el.drug.value) })}</div>
     <div class="rounded-2xl border border-amber-200 bg-amber-50 p-3 anim-in" role="status">
       <div class="flex items-start gap-2">

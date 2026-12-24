@@ -22,7 +22,7 @@ import {
 } from "./utils.js";
 import { formatFirestoreDate } from "./firebase.js";
 import { drugInfo } from "./formulary.js";
-import { focusSoon, dayGroups, hitHtml, foldButton, syncHeaderHeight, $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
+import { focusSoon, editedBy, partialNoteHtml, dayGroups, hitHtml, foldButton, syncHeaderHeight, $, $$, toast, openModal, confirmDialog, renderSegmented, bindClearButton, skeletonCards, emptyState, setButtonLoading, adrAlertHtml, resolveReasonDialog, clinicalOutcomeDialog } from "./ui.js";
 import { loadMoreLogs, loadAllLogs, setHistoryMonth, updateLog, resolvePending, deleteLog, watchAnThread, fetchLogsByAn, latestOf } from "./data-service.js";
 import { openAuditHistory, mountDeleted, confirmOverwrite, toastDeleted, deleteHint } from "./audit-view.js";
 import { canEditLog, canDeleteLog, canQuickResolve, canExport, isWardAllowed, isActive } from "./auth-rbac.js";
@@ -132,6 +132,7 @@ export function init(appCtx) {
     if (row && !e.target.closest("button, a") && !String(window.getSelection?.() ?? "")) toggleRow(row.dataset.id);
   });
 
+  on("network", () => { if (state.network.online && anRemote.partial) setTimeout(() => fetchAnRemote(true), 800); });
   on("logs", () => { setButtonLoading(el.loadMore, false); setButtonLoading(el.searchAll, false); if (anRemote.an) fetchAnRemote(true); if (state.activeTab === "history") render(); else markDirty(); });
   on("pending-logs", () => { if (state.activeTab === "history") render(); else markDirty(); });
   on("master", () => renderFilterOptions());
@@ -207,7 +208,7 @@ function renderFilterOptions() {
  * - เคส Pending ทั้งหมด (state.pendingLogs) → ตัวกรอง/ตัวนับ "รอติดตามผล" ครบแม้เคสเก่ากว่ารายการที่โหลด
  * - ค้นหาด้วย AN → ดึงทุกบันทึกของ AN นั้นจากฐานข้อมูล (ข้อมูลย้อนหลังทั้งหมด)
  */
-let anRemote = { an: "", logs: [] };
+let anRemote = { an: "", logs: [] }; // done = ดึงเสร็จแล้ว · partial = ดึงไม่สำเร็จ/ออฟไลน์
 let anFetchSeq = 0;
 const anQuery = () => { const an = normalizeAn(filters.search); return /^(?=.*\d)[0-9A-Z./-]{4,}$/.test(an) ? an : ""; };
 async function fetchAnRemote(force = false) {
@@ -219,7 +220,7 @@ async function fetchAnRemote(force = false) {
   try {
     const logs = await fetchLogsByAn(an);
     if (seq !== anFetchSeq || anRemote.an !== an) return;
-    anRemote.logs = logs;
+    anRemote.logs = logs; anRemote.done = true; anRemote.partial = !!logs.partial;
     if (state.activeTab === "history") render(); else markDirty();
   } catch { /* ใช้ข้อมูลที่โหลดไว้ */ }
 }
@@ -297,7 +298,7 @@ function render() {
   el.count.textContent = `แสดง ${shown.length.toLocaleString("th-TH")} จาก ${filtered.length.toLocaleString("th-TH")} รายการ${isFilterActive() ? " (กรองแล้ว)" : ""}${plain ? "ล่าสุด" : ""}`;
   el.sourceNote.textContent = plain ? "" : (filters.month ? `ข้อมูลทั้งเดือน ${filters.month}` : `${state.logs.length.toLocaleString("th-TH")} รายการล่าสุด`)
     + (!filters.month && filters.quick === "pending" ? " + เคส Pending ทั้งหมด" : "")
-    + (anRemote.an && anRemote.an === anQuery() ? ` + ประวัติทั้งหมดของ AN ${anRemote.an}` : "");
+    + (!anRemote.an || anRemote.an !== anQuery() ? "" : anRemote.partial ? ` + AN ${anRemote.an} (ยังดึงประวัติไม่ครบ)` : anRemote.done ? ` + ประวัติทั้งหมดของ AN ${anRemote.an}` : ` + กำลังดึงประวัติของ AN ${anRemote.an}…`);
   // ค้นด้วยชื่อยา/เภสัชกร หรือกรอง: ผลมาจากรายการที่โหลดไว้เท่านั้น → บอกให้ชัด และค้นทั้งหมดได้ในแตะเดียว
   const partial = isFilterActive() && state.logsHasMore && !filters.month && !anQuery() && filters.quick !== "pending";
   el.searchAll.hidden = !partial;
@@ -417,7 +418,7 @@ function cardHtml(l, { fold = false } = {}) {
     <div class="rec-foot">
       <div class="rec-by">
         <span class="rec-who">${ico("user")} ${hit(l.pharmacistName || "-")}</span>
-        <span class="rec-when tabular-nums">แก้ไขล่าสุด: ${escapeHtml(l.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(l.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}</span>
+        <span class="rec-when tabular-nums">${editedBy(l)}${escapeHtml(formatFirestoreDate(l.updatedAt, { fallback: "รอเวลาเซิร์ฟเวอร์" }))}</span>
         ${l._pending ? `<span class="badge badge-sync ml-1">${ico("hourglass")} รอซิงค์ขึ้นระบบ</span>` : ""}
       </div>
       <div class="card-actions" role="group" aria-label="คำสั่งของรายการนี้">${actionButtons(l)}</div>
@@ -620,6 +621,7 @@ export function openAnThread(anRaw, opts = {}) {
   let logs = [];
   const body = document.createElement("div");
   body.innerHTML = `
+    <div id="thUnsure" class="empty:hidden"></div>
     <div id="thAdr" class="mb-3 empty:hidden"></div>
     <div id="thView" class="seg seg-wrap mb-3" role="group" aria-label="มุมมอง AN Thread">
       <button type="button" class="seg-btn" data-view="overview" aria-pressed="false">${ico("patient")} ภาพรวมผู้ป่วย</button>
@@ -640,13 +642,24 @@ export function openAnThread(anRaw, opts = {}) {
     <div id="thDeleted" class="mt-3" hidden></div>`;
   const unsubscribeHolder = { fn: null, soap: null };
   let soapNotes = [];
-  let soapLoaded = false, logsLoaded = false;
+  let soapLoaded = false, logsLoaded = false, unsureT = 0;
+  /* ยังไม่ได้คำตอบจากระบบ: ออฟไลน์บอกทันที · ออนไลน์รอ 2.5 วิ ก่อน (ปกติมาทัน ป้ายไม่กะพริบ) */
+  const setUnsure = (on, now = !state.network.online) => {
+    clearTimeout(unsureT);
+    const box = body.querySelector("#thUnsure");
+    if (!box) return;
+    if (!on) box.innerHTML = "";
+    else if (box.innerHTML) return;
+    else if (now) box.innerHTML = partialNoteHtml(an, { retry: false });
+    else unsureT = setTimeout(() => setUnsure(true, true), 2500);
+  };
+  const noneText = (list, none) => (!list.partial ? none : state.network.online ? "กำลังดึงข้อมูล…" : "ไม่มีในเครื่องนี้ — ต้องออนไลน์เพื่อดึงจากระบบ");
   const m = openModal({
     title: `🧵 AN Thread: ${an}`,
     subtitle: "ผู้ป่วยรายบุคคล — ไทม์ไลน์ทุกบันทึกและ SOAP จากเภสัชกรทุกคน (เก่า → ใหม่)",
     size: "wide",
     body,
-    onClose: () => { unsubscribeHolder.fn?.(); unsubscribeHolder.soap?.(); threadCache = []; },
+    onClose: () => { clearTimeout(unsureT); unsubscribeHolder.fn?.(); unsubscribeHolder.soap?.(); threadCache = []; },
   });
   const setView = (v) => {
     body.querySelectorAll("#thView [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
@@ -678,7 +691,7 @@ export function openAnThread(anRaw, opts = {}) {
     ].sort((a, b) => (a.d === b.d ? a.t - b.t : a.d < b.d ? -1 : 1));
     const acts = patientActionsHtml(an, { skip: ["thread"] });
     const start = acts ? `<div class="th-start no-present" role="group" aria-label="เริ่มงานกับ AN นี้"><span>เริ่มงานกับ AN นี้</span>${acts}</div>` : "";
-    if (!items.length) { box.innerHTML = `${start}<p class="text-sm text-slate-500">ยังไม่มีบันทึกของ AN นี้</p>`; return; }
+    if (!items.length) { box.innerHTML = `${start}<p class="text-sm text-slate-500">${noneText(logs, "ยังไม่มีบันทึกของ AN นี้")}</p>`; return; }
     box.innerHTML = `${start}
       <div class="pt-summary mb-3">
         ${tile("ช่วงที่ได้รับการบริบาล", first ? `${escapeHtml(formatServiceDate(first))}${last !== first ? ` – ${escapeHtml(formatServiceDate(last))}` : ""}` : "-")}
@@ -751,6 +764,7 @@ export function openAnThread(anRaw, opts = {}) {
     logs = list;
     threadCache = list;
     logsLoaded = true;
+    setUnsure(!!list.partial);
     renderOverview();
     const listEl = body.querySelector("#thList");
     if (!listEl) return;
@@ -759,7 +773,7 @@ export function openAnThread(anRaw, opts = {}) {
     const adr = body.querySelector("#thAdr");
     if (adr) adr.innerHTML = adrAlertHtml(adrAlerts(list));
     if (!list.length) {
-      listEl.innerHTML = `<p class="text-sm text-slate-500">ไม่พบบันทึก DRP ของ AN นี้</p>`;
+      listEl.innerHTML = `<p class="text-sm text-slate-500">${noneText(list, "ไม่พบบันทึก DRP ของ AN นี้")}</p>`;
       body.querySelector("#thSummary").textContent = "";
       return;
     }
@@ -787,7 +801,7 @@ export function openAnThread(anRaw, opts = {}) {
           </div>
           ${resolveButtons(l)}
           <div class="rec-foot">
-            <div class="rec-by"><span class="rec-who">${ico("user")} ${escapeHtml(l.pharmacistName)}</span> <span class="rec-when tabular-nums">แก้ไขล่าสุด ${escapeHtml(l.updatedByName || "-")} • ${escapeHtml(formatFirestoreDate(l.updatedAt))}${l._pending ? ` <span class="badge badge-sync">${ico("hourglass")} รอซิงค์ขึ้นระบบ</span>` : ""}</span></div>
+            <div class="rec-by"><span class="rec-who">${ico("user")} ${escapeHtml(l.pharmacistName)}</span> <span class="rec-when tabular-nums">${editedBy(l)}${escapeHtml(formatFirestoreDate(l.updatedAt))}${l._pending ? ` <span class="badge badge-sync">${ico("hourglass")} รอซิงค์ขึ้นระบบ</span>` : ""}</span></div>
             <div class="card-actions" role="group" aria-label="คำสั่งของรายการนี้">${actionButtons(l, { compact: true })}</div>
           </div>
         </div>
@@ -796,6 +810,7 @@ export function openAnThread(anRaw, opts = {}) {
   };
   mountDeleted(body.querySelector("#thDeleted"), an);
   unsubscribeHolder.fn = watchAnThread(an, renderThread, (err) => {
+    setUnsure(true, true);
     const listEl = body.querySelector("#thList");
     if (listEl) listEl.innerHTML = `<p class="text-sm text-rose-700">${escapeHtml(mapFirebaseError(err, "โหลด AN Thread ไม่สำเร็จ"))}</p>`;
   });

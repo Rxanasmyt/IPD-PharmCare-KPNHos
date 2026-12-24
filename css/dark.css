@@ -4357,4 +4357,9 @@ html.dark .fu-day[aria-pressed="true"] small {
 html.dark .fu-hint {
     color: #919ba9
 }
+html.dark .td-moved {
+    background-image: none;
+    background-color: #112634;
+    color: #9fd1ec
+}
 }

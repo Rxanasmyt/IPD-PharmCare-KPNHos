@@ -3102,7 +3102,7 @@ export function init(appCtx) {
     if (normalizeAn(form.el.an.value) === b.dataset.fan) { form.el.drug.focus(); return; } // AN เดิม — ไม่ล้างสิ่งที่กรอกไว้
     prefillFromLog({ an: b.dataset.fan, ward: b.dataset.fward });
   });
-  ["pending-logs", "logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, scheduleFollow));
+  ["pending-logs", "work-logs", "soap-recent", "adr-logs", "master", "profile"].forEach((t) => on(t, scheduleFollow));
   on("master", () => form?.renderMasterOptions());
   on("logs", () => form?.renderFavorites());
   on("profile", () => { form?.renderMasterOptions(); applyDefaults({ onlyEmpty: true }); });
@@ -3712,7 +3712,7 @@ function keepInView(node) {
 function updateAnKeypad() {
   const an = form?.el.an;
   if (!an) return;
-  const known = [...new Set([...state.logs, ...arr(state.pendingLogs)].map((l) => normalizeAn(l.an)).filter(Boolean))];
+  const known = [...new Set([...state.logs, ...arr(state.workLogs), ...arr(state.pendingLogs)].map((l) => normalizeAn(l.an)).filter(Boolean))];
   const numeric = known.length >= 10 && known.filter((x) => /^\d+$/.test(x)).length / known.length >= 0.95;
   an.inputMode = numeric ? "decimal" : "text";
   an.placeholder = numeric ? "เช่น 69.4948" : "เช่น 69/4948"; // พิมพ์เต็ม 690004948 ก็ได้ — คำใบ้สั้นให้อ่านครบบนมือถือ
@@ -3848,7 +3848,7 @@ async function onPendClick(e) {
 
 /** AN ใหม่ (ยังไม่มีประวัติ) → รูปแบบผิดจาก AN ส่วนใหญ่ / ตรงกับ AN เดิมที่ตัวเลขสลับกัน */
 function newAnCheck(an, ward = form?.el.ward.value) {
-  const logs = [...state.logs, ...arr(state.pendingLogs)];
+  const logs = [...new Map([...state.logs, ...arr(state.workLogs), ...arr(state.pendingLogs)].map((l) => [l.id, l])).values()];
   const known = logs.map((l) => l.an);
   // AN ใกล้เคียง: เทียบเฉพาะหอผู้ป่วยเดียวกันเมื่อเลือก Ward แล้ว (ลดเตือนผิดจาก AN ที่เลขติดกันของผู้ป่วยคนละราย)
   const nearAn = anTransposeMatch(an, (ward ? logs.filter((l) => l.ward === ward) : logs).map((l) => l.an));

@@ -2941,3 +2941,7 @@ html.lite .th-restored { animation: none; }
 @media (max-width: 379px) { html[data-text="xl"] .fu-days { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .fu-day { transition: none; } .fu-day[aria-pressed="true"], .fu-day:active { transform: none; } }
 html.lite .fu-day { transition: none; }
+
+/* ป้ายผู้ป่วยย้ายหอ (งานวันนี้) */
+.td-moved { display: inline-flex; align-items: center; gap: .3rem; padding: .1rem .55rem; border-radius: 999px; background: #e0f2fe; color: #075985; font-size: .74rem; font-weight: 700; line-height: 1.6; }
+.td-moved .ico { width: 1em; height: 1em; }

@@ -67,8 +67,9 @@ function unstatedInSoap(n, log) {
  */
 function soapCopyText(n) {
   const near = (l) => l.an === n.an && l.serviceDate === n.serviceDate && l.pharmacistName === n.pharmacistName && Math.abs((l._createdMs ?? 0) - (n._createdMs ?? 0)) <= 3 * 60000;
-  const logs = (state.logs ?? []).filter(near).sort((a, b) => (a._createdMs ?? 0) - (b._createdMs ?? 0));
-  const all = (state.logs ?? []).filter((l) => l.an === n.an);
+  const pool = [...new Map([...state.adrLogs, ...state.workLogs, ...state.logs].map((l) => [l.id, l])).values()]; // ADR ทั้งหมด + งานล่าสุด: ประวัติแพ้ยาต้องไม่หายเมื่อเลือกเดือนย้อนหลัง
+  const logs = pool.filter(near).sort((a, b) => (a._createdMs ?? 0) - (b._createdMs ?? 0));
+  const all = pool.filter((l) => l.an === n.an);
   return composeSoapNote(n, logs, { alerts: adrAlerts(all), omit: unstatedInSoap(n, logs[0]) });
 }
 const poolByAn = new WeakMap(); // รายการเดียวกันถูกถามซ้ำหลายครั้งต่อการวาด 1 ครั้ง → จัดกลุ่มตาม AN ครั้งเดียว

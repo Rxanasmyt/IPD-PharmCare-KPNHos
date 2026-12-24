@@ -12,7 +12,7 @@ import { COLLECTIONS, MASTER_DOC_ID, DEFAULT_MASTER_DATA, HISTORY_PAGE_SIZE, DEF
 import {
   state, emit, on, registerListener, unregisterListener, isDemo, demoStore, logDiagnostic,
 } from "./state.js";
-import { arr, str, bool, obj, settleWithin, mapFirebaseError, normalizeEmail, uniq, shortId, getPeriodRange, cleanDrpDetails, cleanTechChecks, cleanRangeNum } from "./utils.js";
+import { toLocalDateString, arr, str, bool, obj, settleWithin, mapFirebaseError, normalizeEmail, uniq, shortId, getPeriodRange, cleanDrpDetails, cleanTechChecks, cleanRangeNum } from "./utils.js";
 import { toDateSafe } from "./firebase.js";
 import { outboxList, outboxAdd, outboxDrop, outboxReject } from "./outbox.js";
 
@@ -159,7 +159,7 @@ export function waitingItems() {
   const out = new Map(), s = state.sync;
   for (const q of s.queue) out.set(q.id, q);
   const add = (list, soap) => { for (const d of list) if (d._pending && !out.has(d.id)) out.set(d.id, { id: d.id, an: d.an, label: soap ? "SOAP Note" : "บันทึกการบริบาล" }); };
-  add(state.logs); add(state.pendingLogs); add(state.soapNotes, true); add(state.soapRecent, true);
+  add(state.logs); add(state.pendingLogs); add(state.workLogs); add(state.soapNotes, true); add(state.soapRecent, true);
   return [...out.values()];
 }
 function refreshWaiting() {
@@ -294,6 +294,25 @@ export function setHistoryMonth(month) {
   subscribeLogs();
 }
 
+/** บันทึก 14 วันล่าสุดตามวันที่ให้บริการ (realtime) — แยกจากรายการของหน้าประวัติ ซึ่งเปลี่ยนตามเดือนที่เลือก */
+export function subscribeWorkLogs(days = 14) {
+  const d = new Date();
+  const since = toLocalDateString(new Date(d.getFullYear(), d.getMonth(), d.getDate() - days));
+  if (isDemo()) {
+    const run = () => { state.workLogs = demoStore.logs.filter((l) => l.serviceDate >= since).map((l) => normalizeLog(l.id, l, false)).sort(sortByCreatedDesc); emit("work-logs"); };
+    registerListener("workLogs", on("demo:logs-changed", run));
+    run();
+    return;
+  }
+  if (!fb.db) return;
+  const { query, where, orderBy, limit, onSnapshot } = F();
+  registerListener("workLogs", onSnapshot(
+    query(logsCol(), where("serviceDate", ">=", since), orderBy("serviceDate", "desc"), limit(2000)),
+    { includeMetadataChanges: true },
+    (snap) => { state.workLogs = snap.docs.map((x) => normalizeLog(x.id, x.data({ serverTimestamps: "estimate" }), x.metadata.hasPendingWrites)).sort(sortByCreatedDesc); refreshWaiting(); emit("work-logs"); },
+    (err) => { logDiagnostic("listener:workLogs", err); unregisterListener("workLogs"); state.workLogs = []; emit("work-logs"); },
+  ));
+}
 /** บันทึกที่เป็น ADR / แพ้ยา ทั้งหมด (realtime) — ใช้แสดงประวัติแพ้ยาในหน้างานวันนี้ */
 export function subscribeAdrLogs() {
   const adrValue = DRP_CATEGORIES.find((d) => d.key === "ADR")?.value;
@@ -811,7 +830,7 @@ export async function fetchAllSoapNotes() {
  *  อยู่ในรายการ realtime → ใช้ได้เลย · ไม่อยู่ (เคสเก่า/ถูกลบ) → ถามฐานข้อมูล · คืน "deleted" ถ้าถูกลบแล้ว · ออฟไลน์/ช้า → คืน fallback */
 export async function latestOf(kind, fallback) {
   const { id } = fallback, soap = kind === "soap";
-  const live = (soap ? [state.soapNotes, state.soapRecent] : [state.logs, state.pendingLogs]).map((l) => arr(l).find((x) => x.id === id)).find(Boolean);
+  const live = (soap ? [state.soapNotes, state.soapRecent] : [state.logs, state.pendingLogs, state.workLogs]).map((l) => arr(l).find((x) => x.id === id)).find(Boolean);
   if (live) return live;
   if (isDemo()) {
     const d = (soap ? demoStore.soaps : demoStore.logs).find((x) => x.id === id);

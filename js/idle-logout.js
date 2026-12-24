@@ -7,6 +7,7 @@
 import { state, lsGet, LS_KEYS, isDemo } from "./state.js";
 import { openModal, confirmDialog } from "./ui.js";
 import { hasUnsynced } from "./data-service.js";
+import { rejectedList } from "./outbox.js";
 import { signOutUser } from "./auth-rbac.js";
 
 export const IDLE_WARN_MS = 25 * 60 * 1000;
@@ -22,7 +23,14 @@ let checking = false;
 
 /** ก่อนออกจากระบบเอง: ยังมีรายการไม่ขึ้นระบบ → ถามก่อน เพราะการออกจากระบบล้างข้อมูลในเครื่อง */
 export async function okToSignOut() {
-  if (!(await hasUnsynced())) return true;
+  const bad = rejectedList().length;
+  if (!(await hasUnsynced())) {
+    return !bad || confirmDialog({
+      title: "ยังมีรายการที่ระบบไม่รับ",
+      message: `มี ${bad} รายการที่ยังไม่ได้คัดลอกหรือส่งใหม่ ถ้าออกตอนนี้ข้อความนั้นจะหายถาวร\nดูได้โดยแตะจุดสถานะใต้ชื่อแอป`,
+      confirmText: "ออกและทิ้งรายการ", cancelText: "ยังไม่ออก", danger: true,
+    });
+  }
   const n = state.sync.pendingCount;
   return confirmDialog({
     title: "ยังมีรายการรอซิงค์",
@@ -42,10 +50,11 @@ function closeWarn() {
   m?.close("idle");
 }
 
-function doLogout() {
+function doLogout(auto = false) {
   closeWarn();
   stopIdleWatch();
-  signOutUser({ notice: "ออกจากระบบอัตโนมัติ เนื่องจากไม่มีการใช้งานนานเกิน 25 นาที (เครื่องที่ไม่ได้จดจำการเข้าสู่ระบบ)" });
+  // ออกเองโดยผู้ใช้ไม่อยู่ → เก็บรายการที่ระบบไม่รับไว้ให้ดูเมื่อกลับเข้ามา
+  signOutUser({ keepOutbox: auto, notice: "ออกจากระบบอัตโนมัติ เนื่องจากไม่มีการใช้งานนานเกิน 25 นาที (เครื่องที่ไม่ได้จดจำการเข้าสู่ระบบ)" });
 }
 
 function showWarn() {
@@ -73,7 +82,7 @@ function showWarn() {
     const wait = await hasUnsynced();
     checking = false;
     if (warnModal !== mine) return; // กด “ใช้งานต่อ” ระหว่างตรวจ
-    if (!wait) { doLogout(); return; }
+    if (!wait) { doLogout(true); return; }
     const note = mine.body.querySelector("[data-idle-wait]");
     if (note.hidden) note.hidden = false;
   };

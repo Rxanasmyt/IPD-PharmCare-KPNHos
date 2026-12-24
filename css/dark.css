@@ -4248,7 +4248,8 @@ html.dark .sy-hero[data-k="demo"] {
     background-image: none;
     background-color: #2f280e
 }
-html.dark .sy-hero[data-k="err"] {
+html.dark .sy-hero:is([data-k="err"],
+html.dark [data-k="bad"]) {
     background-image: none;
     background-color: #2c0d0f
 }
@@ -4264,7 +4265,8 @@ html.dark .sy-hero[data-k="demo"] :is(.sy-ring,
 html.dark .sy-h) {
     color: #e6b495
 }
-html.dark .sy-hero[data-k="err"] :is(.sy-ring,
+html.dark .sy-hero:is([data-k="err"],
+html.dark [data-k="bad"]) :is(.sy-ring,
 html.dark .sy-h) {
     color: #df758f
 }
@@ -4280,6 +4282,19 @@ html.dark .sy-hero[data-k="busy"] .sy-ring::after {
 }
 html.dark .sy-s {
     color: #acb5c1
+}
+html.dark .sy-bad {
+    border-color: #59232a;
+    border-left-color: #e05372
+}
+html.dark .sy-bad-h span {
+    color: #acb5c1
+}
+html.dark .sy-bad-r {
+    color: #df758f
+}
+html.dark .sy-bad-t {
+    color: #bdc5d2
 }
 html.dark .sy-list {
     border-color: #314549

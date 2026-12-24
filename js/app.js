@@ -15,13 +15,15 @@ import {
 import { $, $$, toast, openModal, closeAllModals, confirmDialog, setButtonLoading } from "./ui.js";
 import "./ui-motion.js"; // โหมดลื่นสำหรับเครื่องสเปกต่ำ + คลื่นสัมผัสเมื่อแตะ
 import "./theme.js"; // โหมดมืดสำหรับเวรดึก
-import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE } from "./utils.js";
+import { escapeHtml, mapFirebaseError, isIos, isStandalone, initials, normalizeEmail, uniq, usernameToEmail, emailToUsername, isUsernameAccount, USERNAME_RE, copyTextWithFeedback } from "./utils.js";
 import { initAuth, signIn, sendReset, signOutUser, refreshAuthState, isAdmin, consumeLoginNotice, changeOwnPassword, signUp } from "./auth-rbac.js";
-import { subscribeLogs, subscribePendingLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow, waitingItems } from "./data-service.js";
+import { subscribeLogs, subscribePendingLogs, subscribeMaster, subscribeUsers, unsubscribeUsers, resyncNow, waitingItems, verifyOutbox, resendOutbox } from "./data-service.js";
 import * as QuickLog from "./quick-log.js";
 import * as History from "./history-handover.js";
 import * as Soap from "./soap-notes.js";
 import * as Today from "./today.js";
+import { rejectedList, outboxDrop } from "./outbox.js";
+import { fieldLines } from "./audit-view.js";
 import { startIdleWatch, stopIdleWatch, okToSignOut } from "./idle-logout.js";
 import * as Dashboard from "./dashboard.js";
 import * as Settings from "./settings-admin.js";
@@ -228,6 +230,7 @@ function renderSyncStatus() {
   const s = state.sync;
   if (isDemo()) { cls = "dot-demo"; label = "Demo Mode • ข้อมูลตัวอย่าง"; }
   else if (!state.network.online) { cls = "dot-off"; label = s.pendingCount ? `ออฟไลน์ • รอซิงค์ ${s.pendingCount} รายการ` : "ออฟไลน์ • บันทึกในเครื่องได้"; }
+  else if (rejectedList().length) { cls = "dot-off"; label = `ระบบไม่รับ ${rejectedList().length} รายการ • แตะดู`; }
   else if (s.error) { cls = "dot-off"; label = `เชื่อมต่อผิดพลาด: ${mapFirebaseError(s.error).slice(0, 48)}`; }
   else if (s.connecting || !state.logsLoaded) { cls = "dot-warn"; label = "กำลังเชื่อมต่อ…"; }
   else if (s.pendingCount || s.hasPendingWrites) { cls = "dot-warn"; label = `กำลังซิงค์ ${s.pendingCount || ""} รายการ…`.replace("  ", " "); }
@@ -374,6 +377,7 @@ function startSession() {
   const fromHash = location.hash.replace("#", "");
   switchTab(TABS.includes(fromHash) ? fromHash : state.activeTab || "log", { focus: false });
   renderSyncStatus();
+  verifyOutbox();
   startIdleWatch();
 }
 
@@ -760,16 +764,22 @@ function bindShell() {
 /** หน้าต่างสถานะซิงค์: อัปเดตสดระหว่างเปิด — รายการที่ขึ้นระบบแล้วหายไปจากรายการเอง */
 function showSyncDetails() {
   const view = () => {
-    const s = state.sync, net = state.network.online, wait = isDemo() ? [] : waitingItems();
-    const k = isDemo() ? "demo" : s.error ? "err" : wait.length ? (net ? "busy" : "off") : net ? "ok" : "off";
+    const s = state.sync, net = state.network.online, wait = isDemo() ? [] : waitingItems(), bad = isDemo() ? [] : rejectedList();
+    const k = isDemo() ? "demo" : bad.length ? "bad" : s.error ? "err" : wait.length ? (net ? "busy" : "off") : net ? "ok" : "off";
     const [icon, head, sub] = {
       demo: ["flask", "Demo Mode", "ข้อมูลตัวอย่าง ไม่บันทึกลงฐานข้อมูลจริง"],
       err: ["alert", "เชื่อมต่อผิดพลาด", s.error ? mapFirebaseError(s.error) : ""],
+      bad: ["alert", `ระบบไม่รับ ${bad.length} รายการ`, "ข้อความยังอยู่ในเครื่องนี้ ส่งใหม่หรือคัดลอกไปบันทึกเอง"],
       busy: ["refresh", `กำลังส่งขึ้นระบบ ${wait.length} รายการ`, "เปิดหน้านี้ทิ้งไว้จนครบ ถ้าค้างนานให้ตรวจอินเทอร์เน็ต"],
       off: ["hourglass", wait.length ? `รอซิงค์ ${wait.length} รายการ` : "ออฟไลน์", wait.length ? "เก็บไว้ในเครื่องนี้แล้ว จะส่งขึ้นระบบเองเมื่อมีอินเทอร์เน็ต" : "บันทึกได้ตามปกติ ไม่มีรายการค้างในเครื่อง"],
       ok: ["check", "ข้อมูลขึ้นระบบครบแล้ว", s.lastSyncedAt ? `ล่าสุด ${s.lastSyncedAt.toLocaleString("th-TH")}` : ""],
     }[k];
     return `<div class="sy-hero" data-k="${k}"><span class="sy-ring">${ico(icon)}</span><div class="min-w-0"><p class="sy-h">${escapeHtml(head)}</p><p class="sy-s">${escapeHtml(sub)}</p></div></div>
+    ${bad.map((x) => `<article class="sy-bad" data-k="${escapeHtml(x.k)}">
+      <p class="sy-bad-h"><b>AN ${escapeHtml(x.an || "—")}</b><span>${escapeHtml(x.label)} • ${escapeHtml(new Date(x.at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }))}</span></p>
+      <p class="sy-bad-r">${escapeHtml(x.reason || "ระบบไม่รับรายการนี้")}</p>
+      <p class="sy-bad-t">${escapeHtml(fieldLines(x.data).join("\n"))}</p>
+      <div class="sy-acts">${x.act === "create" ? `<button type="button" class="btn btn-primary" data-ob="send">${ico("refresh")} ส่งอีกครั้ง</button>` : ""}<button type="button" class="btn btn-ghost" data-ob="copy">${ico("copy")} คัดลอก</button><button type="button" class="btn btn-ghost" data-ob="drop">${ico("trash")} ทิ้ง</button></div></article>`).join("")}
     ${wait.length ? `<ul class="sy-list" aria-label="รายการที่ยังไม่ขึ้นระบบ">${wait.slice(0, 50).map((w) => `<li><b>${w.an ? `AN ${escapeHtml(w.an)}` : "ข้อมูลระบบ"}</b><span>${escapeHtml(w.label)}</span></li>`).join("")}</ul>
     ${wait.length > 50 ? `<p class="section-hint">และอีก ${wait.length - 50} รายการ</p>` : ""}
     <p class="sy-warn">${ico("alert")} อย่าออกจากระบบหรือล้างข้อมูลเบราว์เซอร์ก่อนรายการนี้หมด</p>` : ""}
@@ -787,7 +797,21 @@ function showSyncDetails() {
     onClose: () => offs.forEach((f) => f()),
   });
   const draw = () => { const h = view(); if (h !== last) { last = h; m.body.innerHTML = h; } };
-  const offs = ["sync", "network", "logs", "soap"].map((k) => on(k, draw));
+  const offs = ["sync", "network", "logs", "soap", "outbox"].map((k) => on(k, draw));
+  m.body.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-ob]"), x = btn && rejectedList().find((r) => r.k === btn.closest("[data-k]").dataset.k);
+    if (!x || btn.disabled) return;
+    if (btn.dataset.ob === "copy") { copyTextWithFeedback(fieldLines(x.data).join("\n"), btn, toast, "คัดลอกข้อความแล้ว"); return; }
+    if (btn.dataset.ob === "drop") {
+      if (await confirmDialog({ title: "ทิ้งรายการนี้?", message: `AN ${x.an || "—"} • ${x.label}\nข้อความนี้ไม่มีในระบบ ทิ้งแล้วเรียกคืนไม่ได้`, confirmText: "ทิ้ง", danger: true })) outboxDrop(x.k);
+      return;
+    }
+    setButtonLoading(btn, true, "กำลังส่ง…");
+    try {
+      const res = await resendOutbox(x);
+      toast(res.status === "local" ? "เก็บในเครื่องแล้ว (รอซิงค์)" : `ส่ง AN ${x.an} ขึ้นระบบแล้ว`, res.status === "local" ? "warn" : "success");
+    } catch (err) { setButtonLoading(btn, false); toast(mapFirebaseError(err, "ส่งไม่สำเร็จ"), "error"); }
+  });
 }
 
 /* =====================================================================
@@ -806,7 +830,13 @@ async function boot() {
   on("pending-logs", renderSyncStatus);
   on("master", () => { if (state.mode === "firebase" || isDemo()) renderPharmacistSwitcher(); });
   on("profile", () => { if (state.mode === "firebase" || isDemo()) renderHeader(); });
-  on("write-error", ({ label, err }) => { syncWatch.failed++; toast(`${label}ไม่สำเร็จ: ${mapFirebaseError(err)}`, "error"); });
+  on("write-error", ({ label, an, err, kept, counted }) => {
+    if (counted) syncWatch.failed++;
+    if (kept) toast(`ระบบไม่รับ “${label}”${an ? ` AN ${an}` : ""} — เก็บข้อความไว้ให้แล้ว`, "error", { duration: 12000, action: { label: "ดูรายการ", run: () => showSyncDetails() } });
+    else toast(`${label}ไม่สำเร็จ: ${mapFirebaseError(err)}`, "error");
+  });
+  on("outbox", renderSyncStatus);
+  on("network", () => { verifyOutbox(); });
   on("listener-error", ({ key, err }) => {
     if (key === "users" && !isAdmin()) return;
     toast(`โหลดข้อมูลไม่สำเร็จ: ${mapFirebaseError(err)}`, "error");

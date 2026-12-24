@@ -2838,15 +2838,21 @@ html.lite .cmp-i, html.lite .cmp-bars i { animation: none; }
 /* ---------- หน้าต่างสถานะซิงค์ ---------- */
 .sy-hero { display: flex; align-items: center; gap: .85rem; padding: .9rem 1rem; border-radius: 1.1rem; background: #ecfdf5; }
 .sy-hero[data-k="off"], .sy-hero[data-k="busy"], .sy-hero[data-k="demo"] { background: #fffbeb; }
-.sy-hero[data-k="err"] { background: #fff1f2; }
+.sy-hero:is([data-k="err"], [data-k="bad"]) { background: #fff1f2; }
 .sy-ring, .sy-h { color: #0f766e; }
 .sy-hero[data-k="off"] :is(.sy-ring, .sy-h), .sy-hero[data-k="busy"] :is(.sy-ring, .sy-h), .sy-hero[data-k="demo"] :is(.sy-ring, .sy-h) { color: #92400e; }
-.sy-hero[data-k="err"] :is(.sy-ring, .sy-h) { color: #be123c; }
+.sy-hero:is([data-k="err"], [data-k="bad"]) :is(.sy-ring, .sy-h) { color: #be123c; }
 .sy-ring { position: relative; flex: none; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; background: #fff; font-size: 1.25rem; animation: syPop .42s cubic-bezier(.34, 1.56, .64, 1) both; }
 .sy-ring::after { content: ""; position: absolute; inset: -3px; border: 3px solid currentColor; border-radius: 50%; opacity: .28; }
 .sy-hero[data-k="busy"] .sy-ring::after { opacity: 1; border-color: currentColor transparent transparent; animation: sySpin .9s linear infinite; }
 .sy-h { font-weight: 700; line-height: 1.35; }
 .sy-s { font-size: .8rem; color: #475569; line-height: 1.45; }
+.sy-bad { margin-top: .75rem; padding: .8rem .9rem; border: 1px solid #fecdd3; border-left: 4px solid #e11d48; border-radius: 1rem; animation: syIn .3s ease-out both; }
+.sy-bad-h { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; font-size: .9rem; } .sy-bad-h span { font-size: .8rem; color: #475569; }
+.sy-bad-r { margin-top: .2rem; font-size: .8rem; font-weight: 600; color: #be123c; }
+.sy-bad-t { margin-top: .5rem; max-height: 8.5rem; overflow-y: auto; white-space: pre-wrap; font-size: .8rem; line-height: 1.55; color: #334155; }
+.sy-acts { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; } .sy-acts .btn { min-height: 44px; font-size: .85rem; }
+@keyframes syIn { from { opacity: 0; transform: translateY(8px); } }
 .sy-list { margin-top: .75rem; max-height: 14rem; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 1rem; }
 .sy-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; padding: .55rem .85rem; font-size: .85rem; }
 .sy-list li + li { border-top: 1px solid #e2e8f0; }
@@ -2857,4 +2863,4 @@ html.lite .cmp-i, html.lite .cmp-bars i { animation: none; }
 .idle-wait { padding: .6rem .8rem; border-radius: .8rem; background: #fffbeb; color: #92400e; font-size: .8rem; text-align: center; text-wrap: balance; }
 @keyframes syPop { from { transform: scale(.6); opacity: 0; } }
 @keyframes sySpin { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .sy-ring, .sy-hero[data-k="busy"] .sy-ring::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sy-ring, .sy-bad, .sy-hero[data-k="busy"] .sy-ring::after { animation: none; } }

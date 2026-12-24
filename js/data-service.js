@@ -12,14 +12,17 @@ import { COLLECTIONS, MASTER_DOC_ID, DEFAULT_MASTER_DATA, HISTORY_PAGE_SIZE, DEF
 import {
   state, emit, on, registerListener, unregisterListener, isDemo, demoStore, logDiagnostic,
 } from "./state.js";
-import { arr, str, bool, obj, settleWithin, normalizeEmail, uniq, shortId, getPeriodRange, cleanDrpDetails, cleanTechChecks, cleanRangeNum } from "./utils.js";
+import { arr, str, bool, obj, settleWithin, mapFirebaseError, normalizeEmail, uniq, shortId, getPeriodRange, cleanDrpDetails, cleanTechChecks, cleanRangeNum } from "./utils.js";
 import { toDateSafe } from "./firebase.js";
+import { outboxList, outboxAdd, outboxDrop, outboxReject } from "./outbox.js";
 
 const WRITE_ACK_TIMEOUT = 2500;
 
 /* ---------- Normalization ---------- */
+const wideTech = new Set(); // เคสรุ่นก่อนที่เก็บผลเทคนิคหลายอุปกรณ์ใน techChecks (ยังไม่ได้แยกแบบ packTech)
 export function normalizeLog(id, data = {}, pending = false) {
   const d = obj(data);
+  if (arr(d.techChecks).length > 1) wideTech.add(str(id)); else wideTech.delete(str(id));
   return {
     id: str(id),
     serviceDate: str(d.serviceDate),
@@ -418,7 +421,7 @@ export async function createLog(input) {
     updatedByUid: actor.uid,
     updatedByName: payload.pharmacistName || actor.name,
   };
-  return trackWrite(writeWithAudit((w) => w.set(ref, data), "logs", ref.id, payload.an, "create"), ref.id, "บันทึกเคส", payload.an);
+  return trackWrite(writeWithAudit((w) => w.set(ref, data), "logs", ref.id, payload.an, "create"), ref.id, "บันทึกเคส", payload.an, { col: "logs", act: "create", data: input, was: null });
 }
 
 /** แก้ไขบันทึก (changes = ฟิลด์ทางคลินิกที่เปลี่ยน, prev = ค่าเดิมสำหรับประวัติการแก้ไข) */
@@ -444,13 +447,15 @@ export async function updateLog(id, changes, prev = null, action = "update", { r
   }
   const { doc, serverTimestamp, deleteField } = F();
   let fsChanges = { ...changes };
-  // มีผลประเมินเทคนิค → เขียนสองช่องนี้คู่กันเสมอ (กฎตรวจทั้งเอกสารหลังแก้ และอุปกรณ์ที่เหลืออยู่ใน drpDetails)
-  if (arr(before?.techChecks).length || arr(changes.techChecks).length) {
+  // แก้ผลเทคนิคหรือรายละเอียด DRP → เขียนสองช่องนี้คู่กัน (อุปกรณ์ที่เหลืออยู่ใน drpDetails)
+  // แก้ช่องอื่น → ไม่ส่งไปด้วย: กฎให้เพื่อนร่วมทีมแก้ได้เฉพาะผลตอบรับ/ผลลัพธ์ ถ้ามีช่องอื่นติดไปจะถูกปฏิเสธ
+  const touchesTech = "techChecks" in changes || "drpDetails" in changes || wideTech.has(id);
+  if (touchesTech && (arr(before?.techChecks).length || arr(changes.techChecks).length)) {
     fsChanges = packTech({ ...fsChanges, techChecks: arr(changes.techChecks ?? before?.techChecks), drpDetails: obj(changes.drpDetails ?? before?.drpDetails) });
   }
   for (const k of Object.keys(fsChanges)) if (OPTIONAL_LOG_FIELDS.includes(k) && (fsChanges[k] === null || fsChanges[k] === "")) fsChanges[k] = deleteField();
   const data = { ...fsChanges, ...stamp, updatedAt: serverTimestamp(), ...(resolving ? { resolvedAt: serverTimestamp() } : reopen ? { resolvedAt: deleteField() } : {}) };
-  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.LOGS, id), data), ...audit), id, "แก้ไขเคส", before?.an);
+  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.LOGS, id), data), ...audit), id, "แก้ไขเคส", before?.an, { col: "logs", act: "update", data: changes, was: stampOf(before) });
 }
 /** อัปเดตผลเคส Pending แบบแตะเดียว — reason (ถ้ามี) ต่อท้ายรายละเอียดเดิม (ไม่แก้ข้อความเดิม ตามกฎฐานข้อมูล) */
 export async function resolvePending(id, status, prev = null, reason = "") {
@@ -501,23 +506,70 @@ export async function deleteLog(id, prev = null) {
 }
 
 /** รอการยืนยันจากเซิร์ฟเวอร์ไม่เกิน WRITE_ACK_TIMEOUT — ถ้าเกิน แจ้งว่าบันทึกในเครื่อง (รอซิงค์) */
-async function trackWrite(promise, id, label, an = "") {
+/** ของเดิมถูกแก้ล่าสุดเมื่อไร — ใช้ดูภายหลังว่าการแก้ไขของเราไปถึงเซิร์ฟเวอร์หรือไม่ */
+const stampOf = (d) => toDateSafe(d?.updatedAt)?.getTime() ?? null;
+const liveOutbox = new Set(); // สำเนาที่ยังรอคำตอบอยู่ในหน้านี้
+/** keep = { col, act, data, was }: เก็บสำเนาไว้จนกว่าเซิร์ฟเวอร์จะรับ (เฉพาะเมื่อฟอร์มถูกล้างไปแล้ว) */
+async function trackWrite(promise, id, label, an = "", keep = null) {
+  let boxKey = "", failure = null, settled = false;
+  const stayLocal = () => {
+    if (failure) throw failure;
+    if (keep && !settled) { boxKey = outboxAdd({ ...keep, id, an: str(an), label }); liveOutbox.add(boxKey); }
+    return { id, status: settled ? "synced" : "local" };
+  };
   const item = { id, label, an: str(an) }, queue = state.sync.queue;
   queue.push(item);
   refreshWaiting();
   // ถ้าล้มเหลวภายหลัง (เช่น permission-denied เมื่อกลับมาออนไลน์) → แจ้งผ่าน event
-  promise.catch((err) => {
+  promise.then(() => { settled = true; if (boxKey) outboxDrop(boxKey); }, (err) => {
+    failure = err;
     logDiagnostic(`write:${label}`, err);
-    emit("write-error", { id, label, err });
+    if (boxKey) outboxReject(boxKey, mapFirebaseError(err));
+    emit("write-error", { id, label, an: str(an), err, kept: !!boxKey, counted: true });
   }).finally(() => {
+    liveOutbox.delete(boxKey);
     const i = queue.indexOf(item);
     if (i >= 0) queue.splice(i, 1);
     if (queue === state.sync.queue) refreshWaiting(); // ออกจากระบบ/เปลี่ยนบัญชีไปแล้ว → ไม่แตะตัวเลขของรอบใหม่
   });
-  if (!state.network.online) return { id, status: "local" };
+  if (!state.network.online) return stayLocal();
   const res = await settleWithin(promise, WRITE_ACK_TIMEOUT);
   if (res.error) throw res.error;
-  return { id, status: res.done ? "synced" : "local" };
+  return res.done ? { id, status: "synced" } : stayLocal();
+}
+/**
+ * รายการที่ค้างจากการเปิดแอปครั้งก่อน: พอส่งครบแล้ว ตรวจกับเซิร์ฟเวอร์ว่ารับจริงไหม
+ * (ปิดแอปไปแล้วฐานข้อมูลในเครื่องไม่บอกว่ารายการไหนถูกปฏิเสธ)
+ */
+let verifying = "";
+export async function verifyOutbox() {
+  const uid = state.user?.uid;
+  if (isDemo() || !fb.db || !uid || verifying === uid || !state.network.online) return;
+  const mine = () => outboxList().filter((x) => x.state === "wait" && !liveOutbox.has(x.k));
+  if (!mine().length) return;
+  verifying = uid;
+  try {
+    await F().waitForPendingWrites(fb.db);
+    for (const x of mine()) {
+      if (state.user?.uid !== uid) return;
+      const col = x.col === "soap" ? COLLECTIONS.SOAP : COLLECTIONS.LOGS;
+      const snap = await F().getDocFromServer(F().doc(fb.db, col, x.id));
+      const ok = snap.exists() && (x.act === "create" || x.was === null || stampOf(snap.data()) !== x.was);
+      if (ok) { outboxDrop(x.k); continue; }
+      const reason = snap.exists() ? "การแก้ไขนี้ไม่ถึงระบบ — ข้อมูลในระบบยังเป็นของเดิม" : x.act === "create" ? "ไม่พบรายการนี้ในระบบ (ระบบไม่รับ หรือถูกลบไปแล้ว)" : "รายการเดิมถูกลบไปแล้ว";
+      outboxReject(x.k, reason);
+      emit("write-error", { id: x.id, label: x.label, an: x.an, err: new Error(reason), kept: true });
+    }
+  } catch (err) {
+    logDiagnostic("outbox", err);
+    setTimeout(verifyOutbox, 10000); // เน็ตเพิ่งกลับ คำขอแรกอาจพลาด
+  } finally { verifying = ""; }
+}
+/** ส่งรายการที่ระบบไม่รับอีกครั้ง (เฉพาะรายการสร้างใหม่) */
+export async function resendOutbox(x) {
+  const res = await (x.col === "soap" ? createSoapNote(x.data) : createLog(x.data));
+  outboxDrop(x.k);
+  return res;
 }
 
 /* =====================================================================
@@ -665,7 +717,7 @@ export async function createSoapNote(payload) {
     updatedByUid: actor.uid,
     updatedByName: payload.pharmacistName || actor.name,
   };
-  return trackWrite(writeWithAudit((w) => w.set(ref, data), "soap", ref.id, payload.an, "create"), ref.id, "บันทึก SOAP Note", payload.an);
+  return trackWrite(writeWithAudit((w) => w.set(ref, data), "soap", ref.id, payload.an, "create"), ref.id, "บันทึก SOAP Note", payload.an, { col: "soap", act: "create", data: payload, was: null });
 }
 export async function updateSoapNote(id, changes, prev = null) {
   const actor = actorInfo();
@@ -682,7 +734,7 @@ export async function updateSoapNote(id, changes, prev = null) {
   }
   const { doc, serverTimestamp } = F();
   const data = { ...changes, ...stamp, updatedAt: serverTimestamp() };
-  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.SOAP, id), data), ...audit), id, "แก้ไข SOAP Note", before?.an);
+  return trackWrite(writeWithAudit((w) => w.update(doc(fb.db, COLLECTIONS.SOAP, id), data), ...audit), id, "แก้ไข SOAP Note", before?.an, { col: "soap", act: "update", data: changes, was: stampOf(before) });
 }
 export async function deleteSoapNote(id, prev = null) {
   const before = prev ?? state.soapNotes.find((n) => n.id === id);

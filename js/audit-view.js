@@ -33,6 +33,8 @@ function fmtVal(v, key = "") {
   }
   return String(v);
 }
+/** ข้อความล้วนของช่องที่มีค่า สำหรับคัดลอกไปพิมพ์ใหม่ */
+export const fieldLines = (d) => Object.entries(d ?? {}).filter(([k, v]) => FIELD_LABEL[k] && fmtVal(v, k) !== "—").map(([k, v]) => `${FIELD_LABEL[k]}: ${fmtVal(v, k)}`);
 const clip = (s, n = 400) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const fmtTime = (ms) => (ms ? new Date(ms).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "กำลังบันทึก…");
 

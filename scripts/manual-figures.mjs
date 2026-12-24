@@ -207,6 +207,12 @@ export const FIGURES = [
     ["#hMonth", "เลือก<b>เดือนย้อนหลัง</b>"],
     ["#hQuick", "<b>ปุ่มกรองด่วน</b> เช่น รอติดตามผล · ข้อมูลไม่ครบ"],
   ] },
+  { id: "hist-compact", at: "history-view", title: "มุมมองกระชับ เห็นหลายรายการในจอเดียว", run: async (p, u) => { await u.tab("history"); await p.click('#hView button:last-child'); await u.wait(500); }, clip: ["#hView", "#hList .day-head", "#hList .day-group:nth-child(2) .log-card"], marks: [
+    ["#hView", "สลับ <b>เต็ม / กระชับ</b>"],
+    ["#hList .day-pill", "<b>หัวแบ่งวัน</b> พร้อมจำนวนรายการ"],
+    ["#hList .is-mini .mini-side", "<b>ผลการตอบรับ</b>และ<b>ความรุนแรง</b>"],
+    ["#hList .is-mini .rec-fold", "แตะแถวหรือลูกศรเพื่อ<b>กางรายละเอียด</b>"],
+  ] },
   { id: "hist-card", at: "history-card", title: "การ์ดประวัติ 1 รายการ", run: async (p, u) => { await u.tab("history"); }, clip: "#hList .log-card", marks: [
     ["#hList .log-card .an-link", "แตะ <b>AN</b> ดูประวัติทั้งหมดของผู้ป่วย"],
     ["#hList .log-card .rec-badges", "<b>ความรุนแรง</b>และ<b>ผลการตอบรับ</b>"],

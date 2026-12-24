@@ -20,6 +20,7 @@ import { swapList } from "./ui-motion.js";
 import {
   subscribeSoapNotes, loadMoreSoap, setSoapMonth, watchSoapByAn, fetchSoapByAn, createSoapNote, updateSoapNote, deleteSoapNote,
   fetchLogsByAn,
+  latestOf,
 } from "./data-service.js";
 import { openAuditHistory, confirmOverwrite } from "./audit-view.js";
 import { loadSoapDraft, saveSoapDraft } from "./prefs.js";
@@ -597,7 +598,8 @@ export function openSoapForm({ note = null, preset = null } = {}) {
       if (editing) {
         const changes = {};
         for (const [k, val] of Object.entries(v)) if (val !== note[k]) changes[k] = val;
-        const current = state.soapNotes.find((n) => n.id === note.id) ?? state.soapRecent.find((n) => n.id === note.id) ?? note;
+        const current = await latestOf("soap", note);
+        if (current === "deleted") { toast("SOAP Note นี้ถูกลบไปแล้ว — การแก้ไขไม่ถูกบันทึก คัดลอกข้อความที่ต้องการก่อนปิดหน้าต่าง", "error", { duration: 8000 }); return; }
         if (!(await confirmOverwrite(note, current, changes))) return;
         if (!Object.keys(changes).length) { toast("ไม่มีการเปลี่ยนแปลง", "info"); m.close(); return; }
         res = await updateSoapNote(note.id, changes, current);

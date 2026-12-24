@@ -4095,4 +4095,49 @@ html.dark .age-tag.is-long {
     background-color: #330f11;
     color: #e28ba3
 }
+html.dark .day-head {
+    background-image: none;
+    background-color: rgb(22 36 39 /.9)
+}
+html.dark .day-pill {
+    border-color: #354b50;
+    background-image: none;
+    background-color: #18272b;
+    color: #bdc5d2
+}
+html.dark .day-pill b {
+    color: #baedeb
+}
+html.dark .day-pill small {
+    color: #a4adb8
+}
+html.dark .mini-top {
+    color: #a4adb8
+}
+html.dark .mini-star {
+    color: #e6aa7d
+}
+html.dark .mini-drug {
+    color: #a4adb8
+}
+html.dark .mini-drug b {
+    color: #dfe4f0
+}
+html.dark .rec-fold {
+    border-color: transparent;
+    background-image: none;
+    background-color: transparent
+}
+html.dark .rec-fold > span {
+    border-color: #919dad
+}
+html.dark mark.hit {
+    background-image: none;
+    background-color: #5e511d;
+    color: #f4dfcf
+}
+html.dark.dark .day-head {
+    background-image: none;
+    background-color: rgba(10, 18, 20, .88)
+}
 }

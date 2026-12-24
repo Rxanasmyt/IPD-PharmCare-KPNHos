@@ -248,6 +248,10 @@ export const FIGURES = [
     ['.role-card[data-role="consult"]', "<b>งานรับปรึกษา</b>จากทีม"],
     [".role-by", "ดูแยก<b>รายเดือน · รายหอ · รายเภสัชกร</b>"],
   ] },
+  { id: "dash-compare", css: "#dNav { display: none !important; }", at: "dash-compare", W: 1100, H: 800, title: "เทียบกับช่วงก่อนหน้า", run: async (p, u) => { await u.tab("dashboard"); await p.click("#dCmp [data-cmp]"); await u.wait(1200); }, clip: "#dCmp", marks: [
+    ["#dCmp .cmp-note", "บอก<b>ช่วงวันที่ที่เทียบ</b> — ช่วงที่ยังไม่จบเทียบถึงวันเดียวกัน"],
+    ["#dCmp .cmp-i", "ตัวเลขช่วงนี้ · เพิ่ม/ลดเท่าไร · แถบเขียว = ช่วงนี้ แถบเทา = ช่วงก่อน"],
+  ] },
   { id: "dash-kpi", css: "#dNav { display: none !important; }", at: "dash-kpi", title: "ตัวชี้วัดหลัก", run: async (p, u) => { await u.tab("dashboard"); }, clip: "#dKpi", marks: [
     ["#dKpi > :nth-child(1)", "จำนวน<b>การบริบาลทั้งหมด</b>ในช่วงที่เลือก"],
     ["#dKpi > :nth-child(2)", "<b>อัตราที่แพทย์ยอมรับ</b> (ไม่นับเคสรอผล)"],

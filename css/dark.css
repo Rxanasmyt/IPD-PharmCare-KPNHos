@@ -4149,4 +4149,46 @@ html.dark .mini-drug .mini-l {
 html.dark.dark .mini-drug .mini-l {
     color: #b9a2f5
 }
+html.dark .period-row > .icon-btn {
+    color: #aeeceb
+}
+html.dark .cmp-note {
+    color: #acb5c1
+}
+html.dark .cmp-note.is-bad {
+    background-image: none;
+    background-color: #2a0f0f;
+    color: #dc8e8e
+}
+html.dark .cmp-i {
+    border-color: #304448;
+    background-image: none;
+    background-color: #132022
+}
+html.dark .cmp-i dt {
+    color: #acb5c1
+}
+html.dark .cmp-i dd > b {
+    color: #dfe4f0
+}
+html.dark .cmp-d {
+    color: #acb5c1
+}
+html.dark .cmp-d.is-up::before {
+    color: #a5e8e6
+}
+html.dark .cmp-d.is-down::before {
+    color: #e6aa7d
+}
+html.dark .cmp-bars i {
+    background-image: none;
+    background-color: var(--c-primary)
+}
+html.dark .cmp-bars i + i {
+    background-image: none;
+    background-color: #3b6169
+}
+html.dark .cmp-i small {
+    color: #919ba9
+}
 }

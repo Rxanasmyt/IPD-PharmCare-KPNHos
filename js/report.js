@@ -78,7 +78,7 @@ function reportHtml({ stats: s, range: r, filters: f, demo, by }) {
       <div><span>ปัญหาจากการใช้ยา (DRP)</span><b>${fmtInt(x.drpCount)}</b><small>${dec(x.drpPerPatient)} DRP ต่อผู้ป่วย 1 ราย</small></div>
       <div><span>แพทย์ยอมรับคำแนะนำ</span><b>${s.acceptRate === null ? "–" : s.acceptRate.toFixed(1) + "%"}</b><small>${s.accepted} จาก ${s.responded} เคสที่มีผลตอบรับ</small></div>
       <div><span>ป้องกันอันตรายรุนแรง (ระดับ 3)</span><b>${fmtInt(s.sev3)}</b><small>${pct(s.sev3, s.total)} ของทั้งหมด</small></div>
-      <div><span>ความครอบคลุมการบริบาล</span><b>${covTxt}</b><small>${x.coverage === null ? "ยังไม่มียอดผู้ป่วยรับใหม่ / มีตัวกรอง" : `${fmtInt(x.patients)} AN ÷ รับใหม่ ${fmtInt(x.admissions)} ราย`}</small></div>
+      <div><span>ความครอบคลุมการบริบาล</span><b>${covTxt}</b><small>${x.coverage === null ? "ยังไม่มียอดผู้ป่วยรับใหม่ / มีตัวกรอง" : `${fmtInt(x.coverAns)} AN ÷ รับใหม่ ${fmtInt(x.admissions)} ราย`}</small></div>
       <div><span>มูลค่าที่ประหยัดได้</span><b>${x.costTotal ? fmtInt(Math.round(x.costTotal)) : "–"}</b><small>${x.costTotal ? `บาท • ${x.costCases} เคส` : "ยังไม่มีการบันทึก"}</small></div>
     </div>
   </section>

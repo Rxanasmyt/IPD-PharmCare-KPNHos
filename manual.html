@@ -1209,7 +1209,7 @@
         <p class="lead">รวมงานที่ต้องตามของทั้งฝ่ายไว้หน้าเดียว ใช้ตอนเดินวอร์ดและส่งเวร — อัปเดตแบบ realtime</p>
         <!-- fig:today -->
         <figure class="fig" id="fig-today" style="--fw:223px">
-          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้างานวันนี้"><img src="./icons/manual/today.webp" width="366" height="1150" alt="ภาพหน้าจอ: หน้างานวันนี้" loading="lazy" decoding="async" /><i style="left:0%;top:4.56%;width:45.45%;height:3.48%"><b>1</b></i><i style="left:4.64%;top:15.18%;width:90.71%;height:16.78%"><b>2</b></i><i style="left:3.55%;top:45.15%;width:25.73%;height:3.13%"><b>3</b></i><i style="left:84.43%;top:44.8%;width:12.02%;height:3.83%"><b>4</b></i><i style="left:6.61%;top:55.65%;width:86.78%;height:3.48%"><b>5</b></i></button>
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: หน้างานวันนี้"><img src="./icons/manual/today.webp" width="366" height="1150" alt="ภาพหน้าจอ: หน้างานวันนี้" loading="lazy" decoding="async" /><i style="left:0%;top:4.56%;width:45.45%;height:3.48%"><b>1</b></i><i style="left:4.64%;top:15.18%;width:90.71%;height:15.32%"><b>2</b></i><i style="left:3.55%;top:43.68%;width:25.73%;height:3.13%"><b>3</b></i><i style="left:84.43%;top:43.33%;width:12.02%;height:3.83%"><b>4</b></i><i style="left:6.61%;top:54.18%;width:86.78%;height:3.48%"><b>5</b></i></button>
           <figcaption>
             <p class="fig-t"><span class="fig-no">ภาพที่ 33</span> หน้างานวันนี้</p>
             <ol class="fig-l"><li><b>คัดลอกรายการส่งเวร</b> ไปวางใน LINE หรือเอกสาร</li><li><b>จำนวนงาน</b>แต่ละแบบของวันนี้ (เลือกหอผู้ป่วยด้านบนเพื่อดูเฉพาะหอ)</li><li>แตะ <b>AN</b> เพื่อดูประวัติผู้ป่วย</li><li>ปุ่ม <b>＋</b> เปิดเมนูงานอื่นของผู้ป่วยรายนี้</li><li>รู้ผลแล้ว แตะ <b>Accepted / Modified / Rejected</b> ได้เลย</li></ol>
@@ -1398,6 +1398,7 @@
         <!-- /fig -->
         <p>เลือก <b>เดือน / ไตรมาส / ปีงบฯ / ปีปฏิทิน</b> แล้วเลือกช่วงที่ต้องการ และกรองตาม <b>หอผู้ป่วย</b> / <b>เภสัชกร</b> ได้ (ปีแสดงเป็น พ.ศ.)</p>
         <ul>
+          <li>ปุ่ม <b>‹ ›</b> ข้างช่องเลือก เลื่อนไปช่วงก่อนหน้า/ถัดไปทีละช่วง</li>
           <li><b>ปีงบฯ</b> = ปีงบประมาณ <b>1 ต.ค. – 30 ก.ย.</b> เช่น ปีงบประมาณ 2570 = ต.ค. 2569 – ก.ย. 2570</li>
           <li><b>ไตรมาส</b> นับตามปีงบประมาณ: ไตรมาส 1 = ต.ค.–ธ.ค. · 2 = ม.ค.–มี.ค. · 3 = เม.ย.–มิ.ย. · 4 = ก.ค.–ก.ย. (รายการแสดงเดือนกำกับไว้)</li>
           <li><b>ปีปฏิทิน</b> = ม.ค. – ธ.ค.</li>
@@ -1428,12 +1429,28 @@
           <li>ตารางด้านล่างแยกได้ <b>รายเดือน / รายหอผู้ป่วย / รายเภสัชกร</b></li>
           <li>ข้อมูลชุดเดียวกันอยู่ในรายงานพร้อมพิมพ์ (หัวข้อ 2) และข้อความ “คัดลอกสรุปตัวเลขรายงาน”</li>
         </ul>
+        <h3 id="dash-compare"><svg class="ico" aria-hidden="true"><use href="#i-swap"/></svg> เทียบกับช่วงก่อนหน้า</h3>
+        <!-- fig:dash-compare -->
+        <figure class="fig fig-w" id="fig-dash-compare" style="--fw:1076px">
+          <button type="button" class="fig-shot" aria-label="ขยายภาพ: เทียบกับช่วงก่อนหน้า"><img src="./icons/manual/dash-compare.webp" width="1076" height="424" alt="ภาพหน้าจอ: เทียบกับช่วงก่อนหน้า" loading="lazy" decoding="async" /><i style="left:2.7%;top:17.21%;width:94.61%;height:4.8%"><b>1</b></i><i style="left:2.7%;top:24.45%;width:22.98%;height:33.23%"><b>2</b></i></button>
+          <figcaption>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 42</span> เทียบกับช่วงก่อนหน้า</p>
+            <ol class="fig-l"><li>บอก<b>ช่วงวันที่ที่เทียบ</b> — ช่วงที่ยังไม่จบเทียบถึงวันเดียวกัน</li><li>ตัวเลขช่วงนี้ · เพิ่ม/ลดเท่าไร · แถบเขียว = ช่วงนี้ แถบเทา = ช่วงก่อน</li></ol>
+          </figcaption>
+        </figure>
+        <!-- /fig -->
+        <ul>
+          <li>กด <b>ดูการเปลี่ยนแปลง</b> เพื่อเทียบกับเดือน / ไตรมาส / ปีก่อน: ผู้ป่วย บันทึก DRP การยอมรับ เทคนิคยา แพ้ยา Consult และ SOAP · ใช้ตัวกรองหอผู้ป่วยและเภสัชกรเดียวกัน</li>
+          <li>ช่วงที่<b>ยังไม่จบ</b>เทียบถึง<b>วันเดียวกัน</b>ของช่วงก่อน เช่น 1–24 ธ.ค. กับ 1–24 พ.ย. จึงไม่ดูลดลงเพียงเพราะเดือนยังไม่หมด</li>
+          <li>แสดงร้อยละเฉพาะเมื่อฐานเดิมตั้งแต่ 10 ขึ้นไป · การยอมรับคำแนะนำบอกเป็น<b>จุด</b> (ผลต่างของร้อยละ)</li>
+          <li>เมื่อเปิดไว้ ปุ่ม<b>คัดลอกสรุป</b>และการพิมพ์จะมีส่วนนี้ด้วย · ต้องออนไลน์</li>
+        </ul>
         <h3 id="dash-kpi">ความหมายของตัวชี้วัด</h3>
         <!-- fig:dash-kpi -->
         <figure class="fig" id="fig-dash-kpi" style="--fw:382px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: ตัวชี้วัดหลัก"><img src="./icons/manual/dash-kpi.webp" width="382" height="340" alt="ภาพหน้าจอ: ตัวชี้วัดหลัก" loading="lazy" decoding="async" /><i style="left:2.09%;top:2.35%;width:46.34%;height:45.59%"><b>1</b></i><i style="left:51.57%;top:2.35%;width:46.34%;height:45.59%"><b>2</b></i><i style="left:2.09%;top:51.47%;width:46.34%;height:46.18%"><b>3</b></i><i style="left:51.57%;top:51.47%;width:46.34%;height:46.18%"><b>4</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 42</span> ตัวชี้วัดหลัก</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 43</span> ตัวชี้วัดหลัก</p>
             <ol class="fig-l"><li>จำนวน<b>การบริบาลทั้งหมด</b>ในช่วงที่เลือก</li><li><b>อัตราที่แพทย์ยอมรับ</b> (ไม่นับเคสรอผล)</li><li><b>ยาเสี่ยงสูง</b> / <b>ปรับขนาดตามไต</b></li><li><b>อันตรายรุนแรงที่ป้องกันได้</b></li></ol>
           </figcaption>
         </figure>
@@ -1442,7 +1459,7 @@
         <figure class="fig fig-w" id="fig-dash-charts" style="--fw:1076px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: กราฟพร้อมตัวเลขกำกับ"><img src="./icons/manual/dash-charts.webp" width="1076" height="1012" alt="ภาพหน้าจอ: กราฟพร้อมตัวเลขกำกับ" loading="lazy" decoding="async" /><i style="left:0.74%;top:0.79%;width:48.7%;height:42.43%"><b>1</b></i><i style="left:74.01%;top:5.91%;width:23.29%;height:35.24%"><b>2</b></i><i style="left:0.74%;top:44.4%;width:48.7%;height:54.8%"><b>3</b></i><i style="left:50.56%;top:44.4%;width:48.7%;height:54.8%"><b>4</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 43</span> กราฟพร้อมตัวเลขกำกับ</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 44</span> กราฟพร้อมตัวเลขกำกับ</p>
             <ol class="fig-l"><li>เปรียบเทียบ<b>รายหอผู้ป่วย</b></li><li>จำนวนและร้อยละของ<b>แต่ละประเภทปัญหา</b> แตะแถวเพื่อเน้นในกราฟ</li><li><b>สิ่งที่เภสัชกรทำ</b> มีตัวเลขที่ปลายแท่ง</li><li><b>ภาระงานและผลตอบรับ</b>รายเภสัชกร</li></ol>
           </figcaption>
         </figure>
@@ -1459,7 +1476,7 @@
         <div class="tbl"><table>
           <tr><th>ตัวชี้วัด</th><th>คำนวณจาก</th></tr>
           <tr><td><svg class="ico" aria-hidden="true"><use href="#i-pill"/></svg> DRP ต่อผู้ป่วย 1 ราย</td><td>จำนวน DRP ทั้งหมด ÷ จำนวนผู้ป่วยไม่ซ้ำ (AN) ในช่วง · บรรทัดล่างแสดง DRP ต่อราย เฉพาะผู้ป่วยที่พบ DRP</td></tr>
-          <tr><td><svg class="ico" aria-hidden="true"><use href="#i-ward"/></svg> ความครอบคลุมการบริบาล</td><td>ผู้ป่วย (AN) ที่ได้รับการบริบาล ÷ <b>ยอดผู้ป่วยรับใหม่</b> ของเดือนในช่วงนั้น (Admin กรอกที่ <a href="#admin-master">ตั้งค่า → <svg class="ico" aria-hidden="true"><use href="#i-up"/></svg> ยอดรับใหม่</a>) · คิดทั้งโรงพยาบาล จึงแสดงเมื่อเลือก “ทุกหอผู้ป่วย / เภสัชกรทุกคน” · ถ้ามีเดือนที่ยังไม่กรอกยอด จะแจ้ง “ขาดยอด N เดือน”</td></tr>
+          <tr><td><svg class="ico" aria-hidden="true"><use href="#i-ward"/></svg> ความครอบคลุมการบริบาล</td><td>ผู้ป่วย (AN) ที่ได้รับการบริบาล <b>ในเดือนที่กรอกยอดแล้ว</b> ÷ <b>ยอดผู้ป่วยรับใหม่</b> ของเดือนในช่วงนั้น (Admin กรอกที่ <a href="#admin-master">ตั้งค่า → <svg class="ico" aria-hidden="true"><use href="#i-up"/></svg> ยอดรับใหม่</a>) · คิดทั้งโรงพยาบาล จึงแสดงเมื่อเลือก “ทุกหอผู้ป่วย / เภสัชกรทุกคน” · ถ้ามีเดือนที่ยังไม่กรอกยอด จะแจ้ง “ขาดยอด N เดือน”</td></tr>
           <tr><td><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg> เวลาเฉลี่ยจนได้ผลตอบรับ</td><td>เวลาตั้งแต่บันทึกเคสเป็น <b>Pending</b> จนอัปเดตเป็น Accepted / Modified / Rejected (เฉลี่ย, มัธยฐาน และ % ที่ได้ผลภายใน 24 ชม.) — นับเฉพาะเคสที่อัปเดตผลหลังมีฟังก์ชันนี้</td></tr>
           <tr><td><svg class="ico" aria-hidden="true"><use href="#i-hourglass"/></svg> เคส Pending ค้างนาน</td><td>จำนวนเคส Pending ในช่วงที่บันทึกไว้เกิน 24 ชม. / 48 ชม. (ตัวเลขแดง = มีเคสเกิน 48 ชม.)</td></tr>
           <tr><td><svg class="ico" aria-hidden="true"><use href="#i-up"/></svg> ผู้ป่วยดีขึ้นหลังการบริบาล</td><td>ดีขึ้น ÷ (ดีขึ้น + คงที่ + แย่ลง) จากเคสที่มี DRP และได้ผลตอบรับแล้ว (ไม่นับ “ติดตามไม่ได้” และที่ยังไม่ประเมิน)</td></tr>
@@ -1481,7 +1498,7 @@
         <figure class="fig fig-w" id="fig-report" style="--fw:1240px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: รายงานพร้อมพิมพ์"><img src="./icons/manual/report.webp" width="1240" height="900" alt="ภาพหน้าจอ: รายงานพร้อมพิมพ์" loading="lazy" decoding="async" /><i style="left:69.59%;top:1.07%;width:10.82%;height:4%"><b>1</b></i><i style="left:81.05%;top:1.07%;width:11.87%;height:4%"><b>2</b></i><i style="left:93.57%;top:1.07%;width:5.14%;height:4%"><b>3</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 44</span> รายงานพร้อมพิมพ์</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 45</span> รายงานพร้อมพิมพ์</p>
             <ol class="fig-l"><li><b>คัดลอกข้อความ</b>ไปวางในเอกสารอื่น</li><li><b>พิมพ์</b> หรือเลือกปลายทางเป็น <b>PDF</b></li><li><b>ปิด</b>รายงาน</li></ol>
           </figcaption>
         </figure>
@@ -1502,7 +1519,7 @@
         <figure class="fig" id="fig-account" style="--fw:352px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: เมนูบัญชีของฉัน"><img src="./icons/manual/account.webp" width="390" height="776" alt="ภาพหน้าจอ: เมนูบัญชีของฉัน" loading="lazy" decoding="async" /><i style="left:4.51%;top:25.81%;width:90.98%;height:5.82%"><b>1</b></i><i style="left:7.84%;top:41.9%;width:84.31%;height:9.39%"><b>2</b></i><i style="left:7.84%;top:67%;width:84.31%;height:14.55%"><b>3</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 45</span> เมนูบัญชีของฉัน</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 46</span> เมนูบัญชีของฉัน</p>
             <ol class="fig-l"><li><b>เภสัชกรที่ใช้เครื่องนี้</b></li><li>แก้<b>ชื่อที่แสดง</b></li><li>เปิด<b>แจ้งเตือน</b>เคสค้างติดตาม</li></ol>
           </figcaption>
         </figure>
@@ -1511,7 +1528,7 @@
         <figure class="fig" id="fig-dark" style="--fw:323px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: ธีมมืด สบายตาตอนเวรดึก"><img src="./icons/manual/dark.webp" width="390" height="844" alt="ภาพหน้าจอ: ธีมมืด สบายตาตอนเวรดึก" loading="lazy" decoding="async" /><i style="left:86.67%;top:1.42%;width:10.26%;height:4.74%"><b>1</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 46</span> ธีมมืด สบายตาตอนเวรดึก</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 47</span> ธีมมืด สบายตาตอนเวรดึก</p>
             <ol class="fig-l"><li>เปลี่ยนธีมได้ที่<b>เมนูบัญชี</b></li></ol>
           </figcaption>
         </figure>
@@ -1547,7 +1564,7 @@
         <figure class="fig" id="fig-admin-users" style="--fw:382px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: จัดการผู้ใช้ (เฉพาะ Admin)"><img src="./icons/manual/admin-users.webp" width="382" height="620" alt="ภาพหน้าจอ: จัดการผู้ใช้ (เฉพาะ Admin)" loading="lazy" decoding="async" /><i style="left:6.54%;top:17.39%;width:86.91%;height:25.54%"><b>1</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 47</span> จัดการผู้ใช้ (เฉพาะ Admin)</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 48</span> จัดการผู้ใช้ (เฉพาะ Admin)</p>
             <ol class="fig-l"><li>แต่ละกล่องคือ<b>ผู้ใช้ 1 คน</b> บอกบทบาทและสถานะ ปุ่มด้านในใช้อนุมัติ แก้สิทธิ์ หรือระงับ</li></ol>
           </figcaption>
         </figure>
@@ -1570,7 +1587,7 @@
         <figure class="fig" id="fig-admin-master" style="--fw:382px">
           <button type="button" class="fig-shot" aria-label="ขยายภาพ: ข้อมูลมาตรฐาน (เฉพาะ Admin)"><img src="./icons/manual/admin-master.webp" width="382" height="620" alt="ภาพหน้าจอ: ข้อมูลมาตรฐาน (เฉพาะ Admin)" loading="lazy" decoding="async" /><i style="left:6.54%;top:17.39%;width:86.91%;height:14.84%"><b>1</b></i><i style="left:6.54%;top:34.16%;width:86.91%;height:7.29%"><b>2</b></i></button>
           <figcaption>
-            <p class="fig-t"><span class="fig-no">ภาพที่ 48</span> ข้อมูลมาตรฐาน (เฉพาะ Admin)</p>
+            <p class="fig-t"><span class="fig-no">ภาพที่ 49</span> ข้อมูลมาตรฐาน (เฉพาะ Admin)</p>
             <ol class="fig-l"><li>เลือก<b>หอผู้ป่วย · เภสัชกร · ยา · ยอดผู้ป่วยรับใหม่</b></li><li>พิมพ์แล้วกด<b>เพิ่ม</b></li></ol>
           </figcaption>
         </figure>
@@ -1588,6 +1605,7 @@
           <li><b>กู้คืน</b>: แท็บตั้งค่า → <b><svg class="ico" aria-hidden="true"><use href="#i-restore"/></svg> กู้คืนจากไฟล์สำรอง</b> → <b><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg> เลือกไฟล์สำรอง…</b> → ตรวจชื่อไฟล์/วันที่สำรอง/จำนวนรายการ → <b>กู้คืน</b></li>
           <li>ระบบ<b>เพิ่มเฉพาะรายการที่ยังไม่มี</b> (ไม่เขียนทับข้อมูลปัจจุบัน) คงชื่อผู้บันทึกและเวลาเดิม แล้วสรุปจำนวนที่เพิ่ม / มีอยู่แล้ว / ข้อมูลไม่ครบ</li>
         </ol>
+        <div class="note"><b>ต้องออนไลน์</b>: การสำรองและกู้คืนอ่านจากฐานข้อมูลจริงเท่านั้น ถ้าออฟไลน์ระบบจะแจ้งและไม่ทำ เพื่อไม่ให้ได้ไฟล์ที่ไม่ครบ · ถ้าอินเทอร์เน็ตหลุดระหว่างกู้คืน ใช้ไฟล์เดิมกู้คืนอีกครั้งได้ รายการที่เข้าแล้วจะไม่ซ้ำ</div>
         <div class="tip"><b><svg class="ico" aria-hidden="true"><use href="#i-bulb"/></svg> สำรองอัตโนมัติรายวัน</b> ผู้ดูแลระบบตั้งได้ที่ Firebase Console → Firestore Database → <b>Disaster Recovery / Backups</b> → สร้าง schedule แบบ Daily (เก็บ 7 วัน) หรือ Weekly (เก็บสูงสุด 14 สัปดาห์) — ต้องใช้แพ็กเกจ Blaze</div>
       </section>
 

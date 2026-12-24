@@ -85,12 +85,12 @@ export async function openAuditHistory(rec, kind = "DRP") {
     const list = await fetchAudit(rec.id);
     if (m.closed) return;
     m.body.innerHTML = list.length
-      ? `<ol class="audit-list">${list.map(entryHtml).join("")}</ol>`
+      ? `${list.partial ? `<p class="text-xs text-amber-800 mb-2">ออฟไลน์อยู่ — แสดงเฉพาะที่มีในเครื่อง อาจไม่ครบ</p>` : ""}<ol class="audit-list">${list.map(entryHtml).join("")}</ol>`
       : `<p class="text-sm text-slate-500">ยังไม่มีประวัติการแก้ไข (ระบบเริ่มเก็บประวัติตั้งแต่เวอร์ชันนี้เป็นต้นไป)</p>`;
   } catch (err) {
     if (m.closed) return;
     m.body.innerHTML = `<p class="text-sm text-rose-700">${escapeHtml(mapFirebaseError(err, "โหลดประวัติไม่สำเร็จ"))}</p>
-      <p class="text-xs text-slate-500 mt-1">ถ้าเพิ่งอัปเดตแอป ผู้ดูแลต้อง Publish firestore.rules ฉบับล่าสุดก่อน</p>`;
+      ${err?.code === "permission-denied" ? `<p class="text-xs text-slate-500 mt-1">ถ้าเพิ่งอัปเดตแอป ผู้ดูแลต้อง Publish firestore.rules ฉบับล่าสุดก่อน</p>` : ""}`;
     toast("โหลดประวัติการแก้ไขไม่สำเร็จ", "error");
   }
 }
